@@ -109,7 +109,14 @@ Continue only on **Accepted**. After stapling, verify the actual mounted payload
   codesign --verify --deep --strict --verbose=2 "$app"
   xcrun stapler validate "$app"
   spctl --assess --type execute -vv "$app"
-  lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/VideoBench"
+  for binary in MacOS/VideoBench Helpers/transport-iat Frameworks/libgvbavformat.dylib
+  do
+    arches=$(lipo -archs "$app/Contents/$binary")
+    case "$arches" in
+      "arm64 x86_64"|"x86_64 arm64") printf '%s  %s\n' "$binary" "$arches" ;;
+      *) printf 'Unexpected architectures for %s (%s)\n' "$binary" "$arches" >&2; exit 1 ;;
+    esac
+  done
   test "$(readlink "$mount/Applications")" = /Applications
 )
 (cd "$OUT" && shasum -a 256 "$(basename "$image")" > "$(basename "$image").sha256")
@@ -117,4 +124,4 @@ Continue only on **Accepted**. After stapling, verify the actual mounted payload
 
 ## Publish from one place
 
-Put the verified versioned DMG and its matching checksum on [Downloads](https://ensomnia.net/lab/#mac-download). Identify the embedded player revision, build, macOS requirements and final size. Leave the GitHub source ZIP and its checksums intact. Verify a fresh browser download against the private digest, mount read-only and repeat the signature, ticket and Gatekeeper checks. Test first launch and an upgrade with saved tapes on the intended hardware. Record any missing Intel, Apple silicon or minimum OS checks in the [release handoff](../RELEASE-CHECKLIST.md#handoff).
+Put the verified versioned DMG and its matching checksum on [Downloads](https://ensomnia.net/lab/downloads/#mac-download). Identify the embedded player revision, build, macOS requirements and final size. Leave the GitHub source ZIP and its checksums intact. Verify a fresh browser download against the private digest, mount read-only and repeat the signature, ticket and Gatekeeper checks. Test first launch and an upgrade with saved tapes on the intended hardware. Record any missing Intel, Apple silicon or minimum OS checks in the [release handoff](../RELEASE-CHECKLIST.md#handoff).

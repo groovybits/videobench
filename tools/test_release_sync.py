@@ -150,25 +150,38 @@ class Checks(unittest.TestCase):
                    build + "compose.registry.yaml", release + "VideoBench-1.0.0.zip"]
         targets.extend(base + name + "/releases/tag/suite-v1.0.0"
                        for name in ("videobench", "tapedeck", "ffmpeg-phalign", "framealign"))
-        targets.extend(build + "INSTALL.md" + path for path in (
-            "", "#build-the-mac-app", "#add-command-line-analysis", "#run-the-player-in-a-container",
+        targets.extend(repo + "blob/main/INSTALL.md" + path for path in (
+            "", "#add-command-line-analysis", "#run-the-player-in-a-container",
             "#optional-offline-tapedeck-storage"))
+        targets.append(build + "desktop/macos/README.md")
+        image = "/lab/downloads/VideoBench-macOS-1.1.0-1234abcd.dmg"
+        targets.extend([image, image + ".sha256"])
+        ids = ["install", "apple-store", "developer-tools"]
+        home = ["/lab/downloads/", "/lab/videobench/", image] + ["/lab/downloads/#" + i for i in ids]
 
-        def home(_):
-            links = "".join(f'<a href="{t}">Get</a>' for t in targets)
-            return f'<a href="#downloads">Downloads</a><section id="downloads">{links}</section>'.encode()
+        def get(url):
+            catalog = url == m.WEB + "lab/downloads/"
+            self.assertIn(url, (m.WEB + "lab/", m.WEB + "lab/downloads/"))
+            links = "".join(f'<a href="{t}">Get</a>' for t in (targets if catalog else home))
+            anchors = "".join(f'<section id="{i}"></section>' for i in ids) if catalog else ""
+            return f'<main>{links}{anchors}</main>'.encode()
 
-        self.assertIn("16 current", m.check_downloads(spec, home))
+        self.assertIn("16 current", m.check_downloads(spec, get))
         with self.assertRaises(ValueError):
-            m.check_downloads(spec, home, True)
+            m.check_downloads(spec, get, True)
+        for old, new in (("suite-v1.0.0", "suite-v0.9.0"), ('href="/lab/downloads/"', 'href="#"'),
+                         ('id="apple-store"', 'id="install"'), (".dmg.sha256", ".dmg.sum"),
+                         ("1234abcd", "bad"), ("blob/main/INSTALL", "blob/stale/INSTALL")):
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                m.check_downloads(spec, lambda u: get(u).replace(old.encode(), new.encode()))
+        home[2] = image.replace("1234abcd", "87654321")
+        with self.assertRaisesRegex(ValueError, "inconsistent"):
+            m.check_downloads(spec, get)
+        home[2] = image
         targets.append(release + "VideoBench-macOS.zip")
-        m.check_downloads(spec, home, True)
+        m.check_downloads(spec, get, True)
         with self.assertRaises(ValueError):
-            m.check_downloads(spec, home)
-        with self.assertRaises(ValueError):
-            m.check_downloads(spec, lambda u: home(u).replace(b"suite-v1.0.0", b"suite-v0.9.0"), True)
-        with self.assertRaises(ValueError):
-            m.check_downloads(spec, lambda u: home(u).replace(b'#downloads', b'#other'), True)
+            m.check_downloads(spec, get)
 
     def test_source_download_digests(self):
         spec = {"release": "release", "tag": "suite-v1.2.3", "stage": "stable", "version": "1.2.3"}

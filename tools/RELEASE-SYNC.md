@@ -14,7 +14,9 @@ At every new numbered suite beta, release candidate and stable release, update a
 
 ## Keep one download destination
 
-For every player update and coordinated release, open [Downloads](https://ensomnia.net/lab/#downloads) from the top of the homepage. Check compact and wide layouts, including the expanded list. Include that link in each new announcement. Keep the web build and suite version distinct. The full audit checks the homepage section against the suite tag, source ZIP, installation guide, Compose, both crates, Homebrew, TapeDeck and all four releases. Open external links and verify the setup anchors against the tagged guide before publication.
+Open [Downloads](https://ensomnia.net/lab/downloads/) from the homepage. Check the web player, installation steps, Apple availability and developer tools at phone and desktop widths. Include the Downloads link in announcements. The player, direct Mac installer and suite can advance separately.
+
+The audit checks both pages for the same versioned DMG link and a corresponding checksum link. Verify the downloaded bytes and signatures separately. On Downloads, check that the source ZIP, Compose file and four release pages use the published suite tag. The setup links follow the current installation guide on main. Check its section links and both crate and Homebrew destinations before publishing.
 
 * **Source only.** Keep the build instructions and the browser launch visible. Never publish a locally signed app. Label mobile availability accurately. The [1.0 pilot](../ROADMAP.md#iphone-and-ipad-pilot-at-100) is separate from store publication.
 * **Mac download.** Follow [Developer ID and DMG packaging](DEVELOPER-ID.md). Publish the signed and stapled DMG and SHA-256 file together. Verify both from the public links and check the app inside the mounted image. Keep the build ZIP, notary receipts and signing material private.
