@@ -1,5 +1,7 @@
 # Perceptual Studio · Engineering runbooks
 
+> **Archive · Suite 0.7** · For Perception Studio 1.0, start with the [operator guide](manual.md), [current installation steps](../../INSTALL.md) or [release roadmap](../../ROADMAP.md).
+
 [Ensomnia Labs](https://ensomnia.net/lab/) · [Manuals](https://ensomnia.net/lab/manuals/)
 
 ## 01   Install and check a build

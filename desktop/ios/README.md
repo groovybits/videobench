@@ -1,8 +1,35 @@
 # Perception Studio for iPhone and iPad
 
-This development target runs the shared VideoBench player in a native WebKit view. Open a recording or use **Test Signals → Run reel**. In **LLM AI 🧠**, the app selects Apple Intelligence when available. Use **Models** to check readiness or change the source. Choose a writing style, ask a question and tap **Send**. Leave the question blank for a summary. Enable **Auto-summary** to include a model interpretation in the main report for this session. The measured overview appears even without a model.
+**[Open the web player](https://ensomnia.net/lab/videobench/)** or use your TestFlight invitation. Perception Studio **1.0.0, build 51** for iOS and iPadOS 18 or later is **Waiting for Review**. The app has no public App Store download yet. [Check distribution status](../../STORE-READINESS.md).
 
-The app supports iOS 18 and later. On-device writing requires a build with Foundation Models, iOS 26 or later and an available Apple Intelligence model. The bridge takes a short question, an optional preset style and a summary of measured facts. It returns plain text. The player checks reported numbers against the evidence and falls back to measured results when an answer is unavailable or fails validation. Check the interpretation against the measurements. The app excludes clips, filenames and custom tape labels from its evidence. Leave personal details out of your question. TinyBERT searches notes. It cannot generate answers. Neither model changes scores.
+## Compare a recording
+
+1. In VideoBench, choose **Test Signals → Quick test card → Run reel**. Expect 23 pairs and one gap.
+2. To try your own video, open a short local MOV or MP4 on A. Choose **Record → Balanced → Record A → B**. If you change the bitrate, dismiss the keyboard before tapping Record in build 51. Save an existing B before choosing **Replace B**.
+3. With **Analyze on load** enabled, wait for the pair count and tap **View report**. Otherwise choose **Analyze**. Tap **Play B** to watch the copy. [Check limits or recover a completed MP4](../../SUPPORT.md#recording-and-playback).
+4. [Share the result](#sharing-a-comparison) or [save a tape](#opening-a-saved-tape). Keep the original separately.
+
+**Record A → B** makes a copy of an existing clip. For a new camera recording, use the Camera app first. Screen capture, live tuning and Mac FFmpeg jobs are outside this build.
+
+## Explain a result
+
+In **LLM AI 🧠**, the app selects Apple Intelligence when available. Use **Models** to check readiness or change the source. Choose a writing style, ask a question and tap **Send**. Leave the question blank for a summary. Enable **Auto-summary** to include a model interpretation in the main report for this session. The measured overview appears even without a model.
+
+On-device writing requires Foundation Models, iOS or iPadOS 26 or later and an available Apple Intelligence model. The bridge takes a short question, an optional preset style and a summary of measured facts. It returns plain text. The player checks reported numbers against the evidence and falls back to measured results when an answer is unavailable or fails validation. Check the interpretation against the measurements. The app excludes clips, filenames and custom tape labels from its evidence. Leave personal details out of your question. TinyBERT searches notes. It cannot generate answers. Neither model changes scores.
+
+## Sharing a comparison
+
+Load clips on A and B, tap **Analyze** and choose **Save CSV** in the report. This shares the matched sample measurements without attaching either clip. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep working in the app.
+
+Choose **Save MP4** after a supported encode to share the actual video. The share sheet also accepts the player’s annotated MP4 copies and JSON exports for settings, ratings, reviews, VMAF and TapeDeck. A review may contain your notes. `Tape.json` can include file fingerprints and measurements. Keep the original recordings separately. The app removes its temporary export when you finish or cancel sharing. Use the web player for other download formats.
+
+## Opening a saved tape
+
+Choose **TapeDeck**, name the tape and save it. Reopen **TapeDeck** after relaunch and choose **Load**. Windows in this app share one WebKit profile. Keep your source files. WebKit storage can be cleared, and tapes saved by earlier per-session builds are outside this profile.
+
+The app stores a loopback port and a WebKit profile identifier in its Application Support folder. The bundled player gets a fresh private URL on each launch. The server serves only bundled assets. Recordings and results stay in the app’s WebKit storage.
+
+If the address is busy, close any other local server using it or wait a minute, then tap the retry message. VideoBench leaves the library alone and will only open its own listener. If the saved settings cannot be read, keep the app installed and restart the device. Deleting the app can remove the library.
 
 ## Build
 
@@ -52,28 +79,10 @@ By default the script builds the unsigned Debug app once and creates a fresh sim
 
 Only a Debug simulator build with `STUDIO_SIMULATOR_SMOKE` includes the two fixed test actions. The test supplies local files to the player’s file inputs and stops at the share sheet. It does not exercise the system file picker, a destination app, physical hardware, Apple Intelligence, signing or distribution.
 
-## Sharing a comparison
-
-Load clips on A and B, tap **Analyze** and choose **Save CSV** in the report. This shares the matched sample measurements without attaching either clip. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep working in the app.
-
-Choose **Save MP4** after a supported encode to share the actual video. The share sheet also accepts the player’s annotated MP4 copies and JSON exports for settings, ratings, reviews, VMAF and TapeDeck. A review may contain your notes. `Tape.json` can include file fingerprints and measurements. Keep the original recordings separately. The app removes its temporary export when you finish or cancel sharing. Use the web player for other download formats.
-
-## Opening a saved tape
-
-Choose **TapeDeck**, name the tape and save it. Reopen **TapeDeck** after relaunch and choose **Load**. Windows in this app share one WebKit profile. Keep your source files. WebKit storage can be cleared, and tapes saved by earlier per-session builds are outside this profile.
-
-The app stores a loopback port and a WebKit profile identifier in its Application Support folder. The bundled player gets a fresh private URL on each launch. The server serves only bundled assets. Recordings and results stay in the app’s WebKit storage.
-
-If the address is busy, close any other local server using it or wait a minute, then tap the retry message. VideoBench leaves the library alone and will only open its own listener. If the saved settings cannot be read, keep the app installed and restart the device. Deleting the app can remove the library.
-
-## What you can use today
-
-Open [VideoBench in your browser](https://ensomnia.net/lab/videobench/) to compare clips without installing an app. TinyBERT can find relevant notes when available. For a written explanation, open **LLM AI 🧠 → Models** and check which writing options your device offers.
-
-The native 1.0.0 pilot passed the [unsigned archive, iPhone and iPad checks](https://github.com/groovybits/videobench/actions/runs/51859132350). Both simulators reopened a saved tape, restored the cue and reached the CSV share sheet. Apple Intelligence responses in the separate WebKit checks were simulated. On-device writing still needs verification.
+The earlier 1.0.0 pilot passed the [unsigned archive, iPhone and iPad checks](https://github.com/groovybits/videobench/actions/runs/51859132350). Both simulators reopened a saved tape, restored the cue and reached the CSV share sheet. Apple Intelligence responses in the separate WebKit checks were simulated. On-device writing still needs verification.
 
 To try your own build on a device, sign in to **Xcode → Settings → Apple Accounts** and select your development team under **Signing & Capabilities**. Use a bundle ID registered to your team. Follow [Apple’s device setup guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices) to provision and run it. The unsigned archive cannot be installed directly.
 
 ## Current boundary
 
-The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path. Import an existing recording. The app has no Mac file grants, native FFmpeg jobs, receiver or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. The simulator checks cover CSV sharing through presentation of the share sheet. Physical-device persistence and delivery to a destination app still need separate checks.
+The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path without Mac file grants or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. The simulator checks cover CSV sharing through presentation of the share sheet. Physical-device persistence and delivery to a destination app still need separate checks.

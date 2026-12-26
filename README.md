@@ -1,10 +1,10 @@
 # VideoBench
 
-[Perceptual Studio manuals](https://ensomnia.net/lab/manuals/) · [Architecture, runbooks and documentation source](docs/studio/)
+**Perception Studio · Ensomnia Labs**
 
 Compare a video with an encode or another recording. Find the same scene after a cut, see where quality changes and check whether the sound still lines up.
 
-**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [See the instruments](https://ensomnia.net/lab/features/) · [Ask a question](https://github.com/groovybits/videobench/discussions/categories/q-a) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [Download for Mac](https://ensomnia.net/lab/#mac-download) · [Operator guide](https://ensomnia.net/lab/manuals/) · [Features](https://ensomnia.net/lab/features/) · [Get help](SUPPORT.md)
 
 [![The Quick test card in VideoBench. The first pair after the gap shows 1.250 seconds on A and 1.125 on B, with waveform and vectorscope on the right.](docs/quick-card.png)](https://ensomnia.net/lab/videobench/)
 
@@ -12,18 +12,30 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 1. Open **Test Signals → Quick test card → Run reel**. The example comes with the player.
 2. Open **Scopes**. You should see **23 matched pairs**. On pair 10, deck A shows 1.250 seconds and B shows 1.125 seconds. B skipped one sample.
-3. Check **Gaps** and step back one picture. You can see the unmatched picture on A. It has no quality score.
+3. Turn on **Gaps** if needed and step back one picture on the timeline. You can see the unmatched picture on A. It has no quality score.
 4. Choose **Report → Save CSV**. Open `videobench-pairs.csv` and check the 23 data rows. Between pairs 9 and 10, `a_sample` jumps from 9 to 11 while `b_sample` advances from 9 to 10.
 
-[Follow the clocks across two graphs](PLAYER.md#follow-a-picture-across-graphs). The [keyboard walkthrough](PLAYER.md#try-a-missing-frame) uses thumbnail navigation added in VideoBench 0.9.1.
+[Follow the clocks across two graphs](PLAYER.md#follow-a-picture-across-graphs). The [keyboard walkthrough](PLAYER.md#try-a-missing-frame) also covers stepping through a gap.
 
-For your own test, load the original in A and the copy in B. Or use **Record → Balanced → Record A → B** on a supported clip. Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md).
+Load your original in A and a copy in B. To make your own copy, load A and choose **Record → Balanced → Record A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Analyze**.
+
+Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md).
 
 Open **Advanced settings · Broadcast & streaming** under **Record** for [more presets and delivery formats](ENCODER-PLAN.md#delivery-editor). If B already holds a clip, save any work you want to keep before choosing **Replace B**. Check measurements in **Report** and open **Ratings** to score a copy or compare two encodes blind.
 
 ## Choose a way to run it
 
-For the [published 1.0.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0), follow the [installation guide](INSTALL.md). [Downloads](https://ensomnia.net/lab/#downloads) lists the browser player, source archive, container and command-line tools.
+| Where | How to start |
+| --- | --- |
+| Any supported browser | [Run VideoBench](https://ensomnia.net/lab/videobench/) or [add it to your device](https://ensomnia.net/lab/#install), including Android and Windows. |
+| Mac app | [Install the signed, notarized ZIP](INSTALL.md#install-videobench-on-a-mac) on macOS 14 or later, Intel or Apple silicon. |
+| iPhone and iPad | Use the browser today. The [native Perception Studio app](desktop/ios/README.md) is waiting for Apple’s review. Native access is by TestFlight invitation. |
+| Local server, Docker or command line | Follow the [installation guide](INSTALL.md) for the [1.0.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0). |
+
+Web updates can arrive between suite releases. Include the version beside VideoBench and your platform when [reporting a problem](SUPPORT.md#report-a-problem).
+
+<details>
+<summary>Run the latest source locally</summary>
 
 On macOS or Linux, use Git and Python 3.11 or newer to try the latest changes on `main`. No Python packages required.
 
@@ -33,7 +45,7 @@ git clone --depth 1 https://github.com/groovybits/videobench.git && ./videobench
 
 The [launcher](start) opens [the local bench](http://127.0.0.1:8080/videobench/). If the browser stays closed, open the address printed in the terminal. Keep that terminal open while using VideoBench. Press Ctrl+C to stop. Run `./videobench/start` again to return. On Windows, download and extract the [main branch ZIP](https://github.com/groovybits/videobench/archive/refs/heads/main.zip) and run `py -3 tools/serve.py --open` inside the folder.
 
-The [hosted player](https://ensomnia.net/lab/videobench/) needs no installation.
+</details>
 
 <details>
 <summary>Optional development in GitHub Codespaces · charges may apply</summary>
@@ -54,15 +66,16 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 | What is in a broadcast feed? | [Choose a program and inspect PIDs](PLAYER.md#try-a-broadcast-recording). To measure packet arrivals, use a [Mac tuner](desktop/macos/README.md#compare-two-captures) or [local container](HOME.md#capture-a-feed). |
 | Which version should I keep? | [Compare two saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) or [rate two encodes blind](EXPERIMENTS.md#compare-blind), inspect the report and save the experiment in [TapeDeck](https://github.com/groovybits/tapedeck). |
 | How can I share a comparison? | [Create a post](https://ensomnia.net/lab/share/) or [send a report and collect ratings](SHARING.md) using local files or a link from your own storage. |
+| How do I read the results? | Open **Report** for measurements. In **LLM AI**, leave the question blank for **Summarize** or ask about a reading. [Choose a writer](PLAYER.md#read-the-report-and-ask-a-question) for prose. TinyBERT searches notes. |
 | Can I automate this? | Use [FrameAlign](https://github.com/groovybits/framealign) for a frame map or [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign) to feed a metric. [Install both with Homebrew](https://github.com/groovybits/homebrew-ensomnia). |
 
 ## Work with us
 
-[Report a bug](https://github.com/groovybits/videobench/issues/new/choose) · [Project wiki](https://github.com/groovybits/videobench/wiki) · [Help develop the player](CONTRIBUTING.md)
+[Ask a question](https://github.com/groovybits/videobench/discussions/categories/q-a) · [Report a bug](https://github.com/groovybits/videobench/issues/new/choose) · [Project wiki](https://github.com/groovybits/videobench/wiki) · [Help develop the player](CONTRIBUTING.md)
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-**Ensomnia Labs · Perception Studio** · [Player changes](CHANGELOG.md) · [Suite 1.0.0](RELEASE.md) · [Roadmap to 1.0](ROADMAP.md#road-to-100)
+[Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.0.0](RELEASE.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>

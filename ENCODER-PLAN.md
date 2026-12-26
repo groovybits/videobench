@@ -1,8 +1,8 @@
-# Perception Studio · Encoding controls through 1.0.0
+# Perception Studio · Encoding controls
 
 Load the original in A. Choose a preset in **Record**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
-**VideoBench 1.0.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. See the [suite roadmap](ROADMAP.md#road-to-100) for later milestones.
+**VideoBench 1.0.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. The [hosted player](ROADMAP.md#updates-since-100) also includes recording fixes released after the 1.0.0 source archive.
 
 ## Delivery editor
 
@@ -10,7 +10,7 @@ Start with **Smaller file**, **Balanced** or **Fine detail**. For a different ou
 
 Choose **Record A → B** or **Replace B** if B already holds a clip. Read the settings beside the button before recording. If a format cannot go directly to B, **Use H.264 defaults for B** can prepare a compatible recipe. Review the new size, bitrate and audio choice, then start recording. Changing the recipe alone leaves B unchanged.
 
-**Analyze on load** starts the comparison when the new B is ready. Choose **Back to bench** and open the bitrate line in **Report** to [compare the finished files and tracks](ANALYZERS.md#compare-bitrates). With automatic analysis off, choose **Analyze** when ready.
+**Analyze on load** starts the comparison when the new B is ready. When the pair counts appear, choose **View report** and open the bitrate line in **Report** to [compare the finished files and tracks](ANALYZERS.md#compare-bitrates). With automatic analysis off, choose **Analyze** when ready.
 
 The full FFmpeg recipe supports these controls.
 
@@ -30,9 +30,9 @@ The full FFmpeg recipe supports these controls.
 - If HLS or MPEG-TS saves but review fails, keep the folder and check the status message. The previous B stays loaded. Review requires a playable MP4 up to 48 MiB from at most 64 MiB of TS or HLS media including any initialization file. Video and audio together must fit 65,536 packets. The app checks frame counts and packet timing before it offers the copy to the player.
 - **Record to folder…** saves the delivery by itself and leaves B alone. Use it for larger packages, incompatible playback formats or interlaced output.
 
-**Browser** · Record the whole clip as progressive H.264 in MP4 or MOV, 8-bit 4:2:0. Choose Auto, Baseline, Main or High. The player verifies an explicit profile and decodes the first picture before replacing B. Leave trim, crop and track numbers at zero. Keep source color and range. The quick recorder can make a video-only copy when it cannot copy the audio. In the advanced editor, choosing **AAC** requests the original AAC track. If that track is incompatible, the job stops and keeps the previous B.
+**Browser** · Record progressive H.264 in MP4 or MOV, 8-bit 4:2:0. Check the [duration of the copy](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) first. Choose Auto, Baseline, Main or High. The player verifies an explicit profile and decodes the first picture before replacing B. Leave trim, crop and track numbers at zero. Keep source color and range. The quick recorder can make a video-only copy when it cannot copy the audio. In the advanced editor, choosing **AAC** requests the original AAC track. If that track is incompatible, the job stops and keeps the previous B.
 
-**Camera or screen recording** · For a fragmented H.264 recording made in the browser, keep the original on A for sound. The quick MP4 copy contains video only. For an advanced MP4 or MOV copy, choose the preset first, then **Audio & track selection → Audio encoder → No audio** before recording to B. To include sound in the copy, save the original and use FFmpeg. WebM takes support playback and analysis in the browser where decoding is available.
+**Camera or screen recording** · For an H.264 take made in the browser, check whether the quick MP4 copy kept compatible AAC. If the player reports video only, the original sound stays on A. To use the advanced editor with incompatible audio, choose **Audio & track selection → Audio encoder → No audio**. To convert the audio, save the original and use FFmpeg. WebM takes support playback and analysis in the browser where decoding is available.
 
 - Select **Target bitrate** and enter 100–20,000 kb/s in **Video kb/s**. The target applies to video. The measured file rate includes audio and container bytes.
 - **Source** keeps the displayed dimensions after rotation. For an explicit size, choose even dimensions from 64 to 1,920 per side, up to 2,073,600 pixels. If the browser cannot encode the requested size, choose a smaller size or use FFmpeg. Only the simple **Auto** setting can step down automatically.
@@ -43,7 +43,7 @@ The full FFmpeg recipe supports these controls.
 
 Open **Output details** after recording. Each copy has its own measurements. The video average uses video sample bytes and track duration. Its percentage shows how far the average landed above or below the target. A variable bitrate can differ from the target, especially on short clips.
 
-The browser reopens the finished MP4 or MOV before replacing B. It compares dimensions, picture timestamps, the final picture span and, when copying AAC, every packet interval and playback edit. A failed check keeps the previous B. A matching audio clock cannot establish that speech matches lip movement.
+The browser reopens the finished MP4 or MOV before replacing B. It compares dimensions, picture timestamps, the final picture span and, when copying AAC, every packet interval and playback edit. A failed check keeps the previous B. If the player offers a [completed copy](SUPPORT.md#recording-and-playback) after a playback error, save it before closing **Record**. A matching audio clock cannot establish that speech matches lip movement.
 
 For a Mac delivery or an imported movie, check the measured size, average frame rate and audio start and end times. A deliberate import can differ from the controls. The player flags differences and labels external settings unverified. AV1 measurements use the original. HLS and MPEG-TS review measurements cover the MP4 review copy.
 
@@ -69,7 +69,7 @@ On a worker, run `python3 -IB tools/variant-queue.py capabilities` to see the lo
 
 | Where | What works | Boundary |
 | --- | --- | --- |
-| **Record** on the web | Local H.264 MP4 copy. Smaller file, Balanced and Fine detail target 1.5, 4 and 8 Mb/s. Adjust bitrate, size and maximum GOP in Advanced settings. Keep compatible AAC when available. | The browser uses WebCodecs. Device support varies. Browser copies have input limits of 120 s, 3,600 pictures and 256 MiB, with 64 MiB per output. See `lab/videobench/quick-encode.js` and `EXPERIMENTS.md`. |
+| **Record** on the web | Local H.264 MP4 copy. Smaller file, Balanced and Fine detail target 1.5, 4 and 8 Mb/s. Adjust bitrate, size and maximum GOP in Advanced settings. Keep compatible AAC when available. | WebCodecs support varies. Input is limited to 256 MiB and each output to 64 MiB. The current player copies from the start of supported MOV or MP4 files up to 120 seconds or 3,600 pictures, whichever comes first. |
 | **MPEG-TS** | Select a service and video PID. A supported progressive H.264 selection can produce an MP4 copy with one compatible AAC-LC track when its timing agrees. Inspect the original transport separately. | The selected playback track alone cannot reproduce the multiplex. Remuxing for a worker as shown in `INSTALL.md` copies only the selected video. |
 | **Mac and CLI experiments** | Compare one to six variants from a local SDR MP4 or MOV. Set the start and length, reuse a recipe and save results. | The native sweep uses FFmpeg. Its choices differ from browser quick copies. See `desktop/macos/Sources/Experiment.swift`, `desktop/macos/Sources/QuickEncodes.swift`, `tools/framealign-lab` and `tools/encode-variants.py`. |
 | **Workers and archive** | Queue a separate job for each variant on one host. Check finished files with FFprobe and archive completed runs in TapeDeck. | SQLite needs a local filesystem with locking and atomic rename. Use object storage for the archive, never for the active queue. See `tools/VARIANT-QUEUE.md` and `tools/QUEUE-TAPE.md`. |

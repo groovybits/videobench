@@ -1,5 +1,7 @@
 # Perceptual Studio presentation
 
+> **Archive · Suite 0.7** · For Perception Studio 1.0, start with the [operator guide](manual.md), [current installation steps](../../INSTALL.md) or [release roadmap](../../ROADMAP.md).
+
 ## Perceptual Studio
 
 Light, sound, context

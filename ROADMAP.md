@@ -2,7 +2,11 @@
 
 **[Perception Studio 1.0.0](RELEASE-NOTES.md)** brings together VideoBench, TapeDeck, FrameAlign and FFmpeg PHAlign. [Open VideoBench](https://ensomnia.net/lab/videobench/) and try **Test Signals → Quick test card**. Step through a missing picture, compare the two clocks and save the matched pairs as a CSV.
 
-[Downloads](https://ensomnia.net/lab/#downloads) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#after-100)
+[Downloads](https://ensomnia.net/lab/#install) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#after-100)
+
+## Updates since 1.0.0
+
+The [hosted player](https://ensomnia.net/lab/videobench/) is **1.0.4+488c57f3**. It can [record the beginning of a long MOV or MP4](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), check the first picture without starting playback and show pair counts while paused. It also fixes the first tap on **Record** after editing a bitrate. The Linux `edge` image includes these recording changes. The [1.0.0 suite](suite.json), numbered container and command-line packages remain at their release versions.
 
 ## Steps to 1.0.0
 
@@ -27,11 +31,11 @@ Start with the [player guide](PLAYER.md#try-your-first-comparison). For a record
 
 ### Downloads on the Labs homepage
 
-[Downloads](https://ensomnia.net/lab/#downloads) links to the browser player, source ZIP, command-line tools, container setup and the four releases. For Mac build 26.0, [build locally from source](INSTALL.md#build-the-mac-app). Keep the previous app and your saved tape folders until you can reopen each comparison.
+[Downloads](https://ensomnia.net/lab/#install) links to the browser player, source ZIP, command-line tools, container setup and the four releases. The [signed and notarized Mac app](INSTALL.md#install-videobench-on-a-mac) is available for Intel and Apple silicon Macs running macOS 14 or later. Keep the previous app and your saved tape folders until you can reopen each comparison.
 
 ### iPhone and iPad pilot at 1.0.0
 
-The [iOS pilot](desktop/ios/README.md) uses the shared player in iPhone and iPad simulators. Import two clips, compare them, save a tape and reopen it after relaunch. Choose **Save CSV** to open the share sheet. For a phone or tablet, use the [web player](https://ensomnia.net/lab/videobench/).
+The [simulator pilot](desktop/ios/README.md#simulator-smoke-test) checked tape recovery and opening the CSV share sheet. [Perception Studio build 51](STORE-READINESS.md) has since been submitted to Apple and is waiting for review. Use the [web player](https://ensomnia.net/lab/videobench/) or TestFlight if invited.
 
 ## After 1.0.0
 

@@ -1,5 +1,6 @@
 name: Report a VideoBench bug
 description: Tell us what happened so we can reproduce it.
+labels: [bug]
 body:
   - type: markdown
     attributes:
@@ -8,15 +9,15 @@ body:
   - type: input
     id: environment
     attributes:
-      label: Browser or Mac app, OS and player build
-      description: Copy the version beside VideoBench. Tell us whether you opened the hosted player, started a local server or launched the Mac app.
+      label: Platform, OS and VideoBench version
+      description: Copy the version beside VideoBench. For Mac, iPhone or iPad, include the app build if known. For the web, include the browser version and say whether you used the website, a local server or a container.
     validations:
       required: true
   - type: textarea
     id: steps
     attributes:
       label: How can we reproduce it?
-      description: "Which test signal, deck, format and analysis settings did you use? Try Test Signals with the same controls first. Include the last message you saw."
+      description: "Which test signal, deck, format and analysis settings did you use? Try Test Signals with the same controls first. For recording, include the preset, whether B already had a clip and the last step that worked. Remove any private details."
       placeholder: |
         1. Open Test Signals, select Quick test card and run the reel.
         2. On pair 10, turn on Gaps.
