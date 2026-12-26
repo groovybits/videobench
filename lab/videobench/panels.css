@@ -37,3 +37,12 @@
 @media(max-width:760px){.slotgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.scopeBox:first-child{grid-column:span 2}.scopeBox:first-child canvas{max-height:174px;object-fit:contain}#instruments{padding:12px}.rackheading{gap:8px;letter-spacing:.01em;font-size:.67rem}}
 @media(max-width:560px){.keybank .vb-group:not(.soundkeys){display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.vb-group .tv-key{min-height:38px}.vb-group #enlarge{grid-row:1;grid-column:4}.vb-group #speed{grid-row:2;grid-column:1}.vb-group #mode-delta{grid-column:1/-1}.soundkeys .speaker-note{flex-basis:100%;margin:6px 0 0}.slotgrid{grid-template-columns:minmax(0,1fr)}.scopeBox:first-child{grid-column:auto}.rackheading h2{flex-basis:100%}.scopeBox canvas{max-height:196px;object-fit:contain}}
 @media print{#instruments,.keybank{display:none!important}}
+
+/* Inline evidence stays legible at phone width without changing the monitor. */
+#gi-overview #reading-details{margin-top:4px;color:#f0f6f7}
+#reading-details summary{cursor:pointer;min-height:36px;padding:8px 0;color:#9ce8d6;font-weight:650}
+#reading-list article{border-top:1px solid #466168;padding:5px 0 9px}
+#reading-list button{display:block;width:100%;min-height:36px;white-space:normal;text-align:left;background:none;box-shadow:none;border:0;color:#a3f5e1;font:650 .84rem/1.35 system-ui;font-variant-numeric:tabular-nums;padding:4px 0}
+#reading-list button:hover,#reading-list button:focus-visible{text-decoration:underline}
+#gi-overview #reading-list p{display:block;margin:1px 0;color:#e0e9ed;font:400 .84rem/1.46 system-ui}
+#gi-overview #report-writer{margin:6px 5px 0 0;min-height:34px;padding:5px 9px}

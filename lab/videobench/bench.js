@@ -1,6 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio0613';
-import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
+import { mountBrowserModel, measurementRows, describeReading, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio100';
@@ -2089,6 +2089,7 @@ function stopWriting() {
     $('gi-written').hidden=true;
     $('gi-written').textContent='';
     $('gi-overview').querySelector('.gi-sources')?.remove();
+    refreshWriterButton();
 }
 function writerName() {
     if (['ollama','paired-text'].includes($('gi-model').value)) return $('gi-model').selectedOptions[0].textContent;
@@ -2144,7 +2145,8 @@ function playbackProxy(side) {
 }
 function readings() {
     const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]) || playbackProxy(k));
-    return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:desk.timingFinding()?.text};
+    return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:desk.timingFinding()?.text,
+        live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
 }
 // Export allowlisted measurements, never an application snapshot. In particular,
 // file metadata, report IDs, paths, service names and audio samples stay here.
@@ -2504,21 +2506,66 @@ function mountWritingTools() {
 }
 const refreshWritingTools=mountWritingTools();
 const clearExternalReview=mountReview();
+// Preserve focus and the open state while late analyzers append measurements.
+function renderReadings(data) {
+    const list=$('reading-list'), rows=data?measurementRows(data):[];
+    $('reading-details').hidden=!rows.length;
+    const previous=new Map(Array.from(list.children,node=>[node.dataset.reading,node]));
+    for (const row of rows) {
+        let node=previous.get(row.id);
+        if (!node) {
+            node=document.createElement('article');
+            node.dataset.reading=row.id;
+            const open=document.createElement('button');
+            open.type='button';
+            node.append(open,document.createElement('p'));
+            list.append(node);
+        }
+        previous.delete(row.id);
+        const button=node.firstElementChild;
+        const label=row.label+' · '+describeReading(row)+' ↗';
+        if (button.textContent!==label) button.textContent=label;
+        button.setAttribute('aria-controls','bay-'+row.source.tab);
+        button.onclick=()=>openFinding(row.source);
+        const text=row.scope+' · '+row.explanation;
+        if (node.children[1].textContent!==text) node.children[1].textContent=text;
+    }
+    previous.forEach(node=>node.remove());
+}
+function refreshWriterButton() {
+    const key=$('report-writer');
+    key.hidden=$('gi-overview').hidden || !['local','ollama'].includes($('gi-model').value) ||
+        $('prompt-task').value===draftPost || hasLiveInput();
+    key.disabled=!!extraRun || !!guideJob;
+    key.textContent=autoWrite && !autoWrite.done?'Stop summary':
+        $('gi-auto-write').checked?'Refresh summary':'Enable auto-summary';
+    key.title='Write summaries on this device with '+writerName()+'. Change Auto-summary in LLM AI to turn it off.';
+}
+$('report-writer').onclick=event=>{
+    if (!event.isTrusted) return;
+    const stop=autoWrite && !autoWrite.done;
+    stopWriting();
+    $('gi-auto-write').checked=!stop;
+    $('gi-auto-write').dispatchEvent(new Event('change'));
+};
 function updateOverview() {
     updatePromptPreview();
     const data=readings();
     const text=$('gi-review').hidden?'':reportOverview(data);
     $('gi-overview').hidden=!text;
     $('gi-facts').textContent=text;
+    renderReadings(text?data:null);
+    refreshWriterButton();
     if (!text || !['ollama','local'].includes($('gi-model').value) ||
         !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();
     const facts=reportFacts(data);
     if (autoWrite?.result===result && autoWrite?.facts===facts) return;
     stopWriting();
     const job=autoWrite={controller:new AbortController(),facts,result};
+    refreshWriterButton();
     job.timer=setTimeout(async()=>{
         if (autoWrite!==job) return;
-        if (guideJob) {autoWrite=null;return;}
+        if (guideJob) {autoWrite=null;refreshWriterButton();return;}
         const note=$('gi-written');
         note.hidden=false;
         const name=writerName(), style=$('gi-style').selectedOptions[0].textContent;
@@ -2527,6 +2574,7 @@ function updateOverview() {
             ()=>writeReport('',facts,null,job.controller.signal)).catch(()=>null);
         if (autoWrite!==job || job.result!==result || job.controller.signal.aborted) return;
         job.done=true;
+        refreshWriterButton();
         const lead=reportOverview(data);
         const mixed=lead && answer?.startsWith(lead+' ');
         note.textContent=answer?(mixed?'Interpretation by ':'Written by ')+name+' · '+style+' · '+
@@ -2925,6 +2973,7 @@ async function askReport(event) {
         }
     } finally {
         guideJob=null;
+        refreshWriterButton();
         if (!autoWrite && $('gi-auto-write').checked) queueMicrotask(updateOverview);
         $('gi-cancel').hidden=true;
         button.hidden=button.disabled=field.readOnly=$('gi-clear').disabled=false;
@@ -2996,6 +3045,7 @@ $('gi-model').onchange=()=>{
     }
     stopWriting();
     $('gi-auto-write').checked=$('ollama-auto').checked=false;
+    refreshWriterButton();
     $('ollama-auto-option').hidden=mode!=='ollama';
     guideMode();
     guideIdle();
@@ -3169,6 +3219,11 @@ function renderQualityMeans(data) {
 }
 qualityModel.onchange=()=>{ renderQualityMeans(vmaf.summary()); refreshStats(); };
 $('quality-graphs').onclick=()=>openFinding({tab:'vmaf'});
+// A phase transition should update the measured fallback even when a score
+// never arrives. Avoid restarting a model for each progress tick.
+new MutationObserver(()=>{
+    if (!$('gi-overview').hidden) renderReadings(readings());
+}).observe($('vmaf-strip'),{attributes:true,attributeFilter:['hidden','data-state']});
 function reportQuality(data) {
     if (result) refreshStats();
     renderQualityMeans(data);

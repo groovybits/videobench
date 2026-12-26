@@ -408,3 +408,80 @@ export function measuredAnswer(question,data) {
         return 'Relative A/V drift estimate. '+data.timing+' This measures changes in timing between decks, not absolute lip sync.';
     return measuredSummary(question,data);
 }
+
+// Stable, local evidence keys. Never include source names, URLs, captions,
+// clip metadata strings, image data or model-generated numbers in this list.
+export function measurementRows({result:r,quality:q,mux={},timing,scoring,live}={}) {
+    const rows=[];
+    function add(id,label,value,unit,scope,explanation,source,state='measured') {
+        rows.push({id,label,value,unit,scope,explanation,source,state});
+    }
+    const count=n=>Number.isSafeInteger(n) && n>=0;
+    const [a,b]=[0,1].map(i=>r?.sequences?.[i]?.length || 0);
+    const n=r?.pairs?.length;
+    const comparison=a && b && !r.reason && count(n) && n<=Math.min(a,b);
+    const rates=fileRates(r);
+    if (comparison && rates) {
+        const delta=(rates[1]/rates[0]-1)*100, size=(r.metadata[1].bytes/r.metadata[0].bytes-1)*100;
+        const change=d=>Math.abs(d)<0.05?'about the same':Math.abs(d).toFixed(1)+'% '+(d<0?'lower':'higher');
+        if ([delta,size].every(d=>Number.isFinite(d) && Math.abs(d)<1e7))
+            add('file.rate','Bitrate',rates.map(x=>Number(x.toFixed(2))),'kb/s','Whole files',
+                'B’s file size is '+change(size)+' and its average bitrate is '+change(delta)+
+                '. Both include audio and packaging. Check Streams to isolate the video track.',{tab:'streams',anchor:'streams-panel'},'derived');
+    } else if (comparison) {
+        add('file.rate','Bitrate',null,'kb/s','Whole files',
+            'Compare two complete local originals of similar duration with matching pictures to measure savings. A preview or extracted program can change the total.',
+            {tab:'streams',anchor:'streams-panel'},'unavailable');
+    }
+    if (comparison) {
+        const missing=[a-n,b-n],loss=missing.some(Boolean);
+        const skipped=r.metadata?.some(m=>m?.callbackMisses && !m.clockCorrections);
+        add('alignment.preview','Unpaired',missing,'samples','Preview',
+            !n?'No pairs were confirmed. Check the selected content and start times before comparing quality.':
+            !loss?'Every preview sample found a partner. Pixel values can still differ.':
+            skipped?'The browser missed presentation callbacks. Check the decoded files before calling this a dropped frame.':
+            'Only paired samples can contribute to the preview comparison. Check the neighboring pictures for a cut or a cadence change.',
+            loss && n && r.gaps?.length?{tab:'report',anchor:'gap-label'}:{tab:'report',anchor:'report-name'});
+        rows.at(-1).coverage={pairs:n,a,b};
+    }
+    const valid=count(q?.count) && q.count && count(q.referenceCount) && count(q.candidateCount) &&
+        q.count<=Math.min(q.referenceCount,q.candidateCount) && Number.isFinite(q.means?.neg) && Math.abs(q.means.neg)<=100;
+    const target={tab:'vmaf',anchor:'vmaf-overview'};
+    if (valid) {
+        const coverage={pairs:q.count,a:q.referenceCount,b:q.candidateCount};
+        const size=q.scaled && q.target?.length===2 && q.target.every(count)?' Scored at '+q.target.join(' × ')+'.':'';
+        const missing=q.count<q.referenceCount || q.count<q.candidateCount;
+        add('quality.neg','VMAF NEG',Number(q.means.neg.toFixed(2)),'','Scored pairs',
+            (q.hlg?'HLG code values only. This cannot predict HDR viewing quality.':'Higher values indicate closer similarity in this model. Check the worst pair for visible changes.')+
+            size+(missing?' Unpaired pictures are excluded.':''),target);
+        rows.at(-1).coverage=coverage;
+    } else if (comparison) {
+        const state=live?'unavailable':scoring==='busy'?'measuring':scoring==='error'?'stopped':'not run';
+        add('quality.neg','VMAF NEG',null,'','Full files',live?'Finish recording before measuring quality.':
+            state==='measuring'?'Scoring is in progress. Keep this tab visible.':
+            state==='stopped'?'Open VMAF for the reason and retry options. Both decks are unchanged.':
+            'Run VMAF on the finished files before judging picture quality from a smaller file.',{tab:'vmaf'},state);
+    }
+    if (r?.audioTracks?.some(Boolean))
+        add('audio.scanned','Audio',r.audioTracks.slice(0,2).map(Boolean),'','Scanned tracks',
+            'Check the levels on each measured deck. Peak level alone cannot tell you how loud a program sounds.',{tab:'audio',anchor:'audio-panel'});
+    if (timing) add('sync.relative','A/V sync',null,'','Compared audio',
+        'This estimates relative drift between the tapes. It cannot establish absolute lip sync.',{tab:'sync',anchor:'inspect-drift'},'estimated');
+    for (const side of ['a','b']) {
+        const d=mux[side];
+        if (!count(d?.packets) || !d.packets || !Array.isArray(d.errors) || !d.errors.length || !d.errors.every(count)) continue;
+        const errors=d.errors.reduce((x,y)=>x+y,0);
+        if (!count(errors)) continue;
+        add('transport.'+side,'MPEG-TS '+side.toUpperCase(),errors,'mux errors','Packet scan',
+            'Scanned '+d.packets+' packets. '+(errors?'Inspect the affected PIDs. These counts alone cannot establish network loss.':
+                'No mux errors were counted in this scan. Picture and audio quality are separate checks.'),{tab:'ts',side,kind:'mux'});
+    }
+    return rows;
+}
+
+export function describeReading(row) {
+    if (row.value===null) return row.state;
+    const fmt=v=>typeof v==='boolean'?(v?'measured':'unmeasured'):String(v);
+    return (Array.isArray(row.value)?row.value.map((v,i)=>'AB'[i]+' '+fmt(v)).join(' · '):fmt(row.value))+
+        (row.unit?' '+row.unit:'');
+}
