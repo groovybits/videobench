@@ -8,7 +8,7 @@ Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25,
 
 | Platform | Public access | Version and release status |
 | --- | --- | --- |
-| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. See the [build 53 test notes](desktop/ios/README.md#test-120-53). The store submission uses build 51. |
+| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. See the [1.4.0 candidate test notes](desktop/ios/README.md#test-140-56). The store submission uses build 51. |
 | Mac desktop | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.1.0, build 27.0, player `96d8903f`. Supports Intel and Apple silicon on macOS 14 or later. |
 | Mac App Store | [StoreMac checks](desktop/ios/STORE-MAC.md) | 1.2.0 is a draft. Test the sandboxed Mac Catalyst app on Intel and Apple silicon before release. |
 | Mobile app on Mac | [App Store status](https://ensomnia.net/lab/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |

@@ -6,7 +6,11 @@ The public App Store release of **1.0.0 (51)** is pending. Invited testers on iO
 
 When released, this mobile app is also intended for Apple silicon Macs with macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [full Mac app](../macos/README.md).
 
-## Test 1.2.0 (53)
+## Test 1.4.0 (56)
+
+The 1.4.0 candidate combines recording, graph and encoder updates. Confirm build 56 in TestFlight before using these notes. The previous 1.2.0 beta was build 53. On the store apps, REC uses the local media controls. The advanced editor can export FFmpeg commands. The direct Mac download has separate native delivery tools.
+
+Select a reading in the report and follow it across graphs. Zoom into a quiet section and check whether the displayed coverage refers to that window. Ask about a transport error in LLM AI and open the proposed experiment. The selected deck and packet section should agree with the report. Measurements remain available if the writer is unavailable.
 
 Start with **Test Signals → Quick test card**. Then choose a recording from Files or Photos. Open the readout under the tape for video and audio details. Use **REC → From → To** to make one H.264 copy. Try A to B and B to A. Verify the confirmation when replacing the source deck. Save a tape, quit and reopen it, compare again and check **Audio**, **Report** and **Save CSV**. Include the build number and steps in TestFlight feedback. Keep personal clips private.
 

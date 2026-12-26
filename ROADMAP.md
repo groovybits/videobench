@@ -12,21 +12,19 @@ Open the readout below a loaded tape to inspect its stream details. For a fragme
 
 ## In progress and next
 
-Public app updates group tested features into stable minor releases. Nightly builds and web patches can move ahead independently. Reserve **1.2.x** patches for fixes, including urgent repairs. Follow the [release checklist](RELEASE-CHECKLIST.md#stable-app-updates) for each candidate.
+### 1.4.0 · One combined release
 
-| App milestone | Focus | Estimated effort |
+The 1.2 and 1.3 work is included in the 1.4.0 candidate. The [downloads page](https://ensomnia.net/lab/downloads/) lists the versions currently available.
+
+| Area | What to try | What to verify |
 | --- | --- | --- |
-| **1.2.0** | Verify recording routes, stream details and reopening saved comparisons. Target build **53** for TestFlight. Test the direct Mac download separately from the Mac App Store draft. | 3–5 active engineering days |
-| **1.3.0** | Link AI explanations to graph positions, units and score coverage. Keep the measurements usable when AI is unavailable. | 5–8 active engineering days |
-| **1.4.0** | Expand encoding options. Verify software and hardware presets against actual output, including Intel and NVIDIA where available. | 5–10 active engineering days |
+| Recording | Record a copy from either deck. Inspect QuickTime stream details, save a tape and reopen it. | Check the destination, audio after restart, ratings, timeline and export. |
+| Reports | Follow a suggested check to the affected packet or graph. Zoom and change tabs. | Confirm units, coverage and selected time. Keep measurements available if the writer is unavailable. |
+| Encoding | Start with H.264 or configure a file, HLS or transport stream. | Verify the codec, dimensions, timing, color and audio. Distinguish the master from any playback copy. |
 
-Use the first day of 1.2.0 to check the deck controls and stream details against known files. Budget another one to two days for native recording, saving, restoring and exporting. Allow one to two days for upgrades, packaging and regressions. A new platform with unresolved issues can stay in testing while verified channels proceed.
+The iPhone and iPad share an archive. The Mac App Store build uses Catalyst. The direct Mac installer includes additional local tools and has its own signing and notarization steps. The web app serves Android and Windows.
 
-For 1.3.0, each explanation must link to the right evidence and omit unavailable values. For 1.4.0, check codec, dimensions, frame timing, sound and color against the resulting file, then reopen it in the lab.
-
-Each minor version is a release decision for each app. Budget **13–23 active engineering days** across the three milestones, plus a separate stability window of **at least 48 hours** for each. Run at least two test sessions on each affected platform during that window. Platforms can test in parallel. Allow extra time for fixes, retesting, Apple processing and review. Check [distribution status](STORE-READINESS.md) separately for each platform.
-
-**Parallel FFmpeg work.** The [optional filter prototype](https://github.com/groovybits/ffmpeg-phalign/blob/suite-v1.1.0/upstream/README.md) in 1.1.0 buffers both inputs. The experimental rolling window needs more tests for memory, early output, cuts, repeats, rate changes, uneven endings and slow consumers. Compare it with a two-pass file workflow. Keep uncertain pairs out of scoring. Review licensing, portability and cleanup before seeking feedback. App releases can proceed independently of any upstream proposal or acceptance.
+Use [one stability window of at least 48 hours](RELEASE-CHECKLIST.md#stable-app-updates) for this combined candidate, with at least two sessions per affected platform. A changed binary restarts its checks. Track [each channel](STORE-READINESS.md) independently.
 
 ## Road to 1.1.0
 
