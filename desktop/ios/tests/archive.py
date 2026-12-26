@@ -19,8 +19,8 @@ def require(value, reason):
         raise SystemExit("FAIL " + reason)
 
 
-def project():
-    scheme = ElementTree.parse(PROJECT / "xcshareddata/xcschemes" / (SCHEME + ".xcscheme"))
+def project(scheme_name=SCHEME):
+    scheme = ElementTree.parse(PROJECT / "xcshareddata/xcschemes" / (scheme_name + ".xcscheme"))
     entry = scheme.find("./BuildAction/BuildActionEntries/BuildActionEntry[@buildForArchiving='YES']")
     require(entry is not None and scheme.find("./ArchiveAction[@buildConfiguration='Release']") is not None,
             "Shared scheme must archive Release")
@@ -28,7 +28,7 @@ def project():
         "plutil", "-convert", "json", "-o", "-", PROJECT / "project.pbxproj"
     ]))["objects"]
     target = objects[entry.find("BuildableReference").get("BlueprintIdentifier")]
-    require(target["productType"] == "com.apple.product-type.application" and target["name"] == SCHEME,
+    require(target["productType"] == "com.apple.product-type.application" and target["name"] == scheme_name,
             "Shared scheme selects the wrong product")
     phases = [objects[ref] for ref in target["buildPhases"]]
     resources = {objects[objects[ref]["fileRef"]]["path"] for phase in phases
@@ -57,49 +57,73 @@ def project():
     return config, privacy
 
 
-def inspect(archive, config, privacy):
+def inspect(archive, config, privacy, mac=False):
     props = plistlib.loads((archive / "Info.plist").read_bytes())["ApplicationProperties"]
-    require(props["ApplicationPath"] == "Applications/PerceptionStudio.app", "Expected one iOS app archive")
+    product = "Perception Studio" if mac else "PerceptionStudio"
+    require(props["ApplicationPath"] == "Applications/" + product + ".app", "Unexpected app archive")
     app = archive / "Products" / props["ApplicationPath"]
-    info = plistlib.loads((app / "Info.plist").read_bytes())
+    root = app / "Contents" if mac else app
+    resources = root / "Resources" if mac else app
+    info = plistlib.loads((root / "Info.plist").read_bytes())
     for key, setting in (("CFBundleIdentifier", "PRODUCT_BUNDLE_IDENTIFIER"),
                          ("CFBundleVersion", "CURRENT_PROJECT_VERSION"),
                          ("CFBundleShortVersionString", "MARKETING_VERSION")):
         require(info[key] == config[setting], "Unexpected " + key)
-    require(info["CFBundleSupportedPlatforms"] == ["iPhoneOS"] and set(info["UIDeviceFamily"]) == {1, 2},
-            "Expected an iPhone and iPad device archive")
-    require(info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"] == "AppIcon" and
-            (app / "Assets.car").stat().st_size > 0, "Missing compiled app icon")
-    require(plistlib.loads((app / "PrivacyInfo.xcprivacy").read_bytes()) == privacy,
+    if mac:
+        require(info["CFBundleSupportedPlatforms"] == ["MacOSX"] and
+                info["LSApplicationCategoryType"] == "public.app-category.video", "Expected a Mac video app")
+        require(info["CFBundleIconName"] == "AppIcon" and (resources / "AppIcon.icns").stat().st_size > 0,
+                "Missing Mac icon")
+        binary = root / "MacOS" / info["CFBundleExecutable"]
+        require(list(binary.parent.iterdir()) == [binary], "Unexpected helper executable")
+        arches = ["arm64", "x86_64"]
+    else:
+        require(info["CFBundleSupportedPlatforms"] == ["iPhoneOS"] and set(info["UIDeviceFamily"]) == {1, 2},
+                "Expected an iPhone and iPad device archive")
+        require(info["CFBundleIcons"]["CFBundlePrimaryIcon"]["CFBundleIconName"] == "AppIcon",
+                "Missing iOS app icon")
+        binary = app / info["CFBundleExecutable"]
+        arches = ["arm64"]
+    require((resources / "Assets.car").stat().st_size > 0, "Missing compiled app artwork")
+    require(plistlib.loads((resources / "PrivacyInfo.xcprivacy").read_bytes()) == privacy,
             "Bundled privacy manifest differs")
-    binary = app / info["CFBundleExecutable"]
-    subprocess.run(["xcrun", "lipo", binary, "-verify_arch", "arm64"], check=True)
-    require(b"StudioSmoke-" not in binary.read_bytes(), "Simulator actions in device executable")
+    for arch in arches:
+        subprocess.run(["xcrun", "lipo", binary, "-verify_arch", arch], check=True)
+    require(b"StudioSmoke-" not in binary.read_bytes(), "Smoke actions in release executable")
     subprocess.run(["/usr/bin/python3", "-IB", IOS.parent / "macos/scripts/stage-assets.py",
-                    "--check", app], check=True)
-    print("PASS arm64 iOS archive, application identity, icon, privacy manifest and shared player")
+                    "--check", resources], check=True)
+    print("PASS", *arches, "archive, application identity, icon, privacy manifest and shared player")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mac", action="store_true", help="Inspect the sandboxed Mac Catalyst app")
     options = parser.add_mutually_exclusive_group()
-    options.add_argument("--project-only", action="store_true", help="Validate sources without an iOS SDK")
+    options.add_argument("--project-only", action="store_true", help="Validate project and scheme only")
     options.add_argument("--check", type=Path, metavar="ARCHIVE", help="Inspect an existing .xcarchive")
     args = parser.parse_args()
-    config, privacy = project()
+    scheme = "StoreMac" if args.mac else SCHEME
+    destination = "generic/platform=macOS,variant=Mac Catalyst" if args.mac else "generic/platform=iOS"
+    config, privacy = project(scheme)
+    if args.mac:
+        flags = plistlib.loads((IOS / "StoreMac.entitlements").read_bytes())
+        expected = {"app-sandbox", "network.client", "network.server", "device.camera",
+                    "device.audio-input", "files.user-selected.read-write"}
+        require(flags == {"com.apple.security." + name: True for name in expected},
+                "Review the Mac sandbox entitlements")
     if args.project_only:
         return
     if args.check:
-        inspect(args.check, config, privacy)
+        inspect(args.check, config, privacy, args.mac)
         return
     with tempfile.TemporaryDirectory(prefix="studio-archive-") as tmp:
-        archive = Path(tmp).resolve() / (SCHEME + ".xcarchive")
+        archive = Path(tmp).resolve() / (scheme + ".xcarchive")
         subprocess.run([
-            "xcodebuild", "-project", PROJECT, "-scheme", SCHEME, "-configuration", "Release",
-            "-destination", "generic/platform=iOS", "-derivedDataPath", archive.parent / "DerivedData",
+            "xcodebuild", "-project", PROJECT, "-scheme", scheme, "-configuration", "Release",
+            "-destination", destination, "-derivedDataPath", archive.parent / "DerivedData",
             "-archivePath", archive, "CODE_SIGNING_ALLOWED=NO", "archive"
         ], check=True, timeout=600)
-        inspect(archive, config, privacy)
+        inspect(archive, config, privacy, args.mac)
 
 
 if __name__ == "__main__":

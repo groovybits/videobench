@@ -1,15 +1,29 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-#if DEBUG && targetEnvironment(simulator) && STUDIO_SIMULATOR_SMOKE
+#if DEBUG && ((targetEnvironment(simulator) && STUDIO_SIMULATOR_SMOKE) || (targetEnvironment(macCatalyst) && STUDIO_MAC_SMOKE))
 import UIKit
 import WebKit
 
-// Only the dedicated simulator build accepts these fixed test cases.
+#if targetEnvironment(macCatalyst)
+private final class SmokeProgress: NSObject, WKScriptMessageHandler {
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let stage = message.body as? String { print("Test stage", stage) }
+    }
+}
+#endif
+
+// Only dedicated test builds accept these fixed cases.
 // No script, URL or filename is taken from the command line or web content.
 extension BenchController {
     @objc func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let arguments = ProcessInfo.processInfo.arguments
         guard let phase = ["card", "save", "reopen"].first(where: { arguments.contains("StudioSmoke-" + $0) }),
               webView.url?.host == "127.0.0.1" else { return }
+        #if targetEnvironment(macCatalyst)
+        guard Bundle.main.bundleIdentifier?.hasPrefix("net.ensomnia.videobench.sandbox-test.") == true else { return }
+        let messages = webView.configuration.userContentController
+        messages.removeScriptMessageHandler(forName: "smokeProgress")
+        messages.add(SmokeProgress(), name: "smokeProgress")
+        #endif
         let marker = URL.cachesDirectory.appendingPathComponent("StudioSmoke-" + phase)
         webView.callAsyncJavaScript("""
             const el = id => document.getElementById(id);
@@ -17,7 +31,12 @@ extension BenchController {
             const name = 'Pulse.mp4';
             const card = () => [...el('local-tapes').querySelectorAll('article')]
                 .find(row => row.querySelector('strong')?.textContent === title);
-            let stage = 'start player';
+            let stage;
+            function step(next) {
+                stage = next;
+                window.webkit?.messageHandlers?.smokeProgress?.postMessage(next);
+            }
+            step('start player');
             async function waitFor(test, timeout = 20000) {
                 const limit = Date.now() + timeout;
                 while (!test()) {
@@ -35,7 +54,7 @@ extension BenchController {
                 await waitFor(() => el('show-tapes')?.onclick && !el('show-tapes').disabled);
                 if (phase === 'card') {
                     // Follow the first-run walkthrough on an empty library.
-                    stage = 'run the bundled Quick test card';
+                    step('run the bundled Quick test card');
                     el('show-signals').click();
                     await waitFor(() => el('tape-window').open && !el('demo-kind').disabled);
                     el('demo-kind').value = 'card';
@@ -43,7 +62,7 @@ extension BenchController {
                     el('demo-run').click();
                     await waitFor(() => el('position').textContent.trim() === 'Pair 10 / 23' &&
                         !el('graphs-open').disabled && !document.querySelector('dialog[open]'));
-                    stage = 'show the picture monitor and scopes';
+                    step('show the picture monitor and scopes');
                     el('tab-scopes').click();
                     await waitFor(() => el('bay-scopes').getClientRects().length > 0);
                     await document.fonts.ready;
@@ -56,49 +75,71 @@ extension BenchController {
                     return 'PASS';
                 }
                 el('auto-preview').checked = false;
-                stage = 'read bundled Pulse';
+                step('read bundled Pulse');
                 const signal = await import(new URL('demo-pulse-master.js', location.href).href);
                 const bytes = Uint8Array.from(atob(signal.default), ch => ch.charCodeAt(0));
                 if (!bytes.length) throw new Error();
                 if (phase === 'save') {
-                    stage = 'load deck A';
+                    step('load deck A');
                     load('a', bytes, name);
                     await waitFor(() => el('name-a').textContent === name && !el('show-tapes').disabled);
                     el('start-a').value = '0.5';
                     el('show-tapes').click();
-                    stage = 'save tape';
+                    step('save tape');
                     el('tape-title').value = title;
                     el('save-tape').click();
                     await waitFor(() => card() && !el('save-tape').disabled);
                 } else {
-                    stage = 'find saved tape after relaunch';
+                    step('find saved tape after relaunch');
                     el('show-tapes').click();
                     await waitFor(card);
-                    stage = 'load tape and restore cue';
+                    step('load tape and restore cue');
                     const row = card();
                     const id = row.querySelector('a[href^="#saved-"]').hash.slice('#saved-'.length);
                     [...row.querySelectorAll('button')].find(b => b.textContent === 'Load').click();
                     await waitFor(() => !el('tape-window').open && el('name-a').textContent === name &&
                         el('start-a').valueAsNumber === 0.5);
-                    stage = 'verify saved media bytes';
+                    step('verify saved media bytes');
                     const store = await import(new URL('result-store.js', location.href).href);
                     const media = await store.loadTapeMedia(id);
                     const saved = new Uint8Array(await media.a.arrayBuffer());
                     if (saved.length !== bytes.length || !bytes.every((v,i) => v === saved[i])) throw new Error();
 
-                    stage = 'import second Pulse recording';
+                    step('import second Pulse recording');
                     const other = await import(new URL('demo-pulse.js', location.href).href);
                     load('b', Uint8Array.from(atob(other.default), ch => ch.charCodeAt(0)), 'Swap.mp4');
                     await waitFor(() => el('name-b').textContent === 'Swap.mp4' && !el('compare').disabled);
                     el('start-b').value = '0.5';
                     el('span').value = '1.5';
-                    stage = 'compare the two Pulse clips';
+                    step('compare the two Pulse clips');
+                    let audioContexts = 0;
+                    if (window.webkit?.messageHandlers?.smokeProgress) {
+                        if (!window.webkit.messageHandlers.videoBenchAAC) throw new Error();
+                        // A saved file should measure without a playback device.
+                        const OriginalContext = window.AudioContext;
+                        window.AudioContext = class extends OriginalContext {
+                            constructor(...options) { super(...options); audioContexts++; }
+                        };
+                    }
                     el('compare').click();
                     await waitFor(() => !el('download').disabled && !el('compare').disabled, 60000);
                     const pairs = Number(el('count').textContent);
                     if (!Number.isInteger(pairs) || pairs < 2) throw new Error();
-                    stage = 'request pairs CSV';
+                    if (window.webkit?.messageHandlers?.smokeProgress) {
+                        step('measure both audio tracks');
+                        await waitFor(() => el('report-sound').textContent.includes('Audio measured · A + B'), 20000);
+                        if (audioContexts !== 0) throw new Error();
+                        for (const side of [0,1]) {
+                            const levels = el('audio-panel').querySelector('.side-'+side+' [data-analysis-view="Levels"]');
+                            const fields = [...levels.querySelectorAll('dd')].map(x => parseFloat(x.textContent));
+                            const [peak,rms,hz,channels] = fields;
+                            if (![peak,rms].every(Number.isFinite) || rms < -65 || peak < rms ||
+                                hz !== 48000 || channels !== 2 || fields[7] !== 1.5) throw new Error();
+                        }
+                    }
+                    step('request pairs CSV');
                     el('download').click();
+                    step('wait for CSV export');
                     return 'pairs:' + pairs;
                 }
                 return 'PASS';
@@ -123,7 +164,12 @@ extension BenchController {
     // Check the exact file handed to UIKit. Leave all destinations untouched.
     private func checkReport(_ pairs: Int) async -> String {
         for _ in 0..<150 {
-            if let sheet = presentedViewController as? UIActivityViewController,
+            #if targetEnvironment(macCatalyst)
+            let active = presentedViewController as? UIDocumentPickerViewController
+            #else
+            let active = presentedViewController as? UIActivityViewController
+            #endif
+            if let sheet = active,
                sheet.viewIfLoaded?.window != nil, !sheet.isBeingPresented, let reportURL {
                 guard reportURL.lastPathComponent == "videobench-pairs.csv",
                       let csv = try? String(contentsOf: reportURL, encoding: .utf8)
@@ -142,7 +188,7 @@ extension BenchController {
             }
             try? await Task.sleep(for: .milliseconds(100))
         }
-        return "Share sheet did not appear"
+        return "Export sheet did not appear"
     }
 }
 #endif

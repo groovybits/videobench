@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import assert from 'node:assert/strict';
-import {createMeter, analyzeAudio} from '../../lab/videobench/audio-meter.js';
+import {createMeter, analyzeAudio, measurePackets} from '../../lab/videobench/audio-meter.js';
 
 const close = (v, expected) => assert.ok(Math.abs(v - expected) < 1e-6, `${v} vs ${expected}`);
 const plane = (count, value = 0) => new Float32Array(count).fill(value);
@@ -99,3 +99,35 @@ await assert.rejects(analyzeAudio(new Blob()), /valid start/);
 await assert.rejects(analyzeAudio(new Blob(['x']), {start:-1}), /valid start/);
 await assert.rejects(analyzeAudio(new Blob(['x']), {signal:AbortSignal.abort()}), {name:'AbortError'});
 console.log('Audio meter passed precision, block boundaries, silence, peaks, correlation, and bounds.');
+
+// Model a clip with priming, an unaligned cue and three decoder batches.
+// A deterministic ramp makes copied preroll or a one-sample offset visible.
+{
+    const hz=48000, channels=2, size=160, lead=1024;
+    const track={hz,channels,movieHz:hz,span:size*1024-lead,duration:size*1024,edit:{start:lead},
+        sizes:Array(size).fill(2),bytes:Uint8Array.from({length:size*2},(_,i)=>Math.floor(i/2))};
+    const options={start:.251,duration:3,signal:new AbortController().signal};
+    const ramp=(first,n,side)=>Float32Array.from({length:n},(_,i)=>((first+i)%157-78)/(side?256:128));
+    const batches=[];
+    const decode=({rate,channels,sizes,bytes})=>{
+        const packets=Buffer.from(bytes,'base64'), first=packets[0];
+        assert.equal(rate,hz);
+        assert.equal(channels,2);
+        assert.ok(sizes.length<=64);
+        assert.equal(packets.length,sizes.length*2);
+        batches.push([first,sizes.length]);
+        return [0,1].map(k=>Buffer.from(ramp(first*1024,sizes.length*1024,k).buffer).toString('base64'));
+    };
+    const actual=await measurePackets(track,options,decode);
+    const expected=createMeter(hz,options.duration);
+    expected.push([0,1].map(k=>ramp(lead+Math.round(options.start*hz),options.duration*hz,k)));
+    assert.deepEqual(actual,{...expected.result(),start:options.start});
+    assert.deepEqual(batches,[[4,64],[60,64],[116,38]]);
+    await assert.rejects(measurePackets(track,options,()=>['','']),/AAC interval/);
+    const ctl=new AbortController();
+    await assert.rejects(measurePackets(track,{...options,signal:ctl.signal},payload=>{
+        ctl.abort();
+        return decode(payload);
+    }),{name:'AbortError'});
+    console.log('PASS AAC edit, cue, sample-exact batch boundaries, invalid PCM and cancellation');
+}

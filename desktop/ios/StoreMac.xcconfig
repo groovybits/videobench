@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+#include "Studio.xcconfig"
+
+// Same App Store product as iOS, only this target is a Mac Catalyst build.
+SUPPORTED_PLATFORMS = macosx
+SUPPORTS_MACCATALYST = YES
+DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO
+SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO
+TARGETED_DEVICE_FAMILY = 2
+MACOSX_DEPLOYMENT_TARGET = 15.0
+PRODUCT_NAME = Perception Studio
+INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.video
+CODE_SIGN_ENTITLEMENTS = StoreMac.entitlements
+ENABLE_APP_SANDBOX = YES
+ENABLE_HARDENED_RUNTIME = YES

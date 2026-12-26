@@ -1037,21 +1037,41 @@ export function programAudioTrack(audio,clock) {
         videoSpan:clock.ticks,runs:[sizes.length,1024]};
 }
 
+// Reuse the validated edit list and sample bounds for the embedded Mac
+// meter. Never select an arbitrary audio track from a transport multiplex.
+export async function meterAAC(file, end, signal, program, info) {
+    if (!Number.isFinite(end) || end<=0) return null;
+    if (program?.file===file) return selectedAudio(program,info,signal);
+    if (info?.ts || end>120) return null;
+    const clock={hz:1000000,ticks:Math.round(end*1e6),trim:true};
+    try {
+        return await audioTrack(file,signal,clock,true);
+    } catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof RangeError) return null;
+        throw error;
+    }
+}
+
 // A TS can play in a media element but stall Web Audio when connected to
 // a worklet. Give the same meter a local AAC copy on the selected picture
 // clock. Unsupported programs retain the browser's original playback path.
-export async function transportAudioPreview({file,program,pid},{originUs,duration},signal) {
+export async function transportAudioPreview(program,info,signal) {
+    const track=await selectedAudio(program,info,signal);
+    return track?mux({},{hz:track.movieHz,ticks:track.videoSpan},null,null,null,0,track):program.file;
+}
+
+async function selectedAudio({file,program,pid},{originUs,duration},signal) {
     const ticks=Math.round(duration*1e6);
-    if (!Number.isSafeInteger(originUs) || !Number.isSafeInteger(ticks) || ticks<1 || ticks>300000000) return file;
+    if (!Number.isSafeInteger(originUs) || !Number.isSafeInteger(ticks) || ticks<1 || ticks>300000000) return null;
     const clock={hz:1000000,ticks,originUs};
     const {readTransportAAC}=await import('./transport-picture.js?v=studio074');
     try {
         const aac=await readTransportAAC(file,program,pid,signal);
-        const track=programAudioTrack(aac,clock);
-        return mux({},clock,null,null,null,0,track);
+        return programAudioTrack(aac,clock);
     } catch (error) {
         signal?.throwIfAborted();
-        if (error.name==='TransportAudioError' || error instanceof RangeError) return file;
+        if (error.name==='TransportAudioError' || error instanceof RangeError) return null;
         throw error;
     }
 }

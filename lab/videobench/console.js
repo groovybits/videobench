@@ -1,7 +1,7 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
 import {mountCadence,readout} from './cadence.js?v=studio079';
 export {readout};
-import {analyzeAudio,createMeter} from './audio-meter.js?v=studio074';
+import {analyzeAudio,createMeter,measurePackets} from './audio-meter.js?v=studio074';
 import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio110';
 
 const get = id => document.getElementById(id);
@@ -640,13 +640,14 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
     }));
     // WebKit requires resume() in the original user gesture, before picture
     // analysis yields. Share one silent context only for this run's two scans.
+    const packetDecoder=globalThis.webkit?.messageHandlers?.videoBenchAAC;
     let audioContext=null, audioReady=null;
     function releaseAudio() {
         audioContext?.close().catch(()=>{});
         audioContext=audioReady=null;
     }
     function prepareAudio() {
-        if (audioContext || !globalThis.AudioContext || !globalThis.AudioWorkletNode) return;
+        if (packetDecoder || audioContext || !globalThis.AudioContext || !globalThis.AudioWorkletNode) return;
         try {
             audioContext=new AudioContext();
             audioReady=audioContext.resume().catch(()=>{});
@@ -770,7 +771,7 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
             const card=add(grid,'article','meter side-'+i);
             const top=add(card,'div','meter-top');
             const tone=result.tones?.[i];
-            const title=tone?'Demo tone · '+tone.frequency+' Hz':'Browser audio';
+            const title=tone?'Demo tone · '+tone.frequency+' Hz':packetDecoder?'Local audio':'Browser audio';
             add(top,'h3','','Deck '+letter(i)+' · '+title);
             if (tone) {
                 const meter=createMeter(tone.sampleRate,tone.samples.length/tone.sampleRate);
@@ -821,14 +822,27 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
                             hint.textContent='Measuring '+elapsed.toFixed(1)+' / '+total.toFixed(1)+' s…';
                         }
                     };
-                    let input=file;
-                    if (copyAAC) {
+                    const options={start,duration,signal:controller.signal,progress};
+                    let input=file, data;
+                    if (packetDecoder && file instanceof Blob) {
+                        const {meterAAC}=await import('./quick-encode.js?v=studio112');
+                        const packets=await meterAAC(file,start+duration,controller.signal,program,info);
+                        if (packets && !packets.edit?.delay) {
+                            data=await measurePackets(packets,options,batch=>packetDecoder.postMessage(batch));
+                        }
+                    }
+                    // When AAC is unavailable, let the operator start the
+                    // playback meter. Never stall automatic comparison on an
+                    // output-device request in the sandboxed Mac app.
+                    if (packetDecoder && !data && automatic===true)
+                        throw new Error('No compatible AAC interval. Choose Measure '+letter(i)+' to try playback audio.');
+                    if (!data && copyAAC) {
                         // Activate in the manual gesture, before parsing the TS.
                         if (automatic!==true) prepareAudio();
                         const {transportAudioPreview}=await import('./quick-encode.js?v=studio112');
                         input=await transportAudioPreview(program,info,controller.signal);
                     }
-                    const data=await analyzeAudio(input,{start,duration,signal:controller.signal,progress,
+                    data??=await analyzeAudio(input,{...options,
                         context:automatic===true || copyAAC ? audioContext : null});
                     if (task!==controller) return;
                     tracks[i]=data;

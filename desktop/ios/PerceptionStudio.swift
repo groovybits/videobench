@@ -23,6 +23,9 @@ private struct PhoneBench: UIViewControllerRepresentable {
 final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var server: StaticServer?
     private var player: WKWebView?
+    #if targetEnvironment(macCatalyst)
+    private let packets = AudioBridge()
+    #endif
     private let notes = NoteBridge()
     private var reportDownload: WKDownload?
     private var pendingExport: PlayerExport?
@@ -44,6 +47,12 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             configuration.allowsInlineMediaPlayback = true
             configuration.allowsAirPlayForMediaPlayback = false
             configuration.mediaTypesRequiringUserActionForPlayback = []
+            #if targetEnvironment(macCatalyst)
+            // Match the desktop player. A file comparison can keep running
+            // without audio or visible playback while the user changes windows.
+            configuration.preferences.inactiveSchedulingPolicy = .none
+            configuration.userContentController.addScriptMessageHandler(packets, contentWorld: .page, name: "videoBenchAAC")
+            #endif
             configuration.preferences.isElementFullscreenEnabled = true
             configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
             configuration.userContentController.addScriptMessageHandler(notes, contentWorld: .page, name: "videoBenchNotes")
@@ -51,6 +60,10 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             self.player = player
             notes.server = server
             notes.player = player
+            #if targetEnvironment(macCatalyst)
+            packets.player = player
+            packets.server = server
+            #endif
             player.navigationDelegate = self
             player.uiDelegate = self
             player.isOpaque = false
@@ -79,6 +92,11 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
         reportDownload?.cancel(nil)
         clearReport()
         notes.cancel()
+        #if targetEnvironment(macCatalyst)
+        packets.player = nil
+        packets.server = nil
+        player?.configuration.userContentController.removeScriptMessageHandler(forName: "videoBenchAAC", contentWorld: .page)
+        #endif
         player?.navigationDelegate = nil
         player?.uiDelegate = nil
         player?.configuration.userContentController.removeScriptMessageHandler(forName: "videoBenchNotes", contentWorld: .page)
@@ -189,6 +207,11 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             reportFailed()
             return
         }
+        #if targetEnvironment(macCatalyst)
+        let panel = UIDocumentPickerViewController(forExporting: [reportURL], asCopy: true)
+        panel.delegate = self
+        present(panel, animated: true)
+        #else
         let sheet = UIActivityViewController(activityItems: [reportURL], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY,
@@ -199,6 +222,7 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             if error != nil { self.showExportError("Choose Save to Files or try another destination.") }
         }
         present(sheet, animated: true)
+        #endif
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
@@ -278,3 +302,45 @@ private final class NoteBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 }
+
+#if targetEnvironment(macCatalyst)
+// Only the local main frame can ask for a single bounded AAC batch.
+// The decoder has no file, microphone, playback or model access.
+@MainActor
+private final class AudioBridge: NSObject, WKScriptMessageHandlerWithReply {
+    weak var player: WKWebView?
+    weak var server: StaticServer?
+    private var busy = false
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler reply: @escaping (Any?, String?) -> Void) {
+        guard !busy, let player, let server, player === message.webView, message.frameInfo.isMainFrame,
+              let origin = message.frameInfo.request.url, let current = player.url,
+              server.localPath(origin) == "lab/videobench/index.html",
+              server.localPath(current) == "lab/videobench/index.html",
+              let batch = message.body as? [String: Any]
+        else { reply(nil, "Audio decoder unavailable"); return }
+        busy = true
+        Task { [weak self, weak player] in
+            let planes = await Task.detached(priority: .userInitiated) { PacketAudio.decode(batch) }.value
+            self?.busy = false
+            guard let player, self?.player === player, player.url == current, let planes else {
+                reply(nil, "Could not decode this AAC audio.")
+                return
+            }
+            reply(planes, nil)
+        }
+    }
+}
+
+// Export a copy through the system panel. The temporary file must outlive the panel.
+extension BenchController: UIDocumentPickerDelegate {
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        clearReport()
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        clearReport()
+    }
+}
+#endif

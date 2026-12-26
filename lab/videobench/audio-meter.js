@@ -90,6 +90,47 @@ export function createMeter(sampleRate, duration = DEFAULT_SECONDS) {
     return {push, result};
 }
 
+// Each request is independent. Decode up to eight preceding AAC-LC packets
+// again to prime the decoder, then count only the selected source samples.
+export async function measurePackets(track,{start,duration,signal,progress},decode) {
+    const {hz,channels,sizes,bytes,edit}=track;
+    const first=Math.round(start*hz)+(edit?.start??0);
+    const count=Math.floor(duration*hz);
+    const end=first+count;
+    const unavailable=()=>new Error('Could not measure the selected AAC interval.');
+    if (edit?.delay || !Number.isSafeInteger(first) || first<0 || count<1 ||
+        end>sizes.length*1024 || end>track.duration+1 ||
+        first-(edit?.start??0)+count>Math.round(track.span*hz/track.movieHz)+1) throw unavailable();
+    const meter=createMeter(hz,duration);
+    const offsets=new Uint32Array(sizes.length+1);
+    for (let i=0;i<sizes.length;++i) offsets[i+1]=offsets[i]+sizes[i];
+    if (offsets.at(-1)!==bytes.length) throw unavailable();
+    for (let cursor=first;cursor<end;) {
+        signal.throwIfAborted();
+        const from=Math.max(0,Math.floor(cursor/1024)-8);
+        const to=Math.min(Math.ceil(end/1024),from+64);
+        const last=Math.min(end,to*1024);
+        let data='';
+        for (let i=offsets[from];i<offsets[to];i+=8192)
+            data+=String.fromCharCode(...bytes.subarray(i,Math.min(i+8192,offsets[to])));
+        const planes=await decode({rate:hz,channels,sizes:sizes.slice(from,to),bytes:btoa(data)});
+        signal.throwIfAborted();
+        if (!Array.isArray(planes) || planes.length!==channels) throw unavailable();
+        meter.push(planes.map(encoded=>{
+            const raw=atob(encoded);
+            if (raw.length!==(to-from)*4096) throw unavailable();
+            const buffer=new Uint8Array(raw.length);
+            for (let i=0;i<raw.length;i++) buffer[i]=raw.charCodeAt(i);
+            return new Float32Array(buffer.buffer,(cursor-from*1024)*4,last-cursor);
+        }));
+        cursor=last;
+        progress?.((cursor-first)/hz,duration);
+    }
+    const levels=meter.result();
+    if (levels?.frames!==count) throw unavailable();
+    return {...levels,start};
+}
+
 // The same static module runs in a worklet. The output remains zero. Only
 // summaries cross the port, never raw audio or file information.
 if (typeof AudioWorkletProcessor !== 'undefined') {

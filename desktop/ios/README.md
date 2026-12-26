@@ -2,9 +2,13 @@
 
 **[Open the web player](https://ensomnia.net/lab/videobench/)** · [App Store status](https://ensomnia.net/lab/#apple-store) · [Compare features by device](../../PLAYER.md#what-can-i-do-on-this-device)
 
-The public App Store release of **1.0.0 (51)** is pending. Invited testers on iOS or iPadOS 18 or later can open their invitation in **TestFlight**, accept it and install **Perception Studio 1.1.0 (52)**. Check the version in TestFlight before reporting a problem.
+The public App Store release of **1.0.0 (51)** is pending. Invited testers on iOS or iPadOS 18 or later can open their invitation in **TestFlight**, accept it and install the newest available **Perception Studio** build. Check the version in TestFlight before reporting a problem.
 
 When released, this mobile app is also intended for Apple silicon Macs with macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [full Mac app](../macos/README.md).
+
+## Test 1.2.0 (53)
+
+Start with **Test Signals → Quick test card**. Then choose a recording from Files or Photos. Open the readout under the tape for video and audio details. Use **REC → From → To** to make one H.264 copy. Try A to B and B to A. Verify the confirmation when replacing the source deck. Save a tape, quit and reopen it, compare again and check **Audio**, **Report** and **Save CSV**. Include the build number and steps in TestFlight feedback. Keep personal clips private.
 
 ## Compare a recording
 
@@ -37,6 +41,8 @@ The app stores a loopback port and a WebKit profile identifier in its Applicatio
 If the address is busy, close any other local server using it or wait a minute, then tap the retry message. VideoBench leaves the library alone and will only open its own listener. If the saved settings cannot be read, keep the app installed and restart the device. Deleting the app can remove the library.
 
 ## Build
+
+The separate [StoreMac scheme and checks](STORE-MAC.md) cover the Mac App Store candidate. Both Apple targets share a marketing version and build number in `Studio.xcconfig`. The web player has an independent patch version.
 
 Open `desktop/ios/PerceptionStudio.xcodeproj` in Xcode 26 or later and select an installed iOS simulator. For an unsigned build from the repository root, run
 
