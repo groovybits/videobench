@@ -7846,8 +7846,29 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B')
 // The delivery editor and the Mac runner both use the same, typed FFmpeg plan.
 // Arbitrary edits to the displayed command never cross the native bridge.
 function mountBroadcastEncoder({node,button,field,select,number,container,output,getSource,run,done,showPlan,checkPlan,refresh,guideTarget}) {
-    const route=node('p','delivery-route',desktop?'Record to B for comparison or save the full output to a folder.':
-        'Record H.264 in MP4 or MOV at source timing. Use FFmpeg for other codecs, frame rates or audio conversion.');
+    const route=node('p','delivery-route');
+    route.id='delivery-reopen';
+    route.setAttribute('role','status');
+    // Describe this editor's output, independently of the Mac review copy.
+    function reopenHint(plan) {
+        if (edited) return 'Select Restore command to see how to reopen the planned output.';
+        if (!plan) return 'Correct the settings below to see how to reopen your output.';
+        if (plan.container==='hls') {
+            if (plan.codec==='h264') return 'Keep output.m3u8 with its .ts segments. Load a URL requires fMP4 for HLS. '+
+                'Inspect one local segment up to 256 MiB in MPEG-TS using Scan A or Scan B on an empty deck.';
+            return 'Load a URL samples one 1–4 s fMP4 segment over public HTTPS with CORS. Keep the init file and segments on one origin. '+
+                'URL preview needs HEVC support and allows up to 1080p and 20 MiB.'+
+                (+plan.segment>4?' A '+plan.segment+' s target may leave no eligible segment. Try 2 s.':'');
+        }
+        if (plan.container==='ts') return 'Inspect output.ts up to 256 MiB in MPEG-TS using Scan A or Scan B on an empty deck. '+
+            'Keep the TS for program and PID details.';
+        if (plan.container==='mxf') return 'Use a compatible player for output.mxf. This editor cannot send MXF directly to B. '+
+            'Make a separate H.264 MP4 for B.';
+        if (plan.container==='mov' && plan.codec==='prores') return 'Open the MOV on a deck and select Stream info to inspect its headers. '+
+            'Playback requires ProRes support.';
+        return desktop?'Record to B for comparison or save the full output to a folder.':
+            'Record H.264 in MP4 or MOV at source timing. Use FFmpeg for other codecs, frame rates or audio conversion.';
+    }
     const fields=node('div','delivery-fields'), profiles=node('div','delivery-top');
     const browserAVC=desktop?{}:{fps:'source',bframes:'0'};
     const presets=[
@@ -7871,6 +7892,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     ];
     const choose=select(profiles,'Delivery preset',presets.map(([text],i)=>[String(i),text]));
     choose.id='delivery-preset';
+    choose.setAttribute('aria-describedby',route.id);
     // No selected preset until an explicit choice. Selecting the first one
     // must dispatch change too, even on a fresh tape.
     const placeholder=new Option('Choose a preset…','');
@@ -8337,6 +8359,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     }
     function sync() {
         dock.hidden=output.hidden;
+        const hint=reopenHint(active);
+        if (route.textContent!==hint) route.textContent=hint;
         checkTake(!desktop && deviceTakes.has(localFiles.a) && localFiles.a.type==='video/mp4'?localFiles.a:null);
         reviewOption.hidden=!!desktop || active?.container!=='ts' || !!deliveryToBReason(active);
         reviewTS.disabled=edited;
