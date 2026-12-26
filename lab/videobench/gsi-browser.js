@@ -19,10 +19,10 @@ const packetTail=d=>Number.isSafeInteger(d?.tail) && d.tail>0 && d.tail<188?d.ta
 
 // Keep the first peak on ties, as packetFinding does when the reader
 // opens the graph. Sections count packets in file order, never seconds.
-function packetScan(d) {
+export function packetScan(d) {
     if (!Number.isSafeInteger(d?.packets) || d.packets<=0) return null;
     const bins=d.errors;
-    const unknown={errors:null,check:''};
+    const tail=packetTail(d),unknown={errors:null,check:'',tail};
     if (!Array.isArray(bins) || !bins.length) return unknown;
     let errors=0,peak=0,section=0;
     for (const [i,n] of bins.entries()) {
@@ -32,7 +32,7 @@ function packetScan(d) {
     }
     const check=peak?' Check packet section '+section+' of '+bins.length+
         (errors===1?'.':' ('+peak+' of '+muxErrors(errors)+').'):'';
-    return {errors,check};
+    return {errors,check,tail};
 }
 
 // A request for the whole report has no single most relevant finding.
@@ -81,7 +81,7 @@ export function measuredSummary(question,{result,quality:q,mux={}}) {
     for (const side of ['a','b']) {
         const d=mux[side],scan=packetScan(d);
         if (!scan) continue;
-        const {errors,check}=scan,tail=packetTail(d);
+        const {errors,check,tail}=scan;
         lines.push('TS '+side.toUpperCase()+' · '+d.packets+' packets'+
             (errors===null?'':' · '+muxErrors(errors))+transportCounts(d)+
             (tail?' · '+trailingBytes(tail):'')+'.'+check);
@@ -349,7 +349,7 @@ export function reportOverview({result:r,quality:q,mux,timing}={}) {
     for (const side of ['a','b']) {
         const stream=mux?.[side],scan=packetScan(stream);
         if (!scan) continue;
-        const tail=packetTail(stream);
+        const {tail}=scan;
         lines.push('MPEG-TS '+side.toUpperCase()+' · '+stream.packets+' packets'+
             (scan.errors===null?'':', '+muxErrors(scan.errors))+transportCounts(stream)+
             (tail?', '+trailingBytes(tail):'')+'.'+scan.check);
@@ -511,7 +511,7 @@ export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,c
         if (scan?.errors==null) continue;
         // Trailing bytes fall outside the complete packets. Prefer an actual
         // error section when both findings are present on the same deck.
-        const tail=packetTail(d),end=tail && !scan.errors;
+        const {tail}=scan,end=tail && !scan.errors;
         const check=scan.errors?' Inspect the affected PIDs. These counts alone cannot establish network loss.':
             end?' Inspect the end of the recording.':' No mux errors were counted in this scan. Picture and audio quality are separate checks.';
         add('transport.'+side,'MPEG-TS '+side.toUpperCase(),scan.errors,scan.errors===1?'mux error':'mux errors','Packet scan',
@@ -583,6 +583,8 @@ export function fieldQuestion(row,question) {
     const deck=/\b(?:deck|tape)\s+([ab])\b/i.exec(question);
     if (deck && row.source.side && row.source.side!==deck[1].toLowerCase())
         return {facts,missing:'Choose the requested deck in Focus.'};
+    if (row.id.startsWith('transport.') && /\b(?:vmaf|ssim|psnr|picture quality)\b/i.test(question))
+        return {facts,missing:'This packet scan does not measure picture quality. Choose Whole report in Focus or open VMAF to check the video.'};
     if (row.tracks) {
         const kind=/\b(audio|video)\b/i.exec(question)?.[1]?.toLowerCase();
         const selected=kind?row.tracks.filter(t=>t.kind===kind):row.tracks;

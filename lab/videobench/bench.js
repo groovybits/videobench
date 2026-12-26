@@ -1,6 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio0613';
-import { mountBrowserModel, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio130';
+import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio130';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio110';
@@ -2862,6 +2862,25 @@ function showMeasurements(text,label='Measured answer') {
     $('gi-advice').textContent=text;
     $('gi-advice').hidden=false;
 }
+// Use the same checked packet counts and byte positions in both question modes.
+function transportNotes(side) {
+    const d=muxReadings[side], scan=packetScan(d);
+    if (!scan) return [];
+    const notes=[], {errors,tail}=scan, deck='Deck '+side.toUpperCase();
+    // Unknown counts must not turn into an all-clear experiment.
+    if (errors!==null) {
+        const lead=deck+' · '+d.packets.toLocaleString()+(d.packets===1?' packet. ':' packets. ');
+        const event=errors && meter.finding(side,'mux');
+        const note=errors?errors+(errors===1?' mux error. ':' mux errors. ')+(event?
+            'Peak section '+(event.bin+1)+' of '+d.errors.length+'. '+event.text:'Inspect the affected PIDs.')+
+            ' A recording alone cannot prove network loss.':
+            'No mux errors counted. '+(receiverSummary(side) || 'File timestamps cannot measure network arrivals.');
+        notes.push({kind:'mux',text:lead+note});
+    }
+    if (tail) notes.push({kind:'tail',text:deck+' ends with '+tail+(tail===1?' extra byte. ':' extra bytes. ')+
+        (meter.finding(side,'tail')?.text || 'Check the end of the recording.')});
+    return notes;
+}
 // Focus narrows the evidence and remains visible for follow-ups. No chat
 // transcript is replayed. A change of source invalidates the original request.
 async function explainField(scope,event,rev,signal,question) {
@@ -2902,6 +2921,10 @@ async function explainField(scope,event,rev,signal,question) {
     $('gi-evidence').hidden=false;
     $('gi-references').open=true;
     $('gi-reference-label').textContent='Source';
+    if (!missing && row.id.startsWith('transport.')) {
+        const note=transportNotes(row.source.side).find(n=>n.kind===row.source.kind);
+        if (note) findingPlan.show([note.text]);
+    }
 }
 async function explainReadings(event,rev,signal,question) {
     const scope=focusedReading(question);
@@ -2929,17 +2952,7 @@ async function explainReadings(event,rev,signal,question) {
         }
     }
     for (const side of sides) {
-        const d=muxReadings[side];
-        if (!d?.packets) continue;
-        const errors=d.errors.reduce((s,n)=>s+n,0);
-        const lead='Deck '+side.toUpperCase()+' · '+d.packets.toLocaleString()+' packets. ';
-        const event=meter.finding(side,'mux');
-        add('ts',lead+(errors?errors+' mux errors. '+(event?
-            'Peak section '+(event.bin+1)+' of '+d.errors.length+'. '+event.text:'Inspect the affected PIDs.')+
-            ' A recording alone cannot prove network loss.':
-            'No mux errors counted. '+(receiverSummary(side) || 'File timestamps cannot measure network arrivals.')),{side,kind:'mux'});
-        if (d.tail) add('ts','Deck '+side.toUpperCase()+' ends with '+d.tail+' extra bytes. '+
-            (meter.finding(side,'tail')?.text || 'Check the end of the recording.'),{side,kind:'tail'});
+        for (const {text,kind} of transportNotes(side)) add('ts',text,{side,kind});
     }
     if(q) {
         const unmatched=q.referenceCount+q.candidateCount-2*q.count;
@@ -3054,7 +3067,13 @@ async function explainReadings(event,rev,signal,question) {
     $('gi-evidence').hidden=!items.length && !$('gi-references').querySelector('.gi-sources');
     $('gi-references').open=portable || remote;
     $('gi-reference-label').textContent=portable || remote ? 'Matching notes · '+items.length : 'Sources';
-    findingPlan.show(order.map(i=>items[i]));
+    // Keep Sources in their original order. A missing reading cannot
+    // justify offering an unrelated experiment for this question.
+    if (!unavailable) {
+        const transport=first===null && !signal.aborted && (links.every(l=>l.tab==='ts') ||
+            /\b(?:packets?|pids?|mux|transport|mpeg[- ]ts)\b/i.test(question));
+        findingPlan.show(order.map(i=>items[i]),transport);
+    }
     for(const i of order) {
         const li=document.createElement('li'), link=document.createElement('button');
         link.type='button';link.textContent=items[i];
@@ -3377,7 +3396,7 @@ function renderMuxLine(side,d,newReport=false) {
     const text=!d?'':d.pending?'Reading packets…':d.failed?'Scan unavailable · Check MPEG-TS':
         (d.selectedCopy?'Selected video copy · ':d.original || !desktop?'Original · ':'Scan only · ')+d.programs+(d.programs===1?' program · ':' programs · ')+d.pids+' PIDs · '+
         d.packets.toLocaleString()+' packets · '+d.cc+' CC · '+d.tei+' TEI · '+d.crc+' CRC · '+d.invalid+
-        ' malformed'+(d.tail?' · '+d.tail+' trailing bytes':'');
+        ' malformed'+(d.tail?' · '+d.tail+(d.tail===1?' trailing byte':' trailing bytes'):'');
     const timing=d?.packets && receiverSummary(side);
     reportLine('report-mux-'+side,text && title+text+(timing?' · '+timing:''),'ts',newReport);
 }
