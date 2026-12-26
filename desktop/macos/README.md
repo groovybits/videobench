@@ -4,7 +4,7 @@
 
 The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 27.0** with player revision `96d8903f`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 
-Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. The [pending App Store release](https://ensomnia.net/lab/#apple-store) is the mobile app, also intended for Apple silicon Macs on macOS 15 or later.
+Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. The [pending App Store release](https://ensomnia.net/lab/downloads/#apple-store) is the mobile app, also intended for Apple silicon Macs on macOS 15 or later.
 
 **VideoBench 1.4.0 · Mac build 28.0** is the source candidate in this checkout. The signed download above stays on 1.1.0 until a new disk image is verified and published.
 

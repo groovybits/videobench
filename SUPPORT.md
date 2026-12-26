@@ -8,15 +8,19 @@
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
-* **Mac** — The full app runs on macOS 14 or later, on Intel or Apple silicon. Choose the disk image for live network inputs, camera controls and native tools. The mobile version planned for Apple silicon Macs on macOS 15 or later uses the iPhone and iPad features.
+* **Mac** — The full app runs on macOS 14 or later, on Intel or Apple silicon. Choose the disk image for live network inputs, camera controls and native tools. Invited testers on macOS 15 or later can also [test the sandboxed Mac app](INSTALL.md#test-the-mac-app-with-testflight). Its library is separate from the full desktop app.
 
 [Device help](https://ensomnia.net/lab/support/#devices) · [Compare features](PLAYER.md#what-can-i-do-on-this-device) · [Try a workflow](https://ensomnia.net/lab/features/#use-cases)
 
 ## Installing on a Mac
 
-Open the [Mac disk image](https://ensomnia.net/lab/#downloads), drag VideoBench to Applications and wait for the copy to finish. Eject the disk before launching the app from Applications. [Check the installer and its checksum](INSTALL.md#install-videobench-on-a-mac) if it fails to open.
+Open the [Mac disk image](https://ensomnia.net/lab/downloads/), drag VideoBench to Applications and wait for the copy to finish. Eject the disk before launching the app from Applications. [Check the installer and its checksum](INSTALL.md#install-videobench-on-a-mac) if it fails to open.
 
 If Chrome says **Blocked by your organization**, ask your administrator to review the download policy for ensomnia.net. You can also use [VideoBench in your browser](https://ensomnia.net/lab/videobench/) if permitted. The installer requires no separate certificate or security exception.
+
+## Mac beta audio
+
+The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape before playback. Check **Audio** on both decks after reopening a tape. For other formats, try **Measure A** or **Measure B** with the app in front. If a meter stays blank, check that the clip has an audio track and audio analysis is enabled. Include the track format, macOS version and last step in TestFlight feedback. Keep personal recordings private.
 
 ## Camera and microphone
 

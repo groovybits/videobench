@@ -4,7 +4,7 @@
 
 Compare a video with an encode or another recording. Find the same scene after a cut, see where quality changes and check whether the sound still lines up.
 
-**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [Downloads](https://ensomnia.net/lab/#downloads) · [App Store status](https://ensomnia.net/lab/#apple-store) · [Manuals](https://ensomnia.net/lab/manuals/) · [Use cases](https://ensomnia.net/lab/features/#use-cases) · [Get help](SUPPORT.md)
+**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [Downloads](https://ensomnia.net/lab/downloads/) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store) · [Manuals](https://ensomnia.net/lab/manuals/) · [Use cases](https://ensomnia.net/lab/features/#use-cases) · [Get help](SUPPORT.md)
 
 ## Choose a way to run it
 
@@ -12,7 +12,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 | --- | --- |
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
 | iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. |
-| Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. |
+| Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
 | Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.1.0 suite locally](INSTALL.md#run-the-110-source-release). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)

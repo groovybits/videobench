@@ -2,7 +2,7 @@
 
 **[Open VideoBench](https://ensomnia.net/lab/videobench/)** and choose **Test Signals → Quick test card → Run reel**. Expect 23 matched pairs and one gap. Local comparisons run on your device.
 
-[Official downloads](https://ensomnia.net/lab/#downloads) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
+[Official downloads](https://ensomnia.net/lab/downloads/) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
 
 ## Install the web app
 
@@ -19,9 +19,15 @@ These shortcuts open the web player. Keep your original files and use the same b
 
 ## Get the iPhone or iPad app
 
-[App Store status and official link when available](https://ensomnia.net/lab/#apple-store). Public release of **1.0.0 (51)** is pending. After release, the same mobile app is also intended for Apple silicon Macs running macOS 15 or later. For desktop features, [install the Mac disk image](#install-videobench-on-a-mac).
+[App Store status and official link when available](https://ensomnia.net/lab/downloads/#apple-store). Public release of **1.0.0 (51)** is pending. After release, the same mobile app is also intended for Apple silicon Macs running macOS 15 or later. For desktop features, [install the Mac disk image](#install-videobench-on-a-mac).
 
 Invited testers on iOS or iPadOS 18 or later can install TestFlight, open their invitation and choose **Accept → Install**. Check the **Perception Studio** version and build number shown in TestFlight. If you see **1.4.0 (56)**, follow the [recording and saved tape checks](desktop/ios/README.md#test-140-56). [Try a phone recording](desktop/ios/README.md#compare-a-recording).
+
+## Test the Mac app with TestFlight
+
+On macOS 15 or later, invited internal testers can open **TestFlight → Perception Studio → Install** or **Update**. Check the version and build number. If you see **1.4.0 (56)**, follow the [candidate test notes](desktop/ios/README.md#test-140-56). The beta has its own tape library. Keep your originals and the [full desktop app](#install-videobench-on-a-mac) for live tuners and native FFmpeg jobs.
+
+Try a short MOV or MP4 with mono or stereo AAC-LC audio. Record A to B, save both decks in **TapeDeck** and quit. Reopen the tape and check **Audio** for readings from both decks before pressing Play. In **Report**, try **Save CSV** and check the saved file. [Troubleshoot audio](SUPPORT.md#mac-beta-audio).
 
 ## Install VideoBench on a Mac
 

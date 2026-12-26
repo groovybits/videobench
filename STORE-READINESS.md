@@ -1,8 +1,8 @@
 # Perception Studio distribution and store readiness
 
-[Release checklist](RELEASE-CHECKLIST.md#check-each-app) · [Official download routes](https://ensomnia.net/lab/#downloads)
+[Release checklist](RELEASE-CHECKLIST.md#check-each-app) · [Official download routes](https://ensomnia.net/lab/downloads/)
 
-Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/#apple-store) for the official link when available. The invitation-only TestFlight build follows a separate schedule.
+Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available. The invitation-only TestFlight build follows a separate schedule.
 
 ## How to tell when a version is available
 
@@ -10,11 +10,11 @@ Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25,
 | --- | --- | --- |
 | iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. See the [1.4.0 candidate test notes](desktop/ios/README.md#test-140-56). The store submission uses build 51. |
 | Mac desktop | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.1.0, build 27.0, player `96d8903f`. Supports Intel and Apple silicon on macOS 14 or later. |
-| Mac App Store | [StoreMac checks](desktop/ios/STORE-MAC.md) | 1.2.0 is a draft. Test the sandboxed Mac Catalyst app on Intel and Apple silicon before release. |
-| Mobile app on Mac | [App Store status](https://ensomnia.net/lab/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
+| Mac App Store | [StoreMac checks](desktop/ios/STORE-MAC.md) | [Mac TestFlight](INSTALL.md#test-the-mac-app-with-testflight) requires an internal invitation and macOS 15 or later. The public listing is a draft. |
+| Mobile app on Mac | [App Store status](https://ensomnia.net/lab/downloads/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
 | Android and Windows | [Install the web app or add a shortcut](INSTALL.md#install-the-web-app) | Use Chrome on Android or Windows, or Edge on Windows. |
 
-Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/#downloads) and [support guide](SUPPORT.md) in sync.
+The last confirmed internal build on both platforms is **1.2.0 (53)**. Check the exact version shown in TestFlight before using the 1.4.0 instructions. Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/downloads/) and [support guide](SUPPORT.md) in sync.
 
 ## iPhone and iPad follow-up
 

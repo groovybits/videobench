@@ -1,6 +1,6 @@
 # Perception Studio for iPhone and iPad
 
-**[Open the web player](https://ensomnia.net/lab/videobench/)** · [App Store status](https://ensomnia.net/lab/#apple-store) · [Compare features by device](../../PLAYER.md#what-can-i-do-on-this-device)
+**[Open the web player](https://ensomnia.net/lab/videobench/)** · [App Store status](https://ensomnia.net/lab/downloads/#apple-store) · [Compare features by device](../../PLAYER.md#what-can-i-do-on-this-device)
 
 The public App Store release of **1.0.0 (51)** is pending. Invited testers on iOS or iPadOS 18 or later can open their invitation in **TestFlight**, accept it and install the newest available **Perception Studio** build. Check the version in TestFlight before reporting a problem.
 

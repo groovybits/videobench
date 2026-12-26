@@ -2,7 +2,7 @@
 
 **[Perception Studio 1.1.0](RELEASE-NOTES.md)** brings together VideoBench, TapeDeck, FrameAlign and FFmpeg PHAlign. [Open VideoBench](https://ensomnia.net/lab/videobench/) and try **Test Signals → Quick test card**. Step through a missing picture, compare the two clocks and save the matched pairs as a CSV.
 
-[Downloads](https://ensomnia.net/lab/#install) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#in-progress-and-next)
+[Downloads](https://ensomnia.net/lab/downloads/) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#in-progress-and-next)
 
 ## Web player 1.1.2
 
@@ -14,7 +14,7 @@ Open the readout below a loaded tape to inspect its stream details. For a fragme
 
 ### 1.4.0 · One combined release
 
-The 1.2 and 1.3 work is included in the 1.4.0 candidate. The [downloads page](https://ensomnia.net/lab/downloads/) lists the versions currently available.
+The 1.4.0 candidate combines the changes from 1.2 and 1.3. Reserve 1.4.x updates for fixes. The [downloads page](https://ensomnia.net/lab/downloads/) lists the versions currently available.
 
 | Area | What to try | What to verify |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ Start with the [player guide](PLAYER.md#try-your-first-comparison). For a record
 
 ### Downloads on the Labs homepage
 
-[Downloads](https://ensomnia.net/lab/#install) links to the browser player, source ZIP, command-line tools, container setup and the four releases. The [signed and notarized Mac app](INSTALL.md#install-videobench-on-a-mac) is available for Intel and Apple silicon Macs running macOS 14 or later. Keep the previous app and your saved tape folders until you can reopen each comparison.
+[Downloads](https://ensomnia.net/lab/downloads/) links to the browser player, source ZIP, command-line tools, container setup and the four releases. The [signed and notarized Mac app](INSTALL.md#install-videobench-on-a-mac) is available for Intel and Apple silicon Macs running macOS 14 or later. Keep the previous app and your saved tape folders until you can reopen each comparison.
 
 ### iPhone and iPad pilot at 1.0.0
 
