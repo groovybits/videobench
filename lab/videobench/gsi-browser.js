@@ -13,6 +13,27 @@ function transportCounts(d) {
     return parts.length?', '+parts.join(', '):'';
 }
 
+const muxErrors=n=>n+(n===1?' mux error':' mux errors');
+const packetTail=d=>Number.isSafeInteger(d?.tail) && d.tail>0 && d.tail<188?d.tail:0;
+
+// Keep the first peak on ties, as packetFinding does when the reader
+// opens the graph. Sections count packets in file order, never seconds.
+function packetScan(d) {
+    if (!Number.isSafeInteger(d?.packets) || d.packets<=0) return null;
+    const bins=d.errors;
+    const unknown={errors:null,check:''};
+    if (!Array.isArray(bins) || !bins.length) return unknown;
+    let errors=0,peak=0,section=0;
+    for (const [i,n] of bins.entries()) {
+        if (!Number.isSafeInteger(n) || n<0 || !Number.isSafeInteger(errors+n)) return unknown;
+        errors+=n;
+        if (n>peak) {peak=n;section=i+1;}
+    }
+    const check=peak?' Check packet section '+section+' of '+bins.length+
+        (errors===1?'.':' ('+peak+' of '+muxErrors(errors)+').'):'';
+    return {errors,check};
+}
+
 // A request for the whole report has no single most relevant finding.
 // Read the current numeric measurements locally, bypassing the ranker.
 // Keep topic-specific questions and the default review on the usual path.
@@ -55,14 +76,19 @@ export function measuredSummary(question,{result,quality:q,mux={}}) {
         const measured=['A','B'].filter((_,i)=>result.audioTracks?.[i]);
         lines.push(measured.length?'Audio measured on '+measured.join(' and ')+'.':'No audio readings.');
     }
+    let inspectPids=false;
     for (const side of ['a','b']) {
-        const d=mux[side];
-        if (!d?.packets) continue;
-        const errors=d.errors.reduce((n,x)=>n+x,0);
-        lines.push('TS '+side.toUpperCase()+' · '+d.packets+' packets · '+errors+' mux errors'+transportCounts(d)+(d.tail?' · '+d.tail+' trailing bytes':'')+'.');
-        if (errors || d.tail) next='Open MPEG-TS to inspect the flagged section.';
-        else if (!next) next='Check PCR spacing in MPEG-TS.';
+        const d=mux[side],scan=packetScan(d);
+        if (!scan) continue;
+        const {errors,check}=scan,tail=packetTail(d);
+        lines.push('TS '+side.toUpperCase()+' · '+d.packets+' packets'+
+            (errors===null?'':' · '+muxErrors(errors))+transportCounts(d)+
+            (tail?' · '+tail+' trailing bytes':'')+'.'+check);
+        if (errors) inspectPids=true;
+        else if (tail) next='Open MPEG-TS to check where the recording ended.';
+        else if (!next && errors===0) next='Check PCR spacing in MPEG-TS.';
     }
+    if (inspectPids) next='Inspect the affected PIDs in MPEG-TS. These counts alone cannot establish network loss.';
     if (next) lines.push(next);
     return lines.join(' ') || null;
 }
@@ -320,12 +346,10 @@ export function reportOverview({result:r,quality:q,mux,timing}={}) {
     if (timing) lines.push('Relative A/V drift estimate. '+timing);
     if (gaps) lines.push('Unpaired pictures alone do not prove frame loss.');
     for (const side of ['a','b']) {
-        const stream=mux?.[side];
-        if (!count(stream?.packets) || !stream.packets) continue;
-        const errors=Array.isArray(stream.errors) && stream.errors.length && stream.errors.every(count)
-            ? stream.errors.reduce((x,y)=>x+y,0) : null;
+        const stream=mux?.[side],scan=packetScan(stream);
+        if (!scan) continue;
         lines.push('MPEG-TS '+side.toUpperCase()+' · '+stream.packets+' packets'+
-            (count(errors)?', '+errors+' mux errors':'')+transportCounts(stream)+'.');
+            (scan.errors===null?'':', '+muxErrors(scan.errors))+transportCounts(stream)+'.'+scan.check);
     }
     return lines.join(' ');
 }
@@ -336,8 +360,8 @@ export function reportOverview({result:r,quality:q,mux,timing}={}) {
 export function reportFacts(data) {
     const facts=[reportOverview(data),measuredSummary('summary',{...data,mux:{}})];
     for (const side of ['a','b']) {
-        const tail=data.mux?.[side]?.tail;
-        if (Number.isSafeInteger(tail) && tail>0) facts.push('TS '+side.toUpperCase()+' · '+tail+' trailing bytes.');
+        const tail=packetTail(data.mux?.[side]);
+        if (tail) facts.push('TS '+side.toUpperCase()+' · '+tail+' trailing bytes.');
     }
     const r=data.result;
     if (r && !r.reason && r.gaps?.length) facts.push(r.gaps.length+' unpaired preview ranges.');
@@ -373,10 +397,10 @@ export function reportSources({result:r,quality:q,mux,timing}={}) {
     for (const side of ['a','b']) {
         const d=mux?.[side];
         if (!Number.isSafeInteger(d?.packets) || d.packets<=0) continue;
-        const lead='TS '+side.toUpperCase()+' · ';
+        const lead='TS '+side.toUpperCase()+' · ',tail=packetTail(d);
         sources.push({label:lead+d.packets+(d.packets===1?' packet':' packets'),tab:'ts',side,kind:'mux'});
-        if (Number.isSafeInteger(d.tail) && d.tail>0)
-            sources.push({label:lead+d.tail+(d.tail===1?' trailing byte':' trailing bytes'),tab:'ts',side,kind:'tail'});
+        if (tail)
+            sources.push({label:lead+tail+(tail===1?' trailing byte':' trailing bytes'),tab:'ts',side,kind:'tail'});
     }
     return sources;
 }
@@ -484,13 +508,11 @@ export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,c
     if (timing) add('sync.relative','A/V sync',null,'','Compared audio',
         'This estimates relative drift between the tapes. It cannot establish absolute lip sync.',{tab:'sync',anchor:'inspect-drift'},'estimated');
     for (const side of ['a','b']) {
-        const d=mux[side];
-        if (!count(d?.packets) || !d.packets || !Array.isArray(d.errors) || !d.errors.length || !d.errors.every(count)) continue;
-        const errors=d.errors.reduce((x,y)=>x+y,0);
-        if (!count(errors)) continue;
-        add('transport.'+side,'MPEG-TS '+side.toUpperCase(),errors,'mux errors','Packet scan',
-            'Scanned '+d.packets+' packets. '+(errors?'Inspect the affected PIDs. These counts alone cannot establish network loss.':
-                'No mux errors were counted in this scan. Picture and audio quality are separate checks.'),{tab:'ts',side,kind:'mux'});
+        const d=mux[side],scan=packetScan(d);
+        if (scan?.errors==null) continue;
+        add('transport.'+side,'MPEG-TS '+side.toUpperCase(),scan.errors,'mux errors','Packet scan',
+            'Scanned '+d.packets+' packets.'+scan.check+(scan.errors?' Inspect the affected PIDs. These counts alone cannot establish network loss.':
+                ' No mux errors were counted in this scan. Picture and audio quality are separate checks.'),{tab:'ts',side,kind:'mux'});
     }
     for (const [i,side] of ['a','b'].entries()) {
         const name=side.toUpperCase(),m=r?.metadata?.[i],track=r?.audioTracks?.[i];
