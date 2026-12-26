@@ -928,20 +928,123 @@ export function mountConsole({files,seek,seekTime,stop,saveRows,inspectGap,revie
     }};
 }
 
+// Inclusive sample bounds. Only observed endpoints establish a span. Do not
+// extend a reading to the next picture or infer a duration for the last one.
+export function graphRange(points, first, last, low=-Infinity, high=Infinity) {
+    const values=[], runs=[];
+    let min=Infinity,max=-Infinity,sum=0,least,most,prior=0,outside=0,outsideUs=0,observedUs=0;
+    for (let i=first;i<=last;i++) {
+        const {value,min:bottom=value,timeUs,gap}=points[i];
+        if (!Number.isFinite(value)) {prior=0;continue;}
+        if (bottom<min) {min=bottom;least=i;}
+        if (value>max) {max=value;most=i;}
+        sum+=value;
+        values.push(points[i].min==null?value:Math.max(Math.abs(bottom),Math.abs(value)));
+        const flag=(bottom<low?1:0)|(value>high?2:0);
+        const dt=i>first && !gap && Number.isFinite(points[i-1].value)?timeUs-points[i-1].timeUs:0;
+        if (dt>0) observedUs+=dt;
+        if (flag) {
+            outside++;
+            if (dt>0 && (prior&flag)) {
+                outsideUs+=dt;
+                runs.at(-1).end=i;
+            } else runs.push({start:i,end:i});
+        }
+        prior=flag;
+    }
+    values.sort((a,b)=>a-b);
+    const n=values.length;
+    return {n,least,most,runs,outside,outsideUs,observedUs,mean:n && points[first].min==null?sum/n:null,
+        percentiles:n?[.05,.5,.95].map(p=>values[Math.ceil(n*p)-1]):[]};
+}
+
+// A preview can cover just part of a full-file quality trace. Keep each
+// scene inside the preview and never pull an earlier audio bin into a cut.
+export function graphScenes(points,cues,preview) {
+    const cuts=cues.filter(p=>p.cue==='cut');
+    if (!cuts.length || !preview.length) return [];
+    let i=0;
+    const ranges=[];
+    for (const [index,{timeUs}] of [preview[0],...cuts].entries()) {
+        while (i<points.length && points[i].timeUs<timeUs) i++;
+        const start=i;
+        while (i<points.length && points[i].timeUs<=preview.at(-1).timeUs &&
+            points[i].timeUs<(cuts[index]?.timeUs??Infinity)) i++;
+        if (i>start) ranges.push({start,end:i-1,number:index+1});
+    }
+    return ranges;
+}
+
+// Inactive slots never supply an active B clock or an image. Re-index a
+// verified score by source frame ID, or a preview by exact A timestamp.
+export function variantCurve(line, slot, score) {
+    const values=new Map();
+    let candidateCount;
+    if (line.quality) {
+        const saved=slot.graph?.score, data=slot.graph?.data;
+        if (!score || !saved || !data || saved.source_sha256[0]!==score.source_sha256[0] ||
+            saved.counts[0]!==line.points.length || score.counts[0]!==saved.counts[0] ||
+            ['engine','version','signal','kernel','format'].some(k=>saved[k]!==score[k]) ||
+            ['target','assumed709'].some(k=>saved[k].some((v,i)=>v!==score[k][i]))) return;
+        const column=data.columns.indexOf(line.scoreKey);
+        if (column<0) return;
+        candidateCount=saved.counts[1];
+        for (const row of data.rows) values.set(line.points[row[0]].timeUs,
+            {value:row[column+3],candidate:row[1],reference:row[0]});
+    } else {
+        if (!line.pairKey) return;
+        const {sequences,pairs}=slot.snapshot.result;
+        candidateCount=(sequences[1]||sequences[0]).length;
+        for (const p of pairs) {
+            const sample=sequences[0][p.reference];
+            values.set(sample.timeUs,{value:p[line.pairKey],candidate:p.candidate,
+                reference:p.reference,gap:sample.interrupted});
+        }
+    }
+    let prior,common=0;
+    const points=line.points.map(({timeUs,value})=>{
+        const p=values.get(timeUs);
+        if (Number.isFinite(value) && Number.isFinite(p?.value)) common++;
+        const gap=p && (p.gap || !prior || prior.candidate+1!==p.candidate || prior.reference+1!==p.reference);
+        prior=p;
+        return {timeUs,value:p?.value??null,gap};
+    });
+    if (common) return {name:line.name,side:0,unit:line.unit,points,candidateCount,common};
+}
+
+// The marked tile is a measured preview RGB difference. It cannot localize
+// a whole-frame VMAF score and does not establish a visible defect.
+function differenceTile(a,b) {
+    if (!a || a.width!==b?.width || a.height!==b.height) return;
+    const {width,height}=a, sums=Array(9).fill(0),counts=Array(9).fill(0);
+    for (let y=0;y<height;y++) for (let x=0;x<width;x++) {
+        const tile=3*Math.floor(3*y/height)+Math.floor(3*x/width), j=4*(y*width+x);
+        for (let k=j;k<j+3;k++) sums[tile]+=(a.data[k]-b.data[k])**2;
+        counts[tile]+=3;
+    }
+    const errors=sums.map((sum,i)=>sum/Math.max(1,counts[i]));
+    const max=Math.max(...errors);
+    if (max>Math.min(...errors)) return errors.indexOf(max)+1;
+}
+
 // Build expanded plots only while the dialog is open. Each series retains
 // its own media clock. A and B can drift or jump at different picture numbers.
-export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
+export function mountGraphViewer({read,stop,seekTime,traces:measurements,alternatives}) {
     const ui=name=>get('graphs-'+name);
     const open=ui('open'), dialog=ui('view'), host=ui('plots'), slider=ui('position');
     const metric=ui('metric'), second=ui('second'), clock=ui('clock'), help=ui('help');
     const hint=help.textContent;
     let moment=[null,null],matched=false,series=[],plots=[],zoom=1,selected=null;
     let lastMetric='',lastSecond='',lastTab='',drag=null,pictureChoice;
+    const scenes=ui('scenes'),jump=ui('jump'),floor=ui('low'),ceiling=ui('high');
+    const ranges=new Map(),thumbs=[ui('a'),ui('b')];
+    let bounds, variants, comparisons=[], cues, anchor, events, pairIds;
     const stamp=t=>t==null?'—':(t/1e6).toFixed(6)+' s';
     const label=line=>letter(line.side)+' · '+line.name;
     const rounded=n=>Number(n.toFixed(3)).toString();
     const limit=(n,a,b)=>Math.max(a,Math.min(b,n));
     const primary=()=>series[metric.selectedIndex];
+    const secondary=()=>comparisons[second.selectedIndex-1];
     function nearest(points,t) {
         let l=0,r=points.length-1;
         while(l<r) {
@@ -953,38 +1056,187 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
     }
     function focus(line) {
         if (selected?.line===line) return selected.index;
-        const t=moment[line.side];
+        const t=cursorTime(line);
         return t==null?null:nearest(line.points,t);
+    }
+    function cursorTime(line) {
+        if (selected?.line.side===line.side) return selected.line.points[selected.index].timeUs;
+        return selected?.state==='outside'?null:moment[line.side];
     }
     function collect(result) {
         const lines=measurements();
+        cues=[0,1].map(side=>lines.find(s=>s.side===side && s.pictureMetric)?.points.filter(p=>p.cue) || []);
+        pairIds=new Map(result.pairs.map((p,i)=>[p.reference,i+1]));
         if(result.pairs.length){
             const pairs=new Map(result.pairs.map((pair,i)=>[pair.reference,{...pair,i}]));
             for(const [name,key,unit] of [['Hash distance','distance','bits'],['Preview RGB error','mse','MSE']]){
-                const points=result.sequences[0].map(({timeUs},i)=>{
+                const points=result.sequences[0].map(({timeUs,interrupted},i)=>{
                     const p=pairs.get(i);
-                    return {timeUs,value:p?.[key]??null,gap:p?.i>0 && result.pairs[p.i-1].candidate+1!==p.candidate};
+                    return {timeUs,value:p?.[key]??null,gap:interrupted || p?.i>0 && result.pairs[p.i-1].candidate+1!==p.candidate};
                 });
-                lines.push({name,side:0,unit,points});
+                lines.push({name,side:0,unit,points,pairKey:key,candidateCount:result.sequences[1].length});
             }
         }
         return lines.filter(line=>line.points.length);
     }
+    function pictures() {
+        const result=read(),line=primary();
+        const outside=selected?.state==='outside';
+        const indices=moment.map((us,side)=>outside || us==null?null:nearest(result.sequences[side],us));
+        const frames=indices.map((index,side)=>index==null?null:result.sequences[side][index].image);
+        const busy=line.pictureMetric==='peak',t=moment[line.side];
+        const point=t==null?null:line.points[nearest(line.points,t)];
+        const tile=outside?null:busy?point?.region:matched?differenceTile(...frames):null;
+        const deck=variants?' · B'+(variants.active+1):'';
+        ui('picture').textContent=outside?'Outside preview':matched?'Pair '+pairIds.get(indices[0])+' / '+result.pairs.length+deck:
+            (result.pairs.length?'Unpaired · ':'Preview · ')+frames.map((f,i)=>f?letter(i):'').filter(Boolean).join(' + ');
+        const where=tile?['Top left','Top center','Top right','Middle left','Center','Middle right',
+            'Bottom left','Bottom center','Bottom right'][tile-1]:'';
+        ui('region').textContent=outside?'No preview at this time':selected?.state==='nearest'?'Nearest preview picture':
+            selected?.state==='different'?'Preview and score differ':tile?where+' · '+(busy?letter(line.side)+' peak activity':'peak preview RGB error'):
+            matched?'Preview pictures':result.pairs.length?'No verified partner':'Independent deck';
+        thumbs.forEach((canvas,i)=>{
+            const image=frames[i];
+            canvas.width=image?.width||160;canvas.height=image?.height||90;
+            canvas.setAttribute('aria-label',letter(i)+' '+(image?stamp(moment[i]):'No preview picture'));
+            const ctx=canvas.getContext('2d');
+            if (!image) {
+                ctx.fillStyle='#ffc484';ctx.fillRect(65,43,30,4);
+                return;
+            }
+            ctx.putImageData(image,0,0);
+            if (tile && !selected?.state && (!busy || line.side===i)) {
+                const w=canvas.width/3,h=canvas.height/3;
+                ctx.lineWidth=Math.max(2,w/17);
+                ctx.strokeStyle='#ffdf63';
+                ctx.strokeRect((tile-1)%3*w,Math.floor((tile-1)/3)*h,w,h);
+            }
+        });
+    }
+    function sceneChoices() {
+        const {points,side}=primary(),last=points.length-1;
+        anchor=[[0,last]];
+        scenes.replaceChildren(new Option('Entire trace','0'));
+        for (const {start,end,number} of graphScenes(points,cues[side],read().sequences[side])) {
+            scenes.add(new Option('Scene '+number+' · '+stamp(points[start].timeUs),anchor.length));
+            anchor.push([start,end]);
+        }
+        let which=anchor.findIndex(([a,b])=>a===bounds.first && b===bounds.last);
+        if (which<0) {
+            which=anchor.length;
+            scenes.add(new Option('Custom range',which));
+        }
+        scenes.selectedIndex=which;
+    }
+    const seconds=us=>rounded(us/1e6)+' s';
+    function analyze() {
+        const line=primary(),{points,side}=line,{first,last}=bounds;
+        const low=floor.value===''?-Infinity:floor.valueAsNumber;
+        const high=ceiling.value===''?Infinity:ceiling.valueAsNumber;
+        const valid=!floor.validity.badInput && !ceiling.validity.badInput && low<=high;
+        const limited=valid && (Number.isFinite(low)||Number.isFinite(high));
+        const stats=graphRange(points,first,last,valid?low:-Infinity,valid?high:Infinity);
+        const {n,runs,least,most,outside,outsideUs,observedUs}=stats;
+        plots[0].analysis={...stats,first,last,limited,low,high};
+        if (plots[1]?.line.variant) {
+            plots[1].analysis={...graphRange(plots[1].line.points,first,last,valid?low:-Infinity,valid?high:Infinity),
+                first,last,limited,low,high};
+        }
+        const all=first===0 && last===points.length-1;
+        const coverage=n+'/'+(last-first+1)+' '+letter(side)+' readings'+
+            (all && line.candidateCount?' · '+n+'/'+line.candidateCount+' B':'');
+        ui('summary').textContent=!valid?'Check limits':coverage+(limited?' · '+outside+' outside · '+(observedUs?seconds(outsideUs):'No duration'):'');
+        ui('review').textContent=!valid?'Enter valid numbers. The minimum must be at or below the maximum.':
+            stamp(points[first].timeUs)+' – '+stamp(points[last].timeUs)+' · '+(line.unit||line.name)+' · '+
+            seconds(observedUs)+' across connected samples'+(limited?' · '+runs.length+(runs.length===1?' excursion':' excursions'):'')+
+            (!n?' · No readings in this range':' · Min '+rounded(points[least].min??points[least].value)+
+                (stats.mean==null?'':' · Mean '+rounded(stats.mean))+' · Max '+rounded(points[most].value));
+        jump.replaceChildren(new Option('Jump to…',''));
+        events=[];
+        function mark(title,i,action) {
+            const text=title+(i==null?'':' · '+stamp(points[i].timeUs));
+            jump.add(new Option(text,events.length));
+            events.push(action||(()=>inspect(line,i)));
+        }
+        if (n) {
+            mark('Minimum',least);
+            mark('Maximum',most);
+        }
+        const lo=points[first].timeUs,hi=points[last].timeUs;
+        for (const gap of read().gaps||[]) {
+            if (gap.side===side && (gap.timeUs<lo || gap.timeUs>hi)) continue;
+            if (gap.side!==side && !all) continue;
+            mark('Unpaired '+gap.label+' · '+stamp(gap.timeUs),null,()=>{
+                selected=null;
+                if (!seekTime(gap.side,gap.timeUs)) return;
+                if (moment[side]==null) {
+                    const other=series.find(s=>s.side===gap.side && s.pictureMetric==='luma');
+                    if (other) {
+                        metric.value=label(other);
+                        metric.onchange();
+                        return;
+                    }
+                }
+                help.textContent=guide();
+                draw();
+            });
+        }
+        for (const cue of cues[side]) {
+            if (cue.timeUs>=lo && cue.timeUs<=hi)
+                mark(cue.cue==='cut'?'Cut cue':'Flash cue',nearest(points,cue.timeUs));
+        }
+        for (const {start,end} of runs)
+            mark(start===end?'Isolated reading':'Outside for '+seconds(points[end].timeUs-points[start].timeUs),start);
+        draw();
+    }
+    function setRange(first,last) {
+        Object.assign(bounds,{first,last});
+        sceneChoices();
+        analyze();
+    }
+    scenes.onchange=()=>{
+        const range=anchor[scenes.selectedIndex];
+        if (!range) return;
+        setRange(...range);
+        inspect(primary(),range[0]);
+    };
+    ui('start').onclick=()=>{
+        const i=Number(slider.value);
+        setRange(i,i>bounds.last?primary().points.length-1:bounds.last);
+    };
+    ui('end').onclick=()=>{
+        const i=Number(slider.value);
+        setRange(i<bounds.first?0:bounds.first,i);
+    };
+    floor.oninput=ceiling.oninput=()=>{
+        bounds.low=floor.value; bounds.high=ceiling.value;
+        analyze();
+    };
+    ui('reset').onclick=()=>{
+        floor.value=ceiling.value=bounds.low=bounds.high='';
+        setRange(0,primary().points.length-1);
+    };
+    jump.onchange=()=>{
+        const i=jump.selectedIndex-1;
+        jump.selectedIndex=0;
+        events[i]?.();
+    };
     function inspect(line,index) {
         const point=line.points[index];
         selected={line,index};
         const found=seekTime(line.side,point.timeUs);
         const exact=found && Math.abs(moment[line.side]-point.timeUs)<=1;
         const pairOK=!line.quality || (matched && moment[1]!=null && point.otherUs!=null && Math.abs(point.otherUs-moment[1])<=1);
+        selected.state=!found?'outside':!exact?'nearest':!pairOK && Number.isFinite(point.value)?'different':'';
         help.textContent=!found?'Outside the preview range. The player stays on its current picture.':
             !exact?'The player shows the nearest available preview. The selected measurement keeps its own time.':
-            !pairOK?'No corresponding scored preview pair. The full-file graph and preview are independent here.':hint;
+            !pairOK?'No corresponding scored preview pair. The full-file graph and preview are independent here.':guide();
         draw();
     }
     function makePlot(line) {
         const box=add(host,'figure','gx-plot');
         const cap=add(box,'figcaption');
-        add(cap,'b','',label(line));
+        const title=add(cap,'b','',label(line));
         const value=add(cap,'output');
         const canvas=add(add(box,'div','gx-frame'),'canvas');
         canvas.setAttribute('aria-label',label(line)+' over time');
@@ -993,7 +1245,7 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
         canvas.setAttribute('aria-valuemax',line.points.length-1);
         canvas.tabIndex=0;
         const info=add(box,'div','gx-stats');
-        const plot={line,canvas,value,info,left:0,right:0,start:0,end:0};
+        const plot={line,canvas,value,info,title,left:0,right:0,start:0,end:0};
         function pointAt(event) {
             const x=event.clientX-canvas.getBoundingClientRect().left;
             const fraction=limit((x-plot.left)/(plot.right-plot.left),0,1);
@@ -1025,12 +1277,15 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
         canvas.width=Math.round(width*ratio);canvas.height=Math.round(height*ratio);
         const ctx=canvas.getContext('2d');
         ctx.scale(ratio,ratio);
-        const index=focus(line),point=index==null?null:points[index];
-        const cursor=selected?.line===line?point.timeUs:moment[side];
-        const first=points[0].timeUs,last=points.at(-1).timeUs;
+        const parallel=plots[1]?.line.variant;
+        const cursor=cursorTime(line);
+        const index=cursor==null?null:nearest(points,cursor),point=index==null?null:points[index];
+        const shared=plots[1]?.line.side===plots[0].line.side;
+        const first=shared?Math.min(...plots.map(p=>p.line.points[0].timeUs)):points[0].timeUs;
+        const last=shared?Math.max(...plots.map(p=>p.line.points.at(-1).timeUs)):points.at(-1).timeUs;
         const span=Math.max(1,(last-first)/zoom);
         plot.left=width>485?74:56;plot.right=width-12;
-        if(drag!==plot || plot.end<=plot.start){
+        if((drag!==plot && !(shared && drag)) || plot.end<=plot.start){
             plot.start=limit((cursor??first)-span/2,first,last-span);
             plot.end=plot.start+span;
         }
@@ -1047,10 +1302,23 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
         const suffix=unit?' '+unit:'';
         const wave=points[from].min!=null;
         info.textContent=count?count+' samples  ·  Min '+rounded(low)+'  ·  '+(wave?'':'Mean '+rounded(sum/count)+'  ·  ')+'Max '+rounded(high)+suffix:'No measurements in this window';
+        const a=plot.analysis;
+        if (a) {
+            const statistics=a.percentiles.map((v,i)=>['P05 ','P50 ','P95 '][i]+rounded(v)).join(' · ');
+            info.textContent=(a.first || a.last!==points.length-1?'Range':'Trace')+' · '+a.n+'/'+(a.last-a.first+1)+
+                (a.n?' · '+statistics+suffix:' · No readings')+(a.limited?' · Outside '+seconds(a.outsideUs):'');
+        }
+        if (parallel) {
+            const other=plots[plot===plots[0]?1:0].line.points;
+            for(let i=from;i<=to;i++) if (Number.isFinite(other[i].value) && other[i].timeUs>=start && other[i].timeUs<=end) {
+                low=Math.min(low,other[i].value);
+                high=Math.max(high,other[i].value);
+            }
+        }
         const exact=point && cursor!=null && Math.abs(point.timeUs-cursor)<=1;
         const aligned=!line.quality || selected?.line===line || (matched && moment[1]!=null &&
             point?.otherUs!=null && Math.abs(point.otherUs-moment[1])<=1);
-        const show=point && cursor!=null && cursor>=first-1 && cursor<=last+1 && Number.isFinite(point.value) && aligned &&
+        const show=point && cursor!=null && cursor>=points[0].timeUs-1 && cursor<=points.at(-1).timeUs+1 && Number.isFinite(point.value) && aligned &&
             (exact || !line.quality && !point.gap && !points[index+1]?.gap);
         const reading=show?(!exact?'Nearest · ':'')+stamp(point.timeUs)+'  ·  '+
             (point.min==null?'':rounded(point.min)+' … ')+rounded(point.value)+suffix:
@@ -1058,7 +1326,7 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
         value.textContent=reading;
         canvas.setAttribute('aria-valuenow',index??0);
         canvas.setAttribute('aria-valuetext',reading);
-        if (!count) {low=0;high=1;}
+        if (!Number.isFinite(low)) {low=0;high=1;}
         if(low===high){low-=.5;high+=.5;}
         const x=t=>left+(right-left)*(t-start)/(end-start);
         const y=v=>bottom-(bottom-top)*(v-low)/(high-low);
@@ -1078,15 +1346,45 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
             ctx.beginPath();ctx.moveTo(px,top);ctx.lineTo(px,bottom);ctx.stroke();
         }
         ctx.save();ctx.beginPath();ctx.rect(left-2,top-3,right-left+4,bottom-top+6);ctx.clip();
-        ctx.strokeStyle=ctx.fillStyle=ink[side];
+        if (a) {
+            const inside=x(points[a.first].timeUs),outside=x(points[a.last].timeUs);
+            ctx.fillStyle='#0008';
+            if (a.first>0) ctx.fillRect(left,top,Math.max(0,inside-left),bottom-top);
+            if (a.last<points.length-1) ctx.fillRect(right,top,Math.min(0,outside-right),bottom-top);
+            if (a.limited) {
+                ctx.fillStyle='#ff799544';
+                for (const run of a.runs) {
+                    const px=x(points[run.start].timeUs);
+                    ctx.fillRect(px-2,top,Math.max(4,x(points[run.end].timeUs)-px+4),bottom-top);
+                }
+                ctx.fillStyle='#ff90ac';
+                for(const v of [a.low,a.high]) if (v>=low && v<=high)
+                    ctx.fillRect(inside,y(v)-1,Math.max(2,outside-inside),2);
+            }
+        }
+        ctx.fillStyle='#7dbbff';
+        for (const cue of cues[side]) {
+            if (cue.timeUs<start || cue.timeUs>end) continue;
+            const px=x(cue.timeUs);
+            ctx.fillRect(px-1,top,2,bottom-top);
+            ctx.fillRect(px-4,top,8,cue.cue==='cut'?3:8);
+        }
+        const color=line.variant?ink[1]:ink[side];
+        ctx.strokeStyle=ctx.fillStyle=color;
         ctx.lineWidth=wave?1:1.6;
         let connected=false;
         ctx.beginPath();
         for(let i=from;i<=to;i++){
             const p=points[i],px=x(p.timeUs);
             if (!Number.isFinite(p.value)){
-                ctx.fillStyle='#ffaf7044';ctx.fillRect(px-1,top,2,bottom-top);ctx.fillStyle=ink[side];
+                ctx.fillStyle='#ffb46b';ctx.fillRect(px-2,top,4,bottom-top);ctx.fillStyle=color;
                 connected=false;continue;
+            }
+            if (p.gap && i) {
+                ctx.fillStyle='#ffb46b55';
+                const edge=x(points[i-1].timeUs);
+                ctx.fillRect(edge,top,Math.max(3,px-edge),bottom-top);
+                ctx.fillStyle=color;
             }
             if(p.min!=null)ctx.moveTo(px,y(p.min));
             else if(!connected || p.gap)ctx.moveTo(px,y(p.value));
@@ -1104,7 +1402,10 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
     function draw() {
         if(!dialog.open || !plots.length)return;
         const line=primary(), index=focus(line)??0;
-        clock.textContent='A '+stamp(moment[0])+'   B '+stamp(moment[1]);
+        const times=selected?.state==='outside'?moment.map((_,i)=>i===selected.line.side?
+            selected.line.points[selected.index].timeUs:selected.line.points[selected.index].otherUs):moment;
+        clock.textContent='A '+stamp(times[0])+'   B '+stamp(times[1]);
+        pictures();
         slider.max=line.points.length-1;
         slider.value=index;
         ui('prev').disabled=index===0;
@@ -1115,42 +1416,80 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
         plots.forEach(paint);
         slider.setAttribute('aria-valuetext',plots[0].value.textContent);
     }
+    function guide() {
+        const other=secondary();
+        return other?.variant?other.common+' common A readings across both traces. Pictures and clock B show B'+
+            (variants.active+1)+'. The second trace uses the same A clock and vertical scale.':hint;
+    }
+    function compareChoices(){
+        second.replaceChildren(new Option('Single graph',''));
+        comparisons=[];
+        variants?.slots.forEach((slot,i)=>{
+            const line=slot && variantCurve(primary(),slot,variants.score);
+            if (!line) return;
+            const title='B'+(i+1)+' · '+line.name+' vs A';
+            comparisons.push({...line,variant:title});
+            second.add(new Option(title,title));
+        });
+        for (const line of series) if (line!==primary()) {
+            comparisons.push(line);
+            second.add(new Option(label(line),label(line)));
+        }
+        if (lastSecond && [...second.options].some(o=>o.value===lastSecond)) second.value=lastSecond;
+    }
     function refresh() {
-        selected=drag=null;
-        help.textContent=hint;
+        drag=null;
+        if (selected && selected.line!==primary() && selected.line!==secondary()) selected=null;
+        help.textContent=guide();
         host.replaceChildren();
         plots=[makePlot(primary())];
-        if(second.value)plots.push(makePlot(series[second.selectedIndex-1]));
+        if(second.value)plots.push(makePlot(secondary()));
+        host.classList.toggle('gx-parallel',!!secondary()?.variant);
+        if (secondary()?.variant) {
+            plots[0].title.textContent='B'+(variants.active+1)+' · '+primary().name+' vs A';
+            plots[1].title.textContent=secondary().variant;
+            for (const plot of plots) plot.canvas.setAttribute('aria-label',plot.title.textContent+' over time');
+        }
         lastMetric=metric.value;lastSecond=second.value;
-        const picture=primary().pictureMetric ? primary() : second.value && series[second.selectedIndex-1];
+        const picture=primary().pictureMetric ? primary() : secondary();
         if (picture?.pictureMetric) pictureChoice={side:picture.side,metric:picture.pictureMetric};
-        draw();
+        const last=primary().points.length-1;
+        bounds=ranges.get(metric.value);
+        if (!bounds || bounds.length!==last+1) {
+            bounds={first:0,last,length:last+1,low:'',high:''};
+            ranges.set(metric.value,bounds);
+        }
+        floor.value=bounds.low;ceiling.value=bounds.high;
+        sceneChoices();
+        analyze();
     }
-    open.onclick=()=>{
+    function openAt(side) {
         if(!read())return;
         stop();
         series=collect(read());
+        variants=alternatives?.();
         if(!series.length)return;
         const tab=document.querySelector('.selector [aria-selected=true]')?.id;
         const preferred={'tab-vmaf':'VMAF','tab-sync':'Relative A/V drift','tab-audio':'Audio',
             'tab-streams':'Sample intervals','tab-picture':'Picture activity','tab-cadence':'Video offset'}[tab]||'Hash distance';
-        metric.replaceChildren();second.replaceChildren(new Option('Single graph',''));
+        metric.replaceChildren();
         for(const line of series) {
             metric.add(new Option(label(line),label(line)));
-            second.add(new Option(label(line),label(line)));
         }
-        const choice=series.find(s=>tab===lastTab && label(s)===lastMetric)||
+        if (side==null && read().pairs.length && !matched && moment[0]==null) side=1;
+        const choice=series.find(s=>s.side===side && (side?s.pictureMetric==='luma':s.pairKey==='distance'))||
+            series.find(s=>tab===lastTab && label(s)===lastMetric)||
             series.find(s=>s.name.startsWith(preferred))||series[0];
         metric.value=label(choice);
-        if(lastSecond && lastSecond!==metric.value && series.some(s=>label(s)===lastSecond))second.value=lastSecond;
+        compareChoices();
         lastTab=tab;
         dialog.showModal();
+        dialog.scrollTop=0;
         refresh();
-    };
-    for(const field of [metric,second])field.onchange=()=>{
-        if(metric.value===second.value)second.value='';
-        zoom=1;refresh();
-    };
+    }
+    open.onclick=()=>openAt();
+    metric.onchange=()=>{compareChoices();refresh();};
+    second.onchange=refresh;
     ui('prev').onclick=()=>inspect(primary(),Number(slider.value)-1);
     ui('next').onclick=()=>inspect(primary(),Number(slider.value)+1);
     slider.oninput=()=>inspect(primary(),Number(slider.value));
@@ -1158,15 +1497,22 @@ export function mountGraphViewer({read,stop,seekTime,traces:measurements}) {
     ui('out').onclick=()=>{zoom=Math.max(1,zoom/2);draw();};
     ui('in').onclick=()=>{zoom=Math.min(64,zoom*2);draw();};
     ui('close').onclick=()=>dialog.close();
-    dialog.onclose=()=>{plots=[];series=[];selected=drag=null;host.replaceChildren();};
+    dialog.onclose=()=>{
+        plots=[];series=[];comparisons=[];events=[];cues=[];selected=drag=variants=pairIds=null;
+        host.replaceChildren();
+        for (const thumb of thumbs) thumb.width=0;
+    };
     new ResizeObserver(()=>requestAnimationFrame(draw)).observe(host);
     return {
+        openAt,
         pictureChoice:()=>pictureChoice,
         track(a,b,paired=true){moment=[a,b];matched=paired;open.disabled=false;},
         clear(){
             if(dialog.open)dialog.close();
             open.disabled=true;moment=[null,null];matched=false;
             lastMetric=lastSecond=lastTab='';pictureChoice=null;zoom=1;
+            ranges.clear();
+            ui('range').open=false;
         }
     };
 }

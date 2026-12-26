@@ -2350,45 +2350,84 @@ header nav a{white-space:nowrap}
 .vm-clock {min-height:2.8em;font:500 .83rem/1.4 var(--mono);color:#ffca96;font-variant-numeric:tabular-nums}
 #graphs-view {width:min(96vw,1450px);max-width:none;height:min(94dvh,1000px);max-height:none;box-sizing:border-box;background:#13212a;color:#edf6f5;
  border:1px solid #64747d;border-top:3px solid #91e2cd;border-radius:10px;box-shadow:0 22px 72px #000a;padding:clamp(12px,2vw,26px);margin:auto;overflow:auto}
-#graphs-view[open] {display:flex;flex-direction:column;gap:14px}
+#graphs-view[open] {display:flex;flex-direction:column;gap:10px}
+#graphs-view > *:not(#graphs-plots) {flex-shrink:0}
 #graphs-view::backdrop {background:#030a0edb}
 #graphs-view .gx-head,#graphs-view .gx-controls,#graphs-view figcaption,.gx-tools {display:flex;justify-content:space-between;align-items:center;gap:10px;min-width:0}
 #graphs-view h2 {font:650 1.25rem/1.3 system-ui;margin:0;color:#f2f7fa}
-#graphs-view :is(button,select) {min-height:40px;border-radius:5px;background:#283b46;border:1px solid #607381;color:#edfbff;padding:6px 12px;box-shadow:none;font:600 .9rem/1.2 system-ui}
+#graphs-view :is(button,select,input[type=number]) {min-height:44px;min-width:44px;border-radius:5px;background:#283b46;border:1px solid #607381;color:#edfbff;padding:6px 12px;box-shadow:none;font:600 .9rem/1.2 system-ui}
 #graphs-view button:enabled:hover {background:#3b5867}
 #graphs-view :focus-visible {outline:2px solid #94f2d4;outline-offset:1px}
 #graphs-view button:disabled {opacity:.44}
 #graphs-view label {display:flex;flex:1 1 auto;flex-direction:column;gap:5px;font:500 .81rem/1.2 system-ui;min-width:0;color:#bbceda}
-#graphs-view select {width:100%;min-width:0;background:#0d1b24}
+#graphs-view :is(select,input[type=number]) {width:100%;min-width:0;background-color:#0d1b24;box-sizing:border-box}
+#graphs-view .gx-controls select,#graphs-view .gx-review select,#graphs-view .gx-bounds select {appearance:none;-webkit-appearance:none;height:44px;padding-right:26px;
+ background:linear-gradient(45deg,transparent 50%,#bedae1 50%) right 14px center / 5px 5px no-repeat,
+ linear-gradient(-45deg,transparent 50%,#bedae1 50%) right 9px center / 5px 5px no-repeat #0d1b24}
 #graphs-view #graphs-clock {font:600 .91rem/1.3 var(--mono);color:#b0f5e2;white-space:pre-wrap}
 #graphs-view .gx-tools {align-self:flex-end;gap:4px}
-#graphs-view .gx-tools button {min-width:42px;font-size:1.05rem}
+#graphs-view .gx-tools button {min-width:44px;font-size:1.05rem}
 #graphs-view #graphs-fit {min-width:94px;font-size:.9rem}
 #graphs-plots {flex:1 1 0;min-height:245px;display:grid;grid-auto-rows:1fr;gap:12px}
 #graphs-view .gx-plot {display:grid;grid-template-rows:auto minmax(152px,1fr) auto;gap:8px;padding:12px;min-width:0;background:#06151a;border:1px solid #38545d;border-radius:6px;margin:0}
-#graphs-plots:has(.gx-plot + .gx-plot) {min-height:485px}
+#graphs-plots:has(.gx-plot + .gx-plot) {min-height:470px}
 #graphs-view .gx-frame {position:relative;min-width:0}
-#graphs-view canvas {position:absolute;inset:0;box-sizing:border-box;display:block;width:100%;height:100%;min-height:0;cursor:crosshair;touch-action:none}
+#graphs-view .gx-frame canvas {position:absolute;inset:0;box-sizing:border-box;display:block;width:100%;height:100%;min-height:0;cursor:crosshair;touch-action:none}
 #graphs-view figcaption {font:500 .9rem/1.3 var(--mono);flex-wrap:wrap;color:#ebf5f5}
 #graphs-view figcaption output {color:#ffcc97}
 #graphs-view .gx-stats {font:500 .8rem/1.5 var(--mono);color:#b7d0d5}
-#graphs-view .gx-scrub input {flex:1;min-width:0;accent-color:#82e0c1}
+#graphs-view .gx-scrub input {flex:1;min-width:0;min-height:44px;accent-color:#82e0c1}
 #graphs-view #graphs-help {margin:0;min-height:2.6em;color:#c7d7de;font:400 .88rem/1.35 system-ui}
+#gaps button {color:inherit;background:none;border:0;text-decoration:underline;text-underline-offset:3px;padding:4px 0;min-height:36px}
+#graphs-view .gx-review {display:grid;grid-template-columns:auto minmax(0,1fr) minmax(180px,29%);gap:14px;align-items:center}
+#graphs-view .gx-images {display:flex;gap:4px}
+#graphs-view .gx-images div {position:relative;width:clamp(85px,10vw,150px);aspect-ratio:16/9;background:#040e13;border-radius:4px;overflow:hidden}
+#graphs-view .gx-images canvas {width:100%;height:100%;display:block;object-fit:contain}
+#graphs-view .gx-images span {position:absolute;top:0;left:0;background:#08141ee0;padding:2px 5px;color:var(--aqua);font:700 .8rem var(--mono)}
+#graphs-view .gx-images div+div span {color:#ffbf8c}
+#graphs-view .gx-location {display:grid;gap:4px;font:500 .86rem/1.3 system-ui;color:#cad9df}
+#graphs-view #graphs-picture {color:#b0f5e2;font:650 .95rem/1.3 var(--mono)}
+#graphs-view #graphs-range {margin:0;background:#0e1c25;border-radius:5px;border:1px solid #3c5965;font:500 .86rem/1.4 system-ui}
+#graphs-view #graphs-range summary {padding:12px;cursor:pointer;color:#cbece3;font-weight:650}
+#graphs-summary {font:500 .82rem/1.45 var(--mono);color:#f5d7ad;margin-left:12px}
+#graphs-view .gx-bounds {display:grid;align-items:end;grid-template-columns:minmax(120px,1fr) auto auto minmax(75px,14%) minmax(75px,14%) auto;gap:8px;padding:0 12px}
+#graphs-view #graphs-range p {margin:8px 12px;color:#c7d7de}
+#graphs-view #graphs-range #graphs-review {color:#b0f5e2;font-family:var(--mono)}
+@media screen and (min-width:950px) {
+ #graphs-plots.gx-parallel {grid-template-columns:repeat(2,minmax(0,1fr));min-height:260px}
+}
+@media screen and (max-height:900px) {
+ #graphs-view {padding:12px}
+ #graphs-view[open] {gap:7px}
+ #graphs-view .gx-plot {padding:8px;gap:5px;grid-template-rows:auto minmax(100px,1fr) auto}
+ #graphs-plots:has(.gx-plot + .gx-plot) {min-height:365px}
+ #graphs-view .gx-images div {max-width:110px}
+}
 @media screen and (max-width:760px) {
  .instrument-label {display:flex;flex-wrap:nowrap;min-height:38px;margin:0;padding:0 4px}
  #graphs-open {min-height:36px}
- #graphs-view[open] {gap:10px}
+ #graphs-view[open] {gap:8px}
+ #graphs-view {padding:9px;max-height:calc(100dvh - 12px)}
+ #graphs-view .gx-review {grid-template-columns:auto minmax(0,1fr);gap:8px}
+ #graphs-view .gx-review label {grid-column:1/-1;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px}
+ #graphs-view .gx-images div {width:clamp(68px,20vw,108px)}
+ #graphs-view .gx-location {font-size:.78rem;gap:2px}
+ #graphs-view #graphs-picture {font-size:.82rem}
+ #graphs-view .gx-bounds {grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+ #graphs-view .gx-bounds :is(label:first-child,#graphs-reset) {grid-column:1/-1}
+ #graphs-view .gx-bounds input[type=number] {font-size:1rem}
+ #graphs-view #graphs-range summary {padding:8px}
+ #graphs-summary {display:block;margin:4px 0 0;font-size:.77rem}
  #graphs-view .gx-head {flex-wrap:wrap}
  #graphs-view #graphs-clock {order:1;width:100%;font-size:.78rem}
  #graphs-view .gx-controls:not(.gx-scrub) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  #graphs-view .gx-tools {grid-column:1/-1;justify-content:center}
  #graphs-view .gx-tools button {flex:1}
- #graphs-view select {padding:4px;font-size:1rem}
+ #graphs-view .gx-controls select,#graphs-view .gx-review select,#graphs-view .gx-bounds select {padding:4px 24px 4px 6px;font-size:1rem}
  #graphs-view .gx-plot {padding:8px;grid-template-rows:auto minmax(86px,1fr) auto;gap:5px}
  #graphs-plots:has(.gx-plot + .gx-plot){min-height:370px}
  #graphs-view .gx-stats {font-variant-numeric:tabular-nums}
  #graphs-view #graphs-help {font-size:.8rem;line-height:1.3}
- #graphs-view select {appearance:auto;height:36px}
  #graphs-view figcaption {gap:4px;font-size:.81rem}
  #graphs-view .gx-stats {font-size:.76rem}
 }

@@ -986,13 +986,34 @@
     <label>Compare with<select id="graphs-second"></select></label>
     <div class="gx-tools"><button type="button" id="graphs-out" aria-label="Zoom out">−</button><button type="button" id="graphs-fit" title="Show the entire recording">Fit</button><button type="button" id="graphs-in" aria-label="Zoom in">+</button></div>
   </div>
+  <div class="gx-review">
+    <div class="gx-images" role="group" aria-label="Preview pictures">
+      <div><canvas id="graphs-a" role="img"></canvas><span>A</span></div>
+      <div><canvas id="graphs-b" role="img"></canvas><span>B</span></div>
+    </div>
+    <div class="gx-location"><strong id="graphs-picture"></strong><span id="graphs-region"></span></div>
+    <label>Inspect<select id="graphs-jump"></select></label>
+  </div>
+  <details id="graphs-range">
+    <summary>Range &amp; limits <span id="graphs-summary"></span></summary>
+    <div class="gx-bounds">
+      <label>Analysis range<select id="graphs-scenes"></select></label>
+      <button id="graphs-start" type="button" title="Start the range on this reading">Set in</button>
+      <button id="graphs-end" type="button" title="End the range on this reading">Set out</button>
+      <label>Minimum<input id="graphs-low" type="number" step="any" inputmode="decimal" placeholder="Any"></label>
+      <label>Maximum<input id="graphs-high" type="number" step="any" inputmode="decimal" placeholder="Any"></label>
+      <button id="graphs-reset" type="button">Reset</button>
+    </div>
+    <p id="graphs-review" role="status"></p>
+    <p>Limits include both endpoints. Time outside counts only consecutive readings beyond the same limit. Gaps and isolated readings add no duration. Percentiles use the nearest rank, with absolute peaks for waveform bins. Cut and flash cues come from the preview.</p>
+  </details>
   <div id="graphs-plots"></div>
   <div class="gx-controls gx-scrub">
     <button id="graphs-prev" type="button" aria-label="Previous measurement">◀</button>
     <input id="graphs-position" type="range" min="0" step="1" aria-label="Measurement position">
     <button id="graphs-next" type="button" aria-label="Next measurement">▶</button>
   </div>
-  <p id="graphs-help">Drag a graph to move the playhead. Use + to zoom in and Fit to reset. Each graph uses its own deck clock.</p>
+  <p id="graphs-help">Drag or use the arrow keys to step. Amber marks gaps, blue marks preview cues and pink marks readings outside your limits. Times follow each deck.</p>
 </dialog>
 <dialog id="ts-view" aria-labelledby="ts-title">
   <div class="vm-actions"><h2 id="ts-title">Transport report</h2>
