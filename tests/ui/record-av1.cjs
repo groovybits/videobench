@@ -9,6 +9,48 @@ require('./local-player.cjs')(async(p,fixture)=>{
     const q=id=>p.locator('#'+id);
     const replace=q('delivery-to-b'), help=q('delivery-b-help'), feedback=q('delivery-feedback');
     const file=name=>readFileSync(fixture(name)).toString('base64');
+    // Export from the real Record form, run the resulting recipe and open its
+    // checked queue in TapeDeck. The worker must never run on the import click.
+    await q('encoder-open').click();
+    await q('encoder-plan').check();
+    const options=q('encoder-help');
+    await options.getByRole('button',{name:'Add'}).click();
+    await options.getByLabel('Codec').last().selectOption('libsvtav1');
+    const [download]=await Promise.all([p.waitForEvent('download'),options.getByText('Export settings',{exact:true}).click()]);
+    await download.saveAs(fixture('settings.json'));
+    await q('encoder-close').click();
+    const run=(script,...args)=>execFileSync('python3',['-IB','tools/'+script+'.py',...args],{encoding:'utf8',timeout:30000});
+    const queue=fixture('queue'), folder=fixture('export');
+    // The in-browser file decoder lacks AV1. Give both playback decoders
+    // an explicit matrix so their defaults cannot disagree for an SD master.
+    execFileSync('ffmpeg',['-nostdin','-v','error','-n','-i',fixture('a.mp4'),'-c:v','copy',
+        '-bsf:v','h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0',
+        fixture('tagged.mp4')]);
+    run('variant-queue','init',queue,fixture('tagged.mp4'),fixture('settings.json'));
+    run('variant-queue','worker',queue,'--name','local');
+    const receipt=JSON.parse(run('queue-tape','export',queue,folder));
+    const archive=JSON.parse(readFileSync(fixture('export/Queue.json')));
+    assert.deepEqual(archive.variants.map(t=>[t.codec,t.frames]),[['h264',48],['av1',48]]);
+    await q('show-tapes').click();
+    await p.locator('#library-open summary').click();
+    await q('library-pin').fill(receipt.sha256);
+    await q('library-folder').setInputFiles(folder);
+    await q('tape-window').waitFor({state:'hidden'});
+    await q('variant').selectOption('1');
+    const review=q('tape-review');
+    assert.match(await review.textContent(),/VB02 · open.*av1/);
+    if (!await review.locator('details').evaluate(d=>d.open)) await review.locator('summary').click();
+    await review.getByRole('button',{name:'Review VB02 settings'}).click();
+    assert(await q('encoder-run').isHidden());
+    assert(await q('trial-export').isVisible());
+    await q('encoder-close').click();
+    await q('compare').click();
+    await q('results').waitFor({timeout:30000});
+    const paired=Number(await q('count').textContent());
+    const note=await q('sampling-note').textContent();
+    assert(paired>0 && paired<=48,note);
+    assert.match(note,/Missing color tags.*Both decks used browser playback/);
+    console.log('PASS H.264 and AV1 batch, verified TapeDeck import, export-only replay and',paired,'of 48 matched pictures');
     execFileSync('ffmpeg',['-nostdin','-v','error','-n','-i',fixture('a.mp4'),
         '-vf','scale=320:180','-c:v','libsvtav1','-preset','8','-b:v','500k',fixture('AV1.mp4')],{stdio:'pipe'});
     execFileSync('ffmpeg',['-nostdin','-v','error','-n','-i',fixture('AV1.mp4'),

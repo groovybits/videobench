@@ -22,12 +22,22 @@ function pixelFormat(format) {
 function showCapabilities(local) {
     const panel = byId('capabilities');
     if (!local || !panel.hidden) return;
-    const describe = formats => formats === null ? 'Could not verify' :
+    const describe = formats => !formats ? 'Could not verify' :
         formats.length ? formats.map(pixelFormat).join(' · ') : 'No compatible formats';
     byId('avc').textContent = 'H.264 · ' + describe(local.video.libx264);
     byId('hevc').textContent = 'HEVC · ' + describe(local.video.libx265);
+    byId('av1').textContent = 'AV1 · ' + describe(local.video.libsvtav1);
     byId('audio').textContent = (local.aac ? 'AAC listed' : 'AAC unverified') + ' · ' +
         (local.ffprobe ? 'FFprobe found' : 'FFprobe unverified');
+    const checks = Object.entries(local.encoders);
+    const passed = checks.filter(([,e]) => e.test === 'passed').map(([key]) => key);
+    byId('tested').textContent = passed.length ? 'MP4 test passed · ' + passed.join(', ') : 'No MP4 test passed.';
+    const failed = checks.filter(([,e]) => e.test === 'failed').map(([key]) => key);
+    const missing = checks.filter(([,e]) => e.test === 'unavailable').map(([key]) => key);
+    byId('hardware').textContent = [
+        failed.length && 'Test failed · ' + failed.join(', '),
+        missing.length && 'Unavailable · ' + missing.join(', '),
+    ].filter(Boolean).join('. ');
     panel.hidden = false;
 }
 
@@ -38,7 +48,7 @@ function draw(job) {
         row.querySelector('h2').textContent = job.id;
         row.querySelector('progress').setAttribute('aria-label', job.id + ' progress');
         row.querySelector('.spec').textContent = [
-            spec.codec === 'libx265' ? 'HEVC' : 'H.264',
+            ({libx264:'H.264', libx265:'HEVC', libsvtav1:'AV1'})[spec.codec || 'libx264'] || spec.codec,
             spec.crf != null ? 'CRF ' + spec.crf : spec.bitrate_kbps + ' kb/s',
             spec.preset, spec.width ? spec.width + '×' + spec.height : '', spec.fps ? spec.fps + ' fps' : '',
             pixelFormat(spec.pixel_format || 'yuv420p'),

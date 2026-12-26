@@ -53,6 +53,8 @@ async function test(dir, kind) {
         await page.locator('#capabilities summary').click();
         assert.match(await page.locator('#avc').textContent(), /H\.264 · 4:2:0 8-bit/);
         assert.match(await page.locator('#audio').textContent(), /FFprobe found/);
+        assert.match(await page.locator('#tested').textContent(), /MP4 test passed · libx264/);
+        assert.match(await page.locator('#av1').textContent(), /^AV1 · /);
         assert.match(await page.locator('article .spec').first().textContent(),
             /4:2:0 8-bit · Max GOP 48 · Max B-frames 0 · Video only/);
         assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true);

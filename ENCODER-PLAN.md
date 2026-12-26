@@ -20,11 +20,12 @@ The full FFmpeg recipe supports these controls.
 | Picture | Fit and pad to the selected size, custom dimensions, crop, scaler, frame rate, deinterlacing, top or bottom field first, input pixel format and output range |
 | Coding | Profile, quality or bitrate, GOP, B-frames, references, lookahead, scene cuts, tuning, speed, peak bitrate and VBV buffer where applicable |
 | Audio | Select track, AAC, AC-3, MP2, PCM, Opus or mute. Choose sample rate and channels. The first audio track is optional by default. |
+| Separate captions | For an untrimmed MP4 or MOV, choose **Require first text track** to convert the first subtitle stream to timed text. A missing track or an image subtitle stops the job. The browser quick recorder omits separate captions. |
 | MPEG-TS or HLS | Set the service ID, video and audio PIDs and TS mux rate. For HLS, choose segment duration. AVC creates TS segments and HEVC creates fragmented MP4. |
 
 **Mac** · Use a recent Homebrew FFmpeg with the requested encoders. Select a local MP4 or MOV on A, including a lossless program copy. Converted transport previews and raw multiplexes are ineligible.
 
-- For **Record A → B** or **Replace B**, choose progressive or deinterlaced MP4 or MOV with H.264 (8-bit 4:2:0), HEVC (8- or 10-bit 4:2:0) or ProRes in MOV. Use AAC, no audio or PCM in MOV. The Mac and player check the first picture before replacing B. A trim cues A at the chosen trim start and B at zero.
+- For **Record A → B** or **Replace B**, choose progressive or deinterlaced MP4 or MOV with H.264 (8-bit 4:2:0), HEVC (8- or 10-bit 4:2:0), AV1 in MP4 (8-bit 4:2:0) or ProRes in MOV. Use AAC, no audio or PCM in MOV. The Mac checks available encoders, pixel formats and muxers. The player checks the first picture before replacing B. A trim cues A at the chosen trim start and B at zero.
 - For **Save HLS + review on B**, select an HLS preset and a private folder. Use progressive or deinterlaced H.264 in TS segments or HEVC in fragmented MP4, with AAC or no audio. The app saves the playlist and segments together. To review the result, it copies the selected streams from those segments into a temporary MP4 without encoding them again. This checks the pictures and audio. It does not simulate network delivery or check caption services.
 - For **Save MPEG-TS + review on B**, choose **MPEG-TS · H.264 · 1080p · AAC** or **MPEG-TS · HEVC · 10-bit** and a private folder. Review supports progressive or deinterlaced 4:2:0 video in H.264 (8-bit) or HEVC (8- or 10-bit), with AAC or no audio. The app saves `output.ts` and copies its streams to a temporary MP4 without re-encoding. Use B to compare pictures and sound. Keep `output.ts` for transport timing, service IDs and PID checks.
 - If HLS or MPEG-TS saves but review fails, keep the folder and check the status message. The previous B stays loaded. Review requires a playable MP4 up to 48 MiB from at most 64 MiB of TS or HLS media including any initialization file. Video and audio together must fit 65,536 packets. The app checks frame counts and packet timing before it offers the copy to the player.
@@ -55,15 +56,19 @@ Run `node tests/ui/output-check.cjs` to check these distinctions on generated mo
 
 **MPEG-TS review in a browser** · Choose a supported H.264 or HEVC MPEG-TS preset and check **Also copy the streams from output.ts into review.mp4 for B** before copying the command. The second FFmpeg step runs only after the TS encode succeeds. Choose **Load finished file into B…** and open `review.mp4` from that folder. The browser checks playback. The HEVC copy uses the `hvc1` tag. If your browser cannot play it, B stays unchanged. Try H.264 for wider playback support. Use the Mac workflow for automatic packet timing checks. The terminal option stays out of saved tapes.
 
-**Limits.** HLS creates a single on-demand rendition. MPEG-TS creates one service. These settings do not preserve a complete multiplex, captions, cue messages or secondary audio tracks. Color tags describe the signal. They do not perform HDR tone mapping or a gamut conversion. ProRes 4444 can report 12-bit output from a 10-bit input. Confirm the delivery specification and inspect the actual output before broadcasting.
+**Limits.** HLS creates a single on-demand rendition. MPEG-TS creates one service. Neither preserves a complete multiplex, separate captions, cue messages or secondary audio tracks. Check embedded caption services separately. Timed-text conversion can change formatting. Color tags describe the signal. They do not perform HDR tone mapping or a gamut conversion. ProRes 4444 can report 12-bit output from a 10-bit input. Confirm the delivery specification and inspect the actual output before broadcasting.
 
 Run `node tests/ui/record-to-b.cjs` for recording through automatic comparison and `node tests/ui/source-gop.cjs` for source size, rotation and keyframe spacing. Run `node tests/ui/delivery-args.cjs` to check generated encodes with FFprobe and decode HLS playlists. Run `node tests/ui/delivery-hls.cjs` and `node tests/ui/delivery-ts.cjs` for HLS and MPEG-TS save and review controls. Test the Mac runner from `desktop/macos` with `sh tests/delivery/check.sh`.
 
-## H.264 and HEVC experiment recipes
+## H.264, HEVC and AV1 experiment recipes
 
 In a browser, open **Record** and check **Export an FFmpeg recipe instead of encoding here**. Adjust up to six variants. Choose **Export settings** to save a recipe for the Mac, command line or worker. This action keeps the source on your device.
 
-On a worker, run `python3 -IB tools/variant-queue.py capabilities` to see the local encoder and pixel format choices. Verify each worker on its own machine. An advertised format still needs an actual encode and readback with your delivery settings.
+For a batch using SVT-AV1, VideoToolbox, NVIDIA NVENC or Intel Quick Sync, select the codec under **Codec, color, timing and variants**. Record switches to worker export. **Export settings** saves the recipe and leaves both decks unchanged. On a Mac, use Advanced settings for a single AV1 delivery directly to B.
+
+Run `python3 -IB tools/variant-queue.py capabilities` in the [worker environment](tools/VARIANT-QUEUE.md#check-available-formats). Check for a passed MP4 test and your required pixel format. A passing test covers one short generated clip. Confirm playback separately on the destination device. If hardware fails, select software H.264 or HEVC and export a new recipe. VideoBench never substitutes another encoder automatically.
+
+The browser uses playback for AV1 queue comparisons. If an encode of the same scene shows no shared pictures, check both files’ color metadata. Different decoders can interpret missing tags differently, even when picture times agree. Confirm the source color space before setting tags. Use `tools/framealign-lab` for an independent comparison from decoded files.
 
 ## Available recording options
 

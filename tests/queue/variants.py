@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
 """python3 -IB tests/queue/variants.py · generated footage and local storage only."""
+import argparse
 import json
 import os
 from pathlib import Path
@@ -32,24 +33,97 @@ class Capabilities(unittest.TestCase):
             data = subprocess.run([*CLI, 'capabilities'], cwd=directory,
                                   capture_output=True, check=True, timeout=8)
             report = json.loads(data.stdout)
+            self.assertEqual(report['schema'], 'videobench.encoders.v1')
+            self.assertTrue(report['muxers']['mp4'])
+            self.assertEqual(report['encoders']['libx264']['test'], 'passed')
             self.assertIn('yuv420p', report['video']['libx264'])
             self.assertTrue(report['ffprobe'])
             self.assertEqual(list(Path(directory).iterdir()), [])
 
     def test_missing_installation(self):
         with patch.dict(os.environ, PATH=''):
-            self.assertEqual(command('capabilities'), {
-                'video': {'libx264':None, 'libx265':None}, 'aac':False, 'ffprobe':False})
+            report = command('capabilities')
+            self.assertFalse(any(report['video'].values()) or report['aac'] or report['ffprobe'])
+            self.assertFalse(any(report['muxers'].values()))
+            self.assertTrue(all(e['test']=='unavailable' for e in report['encoders'].values()))
 
     def test_only_supported_formats_and_no_private_details(self):
         avc = api['avc']
         with patch.object(avc, 'formats_for', side_effect=[
-                ['yuv420p10le', 'gray', '/private/path'], subprocess.TimeoutExpired('ffmpeg', 1)]), \
+                ['yuv420p10le', 'gray', '/private/path']] + [subprocess.TimeoutExpired('ffmpeg', 1)]*(len(avc.CODECS)-1)), \
              patch.object(avc, 'check_aac', side_effect=OSError('/private/path')), \
              patch.object(avc, 'run', return_value=subprocess.CompletedProcess(
                  [], 0, stdout=b'ffprobe version tool /private/path')):
-            self.assertEqual(api['capabilities'](), {
-                'video': {'libx264':['yuv420p10le'], 'libx265':None}, 'aac':False, 'ffprobe':True})
+            result = api['capabilities']()
+            self.assertEqual(result['video']['libx264'], ['yuv420p10le'])
+            self.assertIsNone(result['video']['libx265'])
+            self.assertFalse(result['aac'])
+            self.assertTrue(result['ffprobe'])
+            self.assertNotIn('/private', json.dumps(result))
+
+    def test_listed_hardware_must_pass_readback(self):
+        avc = api['avc']
+        with patch.object(avc, 'formats_for', return_value=['yuv420p', 'qsv']), \
+             patch.object(avc, 'test_encoder', side_effect=ValueError('/private/path')):
+            report = api['capabilities']()
+            for codec in avc.HARDWARE:
+                entry = report['encoders'][codec]
+                self.assertEqual(entry['test'], 'failed')
+                self.assertEqual(entry['fallback'], 'libx264' if codec.startswith('h264_') else 'libx265')
+                spec = avc.recipe(codec=codec, preset='default', bitrate_kbps=1200)
+                with self.assertRaisesRegex(argparse.ArgumentTypeError, 'explicitly choose'):
+                    avc.check_formats([spec])
+            self.assertNotIn('/private', json.dumps(report))
+
+    def test_invalid_recipe_cannot_supply_arguments(self):
+        avc, lab = api['avc'], api['lab']
+        for change in (dict(command='invalid'), dict(encode_argv=['-y']), dict(output='test.mp4'),
+                       dict(codec='libsvtav1 -h'), dict(codec='h264_qsv'), dict(max_b_frames=0),
+                       dict(pixel_format='yuv422p'), dict(width=32, height=32), dict(preset='12'),
+                       dict(crf=False), dict(codec='h264_nvenc', preset='default')):
+            variant = dict(dict(crf=22, preset='fast', codec='libsvtav1'), **change)
+            with self.subTest(change=change), self.assertRaises((lab['Problem'], argparse.ArgumentTypeError)):
+                lab['validate_settings'](dict(schema='videobench.sweep.v1', seconds=1, variants=[variant]))
+
+    def test_detected_encoders_round_trip(self):
+        report = command('capabilities')
+        for codec, entry in report['encoders'].items():
+            if codec in ('libx264','libx265') or entry['test'] != 'passed':
+                continue
+            with self.subTest(codec=codec), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                movie, queue, cfg = root/'a.mp4', root/'queue', root/'settings.json'
+                subprocess.run(['ffmpeg','-nostdin','-v','error','-f','lavfi','-i',
+                                'testsrc2=size=640x360:rate=24:duration=1', '-f','lavfi','-i',
+                                'sine=sample_rate=48000:duration=1', '-c:v','libx264','-threads','1',
+                                '-c:a','aac','-n',movie], check=True, timeout=10)
+                svt = codec == 'libsvtav1'
+                variants = [dict(codec=codec, preset='fast' if svt else 'default',
+                                 bitrate_kbps=1000, audio_kbps=128, max_gop=48)]
+                if svt and 'yuv420p10le' in report['video'][codec]:
+                    variants.append(dict(codec=codec, preset='medium', crf=26, pixel_format='yuv420p10le',
+                                         width=320, height=180, fps='30'))
+                cfg.write_text(json.dumps(dict(schema='videobench.sweep.v1', seconds='end', variants=variants)))
+                command('init', queue, movie, cfg)
+                command('worker', queue, '--name', 'local', '--idle-seconds', '0')
+                self.assertTrue(command('status', queue, '--verify')['verified'])
+                for i, spec in enumerate(variants,1):
+                    target = queue / f'VB{i:02d}'
+                    row, = json.loads((target/'manifest.json').read_bytes())['variants']
+                    self.assertEqual(row['encoder'], codec)
+                    self.assertEqual(row['codec'], entry['codec'])
+                    self.assertEqual(row['window_pictures'], int(spec.get('fps', 24)))
+                    self.assertEqual(row['pixel_format'], spec.get('pixel_format', 'yuv420p'))
+                    self.assertEqual(row['audio_codec'], 'aac' if i==1 else None)
+                    if i==1:
+                        self.assertTrue(row['same_window_pts'])
+                    if svt:
+                        self.assertEqual(row['receipt']['rows'][2]['resolved'], '-preset 10' if i==1 else '-preset 8')
+                    elif entry['backend'] == 'videotoolbox':
+                        self.assertIn('-allow_sw 0', row['receipt']['rows'][2]['resolved'])
+                    subprocess.run(['ffmpeg','-nostdin','-v','error','-xerror','-i',target/row['file'],
+                                    '-f','null','-'], check=True, timeout=10)
+                print(codec, len(variants), 'verified MP4 variants')
 
 
 class Variants(unittest.TestCase):

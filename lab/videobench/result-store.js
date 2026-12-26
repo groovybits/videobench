@@ -516,14 +516,22 @@ export async function verifyPrograms(card,media,createMeter) {
     return true;
 }
 
+const batchCodecs={libx264:'h264',libx265:'hevc',libsvtav1:'av1',
+    h264_videotoolbox:'h264',hevc_videotoolbox:'hevc',h264_nvenc:'h264',hevc_nvenc:'hevc',
+    h264_qsv:'h264',hevc_qsv:'hevc'};
 function tapeVariant(v) {
     if (!tapeKeys(v,['preset','codec','pixel_format','fps','crf','bitrate_kbps','max_gop',
         'max_b_frames','width','height','audio_kbps']) ||
         !('preset' in v) || ('crf' in v)===('bitrate_kbps' in v) || ('width' in v)!==('height' in v)) return false;
+    const av1=v.codec==='libsvtav1', hardware=typeof v.codec==='string' && v.codec.includes('_');
+    if ((av1 || hardware) && (v.max_b_frames!==undefined || (v.width!==undefined && (v.width<64 || v.height<64)))) return false;
+    if (av1 && (!['veryfast','fast','medium','slow'].includes(v.preset) ||
+        !['yuv420p','yuv420p10le'].includes(v.pixel_format??'yuv420p'))) return false;
+    if (hardware && (v.preset!=='default' || v.crf!==undefined || (v.pixel_format??'yuv420p')!=='yuv420p')) return false;
     return Object.entries(v).every(([field,x])=>{
         switch (field) {
-            case 'preset': return ['ultrafast','superfast','veryfast','faster','fast','medium','slow','slower','veryslow'].includes(x);
-            case 'codec': return ['libx264','libx265'].includes(x);
+            case 'preset': return hardware ? x==='default' : ['ultrafast','superfast','veryfast','faster','fast','medium','slow','slower','veryslow'].includes(x);
+            case 'codec': return typeof x==='string' && Object.hasOwn(batchCodecs,x);
             case 'pixel_format': return typeof x==='string'&&/^yuv4(20|22|44)p(10le)?$/.test(x);
             case 'fps': return ['24000/1001','24','25','30000/1001','30','50','60000/1001','60'].includes(x);
             case 'crf': return tapeInteger(x,0,51);
@@ -541,7 +549,7 @@ function tapeVariant(v) {
 function tapeTrack(t,i) {
     return tapeKeys(t,['id','bytes','sha256','codec','frames','width','height','attempts','manifest_sha256','elapsed_ms'])&&
         t.id==='VB'+String(i+1).padStart(2,'0')&&tapeInteger(t.bytes,1)&&tapeHash(t.sha256)&&
-        (t.codec===undefined||['h264','hevc'].includes(t.codec))&&
+        (t.codec===undefined||['h264','hevc','av1'].includes(t.codec))&&
         (t.manifest_sha256===undefined||tapeHash(t.manifest_sha256))&&
         (t.elapsed_ms==null||tapeInteger(t.elapsed_ms))&&
         ['frames','width','height','attempts'].every(k=>t[k]===undefined||tapeInteger(t[k],1));
@@ -918,7 +926,7 @@ export async function verifyTapeFolder(files,{pin='',progress}={}) {
             !archive.variants.every((t,i)=>tapeTrack(t,i)&&tapeHash(t.manifest_sha256)&&
                 t.attempts&&t.frames&&t.width&&t.height&&
                 (!recipe.variants[i].width||(recipe.variants[i].width===t.width&&recipe.variants[i].height===t.height))&&
-                t.codec===(recipe.variants[i].codec==='libx265'?'hevc':'h264')))
+                t.codec===batchCodecs[recipe.variants[i].codec??'libx264']))
             throw new Error('The queue and recipe do not match. Choose the complete worker export.');
         return {queue_sha256:sum,source:archive.source,variant:'VB01',recipe,tracks:archive.variants,history:[]};
     }
