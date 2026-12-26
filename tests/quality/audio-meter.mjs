@@ -176,3 +176,53 @@ console.log('Audio meter passed precision, block boundaries, silence, peaks, cor
     assert.equal((await measurePackets(brief,{...options,duration:.0715},decode)).frames,3408);
     console.log('PASS estimated movie end, exact AAC edit, explicit intervals, packet and sample limits');
 }
+
+// At 44.1 kHz, 1958 ms is 86347.8 samples. The actual edit and its
+// microsecond span must describe exactly the same unique nearest sample.
+{
+    const hz=44100,lead=1024,signal=new AbortController().signal;
+    const track={hz,channels:2,movieHz:1e6,wholeMovieEndUs:1958333,videoSpan:1958334,
+        span:1958005,duration:lead+86348,edit:{start:lead,span:1958005},
+        sizes:Array(86).fill(2),bytes:Uint8Array.from({length:172},(_,i)=>i>>1)};
+    const capture=(t,opts={},decode=()=>assert.fail('Invalid interval reached decoder'))=>
+        measurePackets(t,{start:0,duration:t.videoSpan/1e6,signal,...opts},decode);
+    const accept=async t=>{
+        const decoded=await capture(t,{},({sizes,bytes})=>{
+            const begin=Buffer.from(bytes,'base64')[0]*1024;
+            const pcm=Float32Array.from({length:sizes.length*1024},(_,i)=>{
+                const n=begin+i;
+                return n<lead || n>=t.duration ? 1 : n===t.duration-1 ? .75 : .25;
+            });
+            const raw=Buffer.from(pcm.buffer).toString('base64');
+            return [raw,raw];
+        });
+        assert.equal(decoded.frames,t.duration-lead);
+        assert.equal(decoded.duration,decoded.frames/hz);
+        assert.equal(decoded.peakDb,20*Math.log10(.75));
+        assert.equal(decoded.channels[1].max.at(-1),.75);
+    };
+    const reject=(changes,opts)=>assert.rejects(capture({...track,...changes},opts),/AAC interval/);
+    const endpoint=(frames,videoSpan=1958334)=>{
+        const span=Math.round(frames*1e6/hz);
+        return {...track,span,edit:{start:lead,span},duration:lead+frames,videoSpan,wholeMovieEndUs:videoSpan-1};
+    };
+    await accept(track);
+    await accept(endpoint(86348,1958500));
+    await accept(endpoint(86039,1951400)); // 1951 ms, rounded down.
+    await reject(endpoint(86347));
+    await reject(endpoint(86349));
+    await reject(endpoint(86347.9));
+    await reject(endpoint(86348,1958501)); // Within 500 us of audio but beyond the nominal millisecond.
+    await reject(endpoint(86039,1951500)); // Within the nominal limit but 502 us from the actual audio.
+    await reject(endpoint(86215,1955400)); // 1955 ms is 86215.5 samples. No unique nearest sample.
+    await reject(endpoint(86216,1955400));
+    await reject({span:1958004,edit:{start:lead,span:1958004}});
+    await reject({edit:{start:lead,span:1958004}});
+    await reject({edit:{...track.edit,delay:1}});
+    await reject({wholeMovieEndUs:undefined});
+    await reject({wholeMovieEndUs:1958337});
+    await reject({sizes:track.sizes.slice(1),bytes:track.bytes.slice(2)});
+    await reject({},{start:.25,duration:1.708334});
+    await reject({},{duration:1.9583});
+    console.log('PASS unique 44.1 kHz millisecond endpoint, strict clocks, ties, packet and selection guards');
+}

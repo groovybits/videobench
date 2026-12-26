@@ -97,12 +97,18 @@ export async function measurePackets(track,{start,duration,signal,progress},deco
     const first=Math.round(start*hz)+(edit?.start??0);
     let count=Math.floor(duration*hz);
     // The preview extrapolates two rounded PTS. Check it against the
-    // original video end (within 2 us). Only a complete AAC edit ending
-    // on the nearest millisecond may shorten this whole-movie reading.
+    // original video end (within 2 us). A 44.1 kHz edit may end between
+    // milliseconds. Require the unique nearest sample to an integer ms
+    // and the exact microsecond rounding of that sample. Reject ties.
     const available=track.duration-first, endUs=track.wholeMovieEndUs;
+    const endMs=Math.round(track.span/1000), latestUs=Math.max(endUs,track.videoSpan);
+    const onGrid=track.span%1000===0 && track.span*hz===available*1e6;
+    const nearest=hz===44100 && Number.isSafeInteger(available) &&
+        Math.abs(available*1000-endMs*hz)<500 &&
+        track.span===Math.round(available*1e6/hz) && latestUs-endMs*1000<=500;
     if (start===0 && Number.isSafeInteger(endUs) && track.movieHz===1e6 && duration===track.videoSpan/1e6 &&
-        Math.abs(endUs-track.videoSpan)<=2 && Math.max(endUs,track.videoSpan)-track.span<=500 &&
-        edit?.span===track.span && track.span%1000===0 && track.span*hz===available*1e6 &&
+        Math.abs(endUs-track.videoSpan)<=2 && latestUs-track.span<=500 &&
+        edit?.span===track.span && (onGrid || nearest) &&
         count>available && first+count<=sizes.length*1024) {
         count=available;
         duration=count/hz;
