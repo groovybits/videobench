@@ -10,7 +10,7 @@ Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25,
 | --- | --- | --- |
 | iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. See the [1.4.0 candidate test notes](desktop/ios/README.md#test-140-56). The store submission uses build 51. |
 | Mac desktop | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.1.0, build 27.0, player `96d8903f`. Supports Intel and Apple silicon on macOS 14 or later. |
-| Mac App Store | [StoreMac checks](desktop/ios/STORE-MAC.md) | [Mac TestFlight](INSTALL.md#test-the-mac-app-with-testflight) requires an internal invitation and macOS 15 or later. The public listing is a draft. |
+| Mac App Store | No public download yet | [Mac TestFlight](INSTALL.md#test-the-mac-app-with-testflight) requires an internal invitation and macOS 15 or later. The public listing is a draft. [Mac release checks](desktop/ios/STORE-MAC.md) |
 | Mobile app on Mac | [App Store status](https://ensomnia.net/lab/downloads/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
 | Android and Windows | [Install the web app or add a shortcut](INSTALL.md#install-the-web-app) | Use Chrome on Android or Windows, or Edge on Windows. |
 
@@ -18,9 +18,10 @@ Invited internal testers can install **Perception Studio 1.4.0 (56)** on iPhone,
 
 ## iPhone and iPad follow-up
 
-* Test file selection, saved tapes after relaunch and sharing CSV, MP4 and JSON with a destination app on real devices. [Simulator checks](desktop/ios/README.md#simulator-smoke-test) stop at the share sheet.
+[Simulator checks](desktop/ios/README.md#simulator-smoke-test) reopen a saved tape, restore its cue and reach the CSV share sheet. The system file picker and a completed export to another app need separate confirmation.
+
 * Verify recording with the keyboard open after editing a bitrate. The [hosted player](https://ensomnia.net/lab/videobench/) includes a fix after build 51. For that build, dismiss the keyboard first.
-* Check on-device writing on eligible hardware with iOS or iPadOS 26 or later. Repeat the comparison with writing unavailable. Measured results must remain usable.
+* Check that measured results remain usable when writing is unavailable. Report on-device writing separately only when confirmed on eligible hardware with iOS or iPadOS 26 or later.
 * Recheck the submitted build, screenshots, reviewer instructions, privacy disclosures and export information before changing territories or data handling.
 
 ## Publisher decisions

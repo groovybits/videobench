@@ -50,9 +50,12 @@ Keep the originals. Avoid clearing site data or deleting the app while looking f
 
 * **Browser** — Open the same address in the same browser profile on the same device, then choose **TapeDeck → My tapes → Load**.
 * **iPhone or iPad app** — [Reopen the tape](desktop/ios/README.md#opening-a-saved-tape) inside Perception Studio. Its library is separate from the browser.
-* **Mac app** — Choose **TapeDeck → Open local tape…** and select the entire [tape folder](desktop/macos/README.md#local-tapes-on-the-mac) containing `Tape.json` and the recordings.
+* **Mac TestFlight app** — Open **Perception Studio → TapeDeck** and choose **Load**. If you saved a folder containing `Tape.json`, use the [desktop download](INSTALL.md#install-videobench-on-a-mac) to reopen it.
+* **Mac desktop download (.dmg)** — Choose **TapeDeck → Open local tape…** and select the entire [tape folder](desktop/macos/README.md#local-tapes-on-the-mac) containing `Tape.json` and the recordings.
 
 ## Report a problem
+
+**Using TestFlight?** Send beta feedback from TestFlight. Include the build number, the last step that worked and the exact message. If REC stopped, say whether the clip came from the in-app camera, Photos or Files, which deck you recorded from and the preset you chose. A text description is enough. Crop out names and personal footage if you include a screenshot.
 
 [Report a bug](https://github.com/groovybits/videobench/issues/new/choose) with the version beside VideoBench, the app build if applicable, device, operating system and browser. Include the signal or file format, selected preset, steps, expected result and first unexpected message. Mention whether the test card worked.
 
