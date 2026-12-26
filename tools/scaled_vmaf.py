@@ -157,6 +157,21 @@ def presentation_us(time):
     return -magnitude if time < 0 else magnitude
 
 
+def supported_clock(rate, times, tolerance):
+    # Capture timestamps can bunch up even on a 30 fps camera. Check elapsed
+    # time over groups rather than treating one close pair as a high-rate clip.
+    # Retain each original timestamp. Reject duplicate or reversed boundaries.
+    if not 0 < rate <= 60 or not times or any(a >= b for a, b in zip(times, times[1:])):
+        return False
+    # Keep clocks accepted by the original one-tick tolerance. A bunched
+    # clock must still fit the rate ceiling across every 30 adjacent steps
+    # (or the whole take when shorter). Never change the actual PTS.
+    if all(b-a+tolerance >= Fraction(1, 60) for a, b in zip(times, times[1:])):
+        return True
+    span = min(30, len(times)-1)
+    return all(b-a+tolerance >= Fraction(span, 60) for a, b in zip(times, times[span:]))
+
+
 def inspect(media, path, settings, assume, side):
     profile = 'profile-' + side
     try:
@@ -188,7 +203,7 @@ def inspect(media, path, settings, assume, side):
     # Matroska can quantize a 30 fps source to alternating 33/34 ms steps.
     tolerance = min(Fraction(1, 1000), Fraction(stream['time_base']))
     rate = Fraction(header['avg_frame_rate'])
-    require(0 < rate <= 60 and all(b-a+tolerance >= Fraction(1,60) for a,b in zip(times, times[1:])), profile)
+    require(supported_clock(rate, times, tolerance), 'cadence-' + side)
     # The browser's FFmpeg decoder rebases after rounding, once per deck.
     origin_us = presentation_us(times[0])
     recipe['times_us'] = [presentation_us(t) - origin_us for t in times]
@@ -208,13 +223,20 @@ def inspect(media, path, settings, assume, side):
             dolby = True
         else:
             require(not re.search(r'mastering display|content light|HDR', kind, re.I), 'color-' + side)
+    srgb = (stream.get('color_transfer') == 'iec61966-2-1' and stream.get('pix_fmt') == 'yuv420p'
+            and stream.get('color_space') == stream.get('color_primaries') == 'bt709'
+            and stream.get('color_range') in ('pc', 'tv'))
     missing = False
     for field, accepted in [('color_range', ('tv', 'pc')), ('color_space', ('bt709',)),
                             ('color_transfer', ('bt709',)), ('color_primaries', ('bt709',))]:
         if hlg:
             accepted = (picture.HLG[field],)
+        elif srgb and field == 'color_transfer':
+            accepted = ('iec61966-2-1',)
         values = {f.get(field) for f in frames} | {stream.get(field)}
         values -= {None, 'unknown', 'unspecified', 'N/A'}
+        if field == 'color_range' and values == {'tv', 'pc'}:
+            raise Failure('range-conflict-' + side)
         require(len(values) <= 1 and values.issubset(accepted), 'color-' + side)
         if not values:
             missing = True
@@ -224,7 +246,7 @@ def inspect(media, path, settings, assume, side):
     def layout(target):
         try:
             working = picture.plan(dict(streams=[stream], frames=frames), dict(settings, scan='off', target=target),
-                                   allow_12bit=True, hlg_codes=hlg, clockwise=rotation)
+                                   allow_12bit=True, hlg_codes=hlg, clockwise=rotation, convert_srgb=srgb)
         except ValueError:
             raise Failure(profile) from None
         require(working['tagged_range'] in (None, working['range']), 'color-' + side)
@@ -387,7 +409,9 @@ def score(files, settings, tools, folder, replay=None, *, phase=lambda name: Non
     scoring_format = f'yuv{sampling}p' + (f'{depth}le' if depth > 8 else '')
     matching_format = 'yuv420p'
     # Preserve the established CLI recipe on inputs already in its profile.
-    if (replay is None and 'picture' not in settings and max(counts) <= 64 and all(r['rate'] <= 30 for r in recipes) and
+    if (replay is None and 'picture' not in settings and max(counts) <= 64
+            and all(w.get('transfer') != 'iec61966-2-1' for w in prepared)
+            and all(r['rate'] <= 30 for r in recipes) and
             all(w['container']=='mp4' and w['codec'] in ('h264','hevc') and w['format']=='yuv420p'
                 for w in prepared) and
             all(w['source'] == [1920, 1080] and not w['rotation'] and w['sar'] == '1' and w['range'] == 'limited'

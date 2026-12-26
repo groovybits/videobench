@@ -794,6 +794,10 @@ function drawQuality(container, entry, link) {
     add(container,'p','vm-working','A '+source(0)+' · B '+source(1)+
       ' → '+target.join('×')+' · '+(kernel==='identity'?'Direct · No scaling':kernel)+(assumed?' · Limited BT.709 assumed for '+assumed:''));
   }
+  if (data.engine==='videobench-mac-vmaf/2' && Array.isArray(data.working?.decks)) {
+    const converted=['A','B'].filter((_,i)=>data.working.decks[i]?.transfer==='iec61966-2-1');
+    if (converted.length) add(container,'p','vm-working','sRGB transfer converted to BT.709 on '+converted.join(' and ')+'.');
+  }
   if (data.working?.diagnostic==='hlg-code-values')
     add(container,'p','vm-working','HLG signal comparison · Only the base layer is measured. VMAF is not calibrated here for HDR viewing quality.');
   if (data.working?.scaled_for_budget || data.working?.fit_hd)

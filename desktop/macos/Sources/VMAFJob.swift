@@ -12,7 +12,7 @@ final class VMAFJob: @unchecked Sendable {
 
     enum Failure: Error {
         case missing, unsupported, cancelled, timeout, invalid, quickSpace, quickLimit
-        case format(Deck), size(Deck), decode(Deck), profile(Deck), changed(Deck)
+        case rangeConflict(Deck), cadence(Deck), format(Deck), size(Deck), decode(Deck), profile(Deck), changed(Deck)
         case track(Deck), codec(Deck), pixels(Deck), rotation(Deck)
         case unmatched, model, scoring, space, color(Deck), untagged(Deck)
         var message: String {
@@ -24,6 +24,8 @@ final class VMAFJob: @unchecked Sendable {
             case .track(let side): return "Deck \(side.rawValue) needs exactly one video track. Select a service or extract the required video first."
             case .codec(let side): return "The codec on deck \(side.rawValue) is outside this VMAF profile. Try AVC, HEVC, ProRes, DNx, VP9, AV1, MPEG-2 or FFV1."
             case .pixels(let side): return "Deck \(side.rawValue) needs planar 8, 10 or 12-bit YUV 4:2:0, 4:2:2 or 4:4:4. RGB and alpha need separate preparation."
+            case .rangeConflict(let side): return "Deck \(side.rawValue) reports both full and limited range. The file and decoded pictures disagree. Confirm the original levels before converting to a consistently tagged SDR copy. No score was calculated."
+            case .cadence(let side): return "Deck \(side.rawValue) exceeds the 60 fps timing limit. Export at 60 fps or lower and check for timestamp bursts."
             case .profile(let side): return "Deck \(side.rawValue) needs progressive pictures from 320×180 to 3840×2160 in either orientation, with even sides, up to 4:1, 60 fps and 4,096 frames. Use automatic sizing for UHD or long clips. Deck trims do not shorten the file."
             case .rotation(let side): return "Deck \(side.rawValue) has an unsupported display transform. Use one fixed right-angle rotation without mirroring, stretching or shifting the picture."
             case .quickSpace: return "Quick encoding needs 336 MiB free on the temporary volume. Free up space and try again."
@@ -56,6 +58,8 @@ final class VMAFJob: @unchecked Sendable {
                 case "scaled-track-\(side.rawValue)": return .track(side)
                 case "scaled-codec-\(side.rawValue)": return .codec(side)
                 case "scaled-pixels-\(side.rawValue)": return .pixels(side)
+                case "scaled-range-conflict-\(side.rawValue)": return .rangeConflict(side)
+                case "scaled-cadence-\(side.rawValue)": return .cadence(side)
                 case "scaled-profile-\(side.rawValue)": return .profile(side)
                 case "scaled-rotation-\(side.rawValue)": return .rotation(side)
                 case "scaled-color-\(side.rawValue)": return .color(side)

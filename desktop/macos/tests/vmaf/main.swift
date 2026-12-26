@@ -36,6 +36,8 @@ func checkDiagnostics() throws {
     let limits = "requires 1-64 progressive frames per input, 1920x1080 YUV420P 8-bit limited-range BT.709 SDR, up to 30 fps, 256 MiB per file maximum."
     precondition(reason("reference " + limits) == Failure.profile(.reference).message)
     precondition(reason("candidate " + limits) == Failure.profile(.candidate).message)
+    precondition(reason("scaled-range-conflict-A") == Failure.rangeConflict(.reference).message)
+    precondition(reason("scaled-cadence-B") == Failure.cadence(.candidate).message)
     let noPairs = "No usable aligned pairs. No VMAF report written."
     precondition(reason(noPairs, code: 2) == Failure.unmatched.message)
     precondition(reason(noPairs) == Failure.unsupported.message)
