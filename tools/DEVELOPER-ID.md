@@ -65,11 +65,56 @@ The first ZIP is temporary. After acceptance, the script retrieves the notary lo
 
 ## Review the result
 
-Only `VideoBench-macOS.zip` and `VideoBench-macOS.zip.sha256` inside the new `notary-…/checked/` folder are release candidates. Use the final ZIP's size and checksum. Keep `receipt.json`, `response.json` and `notary-log.json` private. Review the log for warnings even on acceptance. If any step fails, inspect the private receipts before retrying. Never use the local input or the submission ZIP as a substitute.
+Keep the checked application ZIP and checksum private. In the checked folder, run `shasum -a 256 -c VideoBench-macOS.zip.sha256`. Inspect the notary log for warnings. Keep submissions and receipts outside the website and Git. The signed app and its disk image each need verification.
 
-In the checked folder run `shasum -a 256 -c VideoBench-macOS.zip.sha256`. Separately test a normal quarantined download and first launch on a clean Mac, then an upgrade with saved tapes. Check both Apple silicon and Intel, the minimum macOS, native file selection, camera and microphone permission prompts, receiver loading and representative comparison and export workflows. A local signature check alone cannot establish those results.
+## Make the disk image
 
+Use a clean staging directory containing only the verified **VideoBench.app** and an **Applications** link. Set `CHECKED` to the absolute checked folder, `VERSION` to the app version, `PLAYER_SHA` to its full source commit and `OUT` to an unused private output directory. Use the approved signing identity and a Keychain profile as above. See [Apple's packaging guide](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution).
+
+```sh
+set -eu
+: "${CHECKED:?}" "${OUT:?}" "${VERSION:?}" "${PLAYER_SHA:?}" "${IDENTITY_SHA1:?}" "${NOTARY_PROFILE:?}"
+mkdir "$OUT"
+work=$(mktemp -d)
+ditto -x -k "$CHECKED/VideoBench-macOS.zip" "$work/unpacked"
+mkdir "$work/image"
+ditto "$work/unpacked/VideoBench.app" "$work/image/VideoBench.app"
+ln -s /Applications "$work/image/Applications"
+short=$(printf '%.8s' "$PLAYER_SHA")
+image="$OUT/VideoBench-macOS-$VERSION-$short.dmg"
+hdiutil create -fs HFS+ -format UDZO -volname VideoBench -srcfolder "$work/image" "$image"
+codesign --timestamp --sign "$IDENTITY_SHA1" "$image"
+codesign --verify --strict --verbose=2 "$image"
+```
+
+With distribution authorization, submit this exact signed image once. Record its submission ID privately. On interruption, check the same ID with `xcrun notarytool info` before retrying. Use Apple's secure prompt or a Keychain profile. Keep credentials out of commands and logs.
+
+```sh
+xcrun notarytool submit "$image" --keychain-profile "$NOTARY_PROFILE" --wait
+```
+
+Continue only on **Accepted**. After stapling, verify the actual mounted payload. Run these checks in the same environment, in a subshell so the mount is released even if a check fails.
+
+```sh
+(
+  set -eu
+  xcrun stapler staple "$image"
+  xcrun stapler validate "$image"
+  codesign --verify --strict --verbose=2 "$image"
+  spctl --assess --type open --context context:primary-signature -vv "$image"
+  mount=$(mktemp -d)
+  hdiutil attach -readonly -nobrowse -mountpoint "$mount" "$image"
+  trap 'hdiutil detach "$mount"' EXIT
+  app="$mount/VideoBench.app"
+  codesign --verify --deep --strict --verbose=2 "$app"
+  xcrun stapler validate "$app"
+  spctl --assess --type execute -vv "$app"
+  lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/VideoBench"
+  test "$(readlink "$mount/Applications")" = /Applications
+)
+(cd "$OUT" && shasum -a 256 "$(basename "$image")" > "$(basename "$image").sha256")
+```
 
 ## Publish from one place
 
-Attach the checked ZIP and its separate checksum file to the corresponding GitHub release. Keep the existing suite SHA256SUMS intact. Run [release sync](RELEASE-SYNC.md) with the downloaded package and expected team. Link the exact verified asset on [Downloads](https://ensomnia.net/lab/#downloads) with its build, supported macOS, size and SHA-256. Keep the source ZIP separately labeled. A local build and a successful dry run do not establish notarization.
+Put the verified versioned DMG and its matching checksum on [Downloads](https://ensomnia.net/lab/#mac-download). Identify the embedded player revision, build, macOS requirements and final size. Leave the GitHub source ZIP and its checksums intact. Verify a fresh browser download against the private digest, mount read-only and repeat the signature, ticket and Gatekeeper checks. Test first launch and an upgrade with saved tapes on the intended hardware. Record any missing Intel, Apple silicon or minimum OS checks in the [release handoff](../RELEASE-CHECKLIST.md#handoff).

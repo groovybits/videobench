@@ -1,5 +1,7 @@
 # Help build VideoBench
 
+Use the [release checklist](RELEASE-CHECKLIST.md) to scope a change and [leave a handoff](RELEASE-CHECKLIST.md#handoff) when another person or agent will continue.
+
 If you can describe the picture you expected and the one you saw, you can help. Try **Test Signals → Quick test card → Run reel** in the [live player](https://ensomnia.net/lab/videobench/). Check for 23 pairs. Turn on **Gaps** and look at the extra picture on A.
 
 * [Ask for help](https://github.com/groovybits/videobench/discussions/categories/q-a) or [suggest an improvement](https://github.com/groovybits/videobench/discussions/categories/ideas). Tell us which tool you used.

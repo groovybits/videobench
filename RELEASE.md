@@ -1,5 +1,7 @@
 # Perception Studio · 1.1.0
 
+For the next update, follow the [release checklist](RELEASE-CHECKLIST.md). The pinned details below reproduce this release.
+
 **Release build** · Reproduce the browser player and Mac build 27.0 from the same clean `suite-v1.1.0` checkout. Run `export VIDEOBENCH_REVISION="$(git rev-parse HEAD)"` before staging and verifying. The player badge adds the first eight characters of that commit to `1.1.0`. Reserve `tools/bump_player.py` for subsequent player updates.
 
 **Light, sound, context.** By [Ensomnia Labs](https://ensomnia.net/lab/) · The lab that never sleeps.
