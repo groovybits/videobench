@@ -8,7 +8,7 @@ When released, this mobile app is also intended for Apple silicon Macs with macO
 
 ## Test 1.4.0 (56)
 
-The 1.4.0 candidate combines recording, graph and encoder updates. Confirm build 56 in TestFlight before using these notes. The previous 1.2.0 beta was build 53. On the store apps, REC uses the local media controls. The advanced editor can export FFmpeg commands. The direct Mac download has separate native delivery tools.
+Internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Check for **1.4.0 (56)** before trying the recording, graph and encoder updates. On the store apps, REC uses the local media controls. The advanced editor can export FFmpeg commands. The direct Mac download has separate native delivery tools.
 
 Select a reading in the report and follow it across graphs. Zoom into a quiet section and check whether the displayed coverage refers to that window. Ask about a transport error in LLM AI and open the proposed experiment. The selected deck and packet section should agree with the report. Measurements remain available if the writer is unavailable.
 
