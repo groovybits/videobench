@@ -510,7 +510,7 @@ export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,c
     for (const side of ['a','b']) {
         const d=mux[side],scan=packetScan(d);
         if (scan?.errors==null) continue;
-        add('transport.'+side,'MPEG-TS '+side.toUpperCase(),scan.errors,'mux errors','Packet scan',
+        add('transport.'+side,'MPEG-TS '+side.toUpperCase(),scan.errors,scan.errors===1?'mux error':'mux errors','Packet scan',
             'Scanned '+d.packets+' packets.'+scan.check+(scan.errors?' Inspect the affected PIDs. These counts alone cannot establish network loss.':
                 ' No mux errors were counted in this scan. Picture and audio quality are separate checks.'),{tab:'ts',side,kind:'mux'});
     }

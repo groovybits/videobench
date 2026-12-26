@@ -2840,6 +2840,13 @@ function openFinding({tab,side,kind,pair,anchor,samplePeakDb}) {
     focus.focus({preventScroll:true});
     focus.scrollIntoView({block:'nearest'});
 }
+// Keep a local answer visible while the writer works. Switching writers
+// invalidates the pending reply without sending the question again.
+function showMeasurements(text,label='Measured answer') {
+    $('gi-from').textContent=label;
+    $('gi-advice').textContent=text;
+    $('gi-advice').hidden=false;
+}
 // Focus narrows the evidence and remains visible for follow-ups. No chat
 // transcript is replayed. A change of source invalidates the original request.
 async function explainField(scope,event,rev,signal,question) {
@@ -2848,14 +2855,20 @@ async function explainField(scope,event,rev,signal,question) {
     const write=writerMode(mode) && !missing;
     let interpretation=null;
     if (write) {
+        showMeasurements(facts,row.label+' · Measurements');
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
         status.textContent='Asking '+writerName()+' about '+row.label+'…';
         interpretation=await withModelActivity(signal,()=>writeReport(question,facts,event,signal)).catch(()=>null);
     }
-    if (rev!==guideRevision || signal.aborted) return;
+    if (rev!==guideRevision) return;
     if (reportRevision!==revision || focusedReading(question)?.facts!==facts) {
-        $('gi-status').textContent='The reading changed. Ask again for current measurements.';
+        $('gi-advice').hidden=true;
+        status.textContent='The reading changed. Ask again for current measurements.';
+        return;
+    }
+    if (signal.aborted) {
+        status.textContent='Question canceled. Showing the measurement.';
         return;
     }
     // The application owns the numbers. A writer may suggest a visual or
@@ -2941,7 +2954,9 @@ async function explainReadings(event,rev,signal,question) {
     const noScore=/\bVMAF\b/i.test(question) && !evidence.quality?.count && !joint;
     const unavailable=!assist && (joint?joint.missing:
         [missingReading(question,facts),noScore?'No VMAF score yet. Open VMAF to compare two recordings.':''].filter(Boolean).join(' '));
+    const fallback=summary || reportOverview(evidence) || facts;
     if (writing && facts && !unavailable) {
+        showMeasurements(joint?jointReply(joint,null).answer:fallback);
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
         status.textContent='Asking '+source+' about these results…';
@@ -2971,6 +2986,11 @@ async function explainReadings(event,rev,signal,question) {
         catch { /* The measured notes are complete without inference. */ }
     }
     if(rev!==guideRevision)return;
+    if (revision!==reportRevision) {
+        $('gi-advice').hidden=true;
+        status.textContent='The report changed. Ask again for current measurements.';
+        return;
+    }
     if (signal.aborted || !Number.isInteger(first) || first<0 || first>=items.length) first=null;
     status.textContent=signal.aborted?'Review canceled. Showing measured notes.':
         first!==null?'First check selected by '+source+'. Measurements unchanged.':
@@ -2980,9 +3000,8 @@ async function explainReadings(event,rev,signal,question) {
         'Based on the available measurements.';
     const order=items.map((_,i)=>i);
     if(first!==null)order.unshift(...order.splice(first,1));
-    const fallback=summary || reportOverview(evidence) || facts;
     const key=items.length?nativeNoteKey(items[order[0]]):null;
-    let answer=guideAdvice[key] || fallback;
+    let answer=signal.aborted && writing?fallback:guideAdvice[key] || fallback;
     if (!signal.aborted && joint) {
         const reply=jointReply(joint,written,custom);
         answer=reply.answer;
@@ -3016,7 +3035,6 @@ async function explainReadings(event,rev,signal,question) {
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
     $('gi-advice').hidden=false;
-    if (revision!==reportRevision) return;
     if ((written || joint) && !signal.aborted) linkSources($('gi-reference-label'),evidence);
     $('gi-evidence').hidden=!items.length && !$('gi-references').querySelector('.gi-sources');
     $('gi-references').open=portable || remote;
