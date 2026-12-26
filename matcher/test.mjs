@@ -25,7 +25,7 @@ assert.throws(() => e.memory.grow(1025), RangeError);
 let running = 0, started = 0;
 globalThis.Worker = class {
   constructor(url) {
-    assert.equal(url.href, new URL('./worker.js?v=studio090', root).href);
+    assert.equal(url.href, new URL('./worker.js?v=studio100', root).href);
     this.thread = new Thread(new URL('./worker-test.mjs', import.meta.url), {workerData:url.href});
     this.thread.on('message', data => this.onmessage?.({data}));
     this.thread.on('error', err => this.onerror?.(err));
