@@ -7593,7 +7593,7 @@ function deliveryArgs(v, describe=false) {
     if (x265) args.push("-hls_fmp4_init_filename","output-init.mp4");
     args.push("-hls_segment_filename",x265 ? "output-%05d.m4s" : "output-%05d.ts");
   }
-  // Keep this last. Archived settings can be shown for correction only if
+  // Keep these last. Archived settings can be shown for correction only if
   // every other check passed, including TS mux headroom at the requested rate.
   if ((hls || f === "ts") && a === "aac" && s.channels === 1) {
     // FFmpeg limits mono AAC to 6144 bits per 1024 samples, even on success.
@@ -7603,6 +7603,13 @@ function deliveryArgs(v, describe=false) {
       error.code = "mono-aac-rate";
       throw error;
     }
+  }
+  // Full-range samples in ProRes MOV can reopen as limited range.
+  // MXF carries the range flag separately.
+  if (pro && f === "mov" && s.range === "full") {
+    const error = new Error("For ProRes in MOV, choose Limited under Output range. Full range can be read as limited.");
+    error.code = "prores-mov-range";
+    throw error;
   }
   args.push("-f",allowed.muxer,hls ? "output.m3u8" : "output." + f);
   return args;
@@ -8172,6 +8179,10 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         return {state:'ready',text:'FFmpeg reports '+[...names].join(', ')+'. Input decoding is checked during recording.'};
     }
     probe.onclick=checkMac;
+    function correctionField(error) {
+        if (error.code==='mono-aac-rate') return controls.audioRate;
+        if (error.code==='prores-mov-range') return controls.range;
+    }
     function build(changed) {
         done.hidden=true;
         const fmt=wrapper.value;
@@ -8184,6 +8195,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (pro && changed===pixel) profile.value=pixel.value==='yuv444p10le'?'4444':'standard';
         restrict(controls.audioHz,(fmt==='mxf' || sound.value==='opus')?['48000']:['ac3','mp2'].includes(sound.value)?['48000','44100']:['48000','44100','96000']);
         restrict(controls.channels,sound.value==='mp2'?['2','1']:['2','1','6']);
+        // An older draft may already select Full. Keep it visible for correction.
+        for (const option of controls.range.options)
+            if (option.value==='full') option.disabled=pro && fmt==='mov';
         restrict(controls.tune,[...controls.tune.options].map(o=>o.value).filter(v=>c!=='hevc' || v!=='film'));
         restrict(controls.scan,['h264','mpeg2','prores'].includes(c)?['progressive','deinterlace','tff','bff']:['progressive','deinterlace']);
         restrict(mode,c==='mpeg2'?['vbr','cbr']:modern?['vbr','crf']:['vbr','cbr','crf']);
@@ -8223,6 +8237,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         feedback.textContent='';
         active=null;
         controls.audioRate.removeAttribute('aria-invalid');
+        controls.range.removeAttribute('aria-invalid');
         try {
             for (const [key,input] of Object.entries(controls)) {
                 if (input.parentElement.hidden || input.closest('details').hidden) continue;
@@ -8252,9 +8267,10 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             command.value='';
             message.dataset.state='error';
             message.textContent=e.message;
-            if (e.code==='mono-aac-rate') {
-                panels.sound.open=true;
-                controls.audioRate.setAttribute('aria-invalid','true');
+            const field=correctionField(e);
+            if (field) {
+                field.closest('details').open=true;
+                field.setAttribute('aria-invalid','true');
                 correction=data;
             }
         }
@@ -8491,7 +8507,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             let warning;
             try { deliveryArgs(values); }
             catch (e) {
-                if (e.code!=='mono-aac-rate') throw e;
+                if (!correctionField(e)) throw e;
                 warning=e.message;
             }
             choose.selectedIndex=preset;

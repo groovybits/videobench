@@ -56,6 +56,14 @@ for (const container of ['hls','ts']) {
   assert(args({container,audio:'none',channels:1,audioRate:512}).includes('-an'));
 }
 assert(args({container:'ts',audio:'ac3',channels:1,audioRate:384}).includes('384k'));
+// Full-range ProRes MOV decodes with limited-range tags. MXF can carry the flag.
+for (const pixel of ['yuv422p10le','yuv444p10le']) {
+  const pro={codec:'prores',container:'mov',pixel,audio:'pcm',range:'full'};
+  assert.throws(()=>args(pro),/ProRes.*MOV.*[Ll]imited/);
+  assert(args({...pro,range:'limited'}).includes('tv'));
+  assert(args({...pro,container:'mxf'}).includes('pc'));
+}
+assert(args({container:'mov',range:'full'}).includes('pc'));
 // Saved tapes refer to presets by index. Only these three AVC presets
 // change on the web. Exercise each distinct FFmpeg plan once.
 const webVariants = [];

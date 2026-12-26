@@ -30,8 +30,8 @@ async function test() {
             ${helpers}
             const files={}, localFiles={a:{}}, recordings={}, fromURL={}, isTransportPreview=()=>false;
             const deckFormat={video:()=>null}, desktop={postMessage:async()=>({
-                encoders:['libx264','libx265','aac'],muxers:['hls','mpegts','mp4'],
-                pixelFormats:{libx264:['yuv420p'],libx265:['yuv420p10le']}
+                encoders:['libx264','libx265','aac','prores_ks','pcm_s16le'],muxers:['hls','mpegts','mp4','mov','mxf'],
+                pixelFormats:{libx264:['yuv420p'],libx265:['yuv420p10le'],prores_ks:['yuv422p10le','yuv444p10le']}
             })};
             const container=node('div'), output=node('div'), done=node('div'), guideTarget=node('p');
             document.body.append(container,output,done,guideTarget);
@@ -116,6 +116,38 @@ async function test() {
             delete missing.values.gop;
             assert.match(await page.evaluate(draft=>form.restore(draft),missing),/could not be restored/);
             console.log('PASS',format,Object.keys(saved.values).length,'fields, blocked, corrected, reopened, 8 invalid rejected');
+        }
+        for (const preset of [6,7]) {
+            const original=await page.evaluate(preset=>{
+                const menu=byID('delivery-preset');
+                menu.selectedIndex=preset;
+                menu.dispatchEvent(new Event('change'));
+                change('out-trimStart','0.25');
+                return form.snapshot();
+            },preset);
+            const draft=structuredClone(original);
+            draft.values.range='full';
+            const report=await page.evaluate(draft=>{
+                form.reset();
+                const note=form.restore(draft);
+                form.open({container:'mp4'});
+                const range=byID('out-range');
+                const full=[...range.options].find(option=>option.value==='full');
+                const blocked=range.value==='full' && full.disabled && range.getAttribute('aria-invalid')==='true' &&
+                    byID('delivery-picture').open && !form.snapshot() && !byID('delivery-command').value &&
+                    byID('delivery-render').disabled && byID('delivery-to-b').disabled;
+                change('out-range','limited');
+                const fixed=form.snapshot();
+                const ready=!byID('delivery-render').disabled && !range.hasAttribute('aria-invalid') &&
+                    byID('delivery-command').value.includes('-color_range tv');
+                change('out-container','mxf');
+                return {note,blocked,fixed,ready,enabled:!full.disabled};
+            },draft);
+            assert.match(report.note,/ProRes.*MOV.*[Ll]imited/);
+            assert(report.blocked && report.ready && report.enabled);
+            original.values.range='limited';
+            assert.deepEqual(report.fixed,original);
+            console.log('PASS ProRes',original.values.profile,'MOV blocks full range, correction preserved fields, MXF re-enables Full');
         }
         assert.deepEqual(errors,[]);
         assert.deepEqual(resets,[],'Archived delivery settings reset');
