@@ -8971,7 +8971,10 @@ function mountEncoderEditor(selectDeckFiles) {
                 preflight.focus();
             };
         }
-        direct.textContent=(files.b?'Replace B':'Record A → B')+(count>1?' · '+count+' copies':'');
+        // A numeric field commits on blur, between touch down and click.
+        // Replacing the tapped text node here can swallow the first tap in WebKit.
+        const directLabel=(files.b?'Replace B':'Record A → B')+(count>1?' · '+count+' copies':'');
+        if (direct.textContent!==directLabel) direct.textContent=directLabel;
         hint.textContent=isTransportPreview(localFiles.a)?'This is a converted TS preview. Choose a source movie to encode.':
             plan.checked?'Export settings for Mac or CLI. This saves a recipe without encoding or sending your video.':
             web() && deviceTakes.has(localFiles.a)?(localFiles.a.type==='video/webm'?
