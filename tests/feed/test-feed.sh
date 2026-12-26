@@ -15,6 +15,7 @@ ffmpeg -hide_banner -loglevel error -nostdin -f lavfi -i testsrc2=size=160x90:ra
     -c:v libvpx-vp9 -threads 2 -deadline realtime -cpu-used 8 "$dir/sample.webm"
 ffmpeg -hide_banner -loglevel error -nostdin -f lavfi -i testsrc2=size=160x90:rate=24:duration=1 -an \
     -c:v libx264 -preset ultrafast -pix_fmt yuv420p "$dir/sample.mp4"
+node reference.mjs "$dir"
 node test-feed.mjs "$dir"
 test "$(ffprobe -v error -select_streams v:0 -count_frames -show_entries stream=nb_read_frames -of csv=p=0 "$dir/joined.mp4")" = 48
 echo 'Assembled HLS clip decoded as 48 frames at 24 fps.'
