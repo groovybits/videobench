@@ -12,10 +12,12 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('auto-vmaf').check();
     await q('options-close').click();
     for(const side of ['a','b']) await q(side).setInputFiles(fixture(side+'.mp4'));
-    await q('vmaf-open').click();
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
     await page.locator('#vmaf-options summary').click();
     await q('vmaf-assume').check();
     await q('vmaf-close').click();
+    await q('tab-report').click();
     await q('compare').click();
     await page.locator('#vmaf-strip:is([data-state=success],[data-state=error])').waitFor({timeout:55000});
     assert.equal(await q('vmaf-strip').getAttribute('data-state'),'success',await q('vmaf-state').textContent());

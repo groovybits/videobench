@@ -1092,7 +1092,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       return;
     }
     const saved=cached();
-    inspect.textContent=operation && feedback.dataset.state==='busy'?'Scoring in progress':saved?'View scores and graphs':complete()?'Run VMAF':'Choose VMAF clips';
+    inspect.textContent=operation && feedback.dataset.state==='busy'?'Scoring in progress':saved?'View scores and graphs':complete()?'VMAF options':'Choose VMAF clips';
     if (!saved) {
       add(box,'p','',helpText().replace(' above.',' in the VMAF window.'));
       add(box,'p','','Compare completed files at different sizes. Only matched pictures contribute to the score.');
@@ -1140,7 +1140,8 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
   }
   bay.addEventListener('benchactive',overview);
   view.addEventListener('close',overview);
-  inspect.onclick=()=>open(complete());
+  // Let the operator check the inputs and color settings before starting a manual score.
+  inspect.onclick=()=>open();
   function present(entry) {
     report=entry;
     el('browser').hidden=!!desktop || !!entry;
@@ -1380,7 +1381,6 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
       return false;
     }
   }
-  el('open').onclick=()=>open();
   // Looking at the dialog during matching must neither drop a queued job
   // nor cancel its inline worker on close. Stop still cancels either route.
   const closeManual=()=>{if (!operation?.inline) cancel();};

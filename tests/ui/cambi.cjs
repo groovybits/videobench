@@ -40,7 +40,8 @@ run(async(page,fixture)=>{
     paths.forEach(makeClip);
     await page.locator('#a').setInputFiles(paths[0]);
     await page.locator('#b').setInputFiles(paths[1]);
-    await page.locator('#vmaf-open').click();
+    await page.locator('#tab-vmaf').click();
+    await page.locator('#vmaf-inspect').click();
     await page.locator('#vmaf-run').click();
     await page.locator('#vmaf-feedback:is([data-state=success],[data-state=error])').waitFor({timeout:30000});
     assert(await page.locator('#vmaf-readings').isVisible(),await page.locator('#vmaf-state').innerText());

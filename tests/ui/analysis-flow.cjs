@@ -37,10 +37,12 @@ require('./local-player.cjs')(async(page,fixture)=>{
     // lack color tags, so opt into the SDR assumption for this pair only.
     await page.reload();
     for(const side of ['a','b']) await q(side).setInputFiles(fixture('sound-'+side+'.mp4'));
-    await q('vmaf-open').click();
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
     await page.locator('#vmaf-options summary').click();
     await q('vmaf-assume').check();
     await q('vmaf-close').click();
+    await q('tab-report').click();
     assert(await q('quality-offer').isHidden());
     await q('compare').click();
     await q('offer-add').waitFor();
@@ -66,10 +68,12 @@ require('./local-player.cjs')(async(page,fixture)=>{
     // only when both jobs are active, even on a fast machine.
     await page.reload();
     for(const side of ['a','b']) await q(side).setInputFiles(fixture('sound-'+side+'.mp4'));
-    await q('vmaf-open').click();
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
     await page.locator('#vmaf-options summary').click();
     await q('vmaf-assume').check();
     await q('vmaf-close').click();
+    await q('tab-report').click();
     const initial=await page.evaluate(()=>{
         const el=id=>document.getElementById(id);
         const strip=el('vmaf-strip');

@@ -64,6 +64,7 @@ run(async (p,fixture) => {
         }
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(m) {
             if(m.op==='modelAvailability' && Object.keys(m).length===1)return 'unsupported';
+            if(m.op==='loadRatings' && Object.keys(m).length===2 && /^[a-f0-9]{64}$/.test(m.sha256)) return null;
             switch(m.op) {
                 case 'select': case 'begin': case 'end': case 'current': return true;
                 case 'inspect': return {width:320,height:180,durationUs:240000};
@@ -215,6 +216,7 @@ run(async (p,fixture) => {
     assert.match(await el('scan-readout-b').innerText(),/640×360 · full/);
     await el('tab-vmaf').click();
     await el('vmaf-inspect').click();
+    await el('vmaf-run').click();
     await p.locator('#vmaf-feedback[data-state=error]').waitFor();
     assert.match(await el('vmaf-profile').textContent(),/Size & luma/);
     assert.match(await el('vmaf-state').textContent(),/Native picture settings received/);

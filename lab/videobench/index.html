@@ -38,9 +38,9 @@
 <link rel="stylesheet" href="./bench.css?v=audio020">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=studio110">
+<link rel="stylesheet" href="./console.css?v=studio110deck">
 <link rel="stylesheet" href="./cadence.css?v=studio079">
-<script type="module" src="./bench.js?v=studio110"></script>
+<script type="module" src="./bench.js?v=studio110deck"></script>
 </head>
 <body data-playback-limit-seconds="0" data-player-build="1.1.0">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -291,24 +291,18 @@
             <button type="button" id="zero-b" aria-label="Reset B start to zero">Zero</button>
           </div>
         </div>
-        <div class="deck-settings" role="group" aria-label="Deck settings">
-          <button id="encoder-open" type="button" aria-haspopup="dialog" aria-controls="encoder-view" title="Record a copy of A to deck B"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7"/></svg>Record…</button>
-          <button id="vmaf-open" type="button" aria-haspopup="dialog" aria-controls="vmaf-view"><svg aria-hidden="true" viewBox="0 0 24 18"><path d="M2 15h20M4 11l5-5 4 4 7-7m-5 0h5v5"/></svg>VMAF</button>
-          <button id="options-open" type="button" aria-label="Analyzers" title="Analyzer settings" aria-haspopup="dialog" aria-controls="options-view">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 2h5l.5 2.6 1.8.8 2.3-1.4 3 4-1.9 2v3.6l1.9 2-3 4-2.3-1.3-1.8.8-.5 2.9h-5L9 19.1l-1.8-.8-2.3 1.3-3-4 1.9-2V10L1.9 8l3-4 2.3 1.4L9 4.6Z"/><circle cx="12" cy="12" r="3.5"/></svg>
-          </button>
-        </div>
         <div id="analysis-range" class="cue" hidden>
           <label for="span">Analysis length · s</label>
           <input id="span" type="number" min="0.001" step="0.001" placeholder="To end" inputmode="decimal" autocomplete="off">
           <button type="button" id="full">Full clip</button>
         </div>
         <label id="avc-preview" hidden><input type="checkbox" id="avc-control" autocomplete="off"> Decode trusted AVC test clips directly · Preview</label>
-        <div class="controller">
+        <div class="controller" role="group" aria-label="Deck controls">
           <div id="local-actions">
-            <button type="button" id="watch" class="primary key" aria-pressed="false" hidden>Play</button>
-            <button id="compare" type="button" class="primary key" disabled>Analyze</button>
-            <button type="button" id="inspect" class="primary key" hidden>Analyze</button>
+            <button id="encoder-open" type="button" class="key" aria-label="Record" aria-haspopup="dialog" aria-controls="encoder-view" title="Record a copy of A to deck B"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg>Rec</button>
+            <button type="button" id="watch" class="primary key" aria-pressed="false" disabled>Play</button>
+            <button id="compare" type="button" class="key" disabled>Analyze</button>
+            <button type="button" id="inspect" class="key" hidden>Analyze</button>
             <button id="stop" type="button" class="primary key" hidden><i aria-hidden="true"></i>Stop</button>
           </div>
           <details id="deck-more">
@@ -319,6 +313,9 @@
               <button type="button" class="key" id="clear" title="Clear both decks and the current report" disabled>Clear both decks</button>
             </div>
           </details>
+          <button id="options-open" class="key" type="button" aria-label="Analyzers" title="Analyzer settings" aria-haspopup="dialog" aria-controls="options-view">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 2h5l.5 2.6 1.8.8 2.3-1.4 3 4-1.9 2v3.6l1.9 2-3 4-2.3-1.3-1.8.8-.5 2.9h-5L9 19.1l-1.8-.8-2.3 1.3-3-4 1.9-2V10L1.9 8l3-4 2.3 1.4L9 4.6Z"/><circle cx="12" cy="12" r="3.5"/></svg>
+          </button>
         </div>
       </div>
     </section>

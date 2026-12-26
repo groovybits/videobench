@@ -33,7 +33,8 @@ run(async(page,file)=>{
         return card;
     };
     const score=async(bookmark=false)=>{
-        await q('vmaf-open').click();
+        await q('tab-vmaf').click();
+        await q('vmaf-inspect').click();
         if (!await q('vmaf-assume').isVisible()) await q('vmaf-options').locator('summary').click();
         await q('vmaf-assume').check();
         await q('vmaf-run').click();
@@ -45,6 +46,7 @@ run(async(page,file)=>{
             await q('vmaf-readings').locator('.vm-position').fill('31');
         }
         await q('vmaf-close').click();
+        await q('tab-report').click();
         return report;
     };
     // The preview stops a second early. Check the saved full-file graph
@@ -158,7 +160,8 @@ run(async(page,file)=>{
     assert.deepEqual(result.settings,tape.settings);
     await q('close-tapes').click();
     // Even a report with matching files must not impersonate a local run.
-    await q('vmaf-open').click();
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
     const imported={...report,frames:report.frames.map(f=>({...f,metrics:{...f.metrics,neg:0,vmaf:0}}))};
     fs.writeFileSync(file('import.json'),JSON.stringify(imported));
     await q('vmaf-file').setInputFiles(file('import.json'));

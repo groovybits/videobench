@@ -16,7 +16,8 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('results').waitFor({timeout:30000});
     assert(await q('file-quality').isHidden());
     const preview=await text('quality');
-    await q('vmaf-open').click();
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
     await q('vmaf-options').locator('summary').click();
     await q('vmaf-assume').check();
     await q('vmaf-run').click();
@@ -26,6 +27,7 @@ require('./local-player.cjs')(async(page,file)=>{
     const {frames,alignment}=JSON.parse(readFileSync(await download.path()));
     const mean=(key,precision=2)=>(frames.reduce((n,f)=>n+f.metrics[key],0)/frames.length).toFixed(precision);
     await q('vmaf-close').click();
+    await q('tab-report').click();
     await q('file-quality').waitFor();
     assert.equal(await q('quality-model').inputValue(),'neg');
     assert.equal(await text('quality-lead'),'Similarity');

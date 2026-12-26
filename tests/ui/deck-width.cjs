@@ -5,7 +5,7 @@ const {readFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
 run(async ({p, fixture, click, done, text}) => {
-  const sizes = [[1193,1050],[840,900],[1180,900],[1280,720],[1440,800],[390,844],[320,650]];
+  const sizes = [[844,390],[1193,1050],[840,900],[1180,900],[1280,720],[1440,800],[390,844],[320,650]];
   const prefix = 'Generated-Broadcast-Master-20261223T120000-MotionReference-'.repeat(3);
   const master = fixture('master.mov');
   execFileSync('ffmpeg',['-nostdin','-loglevel','error','-n','-i',fixture('sound-a.mp4'),'-c','copy',master]);
@@ -48,6 +48,16 @@ run(async ({p, fixture, click, done, text}) => {
         }
         for (const q of ['#pick-a','#pick-b','#format-a','#format-b','#eject-a','#eject-b','#variant-switch',checked?'#watch':'#compare','#deck-more summary'])
           within(q,'.rack');
+        const record=box('#encoder-open'), play=box('#watch');
+        for (const key of ['#encoder-open','#watch','#options-open','#deck-more summary']) {
+          within(key,'.rack');
+          const r=box(key);
+          if (Math.abs(r.y-play.y)>1 || el(key).scrollWidth>el(key).clientWidth+1)
+            errors.push(key+' not aligned or clipped');
+        }
+        if (Math.abs(record.width-record.height)>1 || record.width<40 || record.right>play.left ||
+            play.left-record.right>6 || record.top<Math.max(box('.deck-a').bottom,box('.deck-b').bottom)-1)
+          errors.push('Record and Play should sit together below both decks');
         const folded = box('#deck-setup').width && el('#deck-setup').getAttribute('aria-expanded')==='false';
         if (folded) {
           within('#deck-setup','.rack>.bar');
@@ -84,5 +94,5 @@ run(async ({p, fixture, click, done, text}) => {
   await select.selectOption('0');
   await done();
   assert(await p.locator('#results').isVisible(),await text('status'));
-  console.log('PASS long MOV and four B encodes, checked result and reselect at seven viewport sizes.');
+  console.log('PASS long MOV and four B encodes, checked result and reselect at eight viewport sizes.');
 });

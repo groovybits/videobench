@@ -49,7 +49,7 @@ require('./local-player.cjs')(async (page,file)=>{
             const observer=new MutationObserver(()=>{
                 if (el('vmaf-strip').dataset.state!=='queued') return;
                 observer.disconnect();
-                if (open) el('vmaf-open').click();
+                if (open) { el('tab-vmaf').click(); el('vmaf-inspect').click(); }
                 else {
                     el('options-open').click();
                     el('auto-vmaf').click();
@@ -83,7 +83,8 @@ require('./local-player.cjs')(async (page,file)=>{
     await phase('error');
     await page.evaluate(()=>{
         document.getElementById('b').addEventListener('change',()=>{
-            document.getElementById('vmaf-open').click();
+            document.getElementById('tab-vmaf').click();
+            document.getElementById('vmaf-inspect').click();
         },{once:true});
     });
     await load('b');
