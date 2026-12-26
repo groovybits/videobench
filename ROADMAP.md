@@ -4,6 +4,12 @@
 
 [Downloads](https://ensomnia.net/lab/#install) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#after-100)
 
+## Web player 1.1.1
+
+The transport keys sit below both tapes. Open **REC** to make a copy of A on B, **PLAY** to review it and **Analysis → VMAF** to score it.
+
+**Next for recording.** Choose either deck as the source and select which deck receives the copy. Check the result before replacing a loaded tape and leave both tapes untouched on cancellation or failure.
+
 ## Road to 1.1.0
 
 The six steps below ship as one coordinated source release. Look for the player version on the bench and a separate version on each installer.

@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench web player 1.1.1
+
+- Find **REC**, **PLAY**, analysis, **More** and the settings gear together below the decks. The keys stay in place when a tape loads.
+- Open **Analysis → VMAF** to check inputs, review options and run a score. Automatic scoring still uses the analyzer settings.
+
 ## Perception Studio 1.1.0
 
 - **1.0.12 · Camera and local tapes.** The Mac source build preserves variable frame timing, offers a verified copy for a specific camera color conflict and separates AV1 originals from playback copies. Find a recent save under **File → Recent Local Tapes**.
