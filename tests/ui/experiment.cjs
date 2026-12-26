@@ -147,10 +147,17 @@ localPlayer(async (page,file)=>{
         const cards=await tapeTransaction('readonly',store=>store.getAll());
         return cards.find(card=>card.title===title);
     },title);
-    const saveBoth=async title=>{
+    const saveBoth=async (title,notes=false)=>{
         await q('show-tapes').click();
         await q('tape-title').fill(title);
+        assert(!await q('tape-notes').isChecked());
+        if (notes) await q('tape-notes').check();
         await q('save-pair').click();
+        if (notes) {
+            const snapshot=page.locator('#local-tapes article').filter({hasText:title}).locator('.tape-notes');
+            await snapshot.locator('summary').click();
+            assert.match(await snapshot.innerText(),/Delivery goal · Lowest preview error/);
+        }
         await page.locator('#local-tapes article').filter({hasText:title}).waitFor();
         await q('close-tapes').click();
         return readTape(title);
@@ -382,6 +389,11 @@ localPlayer(async (page,file)=>{
     await delivery.waitFor({state:'hidden'});
     await openDelivery();
     assert.equal(deliveries.length,0,'Opening, editing and cancelling must never trigger downloads');
+    await approve.check();
+    await q('delivery-priority').selectOption('error');
+    await locked();
+    await q('delivery-suggest').click();
+    assert.match(await q('delivery-advice').innerText(),/preview RGB MSE|same A pictures|delivery requirements/);
     const caption='Approved local draft · Testing the second encode';
     await q('delivery-slot').selectOption('1');
     await q('delivery-copy').fill(caption);
@@ -406,7 +418,10 @@ localPlayer(async (page,file)=>{
     assert.match(lines,/B1 selected/);
     assert.equal(lines.match(/unpaired/g)?.length,4);
     assert(await q('report-run').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
-    const copy=await saveBoth('Switched pair');
+    assert.equal(measured.localNotes,undefined);
+    const copy=await saveBoth('Switched pair',true);
+    assert.match(copy.localNotes.join(' '),/Local suggestion/);
+    assert(!copy.localNotes.join(' ').includes(caption));
     assert.notEqual(copy.id,measured.id);
     assert.equal(copy.run.active,0);
     assert.deepEqual(copy.run.tracks.map(t=>!!t.report),[true,true],'Both measurements must survive a slot switch and resave');
@@ -416,6 +431,7 @@ localPlayer(async (page,file)=>{
     await q('start-b').fill('0.5');
     assert(await q('blind-open').isDisabled(),'Reject stale results after a cue edit');
     const edited=await saveBoth('Changed B1 cue');
+    assert.equal(edited.localNotes,undefined);
     assert.deepEqual(edited.run.tracks.map(t=>!!t.report),[false,true],'Only B1 changed');
     assert.deepEqual(edited.run.tracks[0],{...measured.run.tracks[0],cue:'0.5',report:null});
     assert.deepEqual(edited.run.tracks[1],measured.run.tracks[1]);

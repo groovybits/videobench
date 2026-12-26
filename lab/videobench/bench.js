@@ -2626,7 +2626,10 @@ function updateOverview() {
         note.textContent=answer?(mixed?'Interpretation by ':'Written by ')+name+' · '+style+' · '+
             (mixed?answer.slice(lead.length+1):answer):
             'No usable summary from '+name+'. '+(modelIssue() || 'Check Models.')+' The measured results are above.';
-        if (answer) linkSources(note,data);
+        if (answer) {
+            job.summary=note.textContent;
+            linkSources(note,data);
+        }
     },500);
 }
 // This panel keeps only the latest exchanges in the current page. Each
@@ -10425,11 +10428,49 @@ function mountTapes() {
         }
     }
 
+    // A historical note is for the shelf only. Never feed it back into
+    // measurement, model context, a shared report or a portable Tape.json.
+    function tapeNotes(both) {
+        const notes=[];
+        if (!$('gi-overview').hidden && result && !hasLiveInput()) {
+            const data=readings();
+            notes.push(both?'Current report · B'+(activeVariant+1):'Current report');
+            for (const row of measurementRows(data).slice(0,80))
+                notes.push(row.label+' · '+describeReading(row)+' · '+row.scope+' · '+row.explanation);
+            if (autoWrite?.summary && autoWrite.result===result && autoWrite.facts===reportFacts(data))
+                notes.push('Model interpretation · '+autoWrite.summary.slice(0,2400));
+        }
+        const suggestion=both && delivery.snapshot();
+        if (suggestion) {
+            const {goal,advice,rows}=suggestion;
+            const conditions=[{size:'Smallest file',time:'Shortest encode time',error:'Lowest preview error'}[goal.priority],
+                goal.shape,goal.needAudio && 'audio required',goal.needCaptions && 'caption track required',
+                goal.maxMiB && goal.maxMiB+' MiB maximum'].filter(Boolean);
+            notes.push('Delivery goal · '+conditions.join(' · '));
+            rows.forEach(({evidence,warnings},i)=>{
+                const {fileBytes,elapsedMs,shared,samples,commonMse}=evidence;
+                notes.push('B'+(i+1)+' · '+fileBytes+' bytes · '+(elapsedMs==null?'Time unknown':elapsedMs+' ms')+
+                    ' · '+(shared==null?'Coverage unknown':shared+'/'+samples+' shared previews')+
+                    (commonMse==null?'':' · RGB MSE '+Number(commonMse.toPrecision(5)))+
+                    (warnings?' · Check capture warnings':''));
+            });
+            notes.push('Local suggestion · '+advice);
+        }
+        return notes.map(line=>line.slice(0,3000));
+    }
     function localCard(card) {
         const row = el('article','');
         row.append(tapeThumb(card),el('strong',card.title), el('small',card.summary));
         for (const line of programLines(card)) row.append(el('small',line));
         if (card.delivery) row.append(el('small','Saved delivery settings · Open Record to review'));
+        if (Array.isArray(card.localNotes) && card.localNotes.length && card.localNotes.length<=88 &&
+            card.localNotes.every(line=>typeof line==='string' && line.length<=3000)) {
+            const details=el('details','');
+            details.className='tape-notes';
+            details.append(el('summary','Notes at save time · This device'));
+            for (const line of card.localNotes) details.append(el('p',line));
+            row.append(details);
+        }
         if (card.reviewCopy) row.append(el('small','Annotated MP4 settings · Analyze again to restore'));
         if (card.report) row.append(el('small',card.report.pairs.length+' pairs · '+card.report.samples.join(' / ')+' samples · saved preview'));
         if (card.ratings?.length) row.append(el('small',card.ratings.length+' personal ratings in this saved revision'));
@@ -10548,6 +10589,10 @@ function mountTapes() {
             ($('span').value?$('span').value+' s':'To end') :
             sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');
         const card = {title:label,created,id,summary,originalFiles:true,decks:sides.filter(k=>media[k]).join(''),a:$('start-a').value,b:$('start-b').value,span:$('span').value,report};
+        if ($('tape-notes').checked && !$('tape-notes-option').hidden) {
+            const notes=tapeNotes(both);
+            if (notes.length) card.localNotes=notes;
+        }
         if (both) {
             const tracks=variants.map((item,i)=>({...encodePair.tracks[i],
                 cue:i===activeVariant?card.b:item.cue,report:item.outcome ?? null}));
@@ -10628,6 +10673,7 @@ function mountTapes() {
             if (jpeg) card.poster=await jpeg.arrayBuffer();
         }
         const inline=await saveTapeMedia(card,media);
+        $('tape-notes').checked=false;
         title.value = '';
         await refresh();
         const saved=both?' Both encodes and their settings saved.':
@@ -10718,6 +10764,8 @@ function mountTapes() {
             ' Choose Save active only for the delivery settings.':' Includes your delivery settings.'));
         if (reviewCopy.snapshot() && comparisonSnapshot()) message(info.textContent+(canSavePair()?
             ' Choose Save active only for the Annotated MP4 settings.':' Includes your Annotated MP4 settings.'));
+        $('tape-notes').checked=false;
+        $('tape-notes-option').hidden=desktop || !(canSave() || canSavePair()) || !tapeNotes(canSavePair()).length;
         shelfView(tests);
         dialog.showModal();
         controls();

@@ -1222,6 +1222,9 @@
       <option value="wide">Widescreen · 16:9</option><option value="vertical">Vertical · 9:16</option><option value="square">Square · 1:1</option>
     </select></label>
     <label>Maximum size · MiB<input type="number" min="0.001" step="any" id="delivery-size" placeholder="Optional"></label>
+    <label>Prefer<select id="delivery-priority">
+      <option value="size">Smallest file</option><option value="error">Lowest preview error</option><option value="time">Shortest encode time</option>
+    </select></label>
     <label><input type="checkbox" id="delivery-audio"> Require audio</label>
     <label><input type="checkbox" id="delivery-captions"> Require a caption track</label>
   </div>
@@ -1339,6 +1342,7 @@
     <button id="save-pair" type="button" hidden>Save both encodes</button>
     <button id="save-tape" type="button">Save tape</button>
   </div>
+  <label id="tape-notes-option" hidden><input type="checkbox" id="tape-notes"> Include the current readings and any finished auto-summary on this device only</label>
   <h3>Saved on this device</h3>
   <p>Anyone using this profile can see saved tapes, including preview readings and personal ratings. Keep the originals in case browser data is cleared.</p>
   <div id="local-tapes"></div>

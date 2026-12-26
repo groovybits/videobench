@@ -862,6 +862,11 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #tape-window article div{justify-content:flex-start;margin-top:10px}
 #tape-window a{color:#a2ebdd;font:600 .83rem system-ui;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
 #local-tapes article{margin-bottom:9px}
+#tape-notes-option{display:block;line-height:1.45;margin:.5rem 0}
+#tape-notes-option[hidden]{display:none}
+#local-tapes .tape-notes{clear:both;padding:.45rem 0;overflow-wrap:anywhere}
+#local-tapes .tape-notes summary{color:#a1efdf;cursor:pointer}
+#local-tapes .tape-notes p{margin:.4rem 0;line-height:1.45}
 #local-tapes article .capture-warning{color:#ffd29e;border-left:3px solid #fbba7a;padding-left:9px;margin:8px 0}
 @media(max-width:700px){#public-tapes{grid-template-columns:1fr}#show-tapes{font-size:.8rem;padding:5px 8px}#tape-window h2{font-size:1.1rem}}
 

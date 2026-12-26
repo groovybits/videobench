@@ -823,6 +823,35 @@ function aspect(w,h) {
     return w/a+':'+h/a;
 }
 
+// Only compare like-for-like previews. A smaller file can be missing the
+// hardest scene. Requiring both trials prevents rewarding incomplete work.
+export function compareRenditions(rows,goal) {
+    const measures=new Map([['size',['fileBytes','file size','bytes']],
+        ['time',['elapsedMs','encode time','ms']],['error',['commonMse','preview RGB MSE','']]]);
+    const measure=measures.get(goal?.priority);
+    const stop=reason=>({winner:null,reason});
+    if (!measure || !both(rows) || rows.some(row=>!row?.evidence))
+        return stop('Choose a goal and compare both copies with A.');
+    const [key,label,unit]=measure;
+    const [a,b]=rows.map(row=>row.evidence);
+    if (rows.some(({warnings,evidence:e})=>warnings || !count(e.samples) || !e.samples ||
+        e.matched!==e.samples || e.shared!==e.samples || !Number.isFinite(e.commonMse) ||
+        e.commonMse<0 || e.commonMse>65025) || a.samples!==b.samples)
+        return stop('Compare both copies on the same A pictures and check for gaps or capture warnings.');
+    if (key==='elapsedMs' && [a,b].some(e=>!count(e.elapsedMs) || !e.elapsedMs))
+        return stop('Both encode times must be measured. Rerun the test on the same device.');
+    const eligible=[a,b].map(e=>renditionCheck(e,goal).ready);
+    if (!eligible.some(Boolean)) return stop('Neither copy meets all the delivery requirements.');
+    const values=[a[key],b[key]];
+    const scores=values.map(value=>key==='commonMse'?Number(value.toPrecision(5)):value);
+    const evidence=label+' · B1 '+scores[0]+' vs B2 '+scores[1]+(unit?' '+unit:'')+
+        ' · '+a.samples+' shared A previews.';
+    if (eligible.every(Boolean) && scores[0]===scores[1]) return stop('Tie on '+evidence);
+    const winner=eligible[0] && (!eligible[1] || scores[0]<scores[1])?0:1;
+    const reason=(eligible.every(Boolean)?'Lower ':'Only this copy passes the delivery checks. Measured ')+evidence;
+    return {winner,reason};
+}
+
 export function renditionCheck(evidence, goal) {
     const {width,height,fileBytes,elapsedMs,hasAudio,hasCaptions,matched,samples,commonMse}=evidence ?? {};
     const {shape,needAudio=false,needCaptions=false,maxMiB}=goal ?? {};
