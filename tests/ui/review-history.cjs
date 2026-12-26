@@ -118,7 +118,8 @@ run(async(page,file)=>{
         window.requests=[];
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(m) {
             if (m.op==='compareTape') return window.otherTape;
-            if (m.op==='encode') {window.requests.push(m.settings);return {files:[window.encoded]};}
+            if (m.op==='encode') {window.requests.push(m.settings);return {token:'replay',files:[window.encoded]};}
+            if (m.op==='cancelEncode') return true;
             if (m.op!=='select') throw Error('Unexpected operation '+m.op);
             return true;
         }}}};
@@ -166,6 +167,18 @@ run(async(page,file)=>{
     await q('encoder-run').click();
     await q('encoder-status').filter({hasText:'B is unchanged'}).waitFor();
     assert.equal(await q('name-b').textContent(),before);
+    const beforeA=await q('name-a').textContent();
+    const beforeReview=await q('tape-review').textContent();
+    assert.match(beforeReview,/Earlier result/);
+    await page.evaluate(f=>{window.encoded=f;},
+        {...encoded,base64:Buffer.alloc(bytes.length).toString('base64')});
+    await q('encoder-run').click();
+    await q('encoder-stop').waitFor({state:'hidden',timeout:20000});
+    assert.match(await q('encoder-status').textContent(),/player.*B is unchanged/i);
+    assert.equal(await q('name-a').textContent(),beforeA);
+    assert.equal(await q('name-b').textContent(),before);
+    assert.equal(await q('tape-review').textContent(),beforeReview);
+    console.log('PASS unreadable native replay preserved both original decks and the open review');
     await page.evaluate(f=>{window.requests=[];window.encoded=f;},encoded);
     assert.deepEqual(await page.evaluate(()=>window.requests),[]);
     await q('encoder-run').click();

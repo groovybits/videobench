@@ -105,7 +105,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var encoding: VMAFJob? {
         didSet { progress = nil }
     }
-    private var generated: QuickEncodes?
+    private var pendingEncode: (batch: QuickEncodes.Replacement, pair: Tape.PairGrant?)?
     private var pendingDelivery: DeliveryEncode.Replacement?
     private var tapePair: Tape.PairGrant?
     private var reviewGrant: Tape.ReviewGrant?
@@ -154,8 +154,15 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    private func cancelEncode() {
+    // Any newer grant supersedes both kinds of uncommitted recording.
+    // Neither can clear a newer picker or consume a stale destination.
+    private func clearPendingReplacements() {
+        pendingEncode = nil
         pendingDelivery = nil
+    }
+
+    private func cancelEncode() {
+        clearPendingReplacements()
         encoding?.cancel()
         encoding = nil
         deliveryPanel?.cancel(nil)
@@ -174,7 +181,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
               let recipe = try? DeliveryEncode(settings: settings, player: player)
         else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.settings)); return }
 
-        pendingDelivery = nil
+        clearPendingReplacements()
         let task = VMAFJob()
         let review = toB ? recipe.reviewKind : nil
         if toB && review == nil {
@@ -282,16 +289,19 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    private func encode(_ settings: Any?, requestID: Int?, reply: @escaping (Any?, String?) -> Void) {
-        guard !isActive, encoding == nil, quality == nil else { reply(nil, "Another job is running."); return }
-        guard let master = decks["a"]?.source, master.current else { reply(nil, "Choose a local reference in A."); return }
+    private func encode(_ settings: Any?, from: String, to: String, requestID: Int,
+                        reply: @escaping (Any?, String?) -> Void) {
+        guard canSwitchToLive else { reply(nil, "Another job is running."); return }
+        guard let master = decks[from]?.source, master.current else { reply(nil, "Choose a local source movie."); return }
         guard !master.isPreviewProxy else {
-            reply(nil, "Deck A is a TS playback preview. Choose the source movie for encoding.")
+            reply(nil, "Choose the source movie instead of the TS playback preview.")
             return
         }
-        pendingDelivery = nil
+        let previous = decks[to]?.identity
+        clearPendingReplacements()
         guard let recipe = try? QuickEncodes.settings(settings),
               let count = ((settings as? [String:Any])?["variants"] as? [Any])?.count,
+              count == 1 || (from == "a" && to == "b"),
               let directory = Bundle.main.resourceURL?.appendingPathComponent("Experiment", isDirectory: true)
         else { reply(nil, "Check the encode settings."); return }
         let task = VMAFJob()
@@ -302,11 +312,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             defer { ProcessInfo.processInfo.endActivity(activity) }
             let result = Result { () -> (QuickEncodes, [[String:Any]], Tape.PairGrant?) in
                 let batch = try QuickEncodes()
-                if let requestID {
-                    let reader = batch.progress(requestID: requestID, count: count)
-                    DispatchQueue.main.async {
-                        if self.encoding === task { self.progress = reader }
-                    }
+                let reader = batch.progress(requestID: requestID, count: count)
+                DispatchQueue.main.async {
+                    if self.encoding === task { self.progress = reader }
                 }
                 var files = try batch.run(master: master, settings: recipe, directory: directory, task: task)
                 let pair = try? Tape.PairGrant(master:master, outputs:batch.files, settings:recipe)
@@ -322,21 +330,18 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 self.encoding = nil
                 switch result {
                 case let .success((batch, files, pair)):
-                    guard master.current else { reply(nil, "Reference A changed. Choose it again."); return }
-                    // Each file carries its own verified receipt, even for a
-                    // single replay. Check all grants again before replacing B.
+                    guard master.current, self.decks[from]?.source.identity == master.identity,
+                          self.decks[to]?.identity == previous
+                    else { reply(nil, "The selected decks changed. Choose them again."); return }
+                    // Keep both old grants until the player verifies the receipts.
                     guard batch.files.count == count, batch.files.allSatisfy(\.current) else {
                         reply(nil, "An encoded copy changed during verification. Encode again.")
                         return
                     }
-                    self.pending.removeAll()
-                    self.transportReads["b"] = nil
-                    self.decks["b"] = nil
-                    self.generated = batch
-                    self.variants = batch.files
-                    self.tapePair = pair
-                    self.reviewGrant = nil
-                    reply(["files":files, "canSavePair":pair != nil], nil)
+                    let grant = QuickEncodes.Replacement(from: from, to: to, master: master,
+                                                         previous: previous, files: batch.files)
+                    self.pendingEncode = (grant, pair)
+                    reply(["files":files, "canSavePair":pair != nil, "token":grant.token], nil)
                 case let .failure(error):
                     switch error as? VMAFJob.Failure {
                     case .missing: reply(nil, "Install Homebrew FFmpeg, FFprobe and Python 3.")
@@ -482,6 +487,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
               let grants = tape.grants, playback.count == tape.picks.count,
               zip(playback, tape.picks).allSatisfy({ $0.current && $0.source.identity == $1.identity })
         else { return false }
+        clearPendingReplacements()
         pending = Array(playback.prefix(grants.pending.count))
         variants = playback.dropFirst(grants.pending.count).map { $0 }
         tapePair = tape.manifest.settings.run.map { Tape.PairGrant(tape, run:$0) }
@@ -492,7 +498,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     func authorize(_ url: URL) {
         take = nil
         if let grant = Pick(url) {
-            pendingDelivery = nil
+            clearPendingReplacements()
             reviewGrant = nil
             pending = Array(pending.suffix(1)) + [grant]
         }
@@ -592,7 +598,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         explain("A file changed. Choose the clips again.")
                         return
                     }
-                    self.pendingDelivery = nil
+                    self.clearPendingReplacements()
                     self.pending = picks.count == 1 || pair != nil ? picks : []
                     self.tunerPair = both ? self.pending.first?.identity : nil
                     self.reviewGrant = nil
@@ -695,7 +701,6 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         transport = nil
         cancelVMAF()
         cancelEncode()
-        generated = nil
         tapePair = nil
         reviewGrant = nil
         stop()
@@ -708,14 +713,11 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     // A verified recording or delivery has no matching open-panel request.
     // Replace only the chosen side and invalidate dependent grants at commit.
     private func selectPrivate(_ pick: Pick, side: String) {
-        pendingDelivery = nil
+        clearPendingReplacements()
         pending.removeAll()
         tunerPair = nil
         transportReads[side] = nil
-        if side == "b" {
-            generated = nil
-            variants.removeAll()
-        }
+        if side == "b" { variants.removeAll() }
         tapePair = nil
         reviewGrant = nil
         decks[side] = pick
@@ -941,7 +943,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         }
                         return
                     }
-                    self.pendingDelivery = nil
+                    self.clearPendingReplacements()
                     self.pending = loaded.map { $0.0 }
                     self.reviewGrant = nil
                     reply(loaded.map { $0.1 }, nil)
@@ -972,10 +974,11 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             encodeDelivery(settings, toB: op == "encodeDeliveryToB", owner: owner, reply: reply)
             return
         case "encode":
-            let id = EncodeProgress.integer(data["requestId"])
-            guard data["settings"] != nil, data.count == (id == nil ? 2 : 3)
+            guard data.count == 5, data["settings"] != nil, let id = EncodeProgress.integer(data["requestId"]),
+                  let from = data["from"] as? String, from == "a" || from == "b",
+                  let to = data["to"] as? String, to == "a" || to == "b"
             else { reply(nil, "Unavailable"); return }
-            encode(data["settings"], requestID: id, reply: reply)
+            encode(data["settings"], from: from, to: to, requestID: id, reply: reply)
             return
         case "encodeProgress":
             guard data.count == 2 else { reply(nil, "Unavailable"); return }
@@ -1001,6 +1004,17 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             return
         case "select":
             guard !isActive, side == "a" || side == "b" else { reply(false,nil); return }
+            if data["source"] as? String == "encode" {
+                guard canSwitchToLive, let prepared = pendingEncode,
+                      let first = prepared.batch.selected(data, decks: decks) else { reply(false,nil); return }
+                selectPrivate(first, side: side)
+                if prepared.batch.files.count > 1 {
+                    variants = prepared.batch.files
+                    tapePair = prepared.pair
+                }
+                reply(true,nil)
+                return
+            }
             // A delayed delivery reply cannot consume a picker grant or
             // clear a more recent selection, even for an identical filename.
             if data["source"] != nil {
@@ -1021,19 +1035,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                           pick.matches(data),
                           variants.compactMap({ $0 }).filter({ $0.matches(data) }).count == 1
                     else { reply(false,nil); return }
-                    if generated?.files.contains(where: { $0.identity == pick.identity }) == false { generated = nil }
                     decks[side] = pick
                     reply(true,nil)
                     return
                 }
-                // A single generated File follows the normal non-slot B path.
-                if pending.isEmpty, let batch = generated, batch.files.count == 1,
-                   let only = batch.files.first, only.matches(data), only.current {
-                    decks[side] = only
-                    reply(true,nil)
-                    return
-                }
-                generated = nil
                 tapePair = nil
                 variants.removeAll()
             }

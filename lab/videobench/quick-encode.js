@@ -646,7 +646,7 @@ export async function renditionMetadata(file,signal,container,expectedAAC) {
                         edit?.start===expected?.start && edit?.span===expected?.span && edit?.delay===expected?.delay &&
                         !boxes(table,'ctts').length && runs.byteLength===8+expectedAAC.runs.length*4 &&
                         expectedAAC.runs.every((n,i)=>n===runs.getUint32(8+i*4)),
-                        'AAC timing differs from the planned copy. B is unchanged.');
+                        'AAC timing differs from the planned copy. Both decks are unchanged.');
                     recording.audioStartMs=1000*(edit?.delay??0)/movieHz;
                     recording.audioEndMs=1000*span/movieHz;
                     recording.audioPackets=count;
@@ -656,7 +656,7 @@ export async function renditionMetadata(file,signal,container,expectedAAC) {
         if(type==='vide' && container) {
             recording.videoSeconds=duration/hz;
             if (expectedAAC) check(single(track,'tkhd').getUint32(20)===expectedAAC.videoSpan,
-                'The recorded picture span changed. B is unchanged.');
+                'The recorded picture span changed. Both decks are unchanged.');
         }
         check(wide<=1 && duration===(wide?Number(mdhd.getBigUint64(24)):mdhd.getUint32(16)),badClock);
         if(type==='vide' && span!==undefined) check(Math.abs(span-duration/hz*movieHz)<=1,badClock);
@@ -682,7 +682,7 @@ function programClock(times) {
 }
 
 class UnsupportedColor extends RangeError {}
-const colorHelp='This recording uses conflicting or unsupported color tags. Export a limited-range BT.709 SDR copy from the original, then open it on A.';
+const colorHelp='This recording uses conflicting or unsupported color tags. Export a limited-range BT.709 SDR copy from the original, then open it on the source deck.';
 
 // Record can preserve more SDR descriptions than the scoring decoder.
 // Validate the container and AVC signal together before making a temporary
@@ -787,7 +787,7 @@ function fitHD(w,h,long=1920,short=1080) {
 // descriptor, private metadata or padding between chunks into the new file.
 const audioNotes={
     copied:'Original AAC copied without re-encoding.',
-    absent:'Video only. No audio track in A.',
+    absent:'Video only. No audio track in the original.',
     disabled:'Video only. Audio copy is off.',
     unsupported:'Video only. Could not copy this audio safely. Use one continuous mono or stereo AAC-LC track.',
     size:'Video only. Including audio would exceed 64 MiB.'
@@ -1346,7 +1346,7 @@ function checkRecordingSource(file,deviceTake,review) {
     if (!review) {
         check(file instanceof File && file.size > 0, 'Choose a local MOV or MP4 file.');
         if (deviceTake) check(file.type==='video/mp4',
-            'This browser recorded WebM. You can play and analyze it here. To encode to B, load an H.264 MP4 take.');
+            'This browser recorded WebM. You can play and analyze it here. To encode, load an H.264 MP4 take.');
         check(file.size <= 256 * MiB, 'This file is '+Math.ceil(file.size/MiB)+' MiB. Choose a recording up to 256 MiB or use the Mac app.');
     }
 }
@@ -1687,7 +1687,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         if(copyAudio && track?.recording) {
             audio=clock.audio;
             status=audio?'copied':clock.hasAudio?'unsupported':'absent';
-            if (status==='unsupported') detail='Video only. The original microphone or shared audio stays on A.';
+            if (status==='unsupported') detail='Video only. Could not copy the microphone or shared audio.';
         } else if(copyAudio) {
             try {
                 if (transport) {
@@ -1760,7 +1760,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             ...(info.hasAudio?{audioHz:info.audioHz,channels:info.channels,audioPackets:info.audioPackets,
                 audioStartMs:info.audioStartMs,audioEndMs:info.audioEndMs}:{}),
             frames:verify.rows.length,bytes:output.size,...(gop===undefined?{}:{maxGop})});
-        onAudio?.({status,message:(rendered?'Camera colors rendered by this device. The copy may differ from A. ':'')+
+        onAudio?.({status,message:(rendered?'Camera colors rendered by this device. The copy may differ from the original. ':'')+
             (detail??audioNotes[status])});
         return output;
     } finally {

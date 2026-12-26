@@ -40,6 +40,8 @@ node tests/ui/first-run.cjs
 
 If you already have Chrome, set `CHROME_PATH` to its executable and skip the browser download. To refresh the two illustrated examples, run `GUIDE_SHOTS=docs node tests/ui/first-run.cjs` and inspect both PNGs before committing.
 
+For a recording change, run `node tests/ui/record-routing.cjs` with Chrome, FFmpeg and FFprobe. The [routing test](tests/ui/record-routing.cjs) uses generated clips with different frame counts to check all four routes, cancellation, retry and automatic analysis. It also runs in `npm run test:browser`.
+
 Open a pull request against main. Describe the visible effect, include a short reproduction or screenshot from generated signals and list the checks you actually ran. Say which browsers or builds remain untested. Don't include build directories or private measurements. [Review the terms](README.md#notices) before contributing.
 
 ## Source map
@@ -57,6 +59,8 @@ Open a pull request against main. Describe the visible effect, include a short r
 The [corresponding source bundle](lab/videobench/engine/source.zip) combines `matcher/` with the two JavaScript files and notices from [engine/](lab/videobench/engine/). Its [build notes](matcher/README.md) explain how to replace the matcher independently. Keep algorithm development in the upstream Rust project so the CLI, FFmpeg and browser can share improvements.
 
 ## Verify the release
+
+For [stable app updates](RELEASE-CHECKLIST.md#stable-app-updates), compare the exact candidate with the previous stable build. Include the tested devices, any regressions and the checks still outstanding in the handoff. Nightly builds and web fixes follow a separate schedule.
 
 Run from the repository root. The offline tests use generated media. Only the explicit `--live` check requests the published web files.
 

@@ -16,10 +16,10 @@ require('./local-player.cjs')(async (page,file)=>{
             }
             if(op==='select') {
                 bridge.selections.push(message);
-                return Promise.resolve(true);
+                return Promise.resolve(message.token!=='expired');
             }
             if(op==='encode') return new Promise(finish=>{
-                bridge.jobs.push({requestId,count:message.settings.variants.length,finish});
+                bridge.jobs.push({requestId,from:message.from,to:message.to,count:message.settings.variants.length,finish});
             });
             if(op==='encodeProgress') {
                 const job=bridge.jobs.find(j=>j.requestId===requestId);
@@ -121,8 +121,9 @@ require('./local-player.cjs')(async (page,file)=>{
     await reply(1,48);
     assert.equal(await bar.getAttribute('value'),'99','a duration estimate cannot complete the copy');
     const bytes=readFileSync(file('b.mp4'));
-    await page.evaluate(output=>testBridge.jobs[1].finish({files:[output]}),
-        {name:'b.mp4',size:bytes.length,modified:1,base64:bytes.toString('base64'),receipt:require('./encode-receipt.cjs')()});
+    const output={name:'b.mp4',size:bytes.length,modified:1,base64:bytes.toString('base64'),
+        receipt:require('./encode-receipt.cjs')()};
+    await page.evaluate(output=>testBridge.jobs[1].finish({token:'second',files:[output]}),output);
     await q('encoder-stop').waitFor({state:'hidden'});
     assert.equal(await q('name-b').textContent(),'b.mp4');
     const check=q('encoder-view').locator('.encoder-check[open]');
@@ -132,6 +133,61 @@ require('./local-player.cjs')(async (page,file)=>{
     assert.match(await check.innerText(),/Captions/);
     assert.equal(await bar.getAttribute('value'),'100');
     assert.equal(await bar.getAttribute('aria-valuetext'),'100% · Ready in deck B');
+    const selected=()=>page.evaluate(()=>testBridge.selections.filter(s=>s.source==='encode'));
+    assert.deepEqual(await selected(),[{op:'select',source:'encode',side:'b',token:'second',
+        name:'b.mp4',size:bytes.length,modified:1}]);
+    await q('encoder-close').click();
+    await q('encoder-open').click();
+    const start=q('encoder-help').getByLabel('Start (s)',{exact:true});
+    const length=q('encoder-help').getByLabel('Length (s)',{exact:true});
+    await q('encoder-help').locator('summary').click();
+    await start.fill('1');
+    await length.fill('1');
+    await q('encoder-to').selectOption('a');
+    assert.equal(await start.inputValue(),'1','Changing only the destination keeps the trim');
+    await q('encoder-from').selectOption('b');
+    assert.equal(await start.inputValue(),'0','Do not inherit the old source trim');
+    assert.equal(await length.inputValue(),'');
+    assert(await q('delivery-mode').isHidden());
+    const send=async(index,token)=>{
+        await q('encoder-run').click();
+        await pending(index);
+        assert.deepEqual(await page.evaluate(i=>{
+            const {from,to}=testBridge.jobs[i];
+            return [from,to];
+        },index),['b','a']);
+        await page.evaluate(({index,token,output})=>testBridge.jobs[index].finish({token,files:[output]}),
+            {index,token,output:{...output,name:'from-b.mp4'}});
+        await q('encoder-stop').waitFor({state:'hidden'});
+        assert.equal(await q('name-b').textContent(),'b.mp4');
+    };
+    await send(2,'expired');
+    assert.match(await q('encoder-status').textContent(),/Both decks are unchanged/);
+    assert.equal(await q('name-a').textContent(),'a.mp4');
+    await send(3,'fresh');
+    assert.equal(await q('name-a').textContent(),'from-b.mp4');
+    assert.equal(await bar.getAttribute('aria-valuetext'),'100% · Ready in deck A');
+    assert.deepEqual((await selected()).map(s=>[s.side,s.token]),[['b','second'],['a','expired'],['a','fresh']]);
+    // Even after explicit replacement approval a receipt-shaped reply is
+    // insufficient. The decoder must open a picture before a native commit.
+    await q('encoder-close').click();
+    await q('encoder-open').click();
+    await q('encoder-to').selectOption('a');
+    const cancels=await page.evaluate(()=>testBridge.cancels);
+    page.once('dialog',dialog=>dialog.accept());
+    await q('encoder-run').click();
+    await pending(4);
+    await page.evaluate(bad=>testBridge.jobs[4].finish({token:'damaged',files:[bad]}),
+        {...output,name:'damaged.mp4',base64:Buffer.alloc(bytes.length).toString('base64')});
+    await q('encoder-stop').waitFor({state:'hidden',timeout:20000});
+    assert.match(await q('encoder-status').textContent(),/A is unchanged/);
+    assert.equal(await q('name-a').textContent(),'from-b.mp4');
+    assert.equal(await q('name-b').textContent(),'b.mp4');
+    assert.equal((await selected()).length,3,'Rejected bytes must never commit');
+    assert.equal(await page.evaluate(()=>testBridge.cancels),cancels+1);
+    assert(await q('record-handoff').isHidden());
     assert.deepEqual(await page.evaluate(()=>testBridge.unexpected),[]);
+    console.log('PASS source-only trim reset and undecodable A → A preserve both original decks');
+    console.log('PASS Mac B → A · withheld selection, expired grant and successful retry');
     console.log('PASS Mac bridge contract · TS pickers and drops · cancel, retry and stale progress · deck B');
 });

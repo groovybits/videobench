@@ -35,7 +35,8 @@ localPlayer(async (page,file)=>{
     await page.reload();
     await q('show-tapes').click();
     assert(await q('library-open').isHidden());
-    assert.match(await q('mac-tapes').innerText(),/switch encodes on deck B/);
+    assert.match(await q('mac-tapes').innerText(),/File → Recent Local Tapes/);
+    assert(await q('mac-save-pair').isHidden(),'No two-encode tape is loaded');
     await q('mac-open-tape').click();
     await q('tape-window').waitFor({state:'hidden'});
     assert.deepEqual(await operations(),[{op:'openLocalTape'}]);
@@ -67,7 +68,7 @@ localPlayer(async (page,file)=>{
     assert.equal(jobs.length,1);
     const {requestId}=jobs[0];
     assert(Number.isSafeInteger(requestId) && requestId>0);
-    assert.deepEqual(jobs[0],{op:'encode',requestId,settings:{
+    assert.deepEqual(jobs[0],{op:'encode',from:'a',to:'b',requestId,settings:{
         schema:'videobench.sweep.v1',start_seconds:1,seconds:1,
         variants:rates.map(bitrate_kbps=>({codec:'libx264',pixel_format:'yuv420p',preset:'fast',bitrate_kbps}))}});
     await q('encoder-close').click();
