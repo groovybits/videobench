@@ -7450,6 +7450,11 @@ function deliveryArgs(v, describe=false) {
   check([44100,48000,96000].indexOf(s.audioHz) >= 0 && [1,2,6].indexOf(s.channels) >= 0, "Choose a listed audio rate and channel count.");
   if (a !== "none") {
     if (a === "opus" || f === "mxf") check(s.audioHz === 48000, "Use 48 kHz audio for Opus or MXF.");
+    if ((hls || f === "ts") && a === "aac" && s.channels === 1) {
+      // FFmpeg limits mono AAC to 6144 bits per 1024 samples, even on success.
+      const limit = Math.floor(6 * s.audioHz / 1000);
+      check(s.audioRate <= limit, "For mono AAC at " + s.audioHz + " Hz, choose " + limit + " kb/s or less.");
+    }
     if (a === "ac3" || a === "mp2") {
       check(s.audioHz !== 96000, "Choose 44.1 or 48 kHz for AC-3 or MP2.");
       check(has(a === "mp2" ? "32 48 56 64 80 96 112 128 160 192 224 256 320 384" :

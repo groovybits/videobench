@@ -44,6 +44,18 @@ function args(settings) {
   assert.match(v.at(-1), /^output\.(mp4|mov|webm|mxf|ts|m3u8)$/);
   return v;
 }
+// FFmpeg accepts excessive mono AAC targets but reduces them at encode time.
+for (const container of ['hls','ts']) {
+  for (const [audioHz,limit] of [[44100,264],[48000,288]]) {
+    const mono={container,audio:'aac',channels:'1',audioHz:String(audioHz)};
+    assert(args({...mono,audioRate:String(limit)}).includes(limit+'k'));
+    assert.throws(()=>args({...mono,audioRate:String(limit+1)}),new RegExp('mono AAC.*'+limit+' kb/s','i'));
+    assert(args({...mono,channels:'2',audioRate:'512'}).includes('512k'));
+  }
+  assert(args({container,channels:1,audioHz:96000,audioRate:512}).includes('512k'));
+  assert(args({container,audio:'none',channels:1,audioRate:512}).includes('-an'));
+}
+assert(args({container:'ts',audio:'ac3',channels:1,audioRate:384}).includes('384k'));
 // Saved tapes refer to presets by index. Only these three AVC presets
 // change on the web. Exercise each distinct FFmpeg plan once.
 const webVariants = [];
