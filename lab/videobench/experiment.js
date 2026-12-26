@@ -555,7 +555,7 @@ export function mountModelSetup($,appleChanged) {
         'Measured notes work without a model. Apple Intelligence can answer questions using measured facts on this device.' :
         'Measured notes work on this device. A supported built-in text model can answer questions about the report. Optional downloads may use several GB.';
     const result=$('model-result'), action=$('model-action'), use=$('model-use');
-    let request=null, attempts=0, ready=false;
+    let request=null, attempts=0, ready=false, availabilityCheck=null;
     function showApple(label,message) {
         local.textContent='Apple Intelligence'+(label?' · '+label:'');
         $('apple-model-status').textContent=message;
@@ -564,7 +564,7 @@ export function mountModelSetup($,appleChanged) {
         $('apple-retry').disabled=check.disabled;
         appleChanged(ready);
     }
-    async function refresh(message='',manual=false) {
+    async function refresh(message='',manual=false,resuming=false) {
         if (check.disabled) return;
         const number=++attempts;
         check.disabled=true;
@@ -579,8 +579,15 @@ export function mountModelSetup($,appleChanged) {
         try {
             if (manual) result.scrollIntoView({block:'nearest'});
             if (native) {
-                showApple('Checking','Checking Apple Intelligence on this device…');
-                const state=await nativeModelRequest({op:'modelAvailability'});
+                // Returning from Settings must not hide the writer controls or
+                // interrupt an existing question while we check the new state.
+                if (!resuming) showApple('Checking','Checking Apple Intelligence on this device…');
+                let state;
+                do {
+                    availabilityCheck=new AbortController();
+                    state=await nativeModelRequest({op:'modelAvailability'},availabilityCheck.signal);
+                } while (availabilityCheck.signal.aborted);
+                availabilityCheck=null;
                 ready=state==='available';
                 const messages=new Map([
                     ['available','Text · ready. Apple Intelligence can explain your measurements.'],
@@ -664,7 +671,11 @@ export function mountModelSetup($,appleChanged) {
     if (native) {
         $('apple-retry').onclick=()=>refresh();
         function resume() {
-            if (!document.hidden && !ready && !check.disabled) void refresh();
+            if (document.hidden) return;
+            // A reply requested before suspension may be stale in either
+            // direction. Replace only that probe, never a generation request.
+            if (availabilityCheck) availabilityCheck.abort();
+            else void refresh('',false,true);
         }
         document.addEventListener('visibilitychange',resume);
         window.addEventListener('pageshow',event=>{if (event.persisted) resume();});
