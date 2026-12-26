@@ -430,12 +430,72 @@ final class BenchApp: NSObject, NSApplicationDelegate {
     @objc func chooseCandidate() { current?.web.evaluateJavaScript("document.getElementById('b')?.click()") }
     @MainActor @objc func saveTape() { if let current { current.tapes.save(current) } }
     @MainActor @objc func openTape() { if let current { current.tapes.open(current) } }
+    private var recentTapes = RecentTapes()
+    private var recentMenu: NSMenu?
+
+    // Only the native application main menu owns the history. Hidden test
+    // windows and the web content have no access to the preferences key.
+    @MainActor @discardableResult func rememberTape(_ manifest: Pick, labels: [String]) -> Bool {
+        guard recentMenu != nil else { return false }
+        recentTapes.record(manifest: manifest, labels: labels)
+        guard let data = recentTapes.data,
+              recentTapes.entries.first?.path == manifest.url.deletingLastPathComponent().path else { return false }
+        UserDefaults.standard.set(data, forKey: RecentTapes.key)
+        updateRecentMenu()
+        return true
+    }
+    @MainActor @objc private func clearRecentTapes() {
+        recentTapes.clear()
+        UserDefaults.standard.removeObject(forKey: RecentTapes.key)
+        updateRecentMenu()
+    }
+    @MainActor @objc private func reopenRecent(_ sender: NSMenuItem) {
+        guard let entry = sender.representedObject as? RecentTapes.Entry,
+              recentTapes.entries.contains(entry), let current else { return }
+        current.tapes.openRecent(entry, in:current)
+    }
+    @MainActor @objc private func revealRecent(_ sender: NSMenuItem) {
+        guard let entry = sender.representedObject as? RecentTapes.Entry,
+              recentTapes.entries.contains(entry), let current else { return }
+        DispatchQueue.global(qos:.userInitiated).async {
+            let folder = try? entry.checkedFolder()
+            DispatchQueue.main.async {
+                guard let folder else { current.showError(RecentTapes.Unavailable()); return }
+                NSWorkspace.shared.activateFileViewerSelecting([folder])
+            }
+        }
+    }
+    @MainActor private func updateRecentMenu() {
+        guard let menu = recentMenu else { return }
+        menu.removeAllItems()
+        if recentTapes.entries.isEmpty {
+            menu.addItem(withTitle:"No recent tapes", action:nil, keyEquivalent:"").isEnabled = false
+        }
+        for entry in recentTapes.entries {
+            let date = entry.date.formatted(date:.abbreviated,time:.standard)
+            let row = menu.addItem(withTitle:date+"  ·  "+entry.title, action:nil, keyEquivalent:"")
+            row.toolTip = entry.path
+            let actions = NSMenu()
+            for (title,selector) in [("Reopen", #selector(reopenRecent(_:))),
+                                     ("Show in Finder", #selector(revealRecent(_:)))] {
+                let item = actions.addItem(withTitle:title, action:selector, keyEquivalent:"")
+                item.target = self
+                item.representedObject = entry
+            }
+            row.submenu = actions
+        }
+        menu.addItem(.separator())
+        menu.addItem(withTitle:"Open Local Tape…", action:#selector(openTape), keyEquivalent:"").target = self
+        if !recentTapes.entries.isEmpty {
+            menu.addItem(withTitle:"Clear Recent List", action:#selector(clearRecentTapes), keyEquivalent:"").target = self
+        }
+    }
     @objc func exportReport() { current?.web.evaluateJavaScript("document.getElementById('download')?.click()") }
     @objc func printReport() { current?.printReport() }
     @objc func resetZoom() { current?.web.pageZoom = 1 }
     @objc func zoomIn() { if let web = current?.web { web.pageZoom = min(2, web.pageZoom + 0.1) } }
     @objc func zoomOut() { if let web = current?.web { web.pageZoom = max(0.6, web.pageZoom - 0.1) } }
-    func buildMenus() {
+    @MainActor func buildMenus() {
         let main = NSMenu()
         func menu(_ title: String) -> NSMenu {
             let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
@@ -459,6 +519,10 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         file.addItem(.separator())
         item(file, "Save Local Tape…", #selector(saveTape), "", self)
         item(file, "Open Local Tape…", #selector(openTape), "", self)
+        recentMenu = NSMenu(title:"Recent Local Tapes")
+        file.addItem(withTitle:"Recent Local Tapes", action:nil, keyEquivalent:"").submenu = recentMenu
+        recentTapes = RecentTapes(data:UserDefaults.standard.data(forKey: RecentTapes.key))
+        updateRecentMenu()
         file.addItem(.separator())
         item(file, "New Encoding Experiment…", #selector(runExperiment), "e", self)
         item(file, "Repeat Encoding Experiment…", #selector(repeatExperiment), "", self)

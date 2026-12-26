@@ -17,6 +17,7 @@ func names(_ url: URL) throws -> [String] { try fm.contentsOfDirectory(atPath: u
 let a = root.appendingPathComponent("Original.mp4")
 let b = root.appendingPathComponent("Second.mov")
 let library = root.appendingPathComponent("Library")
+let recentData = root.appendingPathComponent("recent.plist")
 let bytes = Data(repeating: 19, count: 1081344)
 let other = Data(repeating: 81, count: 31789)
 let settings = Tape.Settings(sides: ["a","b"], startMs: [500,750], lengthMs: 1250, preview:
@@ -951,6 +952,12 @@ func save() throws {
     let sources = ["a": Pick(a)!, "b": Pick(b)!]
     let p = progress()
     let tape = try Tape.save(settings, files: sources, inside: library, progress: p)
+    var history = RecentTapes()
+    let meta = Pick(tape.appendingPathComponent("Tape.json"))!
+    history.record(manifest:meta, labels:["Original.mp4","Second.mov"])
+    history.record(manifest:meta, labels:["Original.mp4","Second.mov"])
+    check(history.entries.count == 1 && history.entries[0].title.contains("Second.mov"),"recent label and deduplication")
+    try history.data!.write(to:recentData)
     check(p.completedUnitCount == bytes.count + other.count, "all bytes")
     let before = try names(library)
     check(before == [tape.lastPathComponent], "one tape")
@@ -981,7 +988,24 @@ func reopen() throws {
     let children = try names(library)
     check(children.count == 1, "one saved tape")
     let tape = library.appendingPathComponent(children[0])
-    let restored = try Tape.reopen(tape, progress:progress())
+    var history = RecentTapes(data:try Data(contentsOf:recentData))
+    check(history.entries.count == 1, "reloaded recent tape")
+    let entry = history.entries[0]
+    check(try entry.checkedFolder().path == tape.path, "reveal tape folder")
+    let restored = try entry.reopen(progress:progress())
+    let transfer = String(decoding:try JSONEncoder().encode(restored.transfer),as:UTF8.self)
+    check(!transfer.contains(root.path), "no recent path in window transfer")
+    history.clear()
+    check(history.entries.isEmpty && history.data == nil, "clear recent list")
+    check(try names(library) == children, "clearing history does not remove a tape")
+    check(RecentTapes(data:Data("bad".utf8)).entries.isEmpty, "malformed history")
+    let moved = library.appendingPathComponent("moved")
+    try fm.moveItem(at:tape,to:moved)
+    expectRefusal("moved recent tape") { _ = try entry.checkedFolder() }
+    try fm.createSymbolicLink(at:tape,withDestinationURL:moved)
+    expectRefusal("symlinked recent tape") { _ = try entry.reopen(progress:progress()) }
+    try fm.removeItem(at:tape)
+    try fm.moveItem(at:moved,to:tape)
     check(restored.picks.map(\.label) == ["Original.mp4","Second.mov"], "labels")
     let saved = restored.manifest.settings
     check(saved.experiment == nil && saved.delivery == nil && saved.selection == nil && saved.likely == nil &&
@@ -1012,6 +1036,8 @@ func reopen() throws {
         expectRefusal(why) { _ = try Tape.reopen(tape, progress:progress()) }
     }
     try Data(repeating: 90, count: other.count).write(to:right, options:.atomic)
+    expectRefusal("changed recent media") { _ = try entry.reopen(progress:progress()) }
+    print("PASS recent tape restart, deduplication, clear, moved folder, symlink and changed clip")
     refuse("equal size change")
     try fm.removeItem(at:right)
     refuse("missing B")
