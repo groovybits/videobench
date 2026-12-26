@@ -324,7 +324,7 @@ function trace(host, label, color, rows, limits, axes, clock, source, name, jump
             if (p.gap || (i && !available(rows[i-1]))) point.gap=true;
             return point;
         });
-        return {name,side,unit,points};
+        return {name,side,unit,points,waveform:wave};
     }
     traces.set(chart,{render,move,series});
     traceSizes.observe(chart);
@@ -1092,11 +1092,18 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         return t==null?null:nearest(line.points,t);
     }
     function cursorTime(line) {
-        if (selected?.line.side===line.side) return selected.line.points[selected.index].timeUs;
+        if (selected?.side===line.side) return selected.timeUs;
         return selected?.state==='outside'?null:moment[line.side];
     }
-    function collect(result) {
-        const lines=measurements();
+    // Audio bins can fall between preview ticks or beyond the last picture.
+    // Carry only their clock across plots and tabs, never the old sample arrays.
+    const independent=line=>line && !line.quality && !line.variant && !line.pairKey;
+    function releaseTrace() {
+        if (!selected?.line) return;
+        const {line,side,timeUs,state}=selected;
+        selected=independent(line) && (state==='nearest' || state==='outside') ? {side,timeUs,state} : null;
+    }
+    function collect(result,lines=measurements()) {
         cues=[0,1].map(side=>lines.find(s=>s.side===side && s.pictureMetric)?.points.filter(p=>p.cue) || []);
         pairIds=new Map(result.pairs.map((p,i)=>[p.reference,i+1]));
         if(result.pairs.length){
@@ -1289,14 +1296,12 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     };
     function inspect(line,index) {
         const point=line.points[index];
-        selected={line,index};
+        selected={line,index,side:line.side,timeUs:point.timeUs,otherUs:point.otherUs};
         const found=seekTime(line.side,point.timeUs);
         const exact=found && Math.abs(moment[line.side]-point.timeUs)<=1;
         const pairOK=!line.quality || (matched && moment[1]!=null && point.otherUs!=null && Math.abs(point.otherUs-moment[1])<=1);
         selected.state=!found?'outside':!exact?'nearest':!pairOK && Number.isFinite(point.value)?'different':'';
-        help.textContent=!found?'Outside the preview range. The player stays on its current picture.':
-            !exact?'The player shows the nearest available preview. The selected measurement keeps its own time.':
-            !pairOK?'No corresponding scored preview pair. The full-file graph and preview are independent here.':guide();
+        help.textContent=exact && !pairOK?'No corresponding scored preview pair. The full-file graph and preview are independent here.':guide();
         draw();
     }
     function makePlot(line) {
@@ -1310,8 +1315,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         canvas.setAttribute('aria-valuemin','0');
         canvas.setAttribute('aria-valuemax',line.points.length-1);
         canvas.tabIndex=0;
-        const info=add(box,'div','gx-stats');
-        const plot={line,canvas,value,info,title,left:0,right:0,start:0,end:0};
+        const stats=add(box,'div','gx-stats'),coverage=add(stats,'div'),info=add(stats,'div');
+        const plot={line,canvas,value,info,coverage,title,left:0,right:0,start:0,end:0};
         function pointAt(event) {
             const x=event.clientX-canvas.getBoundingClientRect().left;
             const fraction=limit((x-plot.left)/(plot.right-plot.left),0,1);
@@ -1356,23 +1361,32 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             plot.end=plot.start+span;
         }
         const {left,right,start,end}=plot, top=15,bottom=height-25;
-        let count=0,low=Infinity,high=-Infinity,sum=0;
+        // The nearest endpoints may be outside the window. Count only
+        // timestamps in view, including slots whose reading is unavailable.
+        let slots=0,count=0,low=Infinity,high=-Infinity,sum=0;
         const from=nearest(points,start), to=nearest(points,end);
         for(let i=from;i<=to;i++){
             const p=points[i];
-            if(p.timeUs<start || p.timeUs>end || !Number.isFinite(p.value))continue;
+            if(p.timeUs<start || p.timeUs>end)continue;
+            slots++;
+            if(!Number.isFinite(p.value))continue;
             low=Math.min(low,p.min??p.value);
             high=Math.max(high,p.value);
             sum+=p.value;count++;
         }
         const suffix=unit?' '+unit:'';
         const wave=points[from].min!=null;
-        info.textContent=count?count+' samples  ·  Min '+rounded(low)+'  ·  '+(wave?'':'Mean '+rounded(sum/count)+'  ·  ')+'Max '+rounded(high)+suffix:'No measurements in this window';
+        const coverage=slots?'Window · '+count+'/'+slots+' readings':'No sample times in view';
+        plot.coverage.textContent=zoom>1?coverage:'';
         const a=plot.analysis;
         if (a) {
-            const statistics=a.percentiles.map((v,i)=>['P05 ','P50 ','P95 '][i]+rounded(v)).join(' · ');
+            const statistics=a.percentiles.map((v,i)=>['P05','P50','P95'][i]+'\u00a0'+rounded(v)).join(' · ');
             info.textContent=(a.first || a.last!==points.length-1?'Range':'Trace')+' · '+a.n+'/'+(a.last-a.first+1)+
-                (a.n?' · '+statistics+suffix:' · No readings')+(a.limited?' · Outside '+seconds(a.outsideUs):'');
+                (a.n?' · '+statistics+(unit?'\u00a0'+unit:''):' · No readings')+(a.limited?' · Outside '+seconds(a.outsideUs):'');
+        } else {
+            const samples=zoom>1?'':count+' samples · ';
+            info.textContent=count?samples+'Min '+rounded(low)+' · '+(wave?'':'Mean '+rounded(sum/count)+' · ')+'Max '+rounded(high)+suffix:
+                zoom>1?'':'No measurements in this window';
         }
         if (parallel) {
             const other=plots[plot===plots[0]?1:0].line.points;
@@ -1384,7 +1398,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         const exact=point && cursor!=null && Math.abs(point.timeUs-cursor)<=1;
         const aligned=!line.quality || selected?.line===line || (matched && moment[1]!=null &&
             point?.otherUs!=null && Math.abs(point.otherUs-moment[1])<=1);
-        const show=point && cursor!=null && cursor>=points[0].timeUs-1 && cursor<=points.at(-1).timeUs+1 && Number.isFinite(point.value) && aligned &&
+        const show=point && point.timeUs>=start && point.timeUs<=end && cursor!=null &&
+            cursor>=points[0].timeUs-1 && cursor<=points.at(-1).timeUs+1 && Number.isFinite(point.value) && aligned &&
             (exact || !line.quality && !point.gap && !points[index+1]?.gap);
         const reading=show?(!exact?'Nearest · ':'')+stamp(point.timeUs)+'  ·  '+
             (point.min==null?'':rounded(point.min)+' … ')+rounded(point.value)+suffix:
@@ -1392,7 +1407,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         value.textContent=reading;
         canvas.setAttribute('aria-valuenow',index??0);
         canvas.setAttribute('aria-valuetext',reading);
-        if (!Number.isFinite(low)) {low=0;high=1;}
+        const hasScale=Number.isFinite(low);
+        if (!hasScale) {low=0;high=1;}
         if(low===high){low-=.5;high+=.5;}
         const x=t=>left+(right-left)*(t-start)/(end-start);
         const y=v=>bottom-(bottom-top)*(v-low)/(high-low);
@@ -1401,7 +1417,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         const ticks=height<165?2:4;
         for(let i=0;i<=ticks;i++){
             const n=low+(high-low)*i/ticks, py=y(n);
-            ctx.fillText(rounded(n),left-8,py+4,left-10);
+            if (hasScale) ctx.fillText(rounded(n),left-8,py+4,left-10);
             ctx.beginPath();ctx.moveTo(left,py);ctx.lineTo(right,py);ctx.stroke();
         }
         const divisions=width<500?2:5;
@@ -1417,7 +1433,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             ctx.fillStyle='#0008';
             if (a.first>0) ctx.fillRect(left,top,Math.max(0,inside-left),bottom-top);
             if (a.last<points.length-1) ctx.fillRect(right,top,Math.min(0,outside-right),bottom-top);
-            if (a.limited) {
+            if (a.limited && hasScale) {
                 ctx.fillStyle='#ff799544';
                 for (const run of a.runs) {
                     const px=x(points[run.start].timeUs);
@@ -1446,6 +1462,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
                 ctx.fillStyle='#ffb46b';ctx.fillRect(px-2,top,4,bottom-top);ctx.fillStyle=color;
                 connected=false;continue;
             }
+            if (!count) continue;
             if (p.gap && i) {
                 ctx.fillStyle='#ffb46b55';
                 const edge=x(points[i-1].timeUs);
@@ -1463,13 +1480,21 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             ctx.fillStyle='#fff';ctx.fillRect(x(cursor)-.75,top,1.5,bottom-top);
             if(show){ctx.beginPath();ctx.arc(x(point.timeUs),y(point.value),4,0,Math.PI*2);ctx.fill();}
         }
+        if (!count) {
+            const message=zoom===1?'No readings on this trace.':
+                a?.n?'No readings here. Try Fit.':'No readings in this window.';
+            const cx=(left+right)/2,cy=(top+bottom)/2;
+            ctx.font='600 13px system-ui';ctx.textAlign='center';
+            const w=Math.max(16,Math.min(right-left,ctx.measureText(message).width+20));
+            ctx.fillStyle='#06151a';ctx.fillRect(cx-w/2,cy-15,w,30);
+            ctx.fillStyle='#ffcc97';ctx.fillText(message,cx,cy+5,w-12);
+        }
         ctx.restore();
     }
     function draw() {
         if(!dialog.open || !plots.length)return;
         const line=primary(), index=focus(line)??0;
-        const times=selected?.state==='outside'?moment.map((_,i)=>i===selected.line.side?
-            selected.line.points[selected.index].timeUs:selected.line.points[selected.index].otherUs):moment;
+        const times=selected?.state==='outside'?moment.map((_,i)=>i===selected.side?selected.timeUs:selected.otherUs):moment;
         clock.textContent='A '+stamp(times[0])+'   B '+stamp(times[1]);
         pictures();
         slider.max=line.points.length-1;
@@ -1483,6 +1508,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         slider.setAttribute('aria-valuetext',plots[0].value.textContent);
     }
     function guide() {
+        if (selected?.state==='outside') return 'Outside the preview range. The player stays on its current picture.';
+        if (selected?.state==='nearest') return 'The player shows the nearest available preview. The selected measurement keeps its own time.';
         const other=secondary();
         return other?.variant?other.common+' common A readings across both traces. Pictures and clock B show B'+
             (variants.active+1)+'. The second trace uses the same A clock and vertical scale.':hint;
@@ -1505,7 +1532,9 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     }
     function refresh() {
         drag=null;
-        if (selected && selected.line!==primary() && selected.line!==secondary()) selected=null;
+        if (selected?.line && selected.line!==primary() && selected.line!==secondary()) releaseTrace();
+        if (selected && !selected.line && ![primary(),secondary()].some(line=>independent(line) && line.side===selected.side))
+            selected=null;
         help.textContent=guide();
         host.replaceChildren();
         plots=[makePlot(primary())];
@@ -1529,10 +1558,32 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         sceneChoices();
         analyze();
     }
-    function openAt(side) {
+    // Use the waveform's own bin centers, including a shorter final bin.
+    // A tied peak belongs to the earliest bin, then the first channel.
+    function samplePeak(lines,side,reportedDb) {
+        let peak,level=0;
+        for (const line of lines) {
+            if (line.side!==side || !line.waveform) continue;
+            for (const [index,{timeUs,min,value}] of line.points.entries()) {
+                if (!Number.isSafeInteger(timeUs) || (index && timeUs<=line.points[index-1].timeUs) ||
+                    !Number.isFinite(min) || !Number.isFinite(value) || min>value) return;
+                const magnitude=Math.max(-min,value);
+                if (magnitude>level || (magnitude===level && timeUs<peak?.timeUs)) {
+                    peak={line,index,timeUs};
+                    level=magnitude;
+                }
+            }
+        }
+        // Check the plotted amplitude at the precision displayed in the report.
+        if (peak && Number((20*Math.log10(level)).toFixed(2))===reportedDb) return peak;
+    }
+    function openAt(side,samplePeakDb) {
         if(!read())return;
+        const lines=samplePeakDb==null?undefined:measurements();
+        const peak=lines && samplePeak(lines,side,samplePeakDb);
+        if (lines && !peak) return;
         stop();
-        series=collect(read());
+        series=collect(read(),lines);
         variants=alternatives?.();
         if(!series.length)return;
         const tab=document.querySelector('.selector [aria-selected=true]')?.id;
@@ -1543,7 +1594,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             metric.add(new Option(label(line),label(line)));
         }
         if (side==null && read().pairs.length && !matched && moment[0]==null) side=1;
-        const choice=series.find(s=>s.side===side && (side?s.pictureMetric==='luma':s.pairKey==='distance'))||
+        const choice=peak?.line || series.find(s=>s.side===side && (side?s.pictureMetric==='luma':s.pairKey==='distance'))||
             series.find(s=>tab===lastTab && label(s)===lastMetric)||
             series.find(s=>s.name.startsWith(preferred))||series[0];
         metric.value=label(choice);
@@ -1552,6 +1603,12 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         dialog.showModal();
         dialog.scrollTop=0;
         refresh();
+        if (peak) {
+            inspect(peak.line,peak.index);
+            help.textContent='Sample peak '+samplePeakDb+' dBFS · The cursor marks the center of the bin containing the peak. '+help.textContent;
+            plots[0].canvas.focus();
+        }
+        return true;
     }
     open.onclick=()=>openAt();
     metric.onchange=()=>{compareChoices();refresh();};
@@ -1574,7 +1631,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         plotMode(false);
         ui('export').onclick=ui('longest').onclick=null;
         ui('events').replaceChildren();
-        plots=[];series=[];comparisons=[];events=[];cues=[];selected=drag=variants=pairIds=null;
+        releaseTrace();
+        plots=[];series=[];comparisons=[];events=[];cues=[];drag=variants=pairIds=null;
         host.replaceChildren();
         for (const thumb of thumbs) thumb.width=0;
     };
@@ -1582,8 +1640,12 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     return {
         openAt,
         pictureChoice:()=>pictureChoice,
-        track(a,b,paired=true){moment=[a,b];matched=paired;open.disabled=false;},
+        track(a,b,paired=true){
+            if (!dialog.open) selected=null;
+            moment=[a,b];matched=paired;open.disabled=false;
+        },
         clear(){
+            selected=null;
             if(dialog.open)dialog.close();
             open.disabled=true;moment=[null,null];matched=false;
             lastMetric=lastSecond=lastTab='';pictureChoice=null;zoom=1;

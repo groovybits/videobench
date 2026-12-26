@@ -1,6 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio0613';
-import { mountBrowserModel, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio130';
+import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio130';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio110';
@@ -2673,8 +2673,23 @@ function updateOverview() {
     const data=readings();
     const text=$('gi-review').hidden?'':reportOverview(data);
     $('gi-overview').hidden=!text;
-    $('gi-facts').textContent=text;
+    const overview=$('gi-facts'),revision=reportRevision;
+    overview.textContent=text;
     renderReadings(text?data:null);
+    // Keep each scan's next action beside the measurements, even without a writer.
+    for (const row of focusRows.values()) {
+        const {side,kind}=row.source;
+        if (!row.id.startsWith('transport.') || (!row.value && kind!=='tail')) continue;
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='console-key';
+        button.textContent='Deck '+side.toUpperCase()+(kind==='tail'?' · Inspect recording end':' · Inspect peak section')+' ↗';
+        button.setAttribute('aria-controls','bay-ts');
+        button.onclick=()=>{
+            if (revision===reportRevision && button.isConnected) openFinding(row.source);
+        };
+        overview.append(' ',button);
+    }
     refreshWriterButton();
     if (!text || appleBlocked() || !['ollama','local'].includes($('gi-model').value) ||
         !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();
@@ -2805,7 +2820,7 @@ const guideAdvice={
 };
 // Keep the action with its measurement even when the model changes the
 // order. A report can point to a window without asserting the cause.
-function openFinding({tab,side,kind,pair,anchor}) {
+function openFinding({tab,side,kind,pair,anchor,samplePeakDb}) {
     if (task) { feedback('Finish the current scan before opening a finding.');return; }
     if (tab==='report' && !anchor) {
         $('tab-report').click();
@@ -2815,6 +2830,10 @@ function openFinding({tab,side,kind,pair,anchor}) {
     }
     const target=$('tab-'+tab);
     target.click();
+    if (tab==='audio' && Number.isFinite(samplePeakDb)) {
+        target.focus({preventScroll:true});
+        if (viewer.openAt(sides.indexOf(side),samplePeakDb)) return;
+    }
     let focus=target;
     if (anchor) {
         focus=$(anchor) || target;
@@ -2836,6 +2855,32 @@ function openFinding({tab,side,kind,pair,anchor}) {
     focus.focus({preventScroll:true});
     focus.scrollIntoView({block:'nearest'});
 }
+// Keep a local answer visible while the writer works. Switching writers
+// invalidates the pending reply without sending the question again.
+function showMeasurements(text,label='Measured answer') {
+    $('gi-from').textContent=label;
+    $('gi-advice').textContent=text;
+    $('gi-advice').hidden=false;
+}
+// Use the same checked packet counts and byte positions in both question modes.
+function transportNotes(side) {
+    const d=muxReadings[side], scan=packetScan(d);
+    if (!scan) return [];
+    const notes=[], {errors,tail}=scan, deck='Deck '+side.toUpperCase();
+    // Unknown counts must not turn into an all-clear experiment.
+    if (errors!==null) {
+        const lead=deck+' · '+d.packets.toLocaleString()+(d.packets===1?' packet. ':' packets. ');
+        const event=errors && meter.finding(side,'mux');
+        const note=errors?errors+(errors===1?' mux error. ':' mux errors. ')+(event?
+            'Peak section '+(event.bin+1)+' of '+d.errors.length+'. '+event.text:'Inspect the affected PIDs.')+
+            ' A recording alone cannot prove network loss.':
+            'No mux errors counted. '+(receiverSummary(side) || 'File timestamps cannot measure network arrivals.');
+        notes.push({kind:'mux',text:lead+note});
+    }
+    if (tail) notes.push({kind:'tail',text:deck+' ends with '+tail+(tail===1?' extra byte. ':' extra bytes. ')+
+        (meter.finding(side,'tail')?.text || 'Check the end of the recording.')});
+    return notes;
+}
 // Focus narrows the evidence and remains visible for follow-ups. No chat
 // transcript is replayed. A change of source invalidates the original request.
 async function explainField(scope,event,rev,signal,question) {
@@ -2844,14 +2889,20 @@ async function explainField(scope,event,rev,signal,question) {
     const write=writerMode(mode) && !missing;
     let interpretation=null;
     if (write) {
+        showMeasurements(facts,row.label+' · Measurements');
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
         status.textContent='Asking '+writerName()+' about '+row.label+'…';
         interpretation=await withModelActivity(signal,()=>writeReport(question,facts,event,signal)).catch(()=>null);
     }
-    if (rev!==guideRevision || signal.aborted) return;
+    if (rev!==guideRevision) return;
     if (reportRevision!==revision || focusedReading(question)?.facts!==facts) {
-        $('gi-status').textContent='The reading changed. Ask again for current measurements.';
+        $('gi-advice').hidden=true;
+        status.textContent='The reading changed. Ask again for current measurements.';
+        return;
+    }
+    if (signal.aborted) {
+        status.textContent='Question canceled. Showing the measurement.';
         return;
     }
     // The application owns the numbers. A writer may suggest a visual or
@@ -2870,6 +2921,10 @@ async function explainField(scope,event,rev,signal,question) {
     $('gi-evidence').hidden=false;
     $('gi-references').open=true;
     $('gi-reference-label').textContent='Source';
+    if (!missing && row.id.startsWith('transport.')) {
+        const note=transportNotes(row.source.side).find(n=>n.kind===row.source.kind);
+        if (note) findingPlan.show([note.text]);
+    }
 }
 async function explainReadings(event,rev,signal,question) {
     const scope=focusedReading(question);
@@ -2897,17 +2952,7 @@ async function explainReadings(event,rev,signal,question) {
         }
     }
     for (const side of sides) {
-        const d=muxReadings[side];
-        if (!d?.packets) continue;
-        const errors=d.errors.reduce((s,n)=>s+n,0);
-        const lead='Deck '+side.toUpperCase()+' · '+d.packets.toLocaleString()+' packets. ';
-        const event=meter.finding(side,'mux');
-        add('ts',lead+(errors?errors+' mux errors. '+(event?
-            'Peak section '+(event.bin+1)+' of '+d.errors.length+'. '+event.text:'Inspect the affected PIDs.')+
-            ' A recording alone cannot prove network loss.':
-            'No mux errors counted. '+(receiverSummary(side) || 'File timestamps cannot measure network arrivals.')),{side,kind:'mux'});
-        if (d.tail) add('ts','Deck '+side.toUpperCase()+' ends with '+d.tail+' extra bytes. '+
-            (meter.finding(side,'tail')?.text || 'Check the end of the recording.'),{side,kind:'tail'});
+        for (const {text,kind} of transportNotes(side)) add('ts',text,{side,kind});
     }
     if(q) {
         const unmatched=q.referenceCount+q.candidateCount-2*q.count;
@@ -2937,7 +2982,9 @@ async function explainReadings(event,rev,signal,question) {
     const noScore=/\bVMAF\b/i.test(question) && !evidence.quality?.count && !joint;
     const unavailable=!assist && (joint?joint.missing:
         [missingReading(question,facts),noScore?'No VMAF score yet. Open VMAF to compare two recordings.':''].filter(Boolean).join(' '));
+    const fallback=summary || reportOverview(evidence) || facts;
     if (writing && facts && !unavailable) {
+        showMeasurements(joint?jointReply(joint,null).answer:fallback);
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
         status.textContent='Asking '+source+' about these results…';
@@ -2967,6 +3014,11 @@ async function explainReadings(event,rev,signal,question) {
         catch { /* The measured notes are complete without inference. */ }
     }
     if(rev!==guideRevision)return;
+    if (revision!==reportRevision) {
+        $('gi-advice').hidden=true;
+        status.textContent='The report changed. Ask again for current measurements.';
+        return;
+    }
     if (signal.aborted || !Number.isInteger(first) || first<0 || first>=items.length) first=null;
     status.textContent=signal.aborted?'Review canceled. Showing measured notes.':
         first!==null?'First check selected by '+source+'. Measurements unchanged.':
@@ -2976,9 +3028,8 @@ async function explainReadings(event,rev,signal,question) {
         'Based on the available measurements.';
     const order=items.map((_,i)=>i);
     if(first!==null)order.unshift(...order.splice(first,1));
-    const fallback=summary || reportOverview(evidence) || facts;
     const key=items.length?nativeNoteKey(items[order[0]]):null;
-    let answer=guideAdvice[key] || fallback;
+    let answer=signal.aborted && writing?fallback:guideAdvice[key] || fallback;
     if (!signal.aborted && joint) {
         const reply=jointReply(joint,written,custom);
         answer=reply.answer;
@@ -3012,12 +3063,17 @@ async function explainReadings(event,rev,signal,question) {
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
     $('gi-advice').hidden=false;
-    if (revision!==reportRevision) return;
     if ((written || joint) && !signal.aborted) linkSources($('gi-reference-label'),evidence);
     $('gi-evidence').hidden=!items.length && !$('gi-references').querySelector('.gi-sources');
     $('gi-references').open=portable || remote;
     $('gi-reference-label').textContent=portable || remote ? 'Matching notes · '+items.length : 'Sources';
-    findingPlan.show(order.map(i=>items[i]));
+    // Keep Sources in their original order. A missing reading cannot
+    // justify offering an unrelated experiment for this question.
+    if (!unavailable) {
+        const transport=first===null && !signal.aborted && (links.every(l=>l.tab==='ts') ||
+            /\b(?:packets?|pids?|mux|transport|mpeg[- ]ts)\b/i.test(question));
+        findingPlan.show(order.map(i=>items[i]),transport);
+    }
     for(const i of order) {
         const li=document.createElement('li'), link=document.createElement('button');
         link.type='button';link.textContent=items[i];
@@ -3340,7 +3396,7 @@ function renderMuxLine(side,d,newReport=false) {
     const text=!d?'':d.pending?'Reading packets…':d.failed?'Scan unavailable · Check MPEG-TS':
         (d.selectedCopy?'Selected video copy · ':d.original || !desktop?'Original · ':'Scan only · ')+d.programs+(d.programs===1?' program · ':' programs · ')+d.pids+' PIDs · '+
         d.packets.toLocaleString()+' packets · '+d.cc+' CC · '+d.tei+' TEI · '+d.crc+' CRC · '+d.invalid+
-        ' malformed'+(d.tail?' · '+d.tail+' trailing bytes':'');
+        ' malformed'+(d.tail?' · '+d.tail+(d.tail===1?' trailing byte':' trailing bytes'):'');
     const timing=d?.packets && receiverSummary(side);
     reportLine('report-mux-'+side,text && title+text+(timing?' · '+timing:''),'ts',newReport);
 }
