@@ -258,8 +258,11 @@ function scope(container, row, scrub, noun, times) {
     add(area,'span','', 'Use the slider for values');
   }
   const stats = add(tile, 'div', 'q-stats');
-  add(stats, 'span', '', 'Mean ' + (row.activity ? row.mean.toFixed(2) : format(row.mean)));
+  const count=row.binary?row.values.filter(v=>v===1).length:0;
+  add(stats, 'span', '', row.binary?count+'/'+row.values.filter(v=>v!==null).length+' flagged':
+    'Mean ' + (row.activity ? row.mean.toFixed(2) : format(row.mean)));
   const jump = add(stats, 'button', '', row.mark + ' ' + format(row.value) + ' · #' + row.worst);
+  if (row.binary && !count) jump.hidden=true;
   jump.setAttribute('aria-label', row.label + ' · ' + jump.textContent + ' · go to ' + noun);
   function go(i) {
     scrub.value = i;
@@ -355,6 +358,7 @@ function timeline(parent, data, noun) {
     const i = Number(bar.value);
     const clock = data.times ? ' · ' + data.times[i].toFixed(3) + ' ms · PTS ' + data.pts[i].toFixed(3) + ' ms' : '';
     readout.textContent = noun + ' #' + i + ' / ' + (data.count-1) + clock;
+    if (data.detail) readout.textContent += ' · '+data.detail(i);
     if (data.activity) {
       const f = data.activity[i];
       const gap = {first:'First frame', clock:'Clock discontinuity', interval:'Long interval'}[f.activity_gap];
@@ -404,9 +408,96 @@ function showSignals(container, decks) {
   }
 }
 
+// Only the bounded numeric observations and flag alphabets are imported.
+// Never render CLI text, file names or commands, or attach this report to
+// an open comparison. Source pictures and prepared pairs have separate axes.
+export function parsePictureReport(text) {
+  const check=ok=>{if (!ok) throw new Error('Incomplete picture diagnostics');};
+  const integer=(v,lo,hi)=>Number.isSafeInteger(v) && v>=lo && v<=hi;
+  const codes=(s,n,re)=>typeof s==='string' && s.length===n && !re.test(s);
+  check(typeof text==='string' && text.length<=maxBytes);
+  const root=JSON.parse(text), metrics=root?.picture_metrics, pairs=root?.alignment?.pairs;
+  check(root?.schema==='videobench.compare.v1' && Array.isArray(pairs) &&
+    integer(pairs.length,0,16384) && metrics?.pair_count===pairs.length);
+  const decks=['a','b'].map(side=>{
+    const {working,pictures}=root.scan[side];
+    const {timeline,depth,chroma,planes}=working.source_precision;
+    const count=timeline.planes.y.levels.length;
+    check(integer(count,1,16384) && [420,422,444].includes(chroma) && [8,10].includes(depth) &&
+      depth===working.depth && ['full','limited'].includes(working.range));
+    check(Array.isArray(pictures) && integer(pictures.length,1,16384) &&
+      pictures.every(p=>integer(p.source,0,count-1)));
+    const summaries=[], series=[];
+    for (const k of ['y','cb','cr']) {
+      const {levels,precision,below,above}=timeline.planes[k];
+      const {samples,minimum,maximum,roundtrip_changed:changed}=planes[k];
+      check(codes(levels,count,/[^.<>!]/) && codes(precision,count,depth===8?/[^8F]/:/[^FG+]/));
+      check(integer(samples,count,Number.MAX_SAFE_INTEGER) && integer(below,0,samples) &&
+        integer(above,0,samples-below) && integer(minimum,0,maximum) && integer(maximum,0,2**depth-1));
+      const name={y:'Y',cb:'Cb',cr:'Cr'}[k];
+      let summary=name+' · '+minimum+'–'+maximum+' codes · '+below+' below, '+above+' above range';
+      if (depth===10) {
+        check(integer(changed,0,samples));
+        summary+=' · '+(100*changed/samples).toFixed(2)+'% change in an 8-bit round trip';
+      }
+      summaries.push(summary);
+    }
+    const y=timeline.planes.y, tiles=timeline.blockiness;
+    series.push(summarize(['range','Y outside range · 1 = yes',0,'max','First flag'],
+      Array.from(y.levels,c=>Number(c!=='.'))));
+    if (depth===10) series.push(summarize(['precision','Y off 8-bit grid · 1 = yes',0,'max','First flag'],
+      Array.from(y.precision,c=>c==='F'?null:Number(c==='+'))));
+    for (const row of series) if (row) row.binary=true;
+    const {sampled_tiles:n,affected_tiles:area}=tiles;
+    check(integer(n,0,48) && Array.isArray(area) && area.length===(n?count:0) && area.every(v=>integer(v,0,n)));
+    if (n) series.push(summarize(['seams','Y seam flags · % of tiles',1,'max','Peak'],area.map(v=>100*v/n)));
+    const detail=i=>({'.':'Within range','<':'Below range','>':'Above range','!':'Both limits exceeded'}[y.levels[i]]+
+      ' · '+({F:'Flat Y',8:'8-bit Y',G:'Y on grid','+':'Y off grid'})[y.precision[i]]+
+      (n?' · '+area[i]+'/'+n+' flagged tiles':' · No sampled tiles'));
+    return {count,depth,chroma,range:working.range,summaries,series:series.filter(Boolean),detail,
+      sources:pictures.map(p=>p.source)};
+  });
+  const sourcePairs=pairs.map((pair,i)=>{
+    check(Array.isArray(pair) && pair.length===3 && [0,1].every(j=>
+      integer(pair[j],0,decks[j].sources.length-1) && (!i || pair[j]>pairs[i-1][j])));
+    return decks.map((d,j)=>d.sources[pair[j]]);
+  });
+  const count=pairs.length;
+  if (metrics.motion===undefined || !count) return {decks,count};
+  const {trace}=metrics.motion;
+  check(codes(trace,count,/[^.DT*gtc?\-]/));
+  const flags={D:'Detail loss',T:'Trailing residual','*':'Both flags','.':'No flag','-':'Endpoint',
+    g:'Nonadjacent pairs',t:'Unusable timing',c:'Widespread change','?':'Too few moving edges'};
+  const series=['D','T'].map(k=>summarize([k,flags[k]+' · 1 = yes',0,'max','First flag'],
+    Array.from(trace,c=>'.DT*'.includes(c)?Number(c===k || c==='*'):null))).filter(Boolean);
+  for (const row of series) row.binary=true;
+  const evaluated=Array.from(trace).filter(c=>'.DT*'.includes(c)).length;
+  const detail=i=>'Source A #'+sourcePairs[i][0]+' / B #'+sourcePairs[i][1]+' · '+flags[trace[i]];
+  return {decks,count,motion:{count,evaluated,series,detail}};
+}
+
+function showPictures(container,{decks,count,motion}) {
+  add(container,'h3','','Source diagnostics · '+count+' matched pairs');
+  add(container,'p','','Source graphs include unpaired originals. Flat planes leave precision gaps. A grid pattern alone cannot prove a conversion. Seams use sampled 32 × 32 luma tiles and can flag natural patterns.');
+  const rack=add(container,'div','q-decks');
+  decks.forEach((data,i)=>{
+    const box=add(rack,'div',i?'q-b':'q-a'), name=i?'B':'A';
+    add(box,'h3','',name+' · '+data.depth+' bit · '+data.chroma+' · '+data.range+' range · '+data.count+' pictures');
+    for (const text of data.summaries) add(box,'p','q-color',text);
+    timeline(box,data,name+' source');
+  });
+  if (!motion) {
+    add(container,'p','','No motion observations in this report.');
+    return;
+  }
+  add(container,'h3','','Motion · '+motion.evaluated+'/'+count+' pairs evaluated');
+  add(container,'p','','Sparse moving edges in prepared luma, B relative to A. Gaps indicate insufficient evidence. Select a pair to see both original picture numbers.');
+  timeline(container,motion,'Pair');
+}
+
 function importer(panel, info, filename, parse, render) {
   const files = add(info, 'div', 'q-files');
-  const pick = add(files, 'input', filename === 'signals.json' ? 's-file' : 'q-file');
+  const pick = add(files, 'input', filename.startsWith('signals.json') ? 's-file' : 'q-file');
   pick.type = 'file';
   pick.accept = '.json,application/json';
   pick.hidden = true;
@@ -459,7 +550,11 @@ function mountSignals(panel) {
   add(panel, 'p', 'q-guide', 'Inspect macroblocking, perceptual activity, black frames, freezes, color, cadence and precision. In the VideoBench checkout, use Python 3 with FFmpeg and ffprobe to inspect two trusted local MP4s. Each deck reports up to 2,048 frames.');
   const box = add(panel, 'div', 'q-console');
   add(box, 'pre', '', 'python3 tools/inspect_video.py reference.mp4 encode.mp4 > signals.json');
-  return importer(panel, box, 'signals.json', parseSignalsReport, showSignals);
+  add(panel,'p','q-guide','For source precision, sampled blockiness and motion flags, run the picture comparison below and open check/results.json. Reports stay separate from your player.');
+  add(panel,'pre','','tools/framealign-lab --compare --picture reference --out check reference.mp4 encode.mp4');
+  const parse=text=>JSON.parse(text)?.schema==='videobench.compare.v1'?parsePictureReport(text):parseSignalsReport(text);
+  return importer(panel, box, 'signals.json or results.json',parse,
+    (report,data)=>Array.isArray(data)?showSignals(report,data):showPictures(report,data));
 }
 
 export function mountQuality(panel) {
@@ -879,8 +974,8 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     const {map,series}=entry.data, rows=scoreRows(map);
     return series.map(({key,label,values})=>({
       name:/^(VMAF|PSNR) /.test(label)?label.split(' · ')[0]:label,
-      side:0,unit:key.startsWith('psnr_')?'dB':'',
-      quality:true,
+      side:0,unit:key.startsWith('psnr_')?'dB':key==='float_ssim'?'ratio':'points',
+      quality:true,scoreKey:key,candidateCount:map.candidate_count,
       points:map.times_us[0].map((us,a)=>{
         const row=rows[a], b=map.pairs[row]?.[1];
         return {timeUs:us+starts[0],value:values[row]??null,

@@ -29,6 +29,12 @@ assert.equal(presets.length, 16, 'Review new named delivery presets');
 assert.deepEqual(presets[15], ['MPEG-TS · H.264 · 1080p · AAC', {container:'ts'}]);
 assert.deepEqual(web.map(([name]) => name), presets.map(([name]) => name));
 const make = vm.runInContext('text => JSON.stringify(deliveryArgs(JSON.parse(text)))', context);
+const describe = JSON.parse(vm.runInContext('JSON.stringify(deliveryArgs({},true))',context));
+assert.equal(describe.schema,'videobench.delivery-options.v1');
+assert.equal(describe.encoders.av1,'libsvtav1');
+assert.deepEqual(describe.numbers.gop,[60,1,600]);
+assert.equal(describe.containers.ts.muxer,'mpegts');
+assert.equal(describe.containers.mp4.text,true);
 function args(settings) {
   const v = JSON.parse(make(JSON.stringify(settings)));
   assert(v.every(x => typeof x === 'string'));
@@ -68,7 +74,8 @@ const invalid = [
   {cropTop:1},{trimLength:'0.0012'},{trimStart:null},{audioIndex:2.5},{audioRate:-1},
   {audioHz:50000},{channels:4},{scan:'bff',fps:'60'},{color:'bt2020-hlg'},{videoIndex:true},
   {audio:'none -i'},{fps:'30000/1001\n'},{range:'y'},{profile:'blarg'},{pixel:'abc'},
-  {speed:'x'},{bitrate:['5']},{scaler:'lanczos;'},{s:0},{output:'../overwrite'}
+  {speed:'x'},{bitrate:['5']},{scaler:'lanczos;'},{s:0},{output:'../overwrite'},
+  {captions:'text -i URL'},{captions:'text',container:'hls'},{captions:'text',trimStart:1}
 ];
 for (const item of invalid) assert.throws(() => make(JSON.stringify(item)), undefined, JSON.stringify(item));
 assert.deepEqual(args({}),args({bitrate:'8000',codec:'h264',gop:'60'}));
@@ -95,12 +102,28 @@ function verifyPlaylist(dir, hevc) {
   if (hevc) expected.push('output-init.mp4');
   for (const name of expected) assert(fs.statSync(path.join(dir,name)).size > 0, name);
   assert.deepEqual(fs.readdirSync(dir).sort(), [...expected,'input.mov','output.m3u8'].sort());
+  // Probe each standalone TS, or initialize each fMP4 fragment separately.
+  let segmentFrames=0;
+  for (const name of media) {
+    let input=name;
+    if (hevc) {
+      input='fragment.mp4';
+      fs.writeFileSync(path.join(dir,input),Buffer.concat(['output-init.mp4',name].map(file=>
+        fs.readFileSync(path.join(dir,file)))));
+    }
+    const {streams} = JSON.parse(exec(dir,'ffprobe',['-v','error','-protocol_whitelist','file',
+      '-count_frames','-show_entries','stream=codec_name,nb_read_frames','-of','json',input]));
+    assert.deepEqual(streams.map(s=>s.codec_name),[hevc?'hevc':'h264','aac']);
+    assert(streams.every(s=>Number(s.nb_read_frames)>0));
+    segmentFrames+=Number(streams[0].nb_read_frames);
+  }
   // EOF and frame count are independent of the playlist duration metadata.
   const progress = exec(dir, 'ffmpeg', ['-v','error','-xerror','-nostdin','-protocol_whitelist','file',
     '-i','output.m3u8','-map','0:v:0','-map','0:a:0','-progress','pipe:1','-f','null','-']);
   assert.match(progress,/progress=end\s*$/);
   const count = Number([...progress.matchAll(/^frame=(\d+)$/gm)].at(-1)[1]);
   assert.equal(count, Math.round(2.3 * 30000 / 1001), 'HLS missed source frames');
+  assert.equal(segmentFrames, count, 'Independent segments lost pictures');
   console.log('  HLS EOF verified. ' + media.length + ' segments, ' + count + ' frames and audio.');
 }
 
@@ -159,6 +182,20 @@ try {
   exec(tmp,'ffmpeg',['-v','error','-n','-nostdin','-f','lavfi','-i','testsrc2=size=320x180:rate=50',
     '-f','lavfi','-i','anullsrc=cl=stereo:r=48000','-t','2.3','-c:v','libx264','-preset','ultrafast',
     '-c:a','pcm_s16le','input.mov']);
+  const text = path.join(tmp,'captions');
+  fs.mkdirSync(text);
+  const plan = args({captions:'text',size:'source',fps:'source'});
+  assert.throws(()=>exec(tmp,'ffmpeg',plan.slice(1)), /matches no streams|does not match any streams/);
+  fs.writeFileSync(path.join(text,'captions.srt'),'1\n00:00:00,200 --> 00:00:01,200\nGenerated check\n');
+  exec(text,'ffmpeg',['-v','error','-n','-i','../input.mov','-i','captions.srt','-map','0','-map','1',
+    '-c','copy','-c:s','mov_text','input.mov']);
+  for (const container of ['mp4','mov']) {
+    const job = args({container,captions:'text',size:'source',fps:'source'});
+    exec(text,'ffmpeg',job.slice(1));
+    assert.match(exec(text,'ffmpeg',['-v','error','-i',job.at(-1),'-map','0:s:0','-f','srt','-']),
+      /00:00:00,200 --> 00:00:01,200\s+Generated check/);
+  }
+  console.log('PASS MP4 and MOV timed text, cue times and missing track rejection');
   [...presets, ...webVariants, ...extra].forEach(([title, recipe], i) => {
     // Check the full preset plan. Keep HD/4K work small except one default
     // 1080p encode. Keep actual SD interlace, source-sized and custom sizes.

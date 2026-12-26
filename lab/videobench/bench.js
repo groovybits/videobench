@@ -1,6 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio0613';
-import { mountBrowserModel, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
+import { mountBrowserModel, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio100';
@@ -860,7 +860,9 @@ function parkVariant() {
         });
         snapshot.result={...result,sequences:saved};
     }
+    const score=variants.length>1 && fileMeasurement();
     item.saved={snapshot, pixels, files:completed.files, blob:files.b, gap:gapCursor(),
+        graph:score?{score,data:item.measurement?.vmaf_graph || vmaf.tapeGraph()}:null,
         assume709:$('vmaf-assume').checked, reviewCopy:reviewCopy.snapshot()};
 }
 async function unpackVariant({snapshot,pixels},signal) {
@@ -2089,6 +2091,7 @@ function stopWriting() {
     $('gi-written').hidden=true;
     $('gi-written').textContent='';
     $('gi-overview').querySelector('.gi-sources')?.remove();
+    refreshWriterButton();
 }
 function writerName() {
     if (['ollama','paired-text'].includes($('gi-model').value)) return $('gi-model').selectedOptions[0].textContent;
@@ -2122,7 +2125,8 @@ function updatePromptPreview() {
         $('prompt-task').value===draftPost?'Choose Send or Summarize to preview a draft. Nothing is posted.':'';
     if (!show || !prefs) { $('prompt-preview').textContent=''; return; }
     const question=$('gsi-question').value.trim();
-    const request=reportRequest(question,reportFacts(readings()),prefs.instructions);
+    const scope=focusedReading(question);
+    const request=reportRequest(question,scope?.facts || reportFacts(readings()),prefs.instructions);
     $('prompt-preview').textContent=previewRequest(mode,$('ollama-model').value,
         question,request.evidence,$('gi-style').value,request.instructions,prefs.settings);
 }
@@ -2144,7 +2148,8 @@ function playbackProxy(side) {
 }
 function readings() {
     const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]) || playbackProxy(k));
-    return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:desk.timingFinding()?.text};
+    return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:desk.timingFinding()?.text,
+        captions:{a:tapeText.counts('a'),b:tapeText.counts('b')},live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
 }
 // Export allowlisted measurements, never an application snapshot. In particular,
 // file metadata, report IDs, paths, service names and audio samples stay here.
@@ -2504,21 +2509,109 @@ function mountWritingTools() {
 }
 const refreshWritingTools=mountWritingTools();
 const clearExternalReview=mountReview();
+// Preserve focus and the open state while late analyzers append measurements.
+const focusChoice=$('reading-choice');
+let focusRows=new Map();
+function focusedReading(question) {
+    const row=focusRows.get(focusChoice.value);
+    return row && !$('reading-focus').hidden?{row,...fieldQuestion(row,question)}:null;
+}
+function focusVisibility() {
+    $('reading-focus').hidden=!focusRows.size || ['writing-tools','tinybert','paired'].includes($('gi-model').value);
+}
+focusChoice.onchange=()=>{
+    updatePromptPreview();
+    updateComposer();
+};
+$('save-readings').onclick=()=>{
+    const rows=measurementRows(readings()).map(({source,...record})=>record);
+    if (rows.length) requestDownload('VideoBench-measurements.json',JSON.stringify({
+        schema:'videobench.measurements.v1',rows
+    },null,2),'application/json');
+};
+function renderReadings(data) {
+    const list=$('reading-list'), rows=data?measurementRows(data):[];
+    const previousFocus=focusChoice.value;
+    const keys=rows.map(row=>row.id);
+    if (keys.join()!==[...focusRows.keys()].join()) {
+        focusChoice.replaceChildren(new Option('Whole report',''),...rows.map(row=>new Option(row.label,row.id)));
+        if (keys.includes(previousFocus)) focusChoice.value=previousFocus;
+    }
+    focusRows=new Map(rows.map(row=>[row.id,row]));
+    focusVisibility();
+    $('reading-details').hidden=!rows.length;
+    const previous=new Map(Array.from(list.children,node=>[node.dataset.reading,node]));
+    for (const row of rows) {
+        let node=previous.get(row.id);
+        if (!node) {
+            node=document.createElement('article');
+            node.dataset.reading=row.id;
+            const open=document.createElement('button');
+            open.type='button';
+            const ask=document.createElement('button');
+            ask.type='button';
+            ask.className='reading-ask';
+            ask.setAttribute('aria-label','Ask about '+row.label);
+            ask.textContent='Ask';
+            ask.onclick=()=>{
+                $('report-ask').click();
+                if ($('reading-focus').hidden) {
+                    feedback('Choose Measurements or a writer for questions about one reading.');
+                    $('gi-model').focus();return;
+                }
+                if (guideJob) {feedback('Wait for the current answer or cancel it.');return;}
+                focusChoice.value=row.id;
+                focusChoice.onchange();
+                $('gsi-question').focus();
+            };
+            node.append(open,document.createElement('p'),ask);
+            list.append(node);
+        }
+        previous.delete(row.id);
+        const button=node.firstElementChild;
+        const label=row.label+' · '+describeReading(row)+' ↗';
+        if (button.textContent!==label) button.textContent=label;
+        button.setAttribute('aria-controls','bay-'+row.source.tab);
+        button.onclick=()=>openFinding(row.source);
+        const text=row.scope+' · '+row.explanation;
+        if (node.children[1].textContent!==text) node.children[1].textContent=text;
+    }
+    previous.forEach(node=>node.remove());
+}
+function refreshWriterButton() {
+    const key=$('report-writer');
+    key.hidden=$('gi-overview').hidden || !['local','ollama'].includes($('gi-model').value) ||
+        $('prompt-task').value===draftPost || hasLiveInput();
+    key.disabled=!!extraRun || !!guideJob;
+    key.textContent=autoWrite && !autoWrite.done?'Stop summary':
+        $('gi-auto-write').checked?'Refresh summary':'Enable auto-summary';
+    key.title='Write summaries on this device with '+writerName()+'. Change Auto-summary in LLM AI to turn it off.';
+}
+$('report-writer').onclick=event=>{
+    if (!event.isTrusted) return;
+    const stop=autoWrite && !autoWrite.done;
+    stopWriting();
+    $('gi-auto-write').checked=!stop;
+    $('gi-auto-write').dispatchEvent(new Event('change'));
+};
 function updateOverview() {
     updatePromptPreview();
     const data=readings();
     const text=$('gi-review').hidden?'':reportOverview(data);
     $('gi-overview').hidden=!text;
     $('gi-facts').textContent=text;
+    renderReadings(text?data:null);
+    refreshWriterButton();
     if (!text || !['ollama','local'].includes($('gi-model').value) ||
         !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();
     const facts=reportFacts(data);
     if (autoWrite?.result===result && autoWrite?.facts===facts) return;
     stopWriting();
     const job=autoWrite={controller:new AbortController(),facts,result};
+    refreshWriterButton();
     job.timer=setTimeout(async()=>{
         if (autoWrite!==job) return;
-        if (guideJob) {autoWrite=null;return;}
+        if (guideJob) {autoWrite=null;refreshWriterButton();return;}
         const note=$('gi-written');
         note.hidden=false;
         const name=writerName(), style=$('gi-style').selectedOptions[0].textContent;
@@ -2527,12 +2620,16 @@ function updateOverview() {
             ()=>writeReport('',facts,null,job.controller.signal)).catch(()=>null);
         if (autoWrite!==job || job.result!==result || job.controller.signal.aborted) return;
         job.done=true;
+        refreshWriterButton();
         const lead=reportOverview(data);
         const mixed=lead && answer?.startsWith(lead+' ');
         note.textContent=answer?(mixed?'Interpretation by ':'Written by ')+name+' · '+style+' · '+
             (mixed?answer.slice(lead.length+1):answer):
             'No usable summary from '+name+'. '+(modelIssue() || 'Check Models.')+' The measured results are above.';
-        if (answer) linkSources(note,data);
+        if (answer) {
+            job.summary=note.textContent;
+            linkSources(note,data);
+        }
     },500);
 }
 // This panel keeps only the latest exchanges in the current page. Each
@@ -2563,6 +2660,7 @@ function refreshGuide(newReport=false) {
     const changed=!guideInputs || sides.some((s,i)=>guideInputs.files[i]!==inputs[i] || guideInputs.ids[s]!==deckId[s]);
     if (changed) guideInputs={files:inputs,ids:{...deckId}};
     const reset=changed || newReport || unavailable;
+    if (changed) focusChoice.value='';
     if (reset) {
         clearExternalReview();
         ++reportRevision;
@@ -2609,6 +2707,7 @@ $('gi-history-toggle').onclick=()=>{
 };
 $('gi-clear').onclick=()=>{
     resetChat();
+    focusChoice.value='';
     answerFacts=null;
     $('gsi-question').value='';
     updateComposer();
@@ -2643,6 +2742,10 @@ function openFinding({tab,side,kind,pair,anchor}) {
         focus=$(anchor) || target;
         if (anchor==='gap-label') $('gap-info').open=true;
         if (!focus.hasAttribute('tabindex') && focus.tabIndex<0) focus.tabIndex=-1;
+    } else if (tab==='ts' && kind==='captions') {
+        $('ts-tab-captions').click();
+        $('tape-text').open=true;
+        focus=$('text-service-'+side).hidden?$('tape-text').querySelector('summary'):$('text-service-'+side);
     } else if (tab==='ts') {
         focus=meter.inspect(side,kind) || target;
         $(focus===$('ts-meter-note')?'ts-tab-overview':kind==='arrival'?'ts-tab-iat':'ts-tab-pids').click();
@@ -2655,7 +2758,44 @@ function openFinding({tab,side,kind,pair,anchor}) {
     focus.focus({preventScroll:true});
     focus.scrollIntoView({block:'nearest'});
 }
+// Focus narrows the evidence and remains visible for follow-ups. No chat
+// transcript is replayed. A change of source invalidates the original request.
+async function explainField(scope,event,rev,signal,question) {
+    const {row,facts,missing}=scope;
+    const status=$('gi-status'),mode=$('gi-model').value,revision=reportRevision;
+    const write=writerMode(mode) && !missing;
+    let interpretation=null;
+    if (write) {
+        $('gi-cancel').hidden=false;
+        $('gi-read').hidden=true;
+        status.textContent='Asking '+writerName()+' about '+row.label+'…';
+        interpretation=await withModelActivity(signal,()=>writeReport(question,facts,event,signal)).catch(()=>null);
+    }
+    if (rev!==guideRevision || signal.aborted) return;
+    if (reportRevision!==revision || focusedReading(question)?.facts!==facts) {
+        $('gi-status').textContent='The reading changed. Ask again for current measurements.';
+        return;
+    }
+    // The application owns the numbers. A writer may suggest a visual or
+    // listening check, never replace or relabel a value in a focused answer.
+    const usable=interpretation && !/[0-9]|https?:|(?:caused by|proves?|certainly|definitely|guarantees?)\b/i.test(interpretation);
+    $('gi-from').textContent=row.label+' · '+(usable?writerName():'Measurements');
+    $('gi-advice').textContent=missing || facts+(usable?' '+interpretation:'');
+    $('gi-advice').hidden=false;
+    status.textContent=missing?'No model request was sent.':usable?'Check the suggestion against the measurement.':
+        write?'Showing the measurement. No separate suggestion was verified.':'Ask a follow-up or change Focus.';
+    const notes=$('gi-notes');
+    const open=document.createElement('button'), li=document.createElement('li');
+    open.type='button';open.textContent='Inspect '+row.label+' ↗';
+    open.onclick=()=>{if (revision===reportRevision) openFinding(row.source);};
+    li.append(open);notes.replaceChildren(li);
+    $('gi-evidence').hidden=false;
+    $('gi-references').open=true;
+    $('gi-reference-label').textContent='Source';
+}
 async function explainReadings(event,rev,signal,question) {
+    const scope=focusedReading(question);
+    if (scope) return explainField(scope,event,rev,signal,question);
     const revision=reportRevision;
     const items=[], links=[];
     const add=(tab,text,action)=>{items.push(text);links.push({tab,...action});};
@@ -2906,9 +3046,10 @@ async function askReport(event) {
     findingPlan.clear();
     $('gi-evidence').hidden=true;
     if (document.activeElement===field) field.blur();
-    button.disabled=field.readOnly=$('gi-clear').disabled=true;
+    focusChoice.disabled=button.disabled=field.readOnly=$('gi-clear').disabled=true;
     updateComposer();
-    $('gi-prompt').textContent=question || (['paired','tinybert'].includes($('gi-model').value)?
+    const focused=focusedReading(question);
+    $('gi-prompt').textContent=focused?focused.row.label+' · '+(question || 'Explain this reading'):question || (['paired','tinybert'].includes($('gi-model').value)?
         'Which finding should I check first?':'Summarize this report');
     $('gi-answer').hidden=false;
     $('gi-start').hidden=true;
@@ -2925,10 +3066,12 @@ async function askReport(event) {
         }
     } finally {
         guideJob=null;
+        refreshWriterButton();
         if (!autoWrite && $('gi-auto-write').checked) queueMicrotask(updateOverview);
         $('gi-cancel').hidden=true;
-        button.hidden=button.disabled=field.readOnly=$('gi-clear').disabled=false;
+        focusChoice.disabled=button.hidden=button.disabled=field.readOnly=$('gi-clear').disabled=false;
         if (rev===guideRevision) {
+            if (controller.signal.aborted && $('gi-advice').hidden) $('gi-status').textContent='Question canceled.';
             if (!controller.signal.aborted && !$('gi-advice').hidden) field.value='';
             $('gi-previous').hidden=false;
             $('gi-history-toggle').hidden=!$('gi-history').childElementCount;
@@ -2961,6 +3104,7 @@ function guideMode() {
         $('external-review').before(panel);
     }
     $('gi-chat').hidden=systemTools;
+    focusVisibility();
     refreshWritingTools();
     route.hidden=systemTools || writing || mode==='paired';
     if(!route.hidden) {
@@ -2996,6 +3140,7 @@ $('gi-model').onchange=()=>{
     }
     stopWriting();
     $('gi-auto-write').checked=$('ollama-auto').checked=false;
+    refreshWriterButton();
     $('ollama-auto-option').hidden=mode!=='ollama';
     guideMode();
     guideIdle();
@@ -3169,6 +3314,11 @@ function renderQualityMeans(data) {
 }
 qualityModel.onchange=()=>{ renderQualityMeans(vmaf.summary()); refreshStats(); };
 $('quality-graphs').onclick=()=>openFinding({tab:'vmaf'});
+// A phase transition should update the measured fallback even when a score
+// never arrives. Avoid restarting a model for each progress tick.
+new MutationObserver(()=>{
+    if (!$('gi-overview').hidden) renderReadings(readings());
+}).observe($('vmaf-strip'),{attributes:true,attributeFilter:['hidden','data-state']});
 function reportQuality(data) {
     if (result) refreshStats();
     renderQualityMeans(data);
@@ -3317,7 +3467,10 @@ async function afterMeasurement(data,inspect,previous=null) {
 const pageDemos=new WeakSet();
 const tapeText=mountTapeText({
     native:desktop,stop:()=>player.stop(),
-    onTracksChanged:k=>reviewCopy.textChanged(k),
+    onTracksChanged:k=>{
+        reviewCopy.textChanged(k);
+        queueMicrotask(()=>{if (!$('gi-overview').hidden) renderReadings(readings());});
+    },
     seek:(side,timeUs)=>!task && seekTime(side,timeUs),
     selectProgram:(side,value)=>{
         const deck=$('ts-video-'+side);
@@ -3411,6 +3564,11 @@ const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSu
     ready: () => !task && canScore(),
     pause: () => player.stop()});
 const viewer=mountGraphViewer({seekTime,stop:()=>player.stop(),read:()=>result,
+    alternatives:()=>{
+        if (variants.length<2 || !comparisonSnapshot()) return;
+        return {active:activeVariant,score:fileMeasurement(),slots:variants.map(({saved,file},slot)=>
+            slot!==activeVariant && saved?.files.a===localFiles.a && saved.files.b===file ? saved : null)};
+    },
     traces:()=>[...vmaf.traces(),...signals.traces(),...desk.traces()]});
 function showTransportSummary() {
     const panel=$('ts-overview'), data=tsReport.summary();
@@ -4133,8 +4291,9 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
                     clips.length=0;
                     display('help','Switching both decks to browser playback…');
                     const fallback=await localClips(signal,starts,inspect,job,true);
-                    if (movie) fallback.metadata[0].fileFallback=id+' · '+(error instanceof ClipError ?
-                        error.message.replace(/TS /g,'file ') : 'The local decoder stopped.');
+                    fallback.metadata[0].fileFallback=queue ?
+                        'TapeDeck could not use the local decoder for '+id+'. Missing color tags can cause playback to render the same picture differently.' :
+                        id+' · '+(error instanceof ClipError ? error.message.replace(/TS /g,'file ') : 'The local decoder stopped.');
                     return fallback;
                 }
                 throw new ClipError(id+' · '+error.message);
@@ -4478,7 +4637,11 @@ function summarize(sequences, pairs) {
                 ranges.push(sides[j].toUpperCase() + ' ' + (start[j]+1) + last);
             }
         }
-        if (ranges.length) gaps.push({start:start[0],pos:Math.min(i, pairs.length-1), label:ranges.join(' and ')});
+        if (ranges.length) {
+            const side=start[0]<end[0]?0:1;
+            gaps.push({start:start[0],pos:Math.min(i, pairs.length-1), label:ranges.join(' and '),
+                side,timeUs:sequences[side][start[side]].timeUs});
+        }
     }
     return {sequences, pairs, gaps, used, mean:pairs.length ? total / pairs.length : null};
 }
@@ -4996,7 +5159,9 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         display('sampling-note',[heading, ranges, sampling, warning, counts].filter(Boolean).join(' · '));
         selectDeck(sequences[0].length ? 0 : 1);
         status(heading + '. ' + (both ? 'Use A or B to play and inspect each deck.' : 'Play or scrub deck '+(sequences[0].length?'A':'B')+'.') +
-            (reason ? '' : ' If the footage overlaps later, change the starts and compare again.') +
+            (reason ? '' : result.metadata?.[0]?.fileFallback ?
+                ' Browser playback was used. Check color tags on both originals and confirm the start times.' :
+                ' If the footage overlaps later, change the starts and compare again.') +
             (seek ? ' Seek timing is approximate.' : '') + (warning ? ' '+warning : ''), !!warning);
         return;
     }
@@ -5019,7 +5184,12 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     for (const gap of gaps) {
         const item = document.createElement('li');
         const start=gap.start;
-        item.textContent = gap.label+(result.copyHints?.has(start)?' · Likely pairs · Unscored':'');
+        const button=document.createElement('button');
+        button.type='button';
+        button.textContent = gap.label+(result.copyHints?.has(start)?' · Likely pairs · Unscored':'');
+        button.title='Open this unpaired picture in Graphs';
+        button.onclick=()=>{if (!task && seekTime(gap.side,gap.timeUs)) viewer.openAt(gap.side);};
+        item.append(button);
         $('gaps').append(item);
     }
     show('results', true);
@@ -7120,19 +7290,29 @@ function encoderMeter(status, node) {
 }
 
 // BEGIN DELIVERY ARGS
-function deliveryArgs(v) {
+function deliveryArgs(v, describe=false) {
   // Build argv from settings only. Always run in a new directory, especially
   // for HLS, where the muxer writes segments separately from the playlist.
   function check(ok, message) { if (!ok) throw new Error(message); }
   function has(list, val) { return list.split(" ").indexOf(val) !== -1; }
   check(v && typeof v === "object" && Object.getPrototypeOf(v) === Object.prototype &&
     !Object.getOwnPropertySymbols(v).length, "Use a plain delivery settings object.");
+  // Both the form and the native validator read the same container profiles.
+  const encoders = {h264:"libx264",hevc:"libx265",mpeg2:"mpeg2video",av1:"libsvtav1",vp9:"libvpx-vp9",prores:"prores_ks"};
+  const containers = {
+    mp4:{muxer:"mp4",video:["h264","hevc","av1"],audio:["aac","ac3"],text:true},
+    mov:{muxer:"mov",video:["h264","hevc","prores"],audio:["aac","pcm","ac3"],text:true},
+    ts:{muxer:"mpegts",video:["h264","hevc","mpeg2"],audio:["aac","ac3","mp2"]},
+    mxf:{muxer:"mxf",video:["mpeg2","prores"],audio:["pcm"]},
+    webm:{muxer:"webm",video:["vp9","av1"],audio:["opus"]},
+    hls:{muxer:"hls",video:["h264","hevc"],audio:["aac"]}
+  };
   const choices = {
-    codec: "h264 hevc mpeg2 av1 vp9 prores", container: "mp4 mov ts mxf webm hls",
+    codec: Object.keys(encoders).join(" "), container: Object.keys(containers).join(" "),
     fps: "30000/1001 source 24000/1001 24 25 30 50 60000/1001 60",
     scan: "progressive deinterlace tff bff", pixel: "yuv420p yuv420p10le yuv422p yuv422p10le yuv444p yuv444p10le",
     color: "source bt709 bt601-pal bt601-ntsc bt2020-pq bt2020-hlg", range: "source limited full",
-    audio: "aac mp2 ac3 pcm opus none", mode: "vbr cbr crf", scaler: "lanczos bicubic bilinear area",
+    audio: "aac mp2 ac3 pcm opus none", captions: "omit text", mode: "vbr cbr crf", scaler: "lanczos bicubic bilinear area",
     speed: "medium ultrafast superfast veryfast faster fast slow slower veryslow",
     tune: "none film animation grain fastdecode zerolatency psnr ssim",
     profile: "auto baseline main high high10 high422 high444 main10 main422-10 main444-8 main444-10 lt standard hq 4444"
@@ -7146,6 +7326,7 @@ function deliveryArgs(v) {
     trimStart: [0,0,86400], trimLength: [0,0,86400], refs: [0,0,16], sceneThreshold: [0,0,100],
     lookahead: [0,0,250], avSpeed: [6,0,8]
   };
+  if (describe === true) return {schema:"videobench.delivery-options.v1",encoders,containers,choices,numbers};
   const s = Object.create(null);
   Object.keys(choices).forEach(k => { s[k] = choices[k].split(" ")[0]; });
   Object.keys(numbers).forEach(k => { s[k] = numbers[k][0]; });
@@ -7167,13 +7348,9 @@ function deliveryArgs(v) {
   const c = s.codec, f = s.container, a = s.audio, pix = s.pixel;
   const x264 = c === "h264", x265 = c === "hevc", pro = c === "prores", mpeg = c === "mpeg2";
   const interlaced = s.scan === "tff" || s.scan === "bff", hls = f === "hls";
-  const allowed = {
-    mp4: ["h264 hevc av1","aac ac3"], mov: ["h264 hevc prores","aac pcm ac3"],
-    ts: ["h264 hevc mpeg2","aac mp2 ac3"], mxf: ["mpeg2 prores","pcm"],
-    webm: ["vp9 av1","opus"], hls: ["h264 hevc","aac"]
-  }[f];
-  check(has(allowed[0], c), "Choose " + allowed[0].split(" ").join(" or ") + " video for " + f.toUpperCase() + ".");
-  check(a === "none" || has(allowed[1], a), "Choose " + allowed[1].split(" ").join(" or ") + " audio, or turn audio off.");
+  const allowed = containers[f];
+  check(allowed.video.includes(c), "Choose " + allowed.video.join(" or ") + " video for " + f.toUpperCase() + ".");
+  check(a === "none" || allowed.audio.includes(a), "Choose " + allowed.audio.join(" or ") + " audio, or turn audio off.");
   check([44100,48000,96000].indexOf(s.audioHz) >= 0 && [1,2,6].indexOf(s.channels) >= 0, "Choose a listed audio rate and channel count.");
   if (a !== "none") {
     if (a === "opus" || f === "mxf") check(s.audioHz === 48000, "Use 48 kHz audio for Opus or MXF.");
@@ -7209,6 +7386,12 @@ function deliveryArgs(v) {
   }
   const args = ["ffmpeg","-hide_banner","-n","-protocol_whitelist","file","-i","input.mov","-map","0:v:" + s.videoIndex];
   if (a !== "none") args.push("-map","0:a:" + s.audioIndex + (s.audioIndex ? "" : "?"));
+  if (s.captions === "text") {
+    check(allowed.text, "Choose MP4 or MOV for a separate text track.");
+    check(!s.trimStart && !s.trimLength, "Clear trim to keep a separate text track.");
+    // A requested track must exist. Do not silently omit it or accept arbitrary stream selectors.
+    args.push("-map","0:s:0","-c:s","mov_text");
+  }
   args.push("-map_metadata","-1","-map_chapters","-1");
   if (s.trimStart) args.push("-ss",String(s.trimStart));
   if (s.trimLength) args.push("-t",String(s.trimLength));
@@ -7233,7 +7416,7 @@ function deliveryArgs(v) {
   } else if (range) vf.push("scale=iw:ih:flags=" + s.scaler + range);
   if (interlaced) vf.push("interlace=scan=" + s.scan + ":lowpass=complex");
   vf.push("format=" + pix);
-  const videoOptions = ["-c:v",{h264:"libx264",hevc:"libx265",mpeg2:"mpeg2video",av1:"libsvtav1",vp9:"libvpx-vp9",prores:"prores_ks"}[c],"-pix_fmt",pix];
+  const videoOptions = ["-c:v",encoders[c],"-pix_fmt",pix];
   if (s.range !== "source") args.push("-color_range",s.range === "limited" ? "tv" : "pc");
   // These three fields describe the signal. They do not tone-map it.
   if (s.color !== "source") {
@@ -7303,7 +7486,7 @@ function deliveryArgs(v) {
     if (x265) args.push("-hls_fmp4_init_filename","output-init.mp4");
     args.push("-hls_segment_filename",x265 ? "output-%05d.m4s" : "output-%05d.ts");
   }
-  args.push("-f",f === "ts" ? "mpegts" : f,hls ? "output.m3u8" : "output." + f);
+  args.push("-f",allowed.muxer,hls ? "output.m3u8" : "output." + f);
   return args;
 }
 // END DELIVERY ARGS
@@ -7340,6 +7523,8 @@ function deliveryQuickCopy(active,recordedAudio) {
         throw Error('Choose Source color and range for a browser copy.');
     if (!['aac','none'].includes(v.audio))
         throw Error('Choose AAC or No audio for a browser copy.');
+    if (v.captions && v.captions!=='omit')
+        throw Error('A separate text track needs FFmpeg. Use the command or omit the track.');
     const message='H.264 '+v.container.toUpperCase()+(v.profile==='auto'?'':' · '+v.profile+' profile')+
         ' · '+(sourceSize?'Source size up to HD':width+' × '+height)+
         ' · '+bitrate_kbps+' kb/s · GOP up to '+gop+' frames · Source timing. '+
@@ -7465,7 +7650,14 @@ async function openDeliveryPicture(file,signal,track,timeout) {
                     return reject(Error('The decoded picture size differs from the recording. B is unchanged.'));
                 resolve();
             };
-            video.onloadeddata=video.oncanplay=video.onplaying=video.ondurationchange=video.onresize=ready;
+            video.onloadeddata=video.onplaying=video.ondurationchange=video.onresize=ready;
+            // A player can reach canplay with AAC alone after rejecting the
+            // video stream. Stop at that point and keep the previous B.
+            video.oncanplay=()=>{
+                if (video.readyState>=3 && !video.videoWidth && !video.videoHeight)
+                    return reject(Error('The player could not decode a video track. B is unchanged. Try H.264 MP4.'));
+                ready();
+            };
             video.onerror=()=>reject(Error('The player could not decode this output.'+
                 (video.error?.code?' Media error '+video.error.code+'.':'')+' B is unchanged.'+
                 (track?' Try a shorter clip or a smaller picture size.':' Try H.264 MP4.')));
@@ -7626,6 +7818,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     option(audio,'channels','Channels',2,[['1','Mono'],['2','Stereo'],['6','5.1']]);
     scalar(audio,'videoIndex','Video track · from 0',0,0,255);
     scalar(audio,'audioIndex','Audio track · from 0',0,0,255);
+    option(audio,'captions','Separate captions','omit',[['omit','Omit'],['text','Require first text track']]);
+    panels.sound.append(node('p','','MP4 and MOV can convert the first subtitle track to timed text on an untrimmed movie. Image subtitles, embedded captions and teletext require separate checks.'));
     const coding=group('coding','GOP, prediction & buffer');
     scalar(coding,'gop','GOP (frames)',60,1,600);
     scalar(coding,'bframes','B-frames',2,0,8);
@@ -7646,7 +7840,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     scalar(geom,'trimLength','Length (s) · 0 to end',0,0,86400,.001);
     panels.picture.append(node('p','','Color tags describe the signal. Use matching source material. Changing tags alone cannot convert SDR to HDR.'));
     const ffmpegOnly=new Set(['fps','audioRate','audioHz','channels','bframes','refs',
-        'lookahead','sceneThreshold','maxrate','bufsize','speed','tune','scaler','avSpeed']);
+        'lookahead','sceneThreshold','maxrate','bufsize','speed','tune','scaler','avSpeed','captions']);
     if (!desktop) {
         // Browser encoding retains original timestamps and can copy AAC.
         // Identify options that only the full FFmpeg recipe can express.
@@ -7670,6 +7864,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     preview.append(node('summary','','Expert · Edit FFmpeg command'),node('p','','Change any FFmpeg option for use in a terminal. Edits apply to the copied command only. Changing a control rebuilds it.'),command,rebuild);
     const bar=node('div','delivery-actions'), copy=button('Copy command'), save=button('Save command'), render=button('Encode to folder…');
     render.id='delivery-render';
+    render.setAttribute('aria-describedby','delivery-support delivery-feedback');
     render.hidden=!desktop;
     copy.id='delivery-copy-command';
     save.id='delivery-save-command';
@@ -7725,6 +7920,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     finder.append(query,count,hits);
     const aliases={
         container:'format muxer -f',codec:'codec -c:v libx264 libx265',pixel:'pixel format -pix_fmt bit depth chroma',
+        captions:'subtitle text track -c:s mov_text',
         size:'resolution scale dimensions',fps:'frame rate framerate -r',scan:'interlace deinterlace field order',
         mode:'bitrate crf vbr cbr',bitrate:'bitrate -b:v',segment:'hls_time length',service:'mpegts_service_id program',
         videoPid:'streamid',audioPid:'streamid',audio:'codec -c:a',audioRate:'bitrate -b:a',audioHz:'frequency -ar',
@@ -7751,6 +7947,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 else if (key==='segment') [jump,reason]=[wrapper,'Choose HLS'];
                 else if (group===panels.mux && (key!=='audioPid' || wrapper.value!=='ts'))
                     [jump,reason]=[wrapper,'Choose MPEG-TS'];
+                else if (key==='captions') [jump,reason]=[wrapper,'Choose MP4 or MOV'];
                 else if (group===panels.sound || key==='audioPid') [jump,reason]=[sound,'Select compatible audio'];
                 else if (key==='crf' && !mode.parentElement.hidden && [...mode.options].some(o=>o.value==='crf' && !o.disabled))
                     [jump,reason]=[mode,'Choose Constant quality'];
@@ -7783,8 +7980,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     dock.append(destination);
     output.after(dock);
     dock.hidden=true;
-    const codecs={mp4:['h264','hevc','av1'],mov:['h264','hevc','prores'],ts:['h264','hevc','mpeg2'],mxf:['mpeg2','prores'],webm:['vp9','av1'],hls:['h264','hevc']};
-    const sounds={mp4:['aac','ac3'],mov:['aac','pcm','ac3'],ts:['aac','ac3','mp2'],mxf:['pcm'],webm:['opus'],hls:['aac']};
+    const {containers}=deliveryArgs({},true);
     function restrict(menu,allowed) {
         for (const o of menu.options) o.hidden=o.disabled=!allowed.includes(o.value);
         if(!allowed.includes(menu.value)) menu.value=allowed[0];
@@ -7796,13 +7992,16 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     let capabilities=null,checking=false,attempted=false;
     function needs(args) {
         const arg=key=>args.includes(key)?args[args.indexOf(key)+1]:null;
-        return {video:arg('-c:v'),audio:arg('-c:a'),pixel:arg('-pix_fmt')};
+        return {video:arg('-c:v'),audio:arg('-c:a'),text:arg('-c:s'),pixel:arg('-pix_fmt'),
+            muxers:[arg('-f'),arg('-hls_segment_type')==='fmp4'?'mp4':arg('-hls_segment_type')].filter(Boolean)};
     }
     function unavailable(plan,allowUnknown=false) {
         if (!capabilities || !plan) return '';
-        const {video,audio,pixel}=plan;
-        const missing=[video,audio].filter(name=>name && !capabilities.encoders.includes(name));
+        const {video,audio,text,pixel,muxers=['mp4']}=plan;
+        const missing=[video,audio,text].filter(name=>name && !capabilities.encoders.includes(name));
         if (missing.length) return 'FFmpeg needs '+missing.join(' and ')+'.';
+        const absent=Array.isArray(capabilities.muxers) && muxers.find(name=>!capabilities.muxers.includes(name));
+        if (absent) return 'FFmpeg needs the '+absent+' muxer.';
         const formats=capabilities.pixelFormats[video];
         if (!Array.isArray(formats) || !formats.length) return allowUnknown?'':'Could not verify pixel formats for '+video+'.';
         if (!formats.includes(pixel)) return video+' cannot use '+pixel+'. Choose '+formats.join(' or ')+'.';
@@ -7845,8 +8044,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     function build(changed) {
         done.hidden=true;
         const fmt=wrapper.value;
-        restrict(codec,codecs[fmt]);
-        restrict(sound,[...sounds[fmt],'none']);
+        restrict(codec,containers[fmt].video);
+        restrict(sound,[...containers[fmt].audio,'none']);
         const c=codec.value,pro=c==='prores',modern=['av1','vp9'].includes(c),x=['h264','hevc'].includes(c);
         restrict(profile,['auto',...({h264:['baseline','main','high','high10','high422','high444'],hevc:['main','main10','main422-10','main444-8','main444-10'],prores:['lt','standard','hq','4444']}[c] || [])]);
         if (pro && changed===profile) pixel.value=profile.value==='4444'?'yuv444p10le':'yuv422p10le';
@@ -7879,6 +8078,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         visible(modern,'avSpeed');
         visible(c!=='av1','maxrate bufsize');
         visible(sound.value!=='none','channels audioHz audioIndex');
+        visible(!!containers[fmt].text,'captions');
         visible(!['pcm','none'].includes(sound.value),'audioRate');
         panels.mux.hidden=!['ts','hls'].includes(fmt);
         visible(fmt==='hls','segment');
@@ -7901,6 +8101,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             if (size.value==='custom')data.size=controls.width.value+'x'+controls.height.value;
             if (pro) { data.gop='1'; data.bframes='0'; }
             if (modern) data.bframes='0';
+            // Keep the original tape shape when no subtitle track is requested.
+            if (data.captions==='omit') delete data.captions;
             const args=deliveryArgs(data);
             const quote=v=>/^[\w.:/+=,%@-]+$/.test(v)?v:"'"+v.replaceAll("'","'\\''")+"'";
             command.value=args.map(quote).join(' ');
@@ -7977,7 +8179,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             availability.textContent=checking?'Checking FFmpeg on this Mac…':
                 !capabilities?'Cannot check local encoders. Check Homebrew FFmpeg and try again. You can still copy a command.':
                 issue?issue+' You can still copy this command for another computer.':
-                active?'Available here · '+[requirements.video,requirements.pixel,requirements.audio].filter(Boolean).join(' · '):
+                active?'Available here · '+[requirements.video,requirements.pixel,requirements.audio,requirements.text,
+                    ...(capabilities.muxers?requirements.muxers:['container unverified'])].filter(Boolean).join(' · '):
                 'Check the highlighted settings below.';
         }
         render.disabled=!active || edited || !getSource() || (desktop && (!capabilities || !!issue));
@@ -8047,7 +8250,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         const quality=v.codec==='prores'?v.profile.toUpperCase():v.mode==='crf'?'CRF '+v.crf:v.bitrate+' kb/s';
         return [v.container.toUpperCase(),codec.selectedOptions[0].text.split(' / ')[0],
             v.size==='source'?'Source size':v.size.replace('x',' × '),quality,
-            v.audio==='none'?'Video only':!desktop && v.audio==='aac' && !toB.disabled?'Keep source AAC':v.audio.toUpperCase()].join(' · ');
+            v.audio==='none'?'No audio':!desktop && v.audio==='aac' && !toB.disabled?'Keep source AAC':v.audio.toUpperCase(),
+            v.captions==='text' && 'Timed text'].filter(Boolean).join(' · ');
     }
     function apply() {
         if (choose.selectedIndex>=presets.length) choose.selectedIndex=0;
@@ -8695,7 +8899,10 @@ function mountEncoderEditor(selectDeckFiles) {
     trialExport.hidden=true;
     hint.after(trialExport);
     let job=null, nextId=0, proposal=null, replay=null;
+    const workerCodec=codec=>!!codec && !['libx264','libx265'].includes(codec);
+    const workerRecipe=()=>!web() && variants.some(v=>workerCodec(v.codec.value));
     function runnable() {
+        if (proposal.variants.some(v=>workerCodec(v.codec))) return false;
         if (desktop) return true;
         if ((proposal.start_seconds??0)!==0||proposal.seconds!=='end') return false;
         if (!replay) return true;
@@ -8784,7 +8991,7 @@ function mountEncoderEditor(selectDeckFiles) {
             if (preflight.textContent!==text) preflight.textContent=text;
             return {state,text,stop:state==='checking' || state==='blocked',settings};
         };
-        if (!dialog.open || job || !done.hidden || !local() || (!advanced && plan.checked) ||
+        if (!dialog.open || job || !done.hidden || !local() || (!advanced && (plan.checked || workerRecipe())) ||
             (!desktop && !plans.length)) return show('','');
         if (isTransportPreview(file))
             return show('blocked','This is a converted TS preview. Choose the original movie or a lossless TS program copy.');
@@ -8840,7 +9047,7 @@ function mountEncoderEditor(selectDeckFiles) {
         source.title=local() ? 'Replace '+localFiles.a.name : 'Load deck A';
         const pro=!proposal && (!!planLabel || options.open);
         recover.hidden=true;
-        options.hidden=!!proposal;
+        options.hidden=!!proposal || workerRecipe();
         output.hidden=!pro;
         useSimple.hidden=!planLabel || !!proposal;
         limits.hidden=pro;
@@ -8861,6 +9068,7 @@ function mountEncoderEditor(selectDeckFiles) {
         if (proposal) {
             profiles.hidden=true;
             const {start_seconds:offset=0,seconds,variants:copies}=proposal;
+            trialExport.textContent=copies.some(v=>workerCodec(v.codec))?'Export worker settings':'Export Mac / CLI settings';
             const blocked=checkPlan(runnable()?copies:[]).stop;
             if (replay) {
                 const [v]=copies;
@@ -8873,7 +9081,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     v.audio_kbps?'AAC '+v.audio_kbps+' kb/s':'Video only',
                     'A from '+offset+' s '+(seconds==='end'?'to end':'for '+seconds+' s')].filter(Boolean).join(' · ');
                 const available=runnable();
-                hint.textContent=(desktop?'Use the saved settings with the Mac encoder.':
+                hint.textContent=(workerCodec(v.codec)?'Export this recipe for a worker with the selected encoder. The worker checks support before encoding.':
+                    desktop?'Use the saved settings with the Mac encoder.':
                     available?'The browser reuses the target bitrate and size with WebCodecs. The encoder and preset can differ.':
                     'This recipe needs FFmpeg. Export these settings for the Mac or command line. The browser cannot reproduce every setting.')+
                     (available?' A successful run replaces B. Save your current comparison first.':'');
@@ -8898,7 +9107,9 @@ function mountEncoderEditor(selectDeckFiles) {
         if (!v) return;
         const twoRates=web() && !!second.value;
         const count=web()?(twoRates?2:1):variants.length;
-        if (!pro) guide.textContent=plan.checked?'Recipe only. Uncheck the export option to make a copy here.':
+        const worker=workerRecipe();
+        if (!pro) guide.textContent=worker?'Export settings for a worker. The worker checks the encoder before starting. A and B stay unchanged.':
+            plan.checked?'Recipe only. Uncheck the export option to make a copy here.':
             !local()?'Choose your original for A, then encode a copy to B.':
             (files.b?'Recording replaces B.':'Record directly to B.')+
             (web()?' Keep this tab visible.':' A stays unchanged.');
@@ -8909,11 +9120,18 @@ function mountEncoderEditor(selectDeckFiles) {
                 v.max_b_frames.value || v.max_gop.value!=='48' || Number(start.value) || seconds.value));
         interval.hidden=picker.hidden=web();
         pairFields.hidden=!web();
+        const hardware=v.codec.value.includes('_'), av1=v.codec.value==='libsvtav1';
+        if (!web() && (av1 || hardware)) {
+            tips.textContent=hardware?'Hardware needs 8-bit 4:2:0 and a target bitrate. If the test fails, choose software H.264 or HEVC and export again.':
+                'SVT-AV1 uses 4:2:0 at 8 or 10 bits. Veryfast, fast, medium and slow request presets 12, 10, 8 and 6.';
+        }
         for (const [k,input] of Object.entries(v)) {
             if (k==='box') continue;
             input.parentElement.hidden=web() ? !['width','height','bitrate_kbps'].includes(k)
-                : k==='bitrate_kbps'||k==='crf' ? k!==v.mode.value : false;
+                : k==='bitrate_kbps'||k==='crf' ? k!==v.mode.value
+                : k==='max_b_frames' ? hardware || av1 : hardware && ['preset','mode','pixel_format'].includes(k);
         }
+        v.width.min=v.height.min=!web() && (hardware || av1)?64:16;
         v.bitrate_kbps.max=web()?20000:1000000;
         v.width.max=web()?1920:3840;
         v.height.max=web()?1920:2160;
@@ -8921,17 +9139,17 @@ function mountEncoderEditor(selectDeckFiles) {
         const target=Number(v[mode].value);
         const selected=mode==='crf'?[28,22,17].indexOf(target):[1500,4000,8000].indexOf(target);
         simple.forEach((b,i)=>b.setAttribute('aria-pressed',String(selected===i && (web()||mode==='crf'))));
-        profiles.hidden=plan.checked && !pro;
+        profiles.hidden=(plan.checked || worker) && !pro;
         download.hidden=web();
         const size=v.width.value && v.height.value ? v.width.value+' × '+v.height.value : web()?'Auto · up to HD':'Source size';
         const setting=mode==='crf'?'CRF '+target:(twoRates?[target,Number(second.value)].sort((a,b)=>a-b).join(' / '):target)+' kb/s';
-        const backend=web()?'This browser':desktop?'This Mac':'FFmpeg recipe only';
+        const backend=web()?'This browser':worker?'Worker recipe':desktop?'This Mac':'FFmpeg recipe only';
         const profile=web()?[]:[v.pixel_format.selectedOptions[0].text,v.preset.value,
             v.fps.value && v.fps.selectedOptions[0].text+' fps',
             v.max_gop.value && 'Max GOP '+v.max_gop.value,
-            v.max_b_frames.value && v.max_b_frames.value+' B-frames'];
+            !av1 && !hardware && v.max_b_frames.value && v.max_b_frames.value+' B-frames'];
         label.textContent=[backend,!web() && count>1 && 'Variant '+current.selectedOptions[0].text,
-            web()||v.codec.value==='libx264'?'H.264':'HEVC',size,setting,...profile,
+            web()?'H.264':v.codec.selectedOptions[0].text,size,setting,...profile,
             web()?(copyAudio.checked?'Keep compatible AAC':'Video only'):
                 !v.audio_kbps.value?'Video only':'AAC '+v.audio_kbps.value+' kb/s'].filter(Boolean).join(' · ');
         if (pro) {
@@ -8939,12 +9157,12 @@ function mountEncoderEditor(selectDeckFiles) {
             label.textContent=planLabel || deliveryEditor.summary();
             restoreQuick.hidden=true;
         }
-        direct.hidden=pro || plan.checked || !!job || !done.hidden;
+        direct.hidden=pro || worker || plan.checked || !!job || !done.hidden;
         const plans=desktop ? variants.map(v=>({codec:v.codec.value,pixel_format:v.pixel_format.value,audio_kbps:v.audio_kbps.value})) :
             (twoRates?[target,Number(second.value)]:[target]).map(bitrate_kbps=>({bitrate_kbps,
                 width:v.width.valueAsNumber || undefined,height:v.height.valueAsNumber || undefined}));
         const check=pro?null:checkPlan(plans);
-        direct.disabled=pro || check.stop || !local() || !!task || isTransportPreview(localFiles.a);
+        direct.disabled=pro || worker || check.stop || !local() || !!task || isTransportPreview(localFiles.a);
         if (check?.stop) guide.textContent=check.state==='checking'?'Checking whether this copy can go to B…':
             'Recording to B is unavailable with this setup. Both decks are unchanged.';
         if (check?.state==='unknown') guide.textContent='Support is unconfirmed. You can retry the check before recording.';
@@ -8976,6 +9194,7 @@ function mountEncoderEditor(selectDeckFiles) {
         const directLabel=(files.b?'Replace B':'Record A → B')+(count>1?' · '+count+' copies':'');
         if (direct.textContent!==directLabel) direct.textContent=directLabel;
         hint.textContent=isTransportPreview(localFiles.a)?'This is a converted TS preview. Choose a source movie to encode.':
+            worker?'Use variant-queue.py capabilities on the worker. A passing test covers a short MP4. Playback depends on the receiving device.':
             plan.checked?'Export settings for Mac or CLI. This saves a recipe without encoding or sending your video.':
             web() && deviceTakes.has(localFiles.a)?(localFiles.a.type==='video/webm'?
                 'WebM takes support playback and analysis here. Choose an H.264 MP4 take to encode to B.':
@@ -9020,24 +9239,35 @@ function mountEncoderEditor(selectDeckFiles) {
             height:number(box,'Height (px)',16,2160,'','Source'),
             fps:select(box,'Frame rate (fps)',[['','Source'],['24000/1001','23.976'],24,25,['30000/1001','29.97'],30,50,['60000/1001','59.94'],60]),
             audio_kbps:select(box,'AAC (kb/s)',[['','Silent'],96,128,160,192,256,320]),
-            codec:select(box,'Codec',[['libx264','H.264'],['libx265','HEVC']]),
+            codec:select(box,'Codec',[['libx264','H.264'],['libx265','HEVC'],['libsvtav1','AV1 · SVT'],
+                ['h264_videotoolbox','H.264 · VideoToolbox'],['hevc_videotoolbox','HEVC · VideoToolbox'],
+                ['h264_nvenc','H.264 · NVENC'],['hevc_nvenc','HEVC · NVENC'],
+                ['h264_qsv','H.264 · Intel QSV'],['hevc_qsv','HEVC · Intel QSV']]),
             pixel_format:select(box,'Pixel format',[['yuv420p','4:2:0 8-bit'],['yuv420p10le','4:2:0 10-bit'],
                 ['yuv422p','4:2:2 8-bit'],['yuv422p10le','4:2:2 10-bit'],['yuv444p','4:4:4 8-bit'],['yuv444p10le','4:4:4 10-bit']]),
             mode:select(box,'Rate control',[['crf','CRF'],['bitrate_kbps','Target kb/s']]),
             crf:number(box,'CRF',0,51,crf),
             bitrate_kbps:number(box,'Target (kb/s)',1,1000000,4000,'Required'),
-            preset:select(box,'Preset','ultrafast superfast veryfast faster fast medium slow slower veryslow'.split(' ')),
+            preset:select(box,'Preset','ultrafast superfast veryfast faster fast medium slow slower veryslow default'.split(' ')),
             max_gop:number(box,'Max GOP',1,600,48,'Auto'),
             max_b_frames:number(box,'B-frames',0,16,'','Auto')
         };
         v.preset.value='fast';
         if (copy) for (const k of Object.keys(v)) if (k!=='box') v[k].value=copy[k].value;
-        function rate() {
-            v.crf.parentElement.hidden=v.mode.value!=='crf';
-            v.bitrate_kbps.parentElement.hidden=v.mode.value!=='bitrate_kbps';
+        function constrain() {
+            const hardware=v.codec.value.includes('_'), av1=v.codec.value==='libsvtav1';
+            for (const option of v.preset.options)
+                option.disabled=option.hidden=hardware ? option.value!=='default' : av1 ?
+                    !['veryfast','fast','medium','slow'].includes(option.value) : option.value==='default';
+            if (v.preset.selectedOptions[0].disabled) v.preset.value=hardware?'default':'fast';
+            for (const option of v.pixel_format.options)
+                option.disabled=option.hidden=hardware ? option.value!=='yuv420p' : av1 && !option.value.startsWith('yuv420p');
+            if (v.pixel_format.selectedOptions[0].disabled) v.pixel_format.value='yuv420p';
+            if (hardware) v.mode.value='bitrate_kbps';
         }
-        v.mode.addEventListener('change',rate);
-        rate();
+        v.codec.addEventListener('input',constrain);
+        v.codec.addEventListener('change',constrain);
+        constrain();
         variants.push(v);
         current.add(new Option(String(variants.length),String(variants.length)));
         extra.append(box);
@@ -9068,6 +9298,7 @@ function mountEncoderEditor(selectDeckFiles) {
         for (const v of web()?[variants[current.selectedIndex]]:variants) {
             const row={preset:web()?'fast':v.preset.value};
             for (const key of web()?['bitrate_kbps','width','height']:[v.mode.value,'max_gop','max_b_frames','width','height']) {
+                if (key==='max_b_frames' && workerCodec(v.codec.value)) continue;
                 const n=integer(v[key],key!==(web()?'bitrate_kbps':v.mode.value));
                 if (n===null) return;
                 if (n!==undefined) row[key]=n;
@@ -9137,7 +9368,7 @@ function mountEncoderEditor(selectDeckFiles) {
         meter.show('stopping');
     }
     async function encode() {
-        if (job || task || planLabel || options.open || !local() || (proposal ? !runnable() : plan.checked)) return;
+        if (job || task || planLabel || options.open || !local() || (proposal ? !runnable() : plan.checked || workerRecipe())) return;
         const ref=localFiles.a, control=new AbortController(), signal=control.signal;
         const previousB=deckId.b;
         const transport=selectedTS() && recordings.a.selection;
@@ -10261,11 +10492,49 @@ function mountTapes() {
         }
     }
 
+    // A historical note is for the shelf only. Never feed it back into
+    // measurement, model context, a shared report or a portable Tape.json.
+    function tapeNotes(both) {
+        const notes=[];
+        if (!$('gi-overview').hidden && result && !hasLiveInput()) {
+            const data=readings();
+            notes.push(both?'Current report · B'+(activeVariant+1):'Current report');
+            for (const row of measurementRows(data).slice(0,80))
+                notes.push(row.label+' · '+describeReading(row)+' · '+row.scope+' · '+row.explanation);
+            if (autoWrite?.summary && autoWrite.result===result && autoWrite.facts===reportFacts(data))
+                notes.push('Model interpretation · '+autoWrite.summary.slice(0,2400));
+        }
+        const suggestion=both && delivery.snapshot();
+        if (suggestion) {
+            const {goal,advice,rows}=suggestion;
+            const conditions=[{size:'Smallest file',time:'Shortest encode time',error:'Lowest preview error'}[goal.priority],
+                goal.shape,goal.needAudio && 'audio required',goal.needCaptions && 'caption track required',
+                goal.maxMiB && goal.maxMiB+' MiB maximum'].filter(Boolean);
+            notes.push('Delivery goal · '+conditions.join(' · '));
+            rows.forEach(({evidence,warnings},i)=>{
+                const {fileBytes,elapsedMs,shared,samples,commonMse}=evidence;
+                notes.push('B'+(i+1)+' · '+fileBytes+' bytes · '+(elapsedMs==null?'Time unknown':elapsedMs+' ms')+
+                    ' · '+(shared==null?'Coverage unknown':shared+'/'+samples+' shared previews')+
+                    (commonMse==null?'':' · RGB MSE '+Number(commonMse.toPrecision(5)))+
+                    (warnings?' · Check capture warnings':''));
+            });
+            notes.push('Local suggestion · '+advice);
+        }
+        return notes.map(line=>line.slice(0,3000));
+    }
     function localCard(card) {
         const row = el('article','');
         row.append(tapeThumb(card),el('strong',card.title), el('small',card.summary));
         for (const line of programLines(card)) row.append(el('small',line));
         if (card.delivery) row.append(el('small','Saved delivery settings · Open Record to review'));
+        if (Array.isArray(card.localNotes) && card.localNotes.length && card.localNotes.length<=88 &&
+            card.localNotes.every(line=>typeof line==='string' && line.length<=3000)) {
+            const details=el('details','');
+            details.className='tape-notes';
+            details.append(el('summary','Notes at save time · This device'));
+            for (const line of card.localNotes) details.append(el('p',line));
+            row.append(details);
+        }
         if (card.reviewCopy) row.append(el('small','Annotated MP4 settings · Analyze again to restore'));
         if (card.report) row.append(el('small',card.report.pairs.length+' pairs · '+card.report.samples.join(' / ')+' samples · saved preview'));
         if (card.ratings?.length) row.append(el('small',card.ratings.length+' personal ratings in this saved revision'));
@@ -10384,6 +10653,10 @@ function mountTapes() {
             ($('span').value?$('span').value+' s':'To end') :
             sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');
         const card = {title:label,created,id,summary,originalFiles:true,decks:sides.filter(k=>media[k]).join(''),a:$('start-a').value,b:$('start-b').value,span:$('span').value,report};
+        if ($('tape-notes').checked && !$('tape-notes-option').hidden) {
+            const notes=tapeNotes(both);
+            if (notes.length) card.localNotes=notes;
+        }
         if (both) {
             const tracks=variants.map((item,i)=>({...encodePair.tracks[i],
                 cue:i===activeVariant?card.b:item.cue,report:item.outcome ?? null}));
@@ -10464,6 +10737,7 @@ function mountTapes() {
             if (jpeg) card.poster=await jpeg.arrayBuffer();
         }
         const inline=await saveTapeMedia(card,media);
+        $('tape-notes').checked=false;
         title.value = '';
         await refresh();
         const saved=both?' Both encodes and their settings saved.':
@@ -10554,6 +10828,8 @@ function mountTapes() {
             ' Choose Save active only for the delivery settings.':' Includes your delivery settings.'));
         if (reviewCopy.snapshot() && comparisonSnapshot()) message(info.textContent+(canSavePair()?
             ' Choose Save active only for the Annotated MP4 settings.':' Includes your Annotated MP4 settings.'));
+        $('tape-notes').checked=false;
+        $('tape-notes-option').hidden=desktop || !(canSave() || canSavePair()) || !tapeNotes(canSavePair()).length;
         shelfView(tests);
         dialog.showModal();
         controls();

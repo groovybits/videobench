@@ -1,4 +1,4 @@
-import { blindTimeline, blindSummary, renditionCheck, draftCaption } from './experiment.js?v=studio0613';
+import { blindTimeline, blindSummary, compareRenditions, renditionCheck, draftCaption } from './experiment.js?v=studio0613';
 import { ratingStorage, readRatingFile, pictureMetrics, savedGap } from './result-store.js?v=studio100';
 
 // Personal observations are local to a measured comparison. They never
@@ -1112,7 +1112,7 @@ export function mountBlindReview({$,identify,stop}) {
 export function mountDelivery({$,stop,metadata}) {
     const el=id=>$('delivery-'+id);
     const dialog=el('view'), approve=el('approve'), text=el('copy'), fields=el('checks');
-    let tracks=null, request=null, rows=null, approved=null;
+    let tracks=null, request=null, rows=null, approved=null, recommendation=null;
     // Keep edited drafts with the exact copy they describe.
     const drafts=['',''];
     let slot=0;
@@ -1121,6 +1121,7 @@ export function mountDelivery({$,stop,metadata}) {
         el('open').disabled=!pair || busy;
         if (!pair || !tracks || pair.some((t,i)=>t.file!==tracks[i].file || t.outcome!==tracks[i].outcome)) {
             if (dialog.open) dialog.close();
+            recommendation=null;
             tracks=pair;
         }
     }
@@ -1131,7 +1132,7 @@ export function mountDelivery({$,stop,metadata}) {
     }
     function goal() {
         const size=el('size');
-        return {shape:el('shape').value,needAudio:el('audio').checked,needCaptions:el('captions').checked,
+        return {shape:el('shape').value,priority:el('priority').value,needAudio:el('audio').checked,needCaptions:el('captions').checked,
             maxMiB:!size.value && !size.validity.badInput ? null : size.valueAsNumber};
     }
     function report() {
@@ -1204,7 +1205,10 @@ export function mountDelivery({$,stop,metadata}) {
         drafts.fill('');
         slot=0;
     };
-    for (const key of ['shape','size','audio','captions']) el(key).oninput=report;
+    for (const key of ['shape','size','priority','audio','captions']) el(key).oninput=()=>{
+        recommendation=null;
+        report();
+    };
     el('slot').oninput=()=>{
         drafts[slot]=text.value;
         slot=Number(el('slot').value);
@@ -1215,15 +1219,11 @@ export function mountDelivery({$,stop,metadata}) {
     el('suggest').onclick=()=>{
         if (!rows) return;
         const limits=goal();
-        // A transparent local rule: among matching, measured copies, show
-        // the smaller one and the observed error. Never change the deck.
-        const candidates=rows.map((r,i)=>({...r,i})).filter(r=>!r.warnings &&
-            renditionCheck(r.evidence,limits).ready).sort((a,b)=>a.evidence.fileBytes-b.evidence.fileBytes);
-        let advice;
-        if (candidates.length) {
-            const {i,evidence}=candidates[0];
-            advice='B'+(i+1)+' · '+tracks[i].setting+' gives the smallest copy passing these checks. '+
-                'Preview RGB MSE '+errorText(evidence.commonMse)+'. Compare blind before choosing.';
+        const {winner,reason}=compareRenditions(rows,limits);
+        let advice=reason;
+        if (winner!==null) {
+            advice='B'+(winner+1)+' · '+tracks[winner].setting+' · '+reason+
+                ' Compare blind before choosing. A preview cannot establish full-file quality.';
         } else {
             const shape={wide:'16:9',vertical:'9:16',square:'1:1'}[limits.shape];
             const ideas=[];
@@ -1236,8 +1236,9 @@ export function mountDelivery({$,stop,metadata}) {
             if (limits.needCaptions && rows.every(r=>!r.evidence.hasCaptions)) ideas.push('Prepare a separate caption track');
             if (limits.maxMiB && rows.every(r=>r.evidence.fileBytes>limits.maxMiB*1048576))
                 ideas.push('Try a lower target bitrate and measure the new file');
-            advice=ideas.length?ideas.join('. ')+'.':'Review the flagged items on each copy.';
+            if (ideas.length) advice+=' '+ideas.join('. ')+'.';
         }
+        recommendation={goal:limits,advice,rows};
         el('advice').textContent='LLM AI 🧠 · Local rules · '+advice;
     };
     el('draft').onclick=()=>{
@@ -1277,5 +1278,6 @@ export function mountDelivery({$,stop,metadata}) {
     }
     el('media').onclick=()=>save(true);
     el('save').onclick=()=>save(false);
-    return {update};
+    // Snapshot only the requested comparison. A draft stays in the dialog.
+    return {update,snapshot:()=>recommendation};
 }

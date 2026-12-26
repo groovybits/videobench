@@ -62,6 +62,13 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.match(await settings.inputValue(),/independent_segments/);
     await q('out-segment').fill('4');
     assert.match(await settings.inputValue(),/-hls_time 4/);
+    await preset.selectOption('0');
+    await q('delivery-sound').locator('summary').click();
+    await q('out-captions').selectOption('text');
+    assert.match(await settings.inputValue(),/-map 0:s:0 -c:s mov_text/);
+    assert.match(await q('delivery-b-help').textContent(),/text track needs FFmpeg/);
+    assert(await q('delivery-to-b').isDisabled());
+    await q('out-captions').selectOption('omit');
     await q('encoder-close').click();
     await q('encoder-open').click();
     assert.equal(await q('delivery-options').evaluate(el=>el.open),false);
@@ -77,7 +84,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
             if (msg.op==='deliveryCapabilities') {
                 window.checks=(window.checks || 0)+1;
                 if (window.checks===1)throw Error('offline');
-                return {encoders:['libx264','prores_ks','pcm_s16le','aac'],
+                return {encoders:['libx264','prores_ks','pcm_s16le','aac'],muxers:['mp4','mov','hls'],
                     pixelFormats:{libx264:['yuv420p'],prores_ks:['yuv422p10le']}};
             }
             if (msg.op==='encodeDelivery') {
@@ -96,6 +103,10 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('delivery-recheck').click();
     await q('delivery-support').filter({hasText:'Available here'}).waitFor();
     assert(await q('delivery-render').isEnabled());
+    await preset.selectOption('1');
+    assert.match(await q('delivery-support').textContent(),/mpegts muxer/);
+    assert(await q('delivery-render').isDisabled());
+    assert(await q('delivery-to-b').isDisabled());
     await preset.selectOption('2');
     assert.match(await q('delivery-support').textContent(),/libx265/);
     assert(await q('delivery-render').isDisabled());

@@ -6,7 +6,22 @@
 
 ## Updates since 1.0.0
 
-The [hosted player](https://ensomnia.net/lab/videobench/) is **1.0.5+f15e8c1a**. The [Test Signals link](https://ensomnia.net/lab/videobench/#signals) opens the sample tapes directly. Earlier [signal reports](https://ensomnia.net/lab/videobench/tools.html#signals-panel) remain available. The player can [record the beginning of a long MOV or MP4](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), check the first picture without starting playback and show pair counts while paused. It also fixes the first tap on **Record** after editing a bitrate. The Linux `edge` image includes these recording changes. The [1.0.0 suite](suite.json), numbered container and command-line packages remain at their release versions.
+The [hosted player](https://ensomnia.net/lab/videobench/) is **1.0.11**. The [Test Signals link](https://ensomnia.net/lab/videobench/#signals) opens the sample tapes directly. Earlier [signal reports](https://ensomnia.net/lab/videobench/tools.html#signals-panel) remain available. The player can [record the beginning of a long MOV or MP4](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), check the first picture without starting playback and show pair counts while paused. It also fixes the first tap on **Record** after editing a bitrate. The Linux `edge` image includes these recording changes. The [1.0.0 suite](suite.json), numbered container and command-line packages remain at their release versions.
+
+## Player roadmap · 1.0.6 through 1.0.11
+
+The [live roadmap](https://ensomnia.net/lab/roadmap/#next) tracks player work independently of suite releases. These changes ship together in player 1.0.11. Start with [Report](ANALYZERS.md#ask-about-a-measurement), review the [measurement checks](MEASUREMENT-CHECKS.md), then compare two encodes in [Check export](EXPERIMENTS.md).
+
+- **1.0.6 · Explain the comparison.** Read a short summary of bitrate savings, picture quality and gaps. Follow each finding to the measurements behind it.
+- **1.0.7 · Ask about a reading.** Ask what changed on a particular deck or program. Keep that context for follow-up questions and see when evidence is missing.
+- **1.0.8 · Inspect the scene.** Follow a graph to the pictures on both decks. Inspect a range, find sustained problems and compare variants on one scale.
+- **1.0.9 · Check the measurements.** Check picture, loudness, captions and transport readings against known recordings. See the units, method, coverage and limits of each test.
+- **1.0.10 · Choose the encoder.** See what this device or a worker can record, save and review. Check available software and hardware codecs before starting.
+- **1.0.11 · Compare experiments.** Set a delivery goal and review a proposed test. Compare size, quality and speed on the same material, then save the evidence in TapeDeck.
+
+### FrameAlign for FFmpeg
+
+Prepare a standalone library and a small optional C filter. Verify timing, gaps, coverage, resource limits and parity on generated clips before proposing upstream integration. An upstream decision is independent of the player releases.
 
 ## Steps to 1.0.0
 

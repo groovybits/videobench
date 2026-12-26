@@ -476,5 +476,9 @@ export function mountTapeText({native,seek,selectProgram,stop,onTracksChanged}) 
             paint();
         }
     }
-    return {load,select,track:trackClock,reviewOverlay};
+    function counts(k) {
+        const t=track(k);
+        return t ? {teletext:t.kind==='teletext',changes:t.cues.length} : null;
+    }
+    return {load,select,track:trackClock,reviewOverlay,counts};
 }

@@ -408,3 +408,159 @@ export function measuredAnswer(question,data) {
         return 'Relative A/V drift estimate. '+data.timing+' This measures changes in timing between decks, not absolute lip sync.';
     return measuredSummary(question,data);
 }
+
+// Stable, local evidence keys. Never include source names, URLs, captions,
+// clip metadata strings, image data or model-generated numbers in this list.
+export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,captions={}}={}) {
+    const rows=[];
+    function add(id,label,value,unit,scope,explanation,source,state='measured') {
+        rows.push({id,label,value,unit,scope,explanation,source,state});
+    }
+    const count=n=>Number.isSafeInteger(n) && n>=0;
+    const [a,b]=[0,1].map(i=>r?.sequences?.[i]?.length || 0);
+    const n=r?.pairs?.length;
+    const comparison=a && b && !r.reason && count(n) && n<=Math.min(a,b);
+    const rates=fileRates(r);
+    if (comparison && rates) {
+        const delta=(rates[1]/rates[0]-1)*100, size=(r.metadata[1].bytes/r.metadata[0].bytes-1)*100;
+        const change=d=>Math.abs(d)<0.05?'about the same':Math.abs(d).toFixed(1)+'% '+(d<0?'lower':'higher');
+        if ([delta,size].every(d=>Number.isFinite(d) && Math.abs(d)<1e7))
+            add('file.rate','Bitrate',rates.map(x=>Number(x.toFixed(2))),'kb/s','Whole files',
+                'B’s file size is '+change(size)+' and its average bitrate is '+change(delta)+
+                '. Both include audio and packaging. Check Streams to isolate the video track.',{tab:'streams',anchor:'streams-panel'},'derived');
+    } else if (comparison) {
+        add('file.rate','Bitrate',null,'kb/s','Whole files',
+            'Compare two complete local originals of similar duration with matching pictures to measure savings. A preview or extracted program can change the total.',
+            {tab:'streams',anchor:'streams-panel'},'unavailable');
+    }
+    if (comparison) {
+        const missing=[a-n,b-n],loss=missing.some(Boolean);
+        const skipped=r.metadata?.some(m=>m?.callbackMisses && !m.clockCorrections);
+        add('alignment.preview','Unpaired',missing,'samples','Preview',
+            !n?'No pairs were confirmed. Check the selected content and start times before comparing quality.':
+            !loss?'Every preview sample found a partner. Pixel values can still differ.':
+            skipped?'The browser missed presentation callbacks. Check the decoded files before calling this a dropped frame.':
+            'Only paired samples can contribute to the preview comparison. Check the neighboring pictures for a cut or a cadence change.',
+            loss && n && r.gaps?.length?{tab:'report',anchor:'gap-label'}:{tab:'report',anchor:'report-name'});
+        rows.at(-1).coverage={pairs:n,a,b};
+    }
+    const valid=count(q?.count) && q.count && count(q.referenceCount) && count(q.candidateCount) &&
+        q.count<=Math.min(q.referenceCount,q.candidateCount) && Number.isFinite(q.means?.neg) && Math.abs(q.means.neg)<=100;
+    const target={tab:'vmaf',anchor:'vmaf-overview'};
+    if (valid) {
+        const coverage={pairs:q.count,a:q.referenceCount,b:q.candidateCount};
+        const size=q.scaled && q.target?.length===2 && q.target.every(count)?' Scored at '+q.target.join(' × ')+'.':'';
+        const missing=q.count<q.referenceCount || q.count<q.candidateCount;
+        add('quality.neg','VMAF NEG',Number(q.means.neg.toFixed(2)),'','Scored pairs',
+            (q.hlg?'HLG code values only. This cannot predict HDR viewing quality.':'Higher values indicate closer similarity in this model. Check the worst pair for visible changes.')+
+            size+(missing?' Unpaired pictures are excluded.':''),target);
+        rows.at(-1).coverage=coverage;
+        const metrics=new Map(q.metrics || []);
+        for (const [key,label,digits,unit,description] of [
+            ['ssim','SSIM',5,'','Compares local structure. A higher value indicates closer structure.'],
+            ['psnr_y','PSNR Y · dB',2,'dB','Measures luma error. Higher values mean less error.'],
+            ['psnr_cb','PSNR Cb · dB',2,'dB','Measures error in the blue difference channel.'],
+            ['psnr_cr','PSNR Cr · dB',2,'dB','Measures error in the red difference channel.'],
+            ['cambi','CAMBI · added',3,'','Estimates banding added in the encode. Inspect smooth gradients. Lower values indicate less banding.'],
+            ['cambi_a','CAMBI · source',3,'','Banding in A may already be present before encoding.'],
+            ['cambi_b','CAMBI · encode',3,'','Compare banding in B with A to isolate what changed.']
+        ]) {
+            const val=metrics.get(label);
+            if (typeof val!=='string' || !/^-?\d+(?:\.\d+)?$/.test(val) || !Number.isFinite(+val)) continue;
+            add('quality.'+key,label.replace(' · dB',''),Number(Number(val).toFixed(digits)),unit,
+                'Scored pairs',description+size,target);
+            rows.at(-1).coverage=coverage;
+        }
+    } else if (comparison) {
+        const state=live?'unavailable':scoring==='busy'?'measuring':scoring==='error'?'stopped':'not run';
+        add('quality.neg','VMAF NEG',null,'','Full files',live?'Finish recording before measuring quality.':
+            state==='measuring'?'Scoring is in progress. Keep this tab visible.':
+            state==='stopped'?'Open VMAF for the reason and retry options. Both decks are unchanged.':
+            'Run VMAF on the finished files before judging picture quality from a smaller file.',{tab:'vmaf'},state);
+    }
+    if (r?.audioTracks?.some(Boolean))
+        add('audio.scanned','Audio',r.audioTracks.slice(0,2).map(Boolean),'','Scanned tracks',
+            'Check the levels on each measured deck. Peak level alone cannot tell you how loud a program sounds.',{tab:'audio',anchor:'audio-panel'});
+    if (timing) add('sync.relative','A/V sync',null,'','Compared audio',
+        'This estimates relative drift between the tapes. It cannot establish absolute lip sync.',{tab:'sync',anchor:'inspect-drift'},'estimated');
+    for (const side of ['a','b']) {
+        const d=mux[side];
+        if (!count(d?.packets) || !d.packets || !Array.isArray(d.errors) || !d.errors.length || !d.errors.every(count)) continue;
+        const errors=d.errors.reduce((x,y)=>x+y,0);
+        if (!count(errors)) continue;
+        add('transport.'+side,'MPEG-TS '+side.toUpperCase(),errors,'mux errors','Packet scan',
+            'Scanned '+d.packets+' packets. '+(errors?'Inspect the affected PIDs. These counts alone cannot establish network loss.':
+                'No mux errors were counted in this scan. Picture and audio quality are separate checks.'),{tab:'ts',side,kind:'mux'});
+    }
+    for (const [i,side] of ['a','b'].entries()) {
+        const name=side.toUpperCase(),m=r?.metadata?.[i],track=r?.audioTracks?.[i];
+        if (count(m?.width) && count(m.height) && m.width && m.height)
+            add('format.'+side,'Picture '+name,m.width+' × '+m.height,'px',r.proxy?'Playback copy':'Loaded video',
+                'Compare dimensions before judging lost detail. Scaling changes the pictures used for comparison.',{tab:'streams',anchor:'streams-panel'});
+        if (Number.isFinite(track?.peakDb))
+            add('audio.'+side,'Sample peak '+name,Number(track.peakDb.toFixed(2)),'dBFS','Measured audio',
+                'This is a sample peak. It does not measure true peak or integrated loudness.',{tab:'audio',anchor:'audio-panel'});
+        const c=captions[side];
+        if (count(c?.changes))
+            add('text.'+side,(c.teletext?'Teletext ':'Captions ')+name,c.changes,'changes','Selected service',
+                'Inspect the service and timing against the picture. This count includes screen changes.',{tab:'ts',side,kind:'captions'});
+        const services=mux[side]?.services;
+        if (!Array.isArray(services)) continue;
+        for (const s of services) {
+            if (!count(s.program) || !s.program || s.program>65535 || !Array.isArray(s.streams)) continue;
+            const seen=new Set(),streams=s.streams.filter(t=>{
+                if (!count(t.pid) || t.pid>=8191 || seen.has(t.pid)) return false;
+                seen.add(t.pid);return true;
+            });
+            const field='program.'+side+'.'+s.program;
+            const sum=key=>streams.length && streams.every(t=>count(t[key]))?streams.reduce((n,t)=>n+t[key],0):null;
+            const errors=sum('cc'),tei=sum('tei');
+            const suffix=(errors===null?'':' Continuity errors '+errors+'.')+(tei===null?'':' Packets flagged by the transmitter '+tei+'.');
+            const source={tab:'ts',side,kind:'mux'};
+            add(field,'Program '+s.program+' · '+name,sum('packets'),'packets','Elementary streams',
+                'Only stream PIDs in this program count.'+suffix,source,sum('packets')===null?'unavailable':'measured');
+            rows.at(-1).tracks=streams.map(t=>({pid:t.pid,kind:['audio','video'].includes(t.kind)?t.kind:'other',
+                packets:count(t.packets)?t.packets:null}));
+        }
+    }
+    return rows;
+}
+
+export function describeReading(row) {
+    if (row.value===null) return row.state;
+    const fmt=v=>typeof v==='boolean'?(v?'measured':'unmeasured'):String(v);
+    return (Array.isArray(row.value)?row.value.map((v,i)=>'AB'[i]+' '+fmt(v)).join(' · '):fmt(row.value))+
+        (row.unit?' '+row.unit:'');
+}
+
+// Keep an explicit measurement selected for follow-ups. No chat history,
+// service names, raw audio, images or caption text enters a model prompt.
+export function fieldEvidence(row) {
+    const lines=[row.label+' · '+describeReading(row)+'. '+row.scope+'.',row.explanation];
+    const c=row.coverage;
+    if (c) lines.push(c.pairs+' pairs from A '+c.a+' and B '+c.b+'.');
+    if (row.tracks) {
+        for (const t of row.tracks.slice(0,24))
+            lines.push(t.kind+' PID '+t.pid+' · '+(t.packets===null?'packet count unavailable':t.packets+' packets')+'.');
+        if (row.tracks.length>24) lines.push('Only the first 24 PIDs are listed.');
+    }
+    return lines.join(' ');
+}
+export function fieldQuestion(row,question) {
+    const facts=fieldEvidence(row);
+    const program=/\b(?:program|service)\s*#?(\d+)\b/i.exec(question);
+    if (program && row.id!==('program.'+row.source.side+'.'+Number(program[1])))
+        return {facts,missing:'Choose that program in Focus to see its own measurements.'};
+    const deck=/\b(?:deck|tape)\s+([ab])\b/i.exec(question);
+    if (deck && row.source.side && row.source.side!==deck[1].toLowerCase())
+        return {facts,missing:'Choose the requested deck in Focus.'};
+    if (row.tracks) {
+        const kind=/\b(audio|video)\b/i.exec(question)?.[1]?.toLowerCase();
+        const selected=kind?row.tracks.filter(t=>t.kind===kind):row.tracks;
+        if (kind && !selected.length) return {facts,missing:'No '+kind+' PID was identified for '+row.label+'.'};
+        if (/\b(loudness|volume|sync|drift|peak|silence|quality|vmaf|psnr|bitrate)\b/i.test(question))
+            return {facts,missing:'This program scan measures packets. Select the program and analyze its picture or audio to check that reading.'};
+        if (kind) return {facts:fieldEvidence({...row,tracks:selected})};
+    }
+    return {facts,missing:row.state==='unavailable' || row.state==='not run' || row.state==='measuring' || row.state==='stopped'?facts:null};
+}

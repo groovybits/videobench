@@ -23,6 +23,14 @@ Local files are processed on your device. [External review and URL inputs are op
 
 Open **Advanced settings · Broadcast & streaming** under **Record** for [more presets and delivery formats](ENCODER-PLAN.md#delivery-editor). If B already holds a clip, save any work you want to keep before choosing **Replace B**. Check measurements in **Report** and open **Ratings** to score a copy or compare two encodes blind.
 
+## Explore the results in player 1.0.11
+
+- **Report → What changed?** separates whole-file savings, unmatched preview pictures and scores from the matched frames. [Ask about a reading](ANALYZERS.md#ask-about-a-measurement) to keep a question focused on one measurement or program.
+- **Graphs → Range & limits** lets you inspect the two pictures at a spike, check a scene against a threshold or compare two encodes. [See the measurement checks](MEASUREMENT-CHECKS.md) for units, test inputs and limits.
+- **Report → Check export** compares two copies against a [delivery goal](EXPERIMENTS.md). Review the evidence before choosing a file. On a [batch worker](tools/VARIANT-QUEUE.md), check encoder availability on the machine that will do the work.
+
+The [1.0.0 downloads](INSTALL.md) and the current web player have separate version numbers. Check the badge above the decks.
+
 ## Choose a way to run it
 
 | Where | How to start |

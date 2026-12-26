@@ -116,6 +116,36 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('encoder-plan').check();
     assert(await status.isHidden());
     assert(await q('encoder-editor').getByText('Export settings',{exact:true}).isEnabled());
+    const batch=q('encoder-help');
+    await batch.getByLabel('B-frames').fill('4');
+    await batch.getByLabel('Pixel format').selectOption('yuv444p');
+    await batch.getByLabel('Codec').selectOption('libsvtav1');
+    await batch.getByLabel('Rate control').selectOption('crf');
+    assert(await batch.getByLabel('B-frames').isHidden());
+    assert.equal(await batch.getByLabel('Pixel format').inputValue(),'yuv420p');
+    await batch.getByLabel('Pixel format').selectOption('yuv420p10le');
+    await batch.getByRole('button',{name:'Add'}).click();
+    await batch.getByLabel('Codec').last().selectOption('hevc_qsv');
+    assert(await batch.getByLabel('CRF',{exact:true}).last().isHidden());
+    assert(await run.isHidden());
+    assert.match(await q('quick-panel').innerText(),/Export settings for a worker/);
+    const [download]=await Promise.all([p.waitForEvent('download'),batch.getByText('Export settings',{exact:true}).click()]);
+    const exported=JSON.parse(readFileSync(await download.path()));
+    assert.deepEqual(exported.variants,[
+        {codec:'libsvtav1',crf:22,max_gop:48,preset:'fast',pixel_format:'yuv420p10le'},
+        {codec:'hevc_qsv',bitrate_kbps:4000,max_gop:48,preset:'default'},
+    ]);
+    await p.evaluate(async config=>{
+        const {tapeRecipe}=await import('./result-store.js');
+        if (!tapeRecipe(config,2)) throw Error('Valid worker settings rejected');
+        config.variants[1].command='ignore this';
+        if (tapeRecipe(config,2)) throw Error('Command accepted in imported recipe');
+        delete config.variants[1].command;
+        config.variants[0].max_b_frames=0;
+        if (tapeRecipe(config,2)) throw Error('Invalid AV1 option accepted');
+    },exported);
+    assert.equal(await q('name-b').textContent(),'b.mp4');
+    console.log('PASS worker-only AV1 and Intel export, saved settings validation and previous B');
     console.log('PASS browser input, decoder fallback, real H.264 probe, rejected profiles, stale probes, FFmpeg alternatives');
 
     await p.addInitScript(()=>{
