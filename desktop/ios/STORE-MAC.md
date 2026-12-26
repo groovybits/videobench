@@ -19,16 +19,18 @@ From the repository root on a Mac with Xcode installed, run the following comman
 ```sh
 /usr/bin/python3 -IB desktop/ios/tests/archive.py --mac --project-only
 /usr/bin/python3 -IB desktop/ios/tests/archive.py --mac
-/usr/bin/python3 -IB desktop/ios/tests/store_mac.py --repeats 3
+/usr/bin/python3 -IB desktop/ios/tests/store_mac.py --repeats 10
 ```
 
 The archive check builds an **unsigned** Release archive, verifies arm64 and x86_64, the product identifier, artwork, privacy resources and the shared player manifest. Use `--mac --check PATH.xcarchive` to inspect a specific archive.
 
 The smoke test requires a logged-in desktop. It creates an ad hoc Debug build with a unique test-only identifier, verifies the App Sandbox entitlement, runs a test card, saves a generated clip and checks the cue, media bytes, pair count, audio readings from both decks and exported timestamps across cold launches. It inspects the CSV handed to the system picker without choosing a destination. macOS can retain a small isolated test container. Release binaries exclude these test actions.
 
-### Current hold
+### Measuring saved audio
 
-A repeated local relaunch test can stall during Web Audio startup. Keep the app in testing until both decks return audio levels, comparison finishes and the CSV reaches the picker on repeated cold launches. Repeat on a signed build and a clean Mac. A successful archive or picture-only run cannot clear this hold.
+A restored comparison could stall while WebKit opened an audio output device. On the Mac Catalyst build, the player now reads validated mono or stereo AAC-LC packets from supported local MOV and MP4 files and selected transport programs. It sends a maximum of 64 packets per request to the native decoder in the same app. The meter discards preroll, applies the edit and deck cue, then measures only the selected interval. No speaker or microphone is needed. For other tracks, open **Audio** and choose **Measure A** or **Measure B** to try the playback meter.
+
+The cold-launch test checks both Pulse clips for finite peaks and RMS, stereo, 48 kHz, 1.5 seconds of data and zero playback contexts. Run `node tests/quality/audio-meter.mjs` for cue, cancellation and sample-boundary checks. Run `desktop/ios/check.sh` for native packet and malformed-input tests. Recheck on a signed build and on a clean Mac before public release.
 
 ## Prepare a candidate
 

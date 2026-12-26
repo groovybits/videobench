@@ -112,6 +112,15 @@ extension BenchController {
                     el('start-b').value = '0.5';
                     el('span').value = '1.5';
                     step('compare the two Pulse clips');
+                    let audioContexts = 0;
+                    if (window.webkit?.messageHandlers?.smokeProgress) {
+                        if (!window.webkit.messageHandlers.videoBenchAAC) throw new Error();
+                        // A saved file should measure without a playback device.
+                        const OriginalContext = window.AudioContext;
+                        window.AudioContext = class extends OriginalContext {
+                            constructor(...options) { super(...options); audioContexts++; }
+                        };
+                    }
                     el('compare').click();
                     await waitFor(() => !el('download').disabled && !el('compare').disabled, 60000);
                     const pairs = Number(el('count').textContent);
@@ -119,6 +128,14 @@ extension BenchController {
                     if (window.webkit?.messageHandlers?.smokeProgress) {
                         step('measure both audio tracks');
                         await waitFor(() => el('report-sound').textContent.includes('Audio measured · A + B'), 20000);
+                        if (audioContexts !== 0) throw new Error();
+                        for (const side of [0,1]) {
+                            const levels = el('audio-panel').querySelector('.side-'+side+' [data-analysis-view="Levels"]');
+                            const fields = [...levels.querySelectorAll('dd')].map(x => parseFloat(x.textContent));
+                            const [peak,rms,hz,channels] = fields;
+                            if (![peak,rms].every(Number.isFinite) || rms < -65 || peak < rms ||
+                                hz !== 48000 || channels !== 2 || fields[7] !== 1.5) throw new Error();
+                        }
                     }
                     step('request pairs CSV');
                     el('download').click();

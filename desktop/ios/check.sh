@@ -6,6 +6,10 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 plutil -lint PerceptionStudio.xcodeproj/project.pbxproj PrivacyInfo.xcprivacy
 /usr/bin/python3 -IB tests/archive.py --project-only
+/usr/bin/python3 -IB tests/archive.py --mac --project-only
+xcrun --sdk macosx swiftc -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
+    PacketAudio.swift tests/PacketAudioTests.swift -o "$tmp/packet-audio-tests"
+"$tmp/packet-audio-tests"
 xcrun --sdk macosx swiftc -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     PlayerExport.swift tests/PlayerExportTests.swift -o "$tmp/export-tests"
 "$tmp/export-tests"
@@ -20,6 +24,6 @@ else
     echo "SKIP iPhoneOS SDK unavailable. Checking the UIKit code with Mac Catalyst."
     sdk=$(xcrun --sdk macosx --show-sdk-path)
     xcrun --sdk macosx swiftc -sdk "$sdk" -target "$(uname -m)-apple-ios18.0-macabi" \
-        -F "$sdk/System/iOSSupport/System/Library/Frameworks" -I "$sdk/System/iOSSupport/usr/include" "$@"
+        -F "$sdk/System/iOSSupport/System/Library/Frameworks" -I "$sdk/System/iOSSupport/usr/include" PacketAudio.swift "$@"
     echo "PASS Mac Catalyst type check"
 fi

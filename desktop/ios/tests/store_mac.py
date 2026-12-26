@@ -55,7 +55,7 @@ def run(root, repeats):
     if info["CFBundleIdentifier"] != identifier:
         raise SystemExit("Expected a fresh test-only application identity")
     flags = plistlib.loads(subprocess.check_output(
-        ["codesign", "-d", "--entitlements", ":-", app]))
+        ["codesign", "-d", "--entitlements", "-", "--xml", app]))
     if flags.get("com.apple.security.app-sandbox") is not True:
         raise SystemExit("Mac smoke test requires App Sandbox")
     binary = app / "Contents/MacOS/Perception Studio"
