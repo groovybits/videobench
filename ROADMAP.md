@@ -10,9 +10,17 @@ The transport keys sit below both tapes. Open **REC** to make a copy of A on B, 
 
 **Next for recording.** Choose either deck as the source and select which deck receives the copy. Check the result before replacing a loaded tape and leave both tapes untouched on cancellation or failure.
 
+## In progress and next
+
+- **Longer FFmpeg comparisons.** The [optional prototype](https://github.com/groovybits/ffmpeg-phalign/tree/suite-v1.1.0/upstream) buffers both inputs. Test an overlapping window with early output and bounded memory, plus a two-pass file workflow that scores selected original pictures. Check both directions across cuts, gaps, repeats, rate conversions, unequal endings and slow consumers. Keep uncertain pairs out of scoring. Review licensing, portability and lifecycle handling before seeking feedback. No upstream submission yet.
+- **App distribution.** Verify recording, Apple Intelligence and saved comparisons on physical devices. Check [each distribution channel](STORE-READINESS.md) independently. Keep the full desktop DMG available while evaluating a Mac App Store build.
+- **Analysis.** Connect model explanations to measured units and graph locations. Keep bitrate and file size separate. Verify captions, timestamps and score coverage while scrubbing.
+- **Encoding.** Test device capabilities before offering presets, including Intel and NVIDIA hardware. Confirm the result opens and analyze it before recommending an export.
+- **Release handoff.** Use the [shared checklist](RELEASE-CHECKLIST.md) for the website, supported apps, packages, container images and documentation. [See current priorities](https://ensomnia.net/lab/roadmap/#priorities).
+
 ## Road to 1.1.0
 
-The six steps below ship as one coordinated source release. Look for the player version on the bench and a separate version on each installer.
+The six steps below shipped as one coordinated source release. Look for the player version on the bench and a separate version on each installer.
 
 - **1.0.12 · Camera and local tapes.** The Mac source build preserves variable frame timing, offers a verified copy for a specific camera color conflict and separates AV1 originals from playback copies. Find a recent save under **File → Recent Local Tapes**.
 - **1.0.13 · Frame matching.** Replay screening checks distant partial repeats. The [generated tests](https://github.com/groovybits/ffmpeg-phalign/blob/suite-v1.1.0/upstream/optional/ACCURACY.md) distinguish missed, incorrect and ambiguous pairs. Very short replays can still be ambiguous.

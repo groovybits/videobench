@@ -1,5 +1,7 @@
 # Checking every release channel
 
+[Start with the release checklist](../RELEASE-CHECKLIST.md) to choose what to verify and record the handoff.
+
 Run [release_sync.py](release_sync.py) before announcing a coordinated release. This is a read-only audit for a trusted Mac with Python 3.11+ and Git. It reads public GitHub, Cargo and Labs endpoints, validates the Mac player files, and runs version and filter-list commands on the installed FrameAlign and custom FFmpeg. It never loads footage, reads account credentials, installs anything, creates tags, or publishes packages. Run the existing suite tests, image checks, app packaging, installation and deployment procedures separately.
 
 ## When to synchronize
@@ -15,7 +17,7 @@ At every new numbered suite beta, release candidate and stable release, update a
 For every player update and coordinated release, open [Downloads](https://ensomnia.net/lab/#downloads) from the top of the homepage. Check compact and wide layouts, including the expanded list. Include that link in each new announcement. Keep the web build and suite version distinct. The full audit checks the homepage section against the suite tag, source ZIP, installation guide, Compose, both crates, Homebrew, TapeDeck and all four releases. Open external links and verify the setup anchors against the tagged guide before publication.
 
 * **Source only.** Keep the build instructions and the browser launch visible. Never publish a locally signed app. Label mobile availability accurately. The [1.0 pilot](../ROADMAP.md#iphone-and-ipad-pilot-at-100) is separate from store publication.
-* **Mac download.** Follow [Developer ID packaging](DEVELOPER-ID.md). Publish the accepted, stapled and rechecked universal ZIP and its checksum together. Label a direct Labs download with its player revision. Download both through the public links and check the extracted app using the matching procedure below. Keep an earlier working release available until its replacement passes. Keep notary logs and private signing material out of GitHub, site files and build logs.
+* **Mac download.** Follow [Developer ID and DMG packaging](DEVELOPER-ID.md). Publish the signed and stapled DMG and SHA-256 file together. Verify both from the public links and check the app inside the mounted image. Keep the build ZIP, notary receipts and signing material private.
 
 ## Prepare the pins
 
@@ -44,8 +46,8 @@ python3 -IB tools/release_sync.py \
   --source-files "$SOURCE_DIR" --brew-prefix "$(brew --prefix)"
 ```
 
-* **Versioned Labs ZIP.** Check the [direct download and checksum](../INSTALL.md#install-videobench-on-a-mac) against the approved package. Validate the extracted app’s signature, architecture slices, notarization ticket and Gatekeeper assessment. Confirm the bundled player revision separately from the hosted player. The audit below expects a GitHub release asset and cannot verify this separate Labs ZIP.
-* **GitHub Mac release asset.** When the suite release includes the Mac binary, also pass `--team-id "$DEVELOPER_TEAM_ID" --release-files "$DOWNLOAD_DIR"`. The latter folder contains the downloaded `VideoBench-macOS.zip` and `VideoBench-macOS.zip.sha256` (or the earlier combined `SHA256SUMS`) from that exact release. The audit compares both SHA-256 hashes to GitHub, checks the ZIP entry in the sums file, verifies the installed signature and requires a notarized Developer ID assessment from macOS. If a cask is published, test it on a clean Mac. An ad hoc development build cannot satisfy this mode.
+* **Versioned Labs DMG.** Check the [direct download and checksum](../INSTALL.md#install-videobench-on-a-mac) against the final stapled disk image. Verify its signature, ticket and Gatekeeper policy. Mount it read-only and repeat the checks for the app, including both architectures and the embedded revision. This audit script does not check the disk image.
+* **Earlier GitHub ZIP releases only.** If verifying a historical Mac ZIP, use `--team-id` and `--release-files` as described by `python3 -IB tools/release_sync.py --help`. The public GitHub suite source ZIP is separate from the Mac installer.
 * In source-only mode, the Mac check compares the installed bundle identity, build number, resource manifest and every bundled player byte. This alone does not establish distribution signing, archive origin or notarization.
 * Use `--ui-revision "$HOTFIX_SHA"` solely for an approved shared player hotfix. Its suite manifest must be byte-identical to the release manifest. The site and installed desktop must both match the specified hotfix bytes in this mode. If their revisions diverge, verify each distribution against its own source and report the results separately. The release and all source tags still have to match the original pins.
 * `--local-only` diagnoses installed and staged versions without network access. A green local check leaves public distribution untested. `--app`, `--bin-dir` and `--ffmpeg-version` allow an explicitly selected trusted installation. The two command aliases must resolve through PATH and Homebrew to the same files in the Cellar.

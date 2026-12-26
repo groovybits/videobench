@@ -1,5 +1,7 @@
 # Perception Studio distribution and store readiness
 
+[Release checklist](RELEASE-CHECKLIST.md#check-each-app) · [Official download routes](https://ensomnia.net/lab/#downloads)
+
 Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/#apple-store) for the official link when available. The invitation-only TestFlight build follows a separate schedule.
 
 ## How to tell when a version is available
