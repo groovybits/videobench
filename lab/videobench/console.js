@@ -1092,8 +1092,16 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         return t==null?null:nearest(line.points,t);
     }
     function cursorTime(line) {
-        if (selected?.line.side===line.side) return selected.line.points[selected.index].timeUs;
+        if (selected?.side===line.side) return selected.timeUs;
         return selected?.state==='outside'?null:moment[line.side];
+    }
+    // Audio bins can fall between preview ticks or beyond the last picture.
+    // Carry only their clock across plots and tabs, never the old sample arrays.
+    const independent=line=>line && !line.quality && !line.variant && !line.pairKey;
+    function releaseTrace() {
+        if (!selected?.line) return;
+        const {line,side,timeUs,state}=selected;
+        selected=independent(line) && (state==='nearest' || state==='outside') ? {side,timeUs,state} : null;
     }
     function collect(result) {
         const lines=measurements();
@@ -1289,14 +1297,12 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     };
     function inspect(line,index) {
         const point=line.points[index];
-        selected={line,index};
+        selected={line,index,side:line.side,timeUs:point.timeUs,otherUs:point.otherUs};
         const found=seekTime(line.side,point.timeUs);
         const exact=found && Math.abs(moment[line.side]-point.timeUs)<=1;
         const pairOK=!line.quality || (matched && moment[1]!=null && point.otherUs!=null && Math.abs(point.otherUs-moment[1])<=1);
         selected.state=!found?'outside':!exact?'nearest':!pairOK && Number.isFinite(point.value)?'different':'';
-        help.textContent=!found?'Outside the preview range. The player stays on its current picture.':
-            !exact?'The player shows the nearest available preview. The selected measurement keeps its own time.':
-            !pairOK?'No corresponding scored preview pair. The full-file graph and preview are independent here.':guide();
+        help.textContent=exact && !pairOK?'No corresponding scored preview pair. The full-file graph and preview are independent here.':guide();
         draw();
     }
     function makePlot(line) {
@@ -1468,8 +1474,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     function draw() {
         if(!dialog.open || !plots.length)return;
         const line=primary(), index=focus(line)??0;
-        const times=selected?.state==='outside'?moment.map((_,i)=>i===selected.line.side?
-            selected.line.points[selected.index].timeUs:selected.line.points[selected.index].otherUs):moment;
+        const times=selected?.state==='outside'?moment.map((_,i)=>i===selected.side?selected.timeUs:selected.otherUs):moment;
         clock.textContent='A '+stamp(times[0])+'   B '+stamp(times[1]);
         pictures();
         slider.max=line.points.length-1;
@@ -1483,6 +1488,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         slider.setAttribute('aria-valuetext',plots[0].value.textContent);
     }
     function guide() {
+        if (selected?.state==='outside') return 'Outside the preview range. The player stays on its current picture.';
+        if (selected?.state==='nearest') return 'The player shows the nearest available preview. The selected measurement keeps its own time.';
         const other=secondary();
         return other?.variant?other.common+' common A readings across both traces. Pictures and clock B show B'+
             (variants.active+1)+'. The second trace uses the same A clock and vertical scale.':hint;
@@ -1505,7 +1512,9 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     }
     function refresh() {
         drag=null;
-        if (selected && selected.line!==primary() && selected.line!==secondary()) selected=null;
+        if (selected?.line && selected.line!==primary() && selected.line!==secondary()) releaseTrace();
+        if (selected && !selected.line && ![primary(),secondary()].some(line=>independent(line) && line.side===selected.side))
+            selected=null;
         help.textContent=guide();
         host.replaceChildren();
         plots=[makePlot(primary())];
@@ -1574,7 +1583,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         plotMode(false);
         ui('export').onclick=ui('longest').onclick=null;
         ui('events').replaceChildren();
-        plots=[];series=[];comparisons=[];events=[];cues=[];selected=drag=variants=pairIds=null;
+        releaseTrace();
+        plots=[];series=[];comparisons=[];events=[];cues=[];drag=variants=pairIds=null;
         host.replaceChildren();
         for (const thumb of thumbs) thumb.width=0;
     };
@@ -1582,8 +1592,12 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     return {
         openAt,
         pictureChoice:()=>pictureChoice,
-        track(a,b,paired=true){moment=[a,b];matched=paired;open.disabled=false;},
+        track(a,b,paired=true){
+            if (!dialog.open) selected=null;
+            moment=[a,b];matched=paired;open.disabled=false;
+        },
         clear(){
+            selected=null;
             if(dialog.open)dialog.close();
             open.disabled=true;moment=[null,null];matched=false;
             lastMetric=lastSecond=lastTab='';pictureChoice=null;zoom=1;
