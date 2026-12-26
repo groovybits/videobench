@@ -1,19 +1,24 @@
 # Perception Studio for iPhone and iPad
 
-**[Open the web player](https://ensomnia.net/lab/videobench/)** or use your TestFlight invitation. This source tree targets **1.1.0, build 52** for iOS and iPadOS 18 or later. The earlier App Store submission uses build 51. [Check distribution status](../../STORE-READINESS.md).
+**[Open the web player](https://ensomnia.net/lab/videobench/)** · [App Store status](https://ensomnia.net/lab/#apple-store) · [Compare features by device](../../PLAYER.md#what-can-i-do-on-this-device)
+
+The public App Store release of **1.0.0 (51)** is pending. Invited testers on iOS or iPadOS 18 or later can open their invitation in **TestFlight**, accept it and install **Perception Studio 1.1.0 (52)**. Check the version in TestFlight before reporting a problem.
+
+When released, this mobile app is also intended for Apple silicon Macs with macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [full Mac app](../macos/README.md).
 
 ## Compare a recording
 
 1. In VideoBench, choose **Test Signals → Quick test card → Run reel**. Expect 23 pairs and one gap.
-2. To try your own video, open a short local MOV or MP4 on A. Choose **Record → Balanced → Record A → B**. If you change the bitrate, dismiss the keyboard before tapping Record in build 51. Save an existing B before choosing **Replace B**.
-3. With **Analyze on load** enabled, wait for the pair count and tap **View report**. Otherwise choose **Analyze**. Tap **Play B** to watch the copy. [Check limits or recover a completed MP4](../../SUPPORT.md#recording-and-playback).
-4. [Share the result](#sharing-a-comparison) or [save a tape](#opening-a-saved-tape). Keep the original separately.
+2. In the phone’s **Camera** app, film five seconds of moving text or a slow pan across a bookshelf. Return to VideoBench and tap **Choose** on A to select the recording from Photos or Files. Keep the original. A short H.264 MP4 or MOV is a good first test.
+3. Choose **Record → Balanced → Record A → B** to encode a copy. Save an existing B before choosing **Replace B**. For build 51, dismiss the keyboard after editing the bitrate.
+4. With **Analyze on load** enabled, wait for the pair count and tap **View report**. Otherwise tap **Analyze**. Pause on the moving text, slide the wipe and compare the letters. Tap **Play B** to watch the copy. [Check limits or recover a completed MP4](../../SUPPORT.md#recording-and-playback).
+5. [Share the result](#sharing-a-comparison) or [save a tape](#opening-a-saved-tape).
 
-**Record A → B** makes a copy of an existing clip. For a new camera recording, use the Camera app first. Screen capture, live tuning and Mac FFmpeg jobs are outside this build.
+**Record A → B** uses a clip already on A. For a new recording with a live preview inside the player, try [Tuner in a supported browser](../../PLAYER.md#compare-a-camera-recording). The native mobile app uses the system picker.
 
 ## Explain a result
 
-In **LLM AI 🧠**, the app selects Apple Intelligence when available. Use **Models** to check readiness or change the source. Choose a writing style, ask a question and tap **Send**. Leave the question blank for a summary. Enable **Auto-summary** to include a model interpretation in the main report for this session. The measured overview appears even without a model.
+In **LLM AI 🧠**, the app selects Apple Intelligence when available. In build 52, choose **Model → Apple Intelligence** and tap **Check again** if the model is unavailable. You can switch to **Measurements** while it prepares. Use **Models** for setup. Choose a writing style, ask a question and tap **Send**. Leave the question blank for a summary. Enable **Auto-summary** to include a model interpretation in the main report for this session. The measured overview appears even without a model.
 
 On-device writing requires Foundation Models, iOS or iPadOS 26 or later and an available Apple Intelligence model. The bridge takes a short question, an optional preset style and a summary of measured facts. It returns plain text. The player checks reported numbers against the evidence and falls back to measured results when an answer is unavailable or fails validation. Check the interpretation against the measurements. The app excludes clips, filenames and custom tape labels from its evidence. Leave personal details out of your question. TinyBERT searches notes. It cannot generate answers. Neither model changes scores.
 

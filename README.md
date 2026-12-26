@@ -4,7 +4,18 @@
 
 Compare a video with an encode or another recording. Find the same scene after a cut, see where quality changes and check whether the sound still lines up.
 
-**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [Download for Mac](https://ensomnia.net/lab/#mac-download) · [Operator guide](https://ensomnia.net/lab/manuals/) · [Features](https://ensomnia.net/lab/features/) · [Get help](SUPPORT.md)
+**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [Downloads](https://ensomnia.net/lab/#downloads) · [App Store status](https://ensomnia.net/lab/#apple-store) · [Manuals](https://ensomnia.net/lab/manuals/) · [Use cases](https://ensomnia.net/lab/features/#use-cases) · [Get help](SUPPORT.md)
+
+## Choose a way to run it
+
+| Device | Start here |
+| --- | --- |
+| Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
+| iPhone or iPad | Use the web app now. [TestFlight 1.1.0 (52)](desktop/ios/README.md) is invitation only on iOS and iPadOS 18 or later. The public [App Store release](https://ensomnia.net/lab/#apple-store) is pending. |
+| Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.1.0 suite locally](INSTALL.md#run-the-110-source-release). |
+
+[Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
 
 [![The Quick test card in VideoBench. The first pair after the gap shows 1.250 seconds on A and 1.125 on B, with waveform and vectorscope on the right.](docs/quick-card.png)](https://ensomnia.net/lab/videobench/)
 
@@ -27,21 +38,11 @@ Open **Advanced settings · Broadcast & streaming** under **Record** for [more p
 
 - **Auto-summary** adds an optional local interpretation for measured topics when the report breakdown is open. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
 - **Plots only** enlarges the traces. [Find the longest excursion and export the range](ANALYZERS.md#inspect-a-limit-crossing).
-
 - **Report → What changed?** separates whole-file savings, unmatched preview pictures and scores from the matched frames. [Ask about a reading](ANALYZERS.md#ask-about-a-measurement) to keep a question focused on one measurement or program.
 - **Graphs → Range & limits** lets you inspect the two pictures at a spike, check a scene against a threshold or compare two encodes. [See the measurement checks](MEASUREMENT-CHECKS.md) for units, test inputs and limits.
 - **Report → Check export** compares two copies against a [delivery goal](EXPERIMENTS.md). Review the evidence before choosing a file. On a [batch worker](tools/VARIANT-QUEUE.md), check encoder availability on the machine that will do the work.
 
-Check the [download guide](INSTALL.md) for the installer version. Check the badge above the decks.
-
-## Choose a way to run it
-
-| Where | How to start |
-| --- | --- |
-| Any supported browser | [Run VideoBench](https://ensomnia.net/lab/videobench/) or [add it to your device](https://ensomnia.net/lab/#install), including Android and Windows. |
-| Mac app | [Install VideoBench from the signed, notarized DMG](INSTALL.md#install-videobench-on-a-mac) on macOS 14 or later, Intel or Apple silicon. |
-| iPhone and iPad | Open the web player or use a [TestFlight invitation](desktop/ios/README.md). [Check availability](STORE-READINESS.md). |
-| Local server, Docker or command line | Follow the [installation guide](INSTALL.md) for the [1.1.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v1.1.0). |
+For a real-world test, record a slow pan across a bookcase on your phone. [Open the recording on A](PLAYER.md#compare-a-camera-recording), make a lower-bitrate copy on B and pause at the same moving titles. Check the wipe alongside the quality graph to see which letters lost detail.
 
 Web updates can arrive between suite releases. Include the version beside VideoBench and your platform when [reporting a problem](SUPPORT.md#report-a-problem).
 

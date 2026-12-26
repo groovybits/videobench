@@ -1,16 +1,17 @@
 # Perception Studio distribution and store readiness
 
-Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. The 1.1.0 source changes do not replace that submission. Check the [public download page](https://ensomnia.net/lab/#downloads) for available builds.
+Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/#apple-store) for the official link when available. The invitation-only TestFlight build follows a separate schedule.
 
 ## How to tell when a version is available
 
 | Platform | Public access | Version and release status |
 | --- | --- | --- |
-| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [Native app](desktop/ios/README.md) for iOS and iPadOS 18 or later. Build 51 includes player `df08f70b`. Distribution depends on Apple approval and regional availability. |
-| Mac | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.0.0, build 26.0, player `df08f70b`. Supports Intel and Apple silicon on macOS 14 or later. |
-| Android and Windows | [Web player](https://ensomnia.net/lab/videobench/) | No native download offered. |
+| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight 1.1.0 (52)](desktop/ios/README.md) requires an invitation and iOS or iPadOS 18 or later. The store submission uses build 51. |
+| Mac desktop | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.1.0, build 27.0, player `96d8903f`. Supports Intel and Apple silicon on macOS 14 or later. |
+| Mobile app on Mac | [App Store status](https://ensomnia.net/lab/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
+| Android and Windows | [Install the web app or add a shortcut](INSTALL.md#install-the-web-app) | Use Chrome on Android or Windows, or Edge on Windows. |
 
-Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/#install) and [support guide](SUPPORT.md) in sync.
+Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/#downloads) and [support guide](SUPPORT.md) in sync.
 
 ## iPhone and iPad follow-up
 

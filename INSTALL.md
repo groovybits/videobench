@@ -2,28 +2,40 @@
 
 **[Open VideoBench](https://ensomnia.net/lab/videobench/)** and choose **Test Signals → Quick test card → Run reel**. Expect 23 matched pairs and one gap. Local comparisons run on your device.
 
-| Where to run it | What to use |
-| --- | --- |
-| Browser, including Android and Windows | The hosted player is **1.1.0**. Try the [sample tapes](https://ensomnia.net/lab/videobench/#signals) or use [the player guide](PLAYER.md) to compare your own clips. |
-| Mac | [Install the signed and notarized app](#install-videobench-on-a-mac) for macOS 14 or later. |
-| iPhone and iPad | Use the web player or [Perception Studio via TestFlight](desktop/ios/README.md) if invited. [Check distribution status](STORE-READINESS.md). |
-| Local server or Linux container | Run the [1.1.0 source](#run-the-110-source-release) or the [published image](#run-the-player-in-a-container). |
+[Official downloads](https://ensomnia.net/lab/#downloads) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
 
-The web player and apps can receive fixes between [suite releases](suite.json). For help, check [recording, playback and saved tapes](SUPPORT.md).
+## Install the web app
+
+Open [VideoBench](https://ensomnia.net/lab/videobench/) directly on the device. You can start immediately or add a shortcut.
+
+| Device | How to open it again |
+| --- | --- |
+| Windows | In Chrome, use the install icon in the address bar when offered. In Edge, look under **Apps** for **Install this site as an app**. Otherwise bookmark the player with **Ctrl+D**. |
+| Android | In Chrome, open the menu and choose **Add to Home screen**. Choose **Install** or **Create shortcut** if offered. A bookmark also works. |
+| iPhone or iPad | In Safari, choose **Share → Add to Home Screen**, or bookmark the player. |
+| Mac or Linux | Open the link in a supported browser. Bookmark it or use your browser’s install option if offered. |
+
+These shortcuts open the web player. Keep your original files and use the same browser profile to find saved tapes. For a separate local installation, see the [source archive](#run-the-110-source-release) or [Linux container](#run-the-player-in-a-container).
+
+## Get the iPhone or iPad app
+
+[App Store status and official link when available](https://ensomnia.net/lab/#apple-store). Public release of **1.0.0 (51)** is pending. After release, the same mobile app is also intended for Apple silicon Macs running macOS 15 or later. For desktop features, [install the Mac disk image](#install-videobench-on-a-mac).
+
+Invited testers on iOS or iPadOS 18 or later can install TestFlight, open their invitation and choose **Accept → Install**. In TestFlight, check for **Perception Studio 1.1.0 (52)**. [Try a phone recording](desktop/ios/README.md#compare-a-recording).
 
 ## Install VideoBench on a Mac
 
-1. Download the [VideoBench 1.0.0 disk image](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.dmg.sha256). The signed and notarized DMG contains build **26.0**, player **df08f70b**, for Intel and Apple silicon.
+1. Download the [VideoBench 1.1.0 disk image](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.1.0-96d8903f.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.1.0-96d8903f.dmg.sha256). The signed and notarized DMG contains build **27.0**, player **96d8903f**, for Intel and Apple silicon Macs running macOS 14 or later.
 2. To verify the download, keep both files together with their original names. In Terminal, run the following command from that folder. Look for `OK`. If verification fails, download both files again before installing.
 
    ```sh
-   shasum -a 256 -c VideoBench-macOS-1.0.0-df08f70b.dmg.sha256
+   shasum -a 256 -c VideoBench-macOS-1.1.0-96d8903f.dmg.sha256
    ```
 
 3. Quit any earlier version. Keep a backup of the old app and [your tape folders](#upgrade-the-player-and-reopen-an-experiment). Open the DMG and drag **VideoBench** to the **Applications** folder in the window. When copying finishes, eject the disk and open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 4. Run the test card above. You can compare supported local clips without installing command-line tools. For [quick encoding](desktop/macos/README.md#make-a-quick-copy), install Homebrew FFmpeg, FFprobe and Python 3. [Native VMAF](desktop/macos/README.md#matched-vmaf) needs additional tools and a model.
 
-**ZIP option.** The [ZIP archive](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip) contains the same app. Use its [own checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip.sha256), unzip the archive and move VideoBench.app to Applications.
+[Record a camera take](desktop/macos/README.md#record-a-camera-take) or [compare two feeds](desktop/macos/README.md#compare-two-captures).
 
 If Chrome says **Blocked by your organization**, ask your administrator to review the download policy for ensomnia.net. You can also use [VideoBench in your browser](https://ensomnia.net/lab/videobench/) if permitted. The installer requires no separate certificate or security exception.
 
@@ -51,7 +63,7 @@ docker compose -f compose.registry.yaml up -d
 
 Open [127.0.0.1:8080](http://127.0.0.1:8080/). The default runs the player on this computer with one active job. Stop it with `docker compose -f compose.registry.yaml down`.
 
-For the newer recording fixes, use `ghcr.io/groovybits/videobench:edge` in a separate copy of the Compose file. The [container workflow](.github/workflows/container.yml) updates `edge` on qualifying changes to the main branch. Keep the numbered image for reproducible runs.
+To try later development changes, use `ghcr.io/groovybits/videobench:edge` in a separate copy of the Compose file. The [container workflow](.github/workflows/container.yml) updates `edge` on qualifying changes to the main branch. Keep the numbered image for reproducible runs.
 
 ### Capture a live sample
 
