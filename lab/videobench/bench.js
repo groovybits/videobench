@@ -2673,8 +2673,23 @@ function updateOverview() {
     const data=readings();
     const text=$('gi-review').hidden?'':reportOverview(data);
     $('gi-overview').hidden=!text;
-    $('gi-facts').textContent=text;
+    const overview=$('gi-facts'),revision=reportRevision;
+    overview.textContent=text;
     renderReadings(text?data:null);
+    // Keep each scan's next action beside the measurements, even without a writer.
+    for (const row of focusRows.values()) {
+        const {side,kind}=row.source;
+        if (!row.id.startsWith('transport.') || (!row.value && kind!=='tail')) continue;
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='console-key';
+        button.textContent='Deck '+side.toUpperCase()+(kind==='tail'?' · Inspect recording end':' · Inspect peak section')+' ↗';
+        button.setAttribute('aria-controls','bay-ts');
+        button.onclick=()=>{
+            if (revision===reportRevision && button.isConnected) openFinding(row.source);
+        };
+        overview.append(' ',button);
+    }
     refreshWriterButton();
     if (!text || appleBlocked() || !['ollama','local'].includes($('gi-model').value) ||
         !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();

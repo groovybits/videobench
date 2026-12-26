@@ -14,6 +14,7 @@ function transportCounts(d) {
 }
 
 const muxErrors=n=>n+(n===1?' mux error':' mux errors');
+const trailingBytes=n=>n+(n===1?' trailing byte':' trailing bytes');
 const packetTail=d=>Number.isSafeInteger(d?.tail) && d.tail>0 && d.tail<188?d.tail:0;
 
 // Keep the first peak on ties, as packetFinding does when the reader
@@ -83,7 +84,7 @@ export function measuredSummary(question,{result,quality:q,mux={}}) {
         const {errors,check}=scan,tail=packetTail(d);
         lines.push('TS '+side.toUpperCase()+' · '+d.packets+' packets'+
             (errors===null?'':' · '+muxErrors(errors))+transportCounts(d)+
-            (tail?' · '+tail+' trailing bytes':'')+'.'+check);
+            (tail?' · '+trailingBytes(tail):'')+'.'+check);
         if (errors) inspectPids=true;
         else if (tail) next='Open MPEG-TS to check where the recording ended.';
         else if (!next && errors===0) next='Check PCR spacing in MPEG-TS.';
@@ -348,8 +349,10 @@ export function reportOverview({result:r,quality:q,mux,timing}={}) {
     for (const side of ['a','b']) {
         const stream=mux?.[side],scan=packetScan(stream);
         if (!scan) continue;
+        const tail=packetTail(stream);
         lines.push('MPEG-TS '+side.toUpperCase()+' · '+stream.packets+' packets'+
-            (scan.errors===null?'':', '+muxErrors(scan.errors))+transportCounts(stream)+'.'+scan.check);
+            (scan.errors===null?'':', '+muxErrors(scan.errors))+transportCounts(stream)+
+            (tail?', '+trailingBytes(tail):'')+'.'+scan.check);
     }
     return lines.join(' ');
 }
@@ -359,10 +362,6 @@ export function reportOverview({result:r,quality:q,mux,timing}={}) {
 // file-rate calculation independent of alignment and quality measurements.
 export function reportFacts(data) {
     const facts=[reportOverview(data),measuredSummary('summary',{...data,mux:{}})];
-    for (const side of ['a','b']) {
-        const tail=packetTail(data.mux?.[side]);
-        if (tail) facts.push('TS '+side.toUpperCase()+' · '+tail+' trailing bytes.');
-    }
     const r=data.result;
     if (r && !r.reason && r.gaps?.length) facts.push(r.gaps.length+' unpaired preview ranges.');
     const rates=fileRates(r);
@@ -400,7 +399,7 @@ export function reportSources({result:r,quality:q,mux,timing}={}) {
         const lead='TS '+side.toUpperCase()+' · ',tail=packetTail(d);
         sources.push({label:lead+d.packets+(d.packets===1?' packet':' packets'),tab:'ts',side,kind:'mux'});
         if (tail)
-            sources.push({label:lead+tail+(tail===1?' trailing byte':' trailing bytes'),tab:'ts',side,kind:'tail'});
+            sources.push({label:lead+trailingBytes(tail),tab:'ts',side,kind:'tail'});
     }
     return sources;
 }
@@ -510,9 +509,14 @@ export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,c
     for (const side of ['a','b']) {
         const d=mux[side],scan=packetScan(d);
         if (scan?.errors==null) continue;
+        // Trailing bytes fall outside the complete packets. Prefer an actual
+        // error section when both findings are present on the same deck.
+        const tail=packetTail(d),end=tail && !scan.errors;
+        const check=scan.errors?' Inspect the affected PIDs. These counts alone cannot establish network loss.':
+            end?' Inspect the end of the recording.':' No mux errors were counted in this scan. Picture and audio quality are separate checks.';
         add('transport.'+side,'MPEG-TS '+side.toUpperCase(),scan.errors,scan.errors===1?'mux error':'mux errors','Packet scan',
-            'Scanned '+d.packets+' packets.'+scan.check+(scan.errors?' Inspect the affected PIDs. These counts alone cannot establish network loss.':
-                ' No mux errors were counted in this scan. Picture and audio quality are separate checks.'),{tab:'ts',side,kind:'mux'});
+            'Scanned '+d.packets+' packets'+(tail?' with '+trailingBytes(tail):'')+'.'+scan.check+check,
+            {tab:'ts',side,kind:end?'tail':'mux'});
     }
     for (const [i,side] of ['a','b'].entries()) {
         const name=side.toUpperCase(),m=r?.metadata?.[i],track=r?.audioTracks?.[i];
