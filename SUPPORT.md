@@ -4,11 +4,26 @@
 
 **Check the player without sharing a recording.** Save any work you want to keep. Choose **Test Signals → Quick test card → Run reel**. Look for 23 matched pairs. Turn on **Gaps** to see the extra picture on A. If that works, try a short local clip with the same settings that caused the problem.
 
+## Choose the right app
+
+* **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
+* **iPhone and iPad** — Check [App Store status](https://ensomnia.net/lab/#apple-store). Public release is pending. [TestFlight 1.1.0 (52)](desktop/ios/README.md) requires an invitation. Use the web player without an invitation.
+* **Mac** — The full app runs on macOS 14 or later, on Intel or Apple silicon. Choose the disk image for live network inputs, camera controls and native tools. The mobile version planned for Apple silicon Macs on macOS 15 or later uses the iPhone and iPad features.
+
+[Device help](https://ensomnia.net/lab/support/#devices) · [Compare features](PLAYER.md#what-can-i-do-on-this-device) · [Try a workflow](https://ensomnia.net/lab/features/#use-cases)
+
 ## Installing on a Mac
 
-Open the [Mac disk image](https://ensomnia.net/lab/#mac-download), drag VideoBench to Applications and wait for the copy to finish. Eject the disk before launching the app from Applications. [Check the installer and its checksum](INSTALL.md#install-videobench-on-a-mac) if it fails to open.
+Open the [Mac disk image](https://ensomnia.net/lab/#downloads), drag VideoBench to Applications and wait for the copy to finish. Eject the disk before launching the app from Applications. [Check the installer and its checksum](INSTALL.md#install-videobench-on-a-mac) if it fails to open.
 
 If Chrome says **Blocked by your organization**, ask your administrator to review the download policy for ensomnia.net. You can also use [VideoBench in your browser](https://ensomnia.net/lab/videobench/) if permitted. The installer requires no separate certificate or security exception.
+
+## Camera and microphone
+
+* **No camera button** — On the [secure web player](https://ensomnia.net/lab/videobench/), look for **Tuner** on the deck. On the full Mac app, stop the deck’s network tuner to reveal **Camera**. In the iPhone and iPad app, record in Camera and choose the saved clip on A.
+* **Preview refused or blank** — Check the camera permission for the browser or app. Try **Default camera or webcam** with sound off. **Start preview** requests access. Press **Record** when the picture appears.
+* **Silent preview** — Preview is muted. Before recording, choose **Include microphone** and allow access if you want sound. For a shared window, the browser may offer shared audio separately. Play the finished original and check its audio before comparing B.
+* **Recording will not load** — Try **Retry preview** or **Save clip** while the take is still available. Try a shorter recording. [Follow a complete camera comparison](PLAYER.md#compare-a-camera-recording).
 
 ## Recording and playback
 
@@ -17,7 +32,7 @@ If Chrome says **Blocked by your organization**, ask your administrator to revie
 | Record dismissed the keyboard | On iPhone or iPad build 51, finish editing the bitrate and dismiss the keyboard first. If the progress bar has not started, tap **Record A → B** or **Replace B**. The hosted player includes the first-tap fix. |
 | Recording reached 99% | Wait for the first picture check. When the copy is ready, close **Record** and choose **Play B**. The new copy starts paused. |
 | The recording finished but B did not change | If the player offers **Save MP4**, save the completed file **before closing Record**. Try playing that file separately. The previous B stays in place if the picture check fails. Try a smaller picture size or a shorter clip. |
-| B is shorter than A | Check the notice in **Record**. For supported ordinary MOV and MP4 files the current web player and build 51 copy the first 120 seconds or 3,600 frames, whichever comes first. At 60 fps that is one minute. A retains the full original. [Check recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser). |
+| B is shorter than A | Check the notice in **Record**. For supported ordinary MOV and MP4 files the web player and mobile app copy the first 120 seconds or 3,600 frames, whichever comes first. At 60 fps that is one minute. A retains the full original. [Check recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser). |
 | B has no sound or the colors look different | Read the completion message. A quick copy can omit incompatible audio. Device-rendered SDR can differ from A. Keep the original and check both decks before sharing. |
 | Mac encoding or VMAF is unavailable | Check [quick recording tools](desktop/macos/README.md#make-a-quick-copy) and the separate [native VMAF requirements](desktop/macos/README.md#matched-vmaf). Basic playback and the test card work without those tools. |
 

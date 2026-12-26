@@ -1,12 +1,17 @@
 # Perception Studio for macOS
 
-**VideoBench 1.1.0 · Mac build 27.0** is the source build in this checkout. The download below identifies the separately verified installer.
+**[Download VideoBench 1.1.0 for Mac · DMG](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.1.0-96d8903f.dmg)** · [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.1.0-96d8903f.dmg.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
 
-**[Download VideoBench 1.0.0 for Mac · DMG](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.dmg)** · [DMG checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.dmg.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
+The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 27.0** with player revision `96d8903f`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 
-The signed and notarized app runs on Intel and Apple silicon Macs with macOS 14 or later. The download contains **VideoBench 1.0.0 · Mac build 26.0** with player revision `df08f70b`. Open the disk image and drag **VideoBench** to the **Applications** folder. Eject the disk when copying finishes and open **VideoBench** from Applications. The app appears as **Perception Studio** in the menu bar.
+Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. The [pending App Store release](https://ensomnia.net/lab/#apple-store) is the mobile app, also intended for Apple silicon Macs on macOS 15 or later.
 
-**Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
+## Record a camera take
+
+1. Save any current work before replacing a deck. Try **Test Signals → Quick test card → Run reel**. Look for 23 matched pairs and one gap.
+2. On A, choose **Camera** beside **Tuner**. If that deck is receiving a stream, stop and keep the sample first. For an existing phone video, skip capture and use **Choose file**.
+3. Check **Include microphone** for sound if needed, then **Start preview**. Allow the selected inputs. Choose **Record** and pan across a printed page. Choose **Stop**, review the clip and select **Use recording on A**.
+4. For [a quick copy](#make-a-quick-copy), use **Source** for frame size and frame rate to keep the original size and timing. Compare the moving print with the wipe. [Save a local tape](#local-tapes-on-the-mac) to keep the comparison.
 
 ## Reopen a recording and compare the original
 
@@ -18,7 +23,7 @@ If an H.264 recording has contradictory range metadata, use **File → Prepare C
 
 ## First run
 
-Choose **Test Signals → Quick test card → Run reel**. Look for 23 pairs and one gap. To compare local clips, use the file pickers on A and B. Keep a copy of your recordings and [save a local tape](#local-tapes-on-the-mac) before quitting.
+To compare local clips, use the file pickers on A and B. Keep a copy of your recordings and [save a local tape](#local-tapes-on-the-mac) before quitting.
 
 The test card and basic comparisons work without Homebrew. [Quick encoding](#make-a-quick-copy) uses Homebrew FFmpeg, FFprobe and Python 3. See the separate requirements for [live inputs](#monitor-a-live-transport-stream) and [matched VMAF](#matched-vmaf). Developers can [build from source](#build-from-a-checkout-or-source-archive).
 
@@ -97,7 +102,7 @@ After building the app, run `python3 -IB desktop/macos/tests/fields/compare.py` 
 
 ## Open a transport recording
 
-In Mac 11.2, use **Choose file** on A or **Choose files** on B for a local 188-byte MPEG-TS recording up to 256 MiB. Dragging a TS file onto the deck cannot grant the native reader access. Install Homebrew FFmpeg and FFprobe locally. Choose the program and track when the recording has several options.
+Use **Choose file** on A or **Choose files** on B for a local 188-byte MPEG-TS recording up to 256 MiB. Dragging a TS file onto the deck cannot grant the native reader access. Install Homebrew FFmpeg and FFprobe locally. Choose the program and track when the recording has several options.
 
 The player puts H.264 or HEVC pictures and compatible AAC, AC-3 or E-AC-3 audio in a temporary MP4 without re-encoding. The list flags video-only choices. Picture starts at the first usable keyframe. Earlier sound can play before the first picture. Packets that depend on pictures before the recording began cannot be recovered. Keep the original for transport analysis.
 

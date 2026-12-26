@@ -1,6 +1,50 @@
 # Using VideoBench
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Try a signal](#run-a-demo-without-bringing-a-clip) · [Transport controls](#get-started) · [Measure quality](#full-resolution-quality) · [Live inputs](HOME.md#capture-a-feed) · [Get help](SUPPORT.md)
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install](INSTALL.md) · [Test signals](#run-a-demo-without-bringing-a-clip) · [Camera](#compare-a-camera-recording) · [Playback](#get-started) · [Quality](#full-resolution-quality) · [Help](SUPPORT.md)
+
+## What can I do on this device?
+
+Start with **Test Signals → Quick test card → Run reel**. Check for **23 matched pairs**, turn on **Gaps** to find the extra A picture, then open **Report → Save CSV**. The file has one row per matched pair. A missing score is different from a score of zero.
+
+| Task | Web app, including Windows and Android | iPhone and iPad app | Full Mac app |
+| --- | --- | --- | --- |
+| Compare a phone recording | Choose a playable local file | Choose from Photos or Files | Choose a local file |
+| Record a camera take | **Tuner** when available | Use the phone’s Camera app first | **Camera** beside **Tuner** |
+| Capture a screen | **Tuner** if the browser offers screen sharing | Import a saved recording | Import a saved recording |
+| Make a smaller B from A | Supported H.264 encoder in the browser | Supported device encoder | [FFmpeg, FFprobe and Python 3](desktop/macos/README.md#make-a-quick-copy) |
+| Check a broadcast | Inspect a recorded TS or compatible public HLS | Try an included MPEG-TS reel | [Tune two live feeds](desktop/macos/README.md#compare-two-captures) or open a file |
+| Save a comparison | TapeDeck in this browser profile | TapeDeck in the app | [Local tape folder](desktop/macos/README.md#local-tapes-on-the-mac) |
+
+These are the controls to look for. Device, codec and permission checks can limit them. [See the tests and their limits](#what-has-been-tested) or [choose an installation](INSTALL.md).
+
+## Compare a camera recording
+
+**Try a slow pan.** Film five seconds of a bookshelf or a printed test chart. Hold still for a moment, then pan across the lettering. To check sound too, clap once in view with audio enabled. Compare an encode of this same take so that motion and timing match.
+
+* **Phone or saved file** — Record with the phone’s Camera app, then choose the file on A. On a small screen the button may read **Choose**. Try a short H.264 MP4 or MOV if the original cannot play. In the iPhone and iPad app the system picker handles imports.
+* **Supported browser** — Open [VideoBench over HTTPS](https://ensomnia.net/lab/videobench/) and select **Tuner** on A. Choose **Default camera or webcam**, **Front camera** or **Rear camera**. For a software demo, choose **Screen, window or tab** if offered. Check what is visible before sharing a window.
+* **Full Mac app** — Use **Camera** on A while the deck’s network tuner is idle. [Use Tuner for a stream](desktop/macos/README.md#monitor-a-live-transport-stream).
+
+For a live take, save any work on A before replacing it. [Capture stays on this device](SECURITY.md).
+
+1. Select **Include microphone** for sound. It starts off. Screen sharing has a separate **Include shared audio if available** option.
+2. Choose **Start preview** and grant access only to the inputs you want. The preview is muted. Press **Record**, then **Stop**. Recording stops near 256 MiB.
+3. Review the take. Choose **Save clip** to keep a separate copy if offered. **Use recording on A** replaces the deck. **Discard** leaves it alone.
+
+With the recording on A, [make a copy on B](#record-a-copy-on-a-phone-or-in-a-browser), use the [Mac encoder](desktop/macos/README.md#make-a-quick-copy) or load your own encode. Choose **Analyze** if needed. Pause on a matched picture while the camera is moving and drag the wipe across the letters. Open **Audio** to inspect the clap if both files have sound. Check that you have the same scene on both decks before interpreting a gap or low score.
+
+## What has been tested?
+
+| Check | Evidence | Limit |
+| --- | --- | --- |
+| First comparison | The [keyboard walkthrough test](tests/ui/first-run.cjs) checks pair 10, the gap and all 23 CSV rows. | The short card exercises preview matching. Use **Heavy compression** for a full-file quality test. |
+| Test signals | [Six signal pairs](tests/ui/check-diagnostic-reels.py) passed local decoding and timing checks. In [Pulse](DEMO.md), A and B have the same 120 pictures with the stereo channels reversed. | This verifies the test files. To check playback, watch the channel meters and listen at low volume. |
+| Camera and sound | [Capture tests](tests/camera-input.mjs) passed with simulated inputs, including permission denial, microphone opt-in, switching cameras and cleanup. [Audio checks](tests/quality/sync.mjs) cover delay, gaps and silence. | Real cameras, OS permission prompts and shared audio need a check on your device. |
+| Picture quality | [Native FFmpeg checks](tests/quality/check.mjs) passed all 16 metric combinations on a generated 11-pair comparison. [Graph checks](tests/quality/graphs.mjs) cover distinct clocks and gaps. | Results describe those samples. Check the pair count and the actual pictures in your clip. |
+| Timing and captions | [Cadence](tests/quality/cadence.mjs), [caption](tests/caption-reader.mjs) and [teletext](tests/teletext.mjs) tests passed on generated inputs including repeats, missing pictures and data loss. | Verify the program, service and timing on your own recording. |
+| iPhone and iPad | [Simulator checks](desktop/ios/README.md#simulator-smoke-test) reopened a tape and reached the CSV share sheet in the earlier pilot. | Test saving to your chosen destination separately. The simulator does not establish physical device support. |
+
+For the input formats, measured counts and expected errors, see [measurement checks](MEASUREMENT-CHECKS.md).
 
 ## Start at the decks
 
@@ -11,13 +55,13 @@
 
 ## Record a copy on a phone or in a browser
 
-In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad build 51](desktop/ios/README.md), put a short local MOV or MP4 in A. Open **Record** and choose **Balanced**. For two copies, open **Size, audio and two bitrates** and enter a different second target.
+In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad app](desktop/ios/README.md), put a short local MOV or MP4 in A. Open **Record** and choose **Balanced**. For two copies, open **Size, audio and two bitrates** and enter a different second target.
 
 1. Check the duration before choosing **Record A → B** or **Replace B**. For supported long movies, the copy begins at the start and stops at 120 seconds or 3,600 frames, whichever comes first. The full original stays on A.
 2. Wait for the first picture check. The player stays paused. Choose **Save MP4** to keep a single copy. If a completed copy fails to open, [save it before closing Record](SUPPORT.md#recording-and-playback).
 3. With **Analyze on load** enabled, review the counts of paired and unpaired pictures and choose **View report** when ready. Otherwise choose **Analyze**. Choose **Play B** to watch the result.
 
-[Recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) depend on the input, device and encoder. The original 1.1.0 source and numbered container predate these recording changes.
+[Recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) depend on the input, device and encoder. For a supported Mac workflow, see [Make a quick copy](desktop/macos/README.md#make-a-quick-copy).
 
 ## Make a broadcast or streaming copy
 

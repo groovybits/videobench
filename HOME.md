@@ -16,7 +16,7 @@ Use the deck file picker to [open a local AV1 MP4](desktop/macos/README.md#open-
 
 ### Docker or Podman
 
-Use the [1.1.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. To try the [newer recording fixes](ROADMAP.md#updates-since-100), substitute the moving tag `edge` for `1.1.0` and pull that image first. You can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [1.1.0 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. To try later development changes, substitute the moving tag `edge` for `1.1.0` and pull that image first. You can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
 docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.1.0
