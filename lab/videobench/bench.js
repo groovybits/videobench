@@ -6526,7 +6526,7 @@ function restorePair(bookmark,index,gap=null) {
         // A TS proxy must be decoded again. Keep its saved cursor pending.
         if (sides.some(k=>recordings[k]?.video)) {
             bookmark.resume={index,gap};
-            return run(false,false,'both');
+            return run(false,false);
         }
         return watch(target,{index,starts,note,gap});
     }
@@ -7416,8 +7416,6 @@ function nativeDeliveryMovies(f,settings) {
         throw Error('Missing or mismatched AV1 delivery. B is unchanged.');
     return {movie,original:read(f.original)};
 }
-class PictureStall extends Error {}
-
 // A paused or offscreen media element can stall on iOS even when the file
 // is complete. Independently decode the first sync sample from our writer.
 // Use the final file's index and bytes, never a frame left over from A.
@@ -7475,14 +7473,14 @@ async function openDeliveryPicture(file,signal,track,timeout) {
                 // Some devices advance readyState without firing loadeddata.
                 if (video.error) return video.onerror();
                 ready();
-                reject(new PictureStall('The player timed out opening the first picture. B is unchanged.'));
+                reject(Error('The player timed out opening the first picture. B is unchanged.'));
             },timeout);
             abort=()=>reject(signal.reason);
             signal.addEventListener('abort',abort,{once:true});
             video.src=url;
-            // Muted inline playback requests a frame on devices that ignore
-            // preload. If autoplay is denied, a normal preload can still pass.
-            video.play().then(ready,()=>{});
+            // A preload can read a picture without starting playback. Only
+            // a user action should start the deck.
+            video.load();
         });
     } finally {
         clearTimeout(timer);
@@ -7498,32 +7496,31 @@ async function openDeliveryPicture(file,signal,track,timeout) {
 
 async function verifyDeliveryPicture(file,signal,track,retrying) {
     if (!(file instanceof File) || !file.size) throw Error('Choose a nonempty output movie.');
+    check(signal);
+    if (track) {
+        if (file.size!==track.bytes || file.size>64*1024*1024)
+            throw Error('The recording size changed. B is unchanged.');
+        // Do not wait for an offscreen player, a playback permission or a
+        // second media clock. Read exactly the first frame of the actual file.
+        retrying('Checking the first frame without playback…');
+        if (globalThis.VideoDecoder && globalThis.EncodedVideoChunk && await decodeCopyStart(file,signal,track)) {
+            check(signal);
+            return file;
+        }
+    }
     try {
-        await openDeliveryPicture(file,signal,track,track?2000:15000);
+        await openDeliveryPicture(file,signal,track,track?2500:15000);
     } catch (error) {
         check(signal);
-        // Only our verified, size-limited MP4/MOV writer produces a File
-        // assembled from many sample buffers. Retry the identical bytes as
-        // one buffer and use that very File for playback, saving and analysis.
-        if (!track || file.size!==track.bytes || file.size>64*1024*1024) throw error;
-        const stalled=error instanceof PictureStall;
-        const direct=globalThis.VideoDecoder && globalThis.EncodedVideoChunk;
-        retrying(stalled && direct?'Decoding the first frame directly…':'Retrying playback of the verified copy…');
+        if (!track) throw error;
+        // A device without direct decode may need a single contiguous Blob
+        // for preload. The fallback remains paused and uses the same bytes.
+        retrying('Checking the saved picture in a single buffer…');
         const bytes=await file.arrayBuffer().catch(()=>null);
         check(signal);
         if (bytes?.byteLength!==file.size) throw Error('Could not reopen the recording. B is unchanged.');
         file=new File([bytes],file.name,{type:file.type,lastModified:file.lastModified});
-        // A real media error still needs a successful playback retry. A
-        // silent stall can instead be resolved by a real decoder output.
-        if (!(stalled && direct && await decodeCopyStart(file,signal,track))) {
-            check(signal);
-            try { await openDeliveryPicture(file,signal,track,6000); }
-            catch (retryError) {
-                check(signal);
-                if (stalled || !(retryError instanceof PictureStall) || !direct ||
-                    !await decodeCopyStart(file,signal,track)) throw retryError;
-            }
-        }
+        await openDeliveryPicture(file,signal,track,5000);
     }
     check(signal);
     return file;
@@ -8415,7 +8412,10 @@ function mountEncoderEditor(selectDeckFiles) {
     compare.classList.add('manual-analyze');
     const back=button('Back to bench'), handoff=node('p','record-handoff');
     back.id='record-return';
-    back.onclick=()=>dialog.close();
+    back.onclick=()=>{
+        dialog.close();
+        if (result) $('tab-report').click();
+    };
     handoff.id='record-handoff';
     handoff.setAttribute('role','status');
     // Only a new source or successful encode can arm this close. Saving a
@@ -8429,6 +8429,7 @@ function mountEncoderEditor(selectDeckFiles) {
         const automatic=$('auto-preview').checked && !hasLiveInput();
         const review=++reviewNumber;
         back.hidden=!automatic;
+        back.textContent='Back to bench';
         compare.hidden=automatic;
         quality.hidden=automatic || queueVmaf.checked || queueVmaf.disabled;
         handoff.hidden=false;
@@ -8449,7 +8450,13 @@ function mountEncoderEditor(selectDeckFiles) {
         source.disabled=true;
         const update=()=>{
             if (review!==reviewNumber || !dialog.open) return;
-            handoff.textContent=result?'Comparison ready in Report.':'Analysis stopped. '+$('status').textContent;
+            if (result) {
+                const [a,b]=result.sequences.map(rows=>rows.length);
+                const n=result.pairs.length;
+                handoff.textContent='Comparison ready in Report. '+n.toLocaleString('en-US')+
+                    ' preview pairs · Unpaired A '+(a-n)+' · B '+(b-n)+'.';
+                back.textContent='View report';
+            } else handoff.textContent='Analysis stopped. '+$('status').textContent;
         };
         const finish=()=>{
             document.removeEventListener('benchmeasured',update);

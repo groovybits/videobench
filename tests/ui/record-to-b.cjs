@@ -40,7 +40,10 @@ require('./local-player.cjs')(async(p,fixture)=>{
         throw Error(await q('record-handoff').textContent()+' '+e.message);
     });
     await evidence('done',q('encoder-view'));
+    assert.match(await q('record-handoff').textContent(),/preview pairs · Unpaired A/);
+    assert.equal(await q('play').getAttribute('aria-pressed'),'false');
     await q('record-return').click();
+    assert.equal(await q('tab-report').getAttribute('aria-selected'),'true');
     assert(await q('watch').isVisible());
     assert(await q('compare').isHidden());
     await q('deck-more').locator('summary').click();
