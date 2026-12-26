@@ -19,6 +19,14 @@ The [live roadmap](https://ensomnia.net/lab/roadmap/#next) tracks player work in
 - **1.0.10 · Choose the encoder.** See what this device or a worker can record, save and review. Check available software and hardware codecs before starting.
 - **1.0.11 · Compare experiments.** Set a delivery goal and review a proposed test. Compare size, quality and speed on the same material, then save the evidence in TapeDeck.
 
+### Mac recording bugs under test
+
+These items need a native Mac update. They are separate from the hosted player changes.
+
+- [ ] **Camera recording → VMAF.** Preserve every presentation timestamp when short intervals occur in an otherwise ordinary variable-rate take. Distinguish a genuine rate limit from conflicting full and limited range tags or missing color information. Verify the capture and encoder write compatible levels, transfer and matrix values with known black, gray and white patches. Never silently choose a range or mistake an unknown signal for a verified score.
+- [ ] **Record AV1 → B.** Show the original codec and the codec of any temporary playback copy. Warn when a target would add borders and prevent direct comparison. Reopen the saved AV1 original and verify both the playback and analysis paths after restarting.
+- [ ] **Find a saved tape.** Show the finished location and whether full-file scores were saved. Make recent local tapes easy to reopen or reveal in Finder. Verify save, quit, reopen, missing volumes and moved folders in the signed application. Clearing the list must leave the files untouched.
+
 ### FrameAlign for FFmpeg
 
 Prepare a standalone library and a small optional C filter. Verify timing, gaps, coverage, resource limits and parity on generated clips before proposing upstream integration. An upstream decision is independent of the player releases.
