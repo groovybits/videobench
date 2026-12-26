@@ -85,7 +85,7 @@ run(async (page, fixture) => {
         const offset=bytes.indexOf(matrix);
         assert(offset>0 && offset===bytes.lastIndexOf(matrix),'Expected one generated MOV display matrix');
         bytes.writeInt32BE(x*65536,offset+24);
-        const file=fixture('translated-'+x+'.mov');
+        const file=source+'-translated-'+x+'.mov';
         writeFileSync(file,bytes,{flag:'wx'});
         return file;
     }
@@ -124,6 +124,47 @@ run(async (page, fixture) => {
             finally { if (limited) VideoEncoder.isConfigSupported=supported; }
         },{settings:options,cancel,limited});
     }
+    function tagged(name,signal,...options) {
+        const file=fixture(name+'.mov');
+        ff('-f','lavfi','-i','testsrc2=s=640x360:r=30','-frames:v',String(count),
+            '-vf','setparams='+signal,'-c:v','libx264','-threads','2','-crf','16','-movflags','write_colr',...options,file);
+        return file;
+    }
+    const srgb='color_primaries=bt709:color_trc=iec61966-2-1:colorspace=bt709';
+    for (const [name,profile] of [['srgb',srgb],['p3','color_primaries=smpte432:color_trc=bt709:colorspace=bt709'],
+        ['sd','color_primaries=smpte170m:color_trc=smpte170m:colorspace=smpte170m']]) {
+        const original=tagged(name,'range=tv:'+profile);
+        const source=translated(transform(original,-90,name+'-rotated'),360);
+        const result=await encode(source);
+        assert(!result.error,name+' '+result.error);
+        const out=fixture(name+'-copy.mp4');
+        writeFileSync(out,Buffer.from(result.encoded,'base64'),{flag:'wx'});
+        const after=probe(out), before=probe(source);
+        assert.deepEqual(clock(after),clock(before));
+        assert.deepEqual([after.streams[0].width,after.streams[0].height],[360,640]);
+        assert.deepEqual(tags(after.streams[0]),tags(before.streams[0]));
+        assert.deepEqual(rawTags(out),tags(before.streams[0]));
+        console.log('PASS rotated AVC',name,'original tags and clock, worst plane MAE',checkPixels(source,out,-90,count));
+    }
+    const conflict=readFileSync(fixture('srgb.mov'));
+    const colr=conflict.indexOf('nclc');
+    assert(colr>0);
+    conflict.writeUInt16BE(1,colr+6);
+    const mismatch=fixture('conflicting.mov');
+    writeFileSync(mismatch,conflict,{flag:'wx'});
+    for(const invalid of [mismatch,tagged('full','range=pc:'+srgb),
+        tagged('repeated','range=tv:'+srgb,'-x264-params','repeat-headers=1'),
+        tagged('pq','range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc')]) {
+        const result=await encode(invalid);
+        assert.match(result.error,/color|profile|range/i);
+        assert(!result.encoded);
+    }
+    console.log('PASS refused conflicting AVC, inline parameter sets, full range and PQ');
+    const partial=tagged('partial','range=tv:color_primaries=bt709:colorspace=bt709');
+    const partialCopy=await encode(partial);
+    assert(!partialCopy.error,partialCopy.error);
+    assert(!Buffer.from(partialCopy.encoded,'base64').includes(Buffer.from('nclx')),
+        'Incomplete SDR metadata must not become an explicit BT.709 claim');
     async function verify(source, turn, size, hlg=false, codec=hlg?'hevc':'h264') {
         const before=probe(source), [original]=before.streams, expected=clock(before);
         assert.equal(original.side_data_list.find(d=>d.rotation!=null)?.rotation,turn);
@@ -204,8 +245,10 @@ run(async (page, fixture) => {
     assert.match((await encode(unknown)).error,/recording uses mp4v/);
     ff('-i',avc,'-map','0:v','-map','0:v','-c:v','copy',dual);
     assert.match((await encode(dual)).error,/2 video tracks/);
-    ff('-f','lavfi','-i','color=s=64x36:r=60:d=61','-c:v','libx264','-preset','ultrafast',long);
-    assert.match((await encode(long)).error,/3660 frames.*about 60 s/);
-    console.log('PASS actionable codec, video track count and 60 fps duration failures');
+    ff('-f','lavfi','-i','color=s=320x180:r=60:d=61','-c:v','libx264','-preset','ultrafast',long);
+    const prefix=await encode(transform(long,90,'portrait-minute'),{kbps:1500});
+    assert(!prefix.error,prefix.error);
+    assert.deepEqual(prefix.progress,[3600,3600]);
+    console.log('PASS actionable codec, video track count and 60 fps portrait recording limit');
     process.exitCode=0;
 });
