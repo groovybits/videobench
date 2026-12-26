@@ -152,19 +152,88 @@ run(async (page, fixture) => {
     conflict.writeUInt16BE(1,colr+6);
     const mismatch=fixture('conflicting.mov');
     writeFileSync(mismatch,conflict,{flag:'wx'});
-    for(const invalid of [mismatch,tagged('full','range=pc:'+srgb),
+    for(const invalid of [mismatch,
         tagged('repeated','range=tv:'+srgb,'-x264-params','repeat-headers=1'),
         tagged('pq','range=tv:color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc')]) {
         const result=await encode(invalid);
         assert.match(result.error,/color|profile|range/i);
         assert(!result.encoded);
     }
-    console.log('PASS refused conflicting AVC, inline parameter sets, full range and PQ');
+    console.log('PASS refused conflicting AVC, inline parameter sets and PQ');
     const partial=tagged('partial','range=tv:color_primaries=bt709:colorspace=bt709');
     const partialCopy=await encode(partial);
     assert(!partialCopy.error,partialCopy.error);
     assert(!Buffer.from(partialCopy.encoded,'base64').includes(Buffer.from('nclx')),
         'Incomplete SDR metadata must not become an explicit BT.709 claim');
+    // QuickTime nclc has no range bit. Author the container separately from
+    // the AVC VUI to cover cameras that only describe color in one place.
+    const names={1:'bt709',6:'smpte170m',13:'iec61966-2-1'};
+    const planeBytes=file=>ff('-noautorotate','-threads','2','-i',file,'-an',
+        '-fps_mode','passthrough','-c:v','rawvideo','-pix_fmt','+','-f','rawvideo','pipe:1');
+    function checkPlanes(source,output,full) {
+        // Decode without a pixel format conversion, including yuvj420p.
+        // Verify numeric conversion rather than trusting a changed range tag.
+        const a=planeBytes(source), b=planeBytes(output);
+        const area=360*480, stride=area*3/2;
+        assert.equal(a.length,count*stride);
+        assert.equal(b.length,a.length);
+        let worst=0;
+        for(let base=0;base<a.length;base+=stride) {
+            for(const [start,n] of [[0,area],[area,area/4],[area*5/4,area/4]]) {
+                let error=0, unchanged=0;
+                for(let i=base+start;i<base+start+n;++i) {
+                    const expected=!full?a[i]:start===0?16+Math.round(a[i]*219/255):
+                        128+Math.round((a[i]-128)*224/255);
+                    error+=Math.abs(b[i]-expected);
+                    unchanged+=Math.abs(b[i]-a[i]);
+                }
+                if(full) assert(error<unchanged/2,'A range relabel is not a sample conversion');
+                worst=Math.max(worst,error/n);
+            }
+        }
+        assert(worst<3,'Unexpected portrait Y/U/V plane MAE '+worst);
+        return worst.toFixed(2);
+    }
+    async function portraitSDR(name,outer,inner,expected,full=false) {
+        const mov=fixture(name+'.mov');
+        const signal=inner?['-vf','setparams=range='+(full?'pc':'tv')+
+            ':color_primaries='+inner[0]+':color_trc='+inner[1]+':colorspace='+inner[2]]:[];
+        ff('-f','lavfi','-i','testsrc2=s=360x480:r=30','-frames:v',String(count),
+            ...signal,'-c:v','libx264','-threads','2','-crf','16','-movflags','write_colr',mov);
+        const data=readFileSync(mov), pos=data.indexOf('nclc');
+        assert(pos>0 && pos===data.lastIndexOf('nclc') && data.readUInt32BE(pos-8)===18);
+        assert.equal(data.toString('ascii',pos-4,pos),'colr');
+        outer.forEach((v,i)=>data.writeUInt16BE(v,pos+4+2*i));
+        const source=fixture(name+'-camera.mov');
+        writeFileSync(source,data,{flag:'wx'});
+        const vui=inner?[full?'pc':'tv',...inner.map(v=>names[v])]:Array(4).fill(undefined);
+        assert.deepEqual(rawTags(source),vui,'Unexpected source AVC VUI for '+name);
+        const before=probe(source), result=await encode(source);
+        assert(!result.error,name+' '+result.error);
+        assert.deepEqual(result.progress,[count,count]);
+        const label=(full?'Full to limited SDR':'Original SDR')+' · '+expected.join('-');
+        assert(result.stages.some(stage=>stage.includes(label)),name+' stages '+result.stages);
+        const out=fixture(name+'-copy.mp4'), bytes=Buffer.from(result.encoded,'base64');
+        writeFileSync(out,bytes,{flag:'wx'});
+        const box=bytes.indexOf('nclx');
+        assert(box>0 && box===bytes.lastIndexOf('nclx'));
+        assert.deepEqual([4,6,8].map(i=>bytes.readUInt16BE(box+i)),expected);
+        assert.equal(bytes[box+10],0,'The output nclx must signal limited range');
+        const after=probe(out), [stream]=after.streams;
+        assert.deepEqual([stream.codec_name,stream.width,stream.height,stream.pix_fmt],['h264',360,480,'yuv420p']);
+        assert.deepEqual(clock(after),clock(before));
+        const outputTags=['tv',...expected.map(v=>names[v])];
+        assert.deepEqual(tags(stream),outputTags);
+        assert.deepEqual(rawTags(out),outputTags,'Check SPS independently of the container');
+        console.log('PASS 360×480',name,label,'clock and tags, worst plane MAE',checkPlanes(source,out,full));
+    }
+    await portraitSDR('nclc-116',[1,1,6],null,[1,1,6]);
+    await portraitSDR('nclc-616',[6,1,6],null,[6,1,6]);
+    await portraitSDR('partial-transfer',[1,2,6],[1,2,6],[1,2,6]);
+    await portraitSDR('partial-primaries',[2,1,6],null,[2,1,6]);
+    await portraitSDR('split-tags',[2,1,6],[1,2,6],[1,1,6]);
+    await portraitSDR('full-116',[1,1,6],[1,1,6],[1,1,6],true);
+    await portraitSDR('full-srgb',[1,13,1],[1,13,1],[1,13,1],true);
     async function verify(source, turn, size, hlg=false, codec=hlg?'hevc':'h264') {
         const before=probe(source), [original]=before.streams, expected=clock(before);
         assert.equal(original.side_data_list.find(d=>d.rotation!=null)?.rotation,turn);

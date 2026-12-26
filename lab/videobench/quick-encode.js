@@ -1,6 +1,6 @@
 // Local H.264 export from recordings or rendered review pictures. No URL
 // or server. Keep the presentation clock even when frames vary.
-import {readTrack} from './engine/avc-clock.js?v=beta10';
+import {readTrack,paint} from './engine/avc-clock.js?v=beta10';
 
 const MiB = 1024 * 1024;
 const cap = 64 * MiB;
@@ -207,13 +207,15 @@ function pictureHeaders(avcc,{hlg,range709,sdrTags},decodeOnly=false) {
         check(length>0 && length<=4096 && pos+length<=avcc.length,message);
         const sps=avcc.subarray(pos,pos+length);
         pos+=length;
-        const {bytes,absent,start,end}=avcSignal(sps);
+        const {bytes,absent,start,end,full,tags:sourceTags}=avcSignal(sps);
         const bits=bytes.map(binary).join('').replace(/0+$/,'');
-        check(end<bits.length,message);
+        check(end<bits.length && (!decodeOnly || full!==undefined),message);
         // video_signal_type_present, unspecified format, limited range, color description
         const signal=range709===null ? '110100' : '110101'+tags.map(binary).join('');
         const vui=absent ? '100'+signal+'000000' : signal;
-        const updated=decodeOnly ? bits.slice(0,end-24)+binary(2).repeat(3)+bits.slice(end) :
+        // For raw decode only, clear the range bit and neutralize existing
+        // descriptions without adding fields or touching VUI timing.
+        const updated=decodeOnly ? bits.slice(0,start+4)+'0'+(sourceTags?'1'+binary(2).repeat(3):'0')+bits.slice(end) :
             bits.slice(0,start)+vui+bits.slice(end);
         const nal=[sps[0]];
         for(let j=0;j<updated.length;j+=8) {
@@ -454,8 +456,8 @@ function recordingPrefix(times,hz,duration) {
     return {ticks,count,trim};
 }
 
-async function videoClock(file, rows, signal) {
-    const {mdhd,table,range709} = await videoInfo(file, signal);
+async function videoClock(file, rows, signal, rendered=false) {
+    const {mdhd,table,range709=null} = await videoInfo(file, signal, rendered);
     const wide = mdhd.getUint8(0) === 1;
     const hz = mdhd.getUint32(wide ? 20 : 12);
     const duration = wide ? Number(mdhd.getBigUint64(24)) : mdhd.getUint32(16);
@@ -686,21 +688,25 @@ const colorHelp='This recording uses conflicting or unsupported color tags. Expo
 // Validate the container and AVC signal together before making a temporary
 // decoder view. The raw YUV decoder does no range, matrix or transfer
 // conversion. Keep the original tags separately for the encoder and muxer.
-async function phoneSDR(file,count,signal) {
+async function phoneSDR(file,count,signal,heartbeat) {
     const {table,moov,moovOffset,ranges}=await videoInfo(file,signal,true);
     const entry=single(single(table,'stsd'),'avc1',8);
-    check(!['mdcv','clli','dvcC','dvvC'].some(name=>boxes(entry,name,78).length),colorHelp);
+    check(!['mdcv','clli','dvcC','dvvC','dvwC','sinf'].some(name=>boxes(entry,name,78).length),colorHelp);
     const colors=boxes(entry,'colr',78), c=colors[0];
     check(!colors.length || colors.length===1 && (
         c.byteLength===10 && c.getUint32(0)===0x6e636c63 ||
-        c.byteLength===11 && c.getUint32(0)===0x6e636c78 && c.getUint8(10)===0),colorHelp);
+        c.byteLength===11 && c.getUint32(0)===0x6e636c78 && !(c.getUint8(10)&127)),colorHelp);
     const config=single(entry,'avcC',78);
     const a=new Uint8Array(config.buffer,config.byteOffset,config.byteLength);
     const length=a[6]*256+a[7];
     check(a.length<=65536 && a[0]===1 && (a[4]&3)===3 && (a[5]&31)===1 &&
         length>0 && length<=4096 && length+8<a.length,colorHelp);
     const sps=avcSignal(a.subarray(8,length+8));
-    check(!sps.full && (sps.full===0 || c?.byteLength===11),colorHelp);
+    // QuickTime nclc has no range bit. If neither header supplies a
+    // range, AVC infers video_full_range_flag = 0. Explicit flags must agree.
+    const range=c?.byteLength===11 ? c.getUint8(10)>>7 : undefined;
+    check(range===undefined || sps.full===undefined || range===sps.full,colorHelp);
+    const full=range??sps.full??0;
     const tags=[4,6,8].map((offset,i)=>{
         const outer=c?.getUint16(offset)??2, inner=sps.tags?.[i]??2;
         check(outer===2 || inner===2 || outer===inner,colorHelp);
@@ -709,35 +715,54 @@ async function phoneSDR(file,count,signal) {
     const colorSpace={primaries:({1:'bt709',5:'bt470bg',6:'smpte170m',12:'smpte432'})[tags[0]],
         transfer:({1:'bt709',6:'smpte170m',13:'iec61966-2-1'})[tags[1]],
         matrix:({1:'bt709',5:'bt470bg',6:'smpte170m'})[tags[2]],fullRange:false};
-    check(colorSpace.primaries && colorSpace.transfer && colorSpace.matrix && tags.some(v=>v!==1),colorHelp);
+    // Keep code 2 (unspecified) in the output SPS and nclx wherever both
+    // sources omit a component. Never replace a missing component with 709.
+    check(tags.some(v=>v!==2) && [colorSpace.primaries,colorSpace.transfer,colorSpace.matrix]
+        .every((value,i)=>value || tags[i]===2),colorHelp);
 
     // avc1 must keep parameter sets in the sample description. Refuse any
     // in-band replacement that could change the verified colors mid-clip.
     const samples=[], chunks=[];
     collectChunks(table,count,chunks,true,samples);
     check(chunks.every(({start,end})=>ranges.some(r=>start>=r.start && end<=r.end)),badClock);
+    // Chunks are ordered and non-overlapping. Reuse a bounded read window
+    // instead of making a separate file request for each phone frame.
+    let windowStart, buffer;
     for(const {start,end} of samples) {
         signal.throwIfAborted();
         check(end-start<=4*MiB,colorHelp);
-        const data=new DataView(await file.slice(start,end).arrayBuffer());
-        for(let i=0,n=0;i<data.byteLength;n++) {
-            const size=data.getUint32(i);
-            check(n<4096 && size>0 && size<=data.byteLength-i-4 &&
-                [1,5,6,9,12].includes(data.getUint8(i+4)&31),colorHelp);
-            i+=4+size;
+        if(!buffer || end>windowStart+buffer.byteLength) {
+            windowStart=start;
+            buffer=await file.slice(start,start+4*MiB).arrayBuffer();
+            signal.throwIfAborted();
+            heartbeat(true);
         }
+        checkCameraSample(new DataView(buffer,start-windowStart,end-start));
     }
-    // Mark only the three checked descriptions unspecified in a private
-    // copy of moov. Preserve range flags, packet bytes, offsets and timing.
-    if(c) for(const offset of [4,6,8]) c.setUint16(offset,2);
-    if(sps.tags) {
+    // The worker copies planar bytes without scaling their range. Neutralize
+    // the checked headers on a private view only. Keep all offsets identical.
+    if(c) {
+        for(const offset of [4,6,8]) c.setUint16(offset,2);
+        if(range!==undefined) c.setUint8(10,0);
+    }
+    if(sps.tags || sps.full) {
         const updated=pictureHeaders(a,{},true);
         check(updated.length===a.length,colorHelp);
         a.set(updated);
     }
     const input=new File([file.slice(0,moovOffset),moov,file.slice(moovOffset+moov.byteLength)],
         file.name,{type:file.type});
-    return {input,tags,colorSpace};
+    if(!full) return {input,tags,colorSpace};
+    // Map full-range AVC to limited I420 exactly once before submitting it
+    // to the encoder. Preserve neutral chroma, primaries, transfer and matrix.
+    const y=Uint8Array.from({length:256},(_,v)=>16+Math.round(v*219/255));
+    const uv=Uint8Array.from({length:256},(_,v)=>128+Math.round((v-128)*224/255));
+    function toLimited(bytes,area) {
+        check(bytes.length===area*3/2,colorHelp);
+        for(let i=0;i<area;i++) bytes[i]=y[bytes[i]];
+        for(let i=area;i<bytes.length;i++) bytes[i]=uv[bytes[i]];
+    }
+    return {input,tags,colorSpace,toLimited};
 }
 
 function readPicture(worker,request,onScan) {
@@ -1157,6 +1182,60 @@ async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile)
         ' fps.'+(profile==='auto'?' Try a smaller size or a lower bitrate.':' Try Automatic profile or use FFmpeg.'));
 }
 
+// For an SDR camera file with inconsistent color descriptions, let the platform
+// interpret the coded pictures and render to sRGB. This route is for making a
+// viewing copy only. It never feeds the scoring decoder or rewrites the source.
+async function cameraDisplay(file,signal) {
+    const {moov,moovOffset,table,track,codec}=await videoInfo(file,signal,true);
+    check(codec==='avc1' && globalThis.VideoDecoder && globalThis.EncodedVideoChunk,colorHelp);
+    const entry=single(single(table,'stsd'),codec,8);
+    const width=entry.getUint16(24), height=entry.getUint16(26);
+    const aspect=boxes(entry,'pasp',78);
+    check(dimensions(width,height) && aspect.length<=1 &&
+        (!aspect.length || (aspect[0].byteLength===8 && aspect[0].getUint32(0)>0 &&
+            aspect[0].getUint32(0)===aspect[0].getUint32(4))) &&
+        !['mdcv','clli','dvcC','dvvC','sinf'].some(name=>boxes(entry,name,78).length),colorHelp);
+    const clearSDR=([p,t,m])=>[1,2,5,6,12].includes(p) && [1,2,4,5,6,13].includes(t) && [1,2,5,6].includes(m);
+    const colors=boxes(entry,'colr',78);
+    check(colors.length<=1,colorHelp);
+    for (const c of colors) {
+        check((c.byteLength===10 && c.getUint32(0)===0x6e636c63) ||
+            (c.byteLength===11 && c.getUint32(0)===0x6e636c78 && !(c.getUint8(10)&127)),colorHelp);
+        const tags=[4,6,8].map(i=>c.getUint16(i));
+        check(clearSDR(tags),'MOV color tags '+tags.join('-')+' cannot be safely converted to SDR. Both decks are unchanged.');
+    }
+    // The shared sample reader handles pure rotations. iPhone also shifts
+    // the rotated raster back to (0,0). Accept only that exact translation.
+    const tkhd=single(track,'tkhd'), pos=tkhd.getUint8(0)?52:40;
+    const x=tkhd.getInt32(pos+24),y=tkhd.getInt32(pos+28);
+    let movie=file;
+    if (x || y) {
+        const corner=(i,j)=>Math.max(0,-tkhd.getInt32(pos+i)*width)+Math.max(0,-tkhd.getInt32(pos+j)*height);
+        check(x===corner(0,12) && y===corner(4,16),badClock);
+        tkhd.setInt32(pos+24,0);
+        tkhd.setInt32(pos+28,0);
+        movie=new File([file.slice(0,moovOffset),moov,file.slice(moovOffset+moov.byteLength)],'camera.mov');
+    }
+    const result=await readTrack(movie,signal);
+    const a=result.config.description, length=a[6]*256+a[7];
+    check((a[5]&31)===1 && length>0 && length<=4096 && length+8<a.length && (a[4]&3)===3,colorHelp);
+    const {tags}=avcSignal(a.subarray(8,length+8));
+    if (tags) check(clearSDR(tags),'H.264 color tags '+tags.join('-')+' cannot be safely converted to SDR. Both decks are unchanged.');
+    check((await VideoDecoder.isConfigSupported(result.config)).supported,'This device cannot decode the H.264 camera profile. Both decks are unchanged.');
+    return result;
+}
+
+function checkCameraSample(data) {
+    const bytes=data instanceof DataView ? data : new DataView(data);
+    for(let i=0,n=0;i<bytes.byteLength;n++) {
+        check(i+4<bytes.byteLength,colorHelp);
+        const size=bytes.getUint32(i);
+        check(n<4096 && size>0 && size<=bytes.byteLength-i-4 &&
+            [1,5,6,9,12].includes(bytes.getUint8(i+4)&0x9f),colorHelp);
+        i+=4+size;
+    }
+}
+
 class ColorMismatch extends RangeError {}
 function verifyColor(color, range709) {
     if (!color) return;
@@ -1178,6 +1257,10 @@ export async function encodeBrowser(file, settings, signal, onProgress = () => {
         return await encodeAttempt(file,settings,signal,onProgress,onStage,false);
     } catch (error) {
         signal?.throwIfAborted();
+        if (error instanceof UnsupportedColor && settings.displayFallback && !settings.transport && !settings.deviceTake) {
+            onStage('decoding','Checking camera colors for an SDR copy on this device…');
+            return encodeAttempt(file,settings,signal,onProgress,onStage,false,null,true);
+        }
         if (!(error instanceof ColorMismatch)) throw error;
         // Some browser decoders return sRGB/full range for a limited BT.709
         // movie. Discard that attempt and decode the original planes once.
@@ -1343,7 +1426,7 @@ export async function checkRecordingEncoder(input,variants,signal) {
 }
 
 async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,container='mp4',profile='auto',
-    onVerified,copyAudio=true,onAudio,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review) {
+    onVerified,copyAudio=true,onAudio,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review, rendered=false) {
     signal?.throwIfAborted();
     checkRecordingSource(file,deviceTake,review);
     check(Number.isInteger(kbps) && kbps >= 1 && kbps <= 20000, 'Choose a whole bitrate from 1 to 20,000 kb/s.');
@@ -1385,7 +1468,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         let clock, picture, w, h, audio, sdr;
         onStage('timing');
         const auto=!sourceSize && width==null && height==null;
-        const track=review || transport || originalPlanes ? null :
+        const track=rendered ? await wait(()=>cameraDisplay(file,job)) : review || transport || originalPlanes ? null :
             await nativeRecording(file,deviceTake,copyAudio,job,wait);
         const {rows,config}=track || {};
         if (review) {
@@ -1416,11 +1499,12 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             catch(error) {
                 job.throwIfAborted();
                 if (transport) throw error;
-                const failure=Error(codecs.get(clock.codec)+' ('+clock.codec+') · '+error.message);
+                const reason=codecs.get(clock.codec)+' ('+clock.codec+') · '+error.message;
+                const failure=error instanceof UnsupportedColor?new UnsupportedColor(reason):Error(reason);
                 if (!(error instanceof UnsupportedColor) || originalPlanes || clock.codec!=='avc1') throw failure;
                 worker.terminate();
                 onStage('decoding','Checking the original SDR color profile');
-                try { sdr=await wait(()=>phoneSDR(file,clock.trim?.sourceFrames??clock.count,job)); }
+                try { sdr=await wait(()=>phoneSDR(file,clock.trim?.sourceFrames??clock.count,job,heartbeat)); }
                 catch { job.throwIfAborted(); throw failure; }
                 clock.sdrTags=sdr.tags;
                 worker=startWorker();
@@ -1436,7 +1520,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         } else {
             w=config.codedWidth;
             h=config.codedHeight;
-            clock=await wait(()=>nativeClock(file,track,job));
+            if (rendered && track.turn%2) [w,h]=[h,w];
+            clock=await wait(()=>rendered?videoClock(file,rows,job,true):nativeClock(file,track,job));
         }
         // The worker returns upright pictures. Source keeps the displayed raster
         // exactly, even when Auto would shrink it to fit this device.
@@ -1448,15 +1533,15 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         const {order, deltas, hz, range709} = clock;
         const count=worker ? clock.count : order.length;
         // This is only a compressor hint. The muxer uses every original interval.
-        const colorProfile=sdr ? 'Original SDR · '+sdr.tags.join('-') : picture?.hlg ? '8-bit HLG base layer' :
+        const colorProfile=rendered?'Device-rendered SDR':sdr ? (sdr.toLimited?'Full to limited SDR · ':'Original SDR · ')+sdr.tags.join('-') : picture?.hlg ? '8-bit HLG base layer' :
             picture?.assumed ? 'Assumed limited BT.709' : 'BT.709';
-        onStage('preparing',picture ? width+' × '+height+' · '+colorProfile : '');
+        onStage('preparing',picture || rendered ? width+' × '+height+' · '+colorProfile : '');
         const settings=await encoderSettings(width,height,kbps*1000,compressorRate(clock),auto,wait,profile);
         const smaller=width!==settings.width || height!==settings.height;
         const realtime=settings.latencyMode==='realtime';
         ({width,height}=settings);
         if (smaller || realtime) onStage('preparing',width+' × '+height+(smaller?' · Auto fit':'')+
-            (realtime?' · Low latency':'')+(picture?' · '+colorProfile:''));
+            (realtime?' · Low latency':'')+(picture || rendered?' · '+colorProfile:''));
         const samples = [], keys = [];
         let description, size = 0, decoded = 0, lastKey = -Infinity, color;
         onProgress(0, count);
@@ -1467,7 +1552,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 if (job.aborted) return;
                 try {
                     const index = samples.length, expected = order[index];
-                    check(chunk.timestamp === (review ? expected?.encoderUs : expected?.us) && (index || chunk.type === 'key'),
+                    check(chunk.timestamp === (review || rendered ? expected?.encoderUs : expected?.us) && (index || chunk.type === 'key'),
                         'The browser encoder dropped or reordered a frame. No file was saved.');
                     const cfg = metadata?.decoderConfig;
                     if (cfg) {
@@ -1533,7 +1618,10 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 check(decoded<count && picture.width===w && picture.height===h && picture.hlg===clock.hlg &&
                     Number.isSafeInteger(us) && us<clock.ticks && (decoded ? us>order.at(-1).us : us===0),badClock);
                 // Leave unspecified SDR color tags unset in the copy too.
-                if(sdr) check(picture.assumed && !picture.hlg,colorHelp);
+                if(sdr) {
+                    check(picture.assumed && !picture.hlg,colorHelp);
+                    sdr.toLimited?.(bytes,w*h);
+                }
                 else if(picture.assumed) clock.range709=null;
                 if(decoded) deltas.push(us-order.at(-1).us);
                 order.push({us});
@@ -1544,20 +1632,33 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             }
             deltas.push(clock.ticks-order.at(-1).us);
         } else {
+            const surface=rendered ? document.createElement('canvas') : null;
+            if (surface) {surface.width=width;surface.height=height;}
+            const ctx=surface?.getContext('2d',{alpha:false,colorSpace:'srgb'});
+            if (rendered) check(ctx,'This device could not render the camera picture.');
+            const {codedWidth:sourceW,codedHeight:sourceH}=config;
             decoder = new VideoDecoder({
                 error:stop,
                 output(frame) {
                     try {
                         if (job.aborted || clock.skip?.delete(frame.timestamp)) return;
-                        check(frame.timestamp === order[decoded]?.us && frame.displayWidth === w && frame.displayHeight === h &&
-                            frame.visibleRect?.width === w && frame.visibleRect.height === h &&
-                            frame.codedWidth <= Math.ceil(w / 16) * 16 && frame.codedHeight <= Math.ceil(h / 16) * 16,
+                        check(frame.timestamp === order[decoded]?.us && frame.displayWidth === sourceW && frame.displayHeight === sourceH &&
+                            frame.visibleRect?.width === sourceW && frame.visibleRect.height === sourceH &&
+                            frame.codedWidth <= Math.ceil(sourceW / 16) * 16 && frame.codedHeight <= Math.ceil(sourceH / 16) * 16,
                             'The decoded dimensions or timestamps changed.');
-                        verifyColor(frame.colorSpace, range709);
+                        if (rendered) check(!['pq','hlg'].includes(frame.colorSpace?.transfer),colorHelp);
+                        else verifyColor(frame.colorSpace, range709);
                         const tag = JSON.stringify(frame.colorSpace);
                         check(!decoded || color === tag, 'The source color format changed mid-clip.');
                         color = tag;
-                        submit(frame);
+                        if (!rendered) { submit(frame); return; }
+                        paint(ctx,frame,track.turn);
+                        const output=new VideoFrame(surface,{timestamp:frame.timestamp});
+                        try {
+                            check(Math.abs(output.timestamp-frame.timestamp)<=1,badClock);
+                            order[decoded].encoderUs=output.timestamp;
+                            submit(output);
+                        } finally { output.close(); }
                     } catch (error) { stop(error); }
                     finally { frame.close(); }
                 }
@@ -1572,6 +1673,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 const {offset, size, us, key} = rows[i];
                 const data = await wait(() => file.slice(offset, offset + size).arrayBuffer());
                 check(data.byteLength === size, 'The source file changed. Please reopen it.');
+                if (rendered) checkCameraSample(data);
                 decoder.decode(new EncodedVideoChunk({timestamp:us, type:key ? 'key' : 'delta', data}));
             }
             await wait(() => decoder.flush());
@@ -1658,7 +1760,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             ...(info.hasAudio?{audioHz:info.audioHz,channels:info.channels,audioPackets:info.audioPackets,
                 audioStartMs:info.audioStartMs,audioEndMs:info.audioEndMs}:{}),
             frames:verify.rows.length,bytes:output.size,...(gop===undefined?{}:{maxGop})});
-        onAudio?.({status,message:detail??audioNotes[status]});
+        onAudio?.({status,message:(rendered?'Camera colors rendered by this device. The copy may differ from A. ':'')+
+            (detail??audioNotes[status])});
         return output;
     } finally {
         clearTimeout(timer);
