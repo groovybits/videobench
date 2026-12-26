@@ -21,7 +21,13 @@ These shortcuts open the web player. Keep your original files and use the same b
 
 [App Store status and official link when available](https://ensomnia.net/lab/#apple-store). Public release of **1.0.0 (51)** is pending. After release, the same mobile app is also intended for Apple silicon Macs running macOS 15 or later. For desktop features, [install the Mac disk image](#install-videobench-on-a-mac).
 
-Invited testers on iOS or iPadOS 18 or later can install TestFlight, open their invitation and choose **Accept → Install**. In TestFlight, check for **Perception Studio 1.1.0 (52)**. [Try a phone recording](desktop/ios/README.md#compare-a-recording).
+Invited testers on iOS or iPadOS 18 or later can install TestFlight, open their invitation and choose **Accept → Install**. In TestFlight, check for **Perception Studio 1.2.0 (53)**. [Try a phone recording](desktop/ios/README.md#compare-a-recording).
+
+## Test the Mac app with TestFlight
+
+On macOS 15 or later, invited internal testers can open **TestFlight → Perception Studio → Install** or **Update**. Look for **1.2.0 (53)**. The beta has its own tape library. Keep your originals and the [full desktop app](#install-videobench-on-a-mac) for live tuners and native FFmpeg jobs.
+
+Try a short MOV or MP4 with mono or stereo AAC-LC audio. Record A to B, save both decks in **TapeDeck** and quit. Reopen the tape and check **Audio** for readings from both decks before pressing Play. In **Report**, try **Save CSV** and check the saved file. [Troubleshoot audio](SUPPORT.md#mac-beta-audio).
 
 ## Install VideoBench on a Mac
 
