@@ -30,7 +30,7 @@ On-device writing requires Foundation Models, iOS or iPadOS 26 or later and an a
 
 Load clips on A and B, tap **Analyze** and choose **Save CSV** in the report. This shares the matched sample measurements without attaching either clip. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep working in the app.
 
-Choose **Save MP4** after a supported encode to share the actual video. The share sheet also accepts the player’s annotated MP4 copies and JSON exports for settings, ratings, reviews, VMAF and TapeDeck. A review may contain your notes. `Tape.json` can include file fingerprints and measurements. Keep the original recordings separately. The app removes its temporary export when you finish or cancel sharing. Use the web player for other download formats.
+Choose **Save MP4** or **Save MOV** after a supported encode to share the video. If the first picture fails to open and REC offers a save button, save the copy before closing REC and check playback in another player. The share sheet also accepts the player’s annotated MP4 copies and JSON exports for settings, ratings, reviews, VMAF and TapeDeck. A review may contain your notes. `Tape.json` can include file fingerprints and measurements. Keep the original recordings separately. The app removes its temporary export when you finish or cancel sharing. Use the web player for other download formats.
 
 ## Opening a saved tape
 
