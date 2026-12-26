@@ -7650,6 +7650,24 @@ function deliveryArgs(v, describe=false) {
     if (x265) args.push("-hls_fmp4_init_filename","output-init.mp4");
     args.push("-hls_segment_filename",x265 ? "output-%05d.m4s" : "output-%05d.ts");
   }
+  // Keep these last. Archived settings can be shown for correction only if
+  // every other check passed, including TS mux headroom at the requested rate.
+  if ((hls || f === "ts") && a === "aac" && s.channels === 1) {
+    // FFmpeg limits mono AAC to 6144 bits per 1024 samples, even on success.
+    const limit = Math.floor(6 * s.audioHz / 1000);
+    if (s.audioRate > limit) {
+      const error = new Error("For mono AAC at " + s.audioHz + " Hz, choose " + limit + " kb/s or less.");
+      error.code = "mono-aac-rate";
+      throw error;
+    }
+  }
+  // Full-range samples in ProRes MOV can reopen as limited range.
+  // MXF carries the range flag separately.
+  if (pro && f === "mov" && s.range === "full") {
+    const error = new Error("For ProRes in MOV, choose Limited under Output range. Full range can be read as limited.");
+    error.code = "prores-mov-range";
+    throw error;
+  }
   args.push("-f",allowed.muxer,hls ? "output.m3u8" : "output." + f);
   return args;
 }
@@ -7885,8 +7903,35 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B')
 // The delivery editor and the Mac runner both use the same, typed FFmpeg plan.
 // Arbitrary edits to the displayed command never cross the native bridge.
 function mountBroadcastEncoder({node,button,field,select,number,container,output,getSource,run,done,showPlan,checkPlan,refresh,guideTarget}) {
-    const route=node('p','delivery-route',desktop?'Record to B for comparison or save the full output to a folder.':
-        'Record H.264 in MP4 or MOV at source timing. Use FFmpeg for other codecs, frame rates or audio conversion.');
+    const route=node('p','delivery-route');
+    route.id='delivery-reopen';
+    route.setAttribute('role','status');
+    // Describe this editor's output, independently of the Mac review copy.
+    function reopenHint(plan) {
+        if (edited) return 'Select Restore command to see how to reopen the planned output.';
+        if (!plan) return 'Correct the settings below to see how to reopen your output.';
+        if (plan.container==='hls') {
+            if (plan.codec==='h264') return 'Keep output.m3u8 with its .ts segments. Load a URL requires fMP4 for HLS. '+
+                'Inspect one local segment up to 256 MiB in MPEG-TS using Scan A or Scan B on an empty deck.';
+            const [videoWidth,videoHeight]=plan.size.split('x').map(Number);
+            const outside=plan.size!=='source' && !validSize({videoWidth,videoHeight},true);
+            return 'Load a URL samples one 1–4 s fMP4 segment. Use public HTTPS, CORS and one origin for the init file and segments. '+
+                'HEVC support required. Preview limit 1080p, 20 MiB.'+
+                (outside?' '+videoWidth+'×'+videoHeight+' exceeds the preview limit. Try '+(videoHeight>videoWidth?'1080×1920':'1920×1080')+'.':'')+
+                (+plan.segment>4?' A '+plan.segment+' s target may leave no eligible segment. Try 2 s.':'');
+        }
+        if (plan.container==='ts') return 'Inspect output.ts up to 256 MiB in MPEG-TS using Scan A or Scan B on an empty deck. '+
+            'Keep the TS for program and PID details.';
+        if (plan.container==='webm') return desktop?
+            'Use Encode to folder for WebM. Choose H.264 MP4 to record directly to B.':
+            'Use FFmpeg to create output.webm. Select Load finished file into B if your browser supports WebM playback.';
+        if (plan.container==='mxf') return 'Use a compatible player for output.mxf. This editor cannot send MXF directly to B. '+
+            'Make a separate H.264 MP4 for B.';
+        if (plan.container==='mov' && plan.codec==='prores') return 'Open the MOV on a deck and select Stream info to inspect its headers. '+
+            'Playback requires ProRes support.';
+        return desktop?'Record to B for comparison or save the full output to a folder.':
+            'Record H.264 in MP4 or MOV at source timing. Use FFmpeg for other codecs, frame rates or audio conversion.';
+    }
     const fields=node('div','delivery-fields'), profiles=node('div','delivery-top');
     const browserAVC=desktop?{}:{fps:'source',bframes:'0'};
     const presets=[
@@ -7910,6 +7955,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     ];
     const choose=select(profiles,'Delivery preset',presets.map(([text],i)=>[String(i),text]));
     choose.id='delivery-preset';
+    choose.setAttribute('aria-describedby',route.id);
     // No selected preset until an explicit choice. Selecting the first one
     // must dispatch change too, even on a fresh tape.
     const placeholder=new Option('Choose a preset…','');
@@ -8218,6 +8264,10 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         return {state:'ready',text:'FFmpeg reports '+[...names].join(', ')+'. Input decoding is checked during recording.'};
     }
     probe.onclick=checkMac;
+    function correctionField(error) {
+        if (error.code==='mono-aac-rate') return controls.audioRate;
+        if (error.code==='prores-mov-range') return controls.range;
+    }
     function build(changed) {
         done.hidden=true;
         const fmt=wrapper.value;
@@ -8230,6 +8280,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (pro && changed===pixel) profile.value=pixel.value==='yuv444p10le'?'4444':'standard';
         restrict(controls.audioHz,(fmt==='mxf' || sound.value==='opus')?['48000']:['ac3','mp2'].includes(sound.value)?['48000','44100']:['48000','44100','96000']);
         restrict(controls.channels,sound.value==='mp2'?['2','1']:['2','1','6']);
+        // An older draft may already select Full. Keep it visible for correction.
+        for (const option of controls.range.options)
+            if (option.value==='full') option.disabled=pro && fmt==='mov';
         restrict(controls.tune,[...controls.tune.options].map(o=>o.value).filter(v=>c!=='hevc' || v!=='film'));
         restrict(controls.scan,['h264','mpeg2','prores'].includes(c)?['progressive','deinterlace','tff','bff']:['progressive','deinterlace']);
         restrict(mode,c==='mpeg2'?['vbr','cbr']:modern?['vbr','crf']:['vbr','cbr','crf']);
@@ -8264,9 +8317,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         visible(fmt==='ts' && sound.value!=='none','audioPid');
         refreshSearch();
         const data={};
+        let correction;
         edited=false;
         feedback.textContent='';
         active=null;
+        controls.audioRate.removeAttribute('aria-invalid');
+        controls.range.removeAttribute('aria-invalid');
         try {
             for (const [key,input] of Object.entries(controls)) {
                 if (input.parentElement.hidden || input.closest('details').hidden) continue;
@@ -8296,8 +8352,15 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             command.value='';
             message.dataset.state='error';
             message.textContent=e.message;
+            const field=correctionField(e);
+            if (field) {
+                field.closest('details').open=true;
+                field.setAttribute('aria-invalid','true');
+                correction=data;
+            }
         }
         sync();
+        return correction;
     }
     // Updating the form is a separate action. Never record an approximation
     // or upload a clip when a requested format is unavailable on this deck.
@@ -8359,6 +8422,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     }
     function sync() {
         dock.hidden=output.hidden;
+        const hint=reopenHint(active);
+        if (route.textContent!==hint) route.textContent=hint;
         checkTake(!desktop && deviceTakes.has(localFiles.a) && localFiles.a.type==='video/mp4'?localFiles.a:null);
         reviewOption.hidden=!!desktop || active?.container!=='ts' || !!deliveryToBReason(active);
         reviewTS.disabled=edited;
@@ -8526,7 +8591,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             if (draft.version!==1 || !Number.isInteger(preset) || !presets[preset] ||
                 Object.keys(draft).length!==3 || Object.values(values).some(v=>typeof v!=='string'))
                 throw Error();
-            deliveryArgs(values);
+            let warning;
+            try { deliveryArgs(values); }
+            catch (e) {
+                if (!correctionField(e)) throw e;
+                warning=e.message;
+            }
             choose.selectedIndex=preset;
             const data={...defaults,...values};
             if (![...size.options].some(o=>o.value===data.size)) {
@@ -8534,11 +8604,14 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 data.size='custom';
             }
             for (const [key,input] of Object.entries(controls)) input.value=data[key];
-            build();
-            if (!active || Object.keys(values).length!==Object.keys(active).length ||
-                Object.entries(active).some(([k,v])=>v!==values[k])) throw Error();
+            // A draft awaiting correction must round-trip without becoming
+            // an active command, a new snapshot or an executable native job.
+            const correction=build();
+            const restored=warning?correction:active;
+            if (!restored || Object.keys(values).length!==Object.keys(restored).length ||
+                Object.entries(restored).some(([k,v])=>v!==values[k])) throw Error();
             visited=remember.checked=true;
-            return 'Delivery settings restored in Record → Advanced settings. Review before encoding.';
+            return 'Delivery settings restored in Record → Advanced settings. '+(warning || 'Review before encoding.');
         } catch {
             resetFields();
             return 'Delivery settings could not be restored. Check the preset before encoding.';

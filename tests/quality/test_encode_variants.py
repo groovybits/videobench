@@ -176,7 +176,8 @@ class Variants(unittest.TestCase):
         self.assertIn('fps=fps=30000/1001:round=near', checks['Timing']['resolved'])
         self.assertIn('30 frames', checks['Timing']['observed'])
         self.assertEqual(checks['Audio']['resolved'], '-c:a aac -b:a 128k')
-        self.assertIn('AAC, ', checks['Audio']['observed'])
+        self.assertIn('AAC, 44100 Hz, mono, ', checks['Audio']['observed'])
+        self.assertNotIn('source', checks['Audio']['observed'])
         self.assertGreater(converted['measured_audio_kbps'], 0)
         self.assertLessEqual(converted['audio_duration_us'], 1000000)
         spec = AVC['variant']('22:fast:48:0:libx264:yuv420p:128x80:30000/1001:128')
@@ -187,6 +188,35 @@ class Variants(unittest.TestCase):
         rejected = self.root / 'missing-audio'
         self.invoke(out/scaled['file'], rejected, '--variant', '20:fast', '--variant', '20:fast:::::::128')
         self.assertFalse(rejected.exists())
+
+    def test_aac_receipt_reports_resampling_and_replays_old_manifests(self):
+        source = self.root / 'high-rate.mov'
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-n', '-f', 'lavfi', '-i',
+                        'testsrc2=size=96x64:rate=25:duration=0.4', '-f', 'lavfi', '-i',
+                        'sine=frequency=997:sample_rate=192000:duration=0.4', '-ac', '2',
+                        '-c:a', 'pcm_s24le', '-c:v', 'libx264', '-threads:v', '1', str(source)],
+                       check=True, timeout=15)
+        spec = AVC['variant']('22:fast:::::::128')
+        record = AVC['encode'](source, self.root / 'resampled', 'end', [spec])
+        master, (output,) = record['source'], record['variants']
+        self.assertEqual((master['audio_sample_rate'], output['audio_sample_rate']), (192000, 96000))
+        audio = output['receipt']['rows'][-1]
+        self.assertEqual(audio['requested'], 'AAC 128 kb/s')
+        self.assertIn('AAC, 96000 Hz (source 192000 Hz), stereo, ', audio['observed'])
+        self.assertEqual(output['audio_channel_layout'], 'stereo')
+        verify = AVC['encode_receipt']
+        for label in ('/private/name', '5.1', None):
+            unknown = dict(output, audio_channel_layout=label)
+            observed = verify(spec, master, unknown, 0, 'end')['rows'][-1]['observed']
+            self.assertIn(', 2 channels, ', observed)
+            self.assertNotIn('/private', observed)
+        with self.assertRaisesRegex(argparse.ArgumentTypeError, 'channel count'):
+            verify(spec, master, dict(output, audio_channels=0), 0, 'end')
+        # Older jobs verify their stored receipt by recomputing the original text.
+        del output['audio_channel_layout']
+        del master['audio_channel_layout']
+        legacy = verify(spec, master, output, 0, 'end')['rows'][-1]
+        self.assertEqual(legacy['observed'], f"AAC, {output['measured_audio_kbps']:.1f} kb/s average")
 
     def test_fragmented_full_range_take(self):
         source = self.root / 'camera.mp4'
