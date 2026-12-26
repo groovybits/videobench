@@ -9,12 +9,21 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parent
-CRATE = Path('framealign-1.0.0')
+CRATE = Path('framealign-1.1.0')
 
 
 def archive(engine):
     crate = tomllib.loads((ROOT / CRATE / 'Cargo.toml').read_text())
-    paths = [CRATE / name.removeprefix('/') for name in crate['package']['include']]
+    paths = []
+    for item in crate['package']['include']:
+        entry = CRATE / item.removeprefix('/')
+        if item.endswith('/'):
+            # Package only the installed C interface and its build/test sources.
+            paths.extend(entry / part for part in (
+                'Makefile', 'README.md', 'check.sh', 'drop.c', 'drop.rs',
+                'include/framealign/framealign.h', 'libframealign.pc.in', 'test.c'))
+        else:
+            paths.append(entry)
     paths += [Path(name) for name in ('build.sh', 'web.rs', 'verify.sh', 'native.rs',
                                      'test.mjs', 'worker-test.mjs', 'README.md', 'source.py')]
     paths += [Path('rust-notices') / name for name in

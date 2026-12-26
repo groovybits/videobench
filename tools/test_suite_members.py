@@ -68,7 +68,7 @@ class SuiteMembers(unittest.TestCase):
 
     def test_native_tapedeck(self):
         self.assertEqual(repositories("0.2.0")["gallery"], "hls-video-gallery")
-        for version in ("0.2.3", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "1.0.0"):
+        for version in ("0.2.3", "0.3.0", "0.4.0", "0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "1.0.0", "1.1.0"):
             self.assertEqual(repositories(version)["gallery"], "tapedeck")
 
     def test_numbered_release_only(self):

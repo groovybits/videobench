@@ -1,5 +1,14 @@
 # Perception Studio changes
 
+## Perception Studio 1.1.0
+
+- **1.0.12 · Camera and local tapes.** The Mac source build preserves variable frame timing, offers a verified copy for a specific camera color conflict and separates AV1 originals from playback copies. Find a recent save under **File → Recent Local Tapes**.
+- **1.0.13 · Frame matching.** Replay screening checks distant partial repeats. The [generated tests](https://github.com/groovybits/ffmpeg-phalign/blob/suite-v1.1.0/upstream/optional/ACCURACY.md) distinguish missed, incorrect and ambiguous pairs. Very short replays can still be ambiguous.
+- **1.0.14 · AI explanations.** Enable **Auto-summary** with a supported local writer. Open the breakdown for topic notes linked to the underlying readings. Close it to pause. The notes never change the scores.
+- **1.0.15 · Graphs.** Inspect the longest threshold crossings first. Disconnected samples and gaps add no duration.
+- **1.0.16 · Encoding.** Set transport and network identifiers, PMT PID, table version and repetition intervals. Check worker HEVC Main 10 support independently from 8-bit HEVC. TapeDeck preserves validated AV1 and hardware recipes.
+- **1.0.17 · Release checks.** Test long-running player cleanup, private sharing, local worker cancellation, saved measurement integrity and restoring reviews across versions.
+
 ## Perception Studio 1.0.0
 
 - Bring the seven 0.9.1–0.9.7 updates together. Check a recording, compare it with the original, review uncertain pictures and reopen a saved experiment. [Read the release notes](RELEASE-NOTES.md).

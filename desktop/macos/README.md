@@ -1,10 +1,20 @@
 # Perception Studio for macOS
 
+**VideoBench 1.1.0 · Mac build 27.0** is the source build in this checkout. The download below identifies the separately verified installer.
+
 **[Download VideoBench 1.0.0 for Mac · DMG](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.dmg)** · [DMG checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.dmg.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
 
 The signed and notarized app runs on Intel and Apple silicon Macs with macOS 14 or later. The download contains **VideoBench 1.0.0 · Mac build 26.0** with player revision `df08f70b`. Open the disk image and drag **VideoBench** to the **Applications** folder. Eject the disk when copying finishes and open **VideoBench** from Applications. The app appears as **Perception Studio** in the menu bar.
 
 **Light, sound, context.** By Ensomnia Labs · The lab that never sleeps.
+
+## Reopen a recording and compare the original
+
+Choose **File → Recent Local Tapes** to reopen a saved experiment or find its folder. For a manual restore, select the folder containing `Tape.json`. A failed score cannot be recovered from a tape that never completed scoring.
+
+For an AV1 delivery, check the source information on B. When playback needs an H.264 copy, the original AV1 file remains the scoring source. Choose a matching display aspect when comparing camera recordings.
+
+If an H.264 recording has contradictory range metadata, use **File → Prepare Camera Copy from A…** only when you can confirm the sample levels. For the supported camera profile the command verifies a separate copy, including picture and timing checks. Load the copy on A, record a new B at source frame rate, then run VMAF. If the levels are unknown, keep the original and check a known test pattern through the same capture path before scoring.
 
 ## First run
 

@@ -1,6 +1,6 @@
 # Perception Studio for iPhone and iPad
 
-**[Open the web player](https://ensomnia.net/lab/videobench/)** or use your TestFlight invitation. Perception Studio **1.0.0, build 51** for iOS and iPadOS 18 or later is **Waiting for Review**. The app has no public App Store download yet. [Check distribution status](../../STORE-READINESS.md).
+**[Open the web player](https://ensomnia.net/lab/videobench/)** or use your TestFlight invitation. This source tree targets **1.1.0, build 52** for iOS and iPadOS 18 or later. The earlier App Store submission uses build 51. [Check distribution status](../../STORE-READINESS.md).
 
 ## Compare a recording
 

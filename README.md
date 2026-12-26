@@ -23,13 +23,16 @@ Local files are processed on your device. [External review and URL inputs are op
 
 Open **Advanced settings · Broadcast & streaming** under **Record** for [more presets and delivery formats](ENCODER-PLAN.md#delivery-editor). If B already holds a clip, save any work you want to keep before choosing **Replace B**. Check measurements in **Report** and open **Ratings** to score a copy or compare two encodes blind.
 
-## Explore the results in player 1.0.11
+## Explore the results in player 1.1.0
+
+- **Auto-summary** adds an optional local interpretation for measured topics when the report breakdown is open. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
+- **Plots only** enlarges the traces. [Find the longest excursion and export the range](ANALYZERS.md#inspect-a-limit-crossing).
 
 - **Report → What changed?** separates whole-file savings, unmatched preview pictures and scores from the matched frames. [Ask about a reading](ANALYZERS.md#ask-about-a-measurement) to keep a question focused on one measurement or program.
 - **Graphs → Range & limits** lets you inspect the two pictures at a spike, check a scene against a threshold or compare two encodes. [See the measurement checks](MEASUREMENT-CHECKS.md) for units, test inputs and limits.
 - **Report → Check export** compares two copies against a [delivery goal](EXPERIMENTS.md). Review the evidence before choosing a file. On a [batch worker](tools/VARIANT-QUEUE.md), check encoder availability on the machine that will do the work.
 
-The [1.0.0 downloads](INSTALL.md) and the current web player have separate version numbers. Check the badge above the decks.
+Check the [download guide](INSTALL.md) for the installer version. Check the badge above the decks.
 
 ## Choose a way to run it
 
@@ -37,8 +40,8 @@ The [1.0.0 downloads](INSTALL.md) and the current web player have separate versi
 | --- | --- |
 | Any supported browser | [Run VideoBench](https://ensomnia.net/lab/videobench/) or [add it to your device](https://ensomnia.net/lab/#install), including Android and Windows. |
 | Mac app | [Install VideoBench from the signed, notarized DMG](INSTALL.md#install-videobench-on-a-mac) on macOS 14 or later, Intel or Apple silicon. |
-| iPhone and iPad | Use the browser today. The [native Perception Studio app](desktop/ios/README.md) is waiting for Apple’s review. Native access is by TestFlight invitation. |
-| Local server, Docker or command line | Follow the [installation guide](INSTALL.md) for the [1.0.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0). |
+| iPhone and iPad | Open the web player or use a [TestFlight invitation](desktop/ios/README.md). [Check availability](STORE-READINESS.md). |
+| Local server, Docker or command line | Follow the [installation guide](INSTALL.md) for the [1.1.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v1.1.0). |
 
 Web updates can arrive between suite releases. Include the version beside VideoBench and your platform when [reporting a problem](SUPPORT.md#report-a-problem).
 
@@ -83,7 +86,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.0.0](RELEASE.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.1.0](RELEASE.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>
