@@ -2573,7 +2573,7 @@ header nav a{white-space:nowrap}
 #encoder-view #encoder-preflight[data-state=checking]{color:#c7d6df}
 #encoder-view #record-trim,
 #encoder-view #encoder-preflight:is([data-trim],[data-state=blocked],[data-state=unknown]),
-#encoder-view #delivery-b-help[data-state=blocked]{color:#ffd2a2}
+#encoder-view #delivery-b-help:is([data-state=blocked],[data-state=warning]){color:#ffd2a2}
 #encoder-view .ffmpeg-only::after{content:"FFmpeg only";color:#f8c593;font:500 .72rem/1.2 var(--mono)}
 #encoder-view #record-handoff{flex:1 0 100%;font:600 .91rem/1.3 system-ui;color:#abf6dc;margin:.25rem 0}
 #encoder-view.record-review :is(#quick-panel,#delivery-options,.encoder-limits,.delivery-output,.encoder-actions,#encoder-demo),
@@ -2654,6 +2654,9 @@ header nav a{white-space:nowrap}
 }
 .tape-format span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tape-format span:first-child{color:var(--channel)}
+.tape-format.av1-preview:not([hidden]){grid-template-columns:minmax(0,1fr) auto}
+.tape-format.av1-preview span,.tape-format.av1-preview span+span{grid-column:1;text-align:left;white-space:normal}
+.tape-format.av1-preview:after{grid-column:2;grid-row:1/3}
 .tape-format span+span{text-align:right}
 .tape-format span[hidden]+span{grid-column:1/3;text-align:left}
 .tape-format:after{content:'›';color:var(--channel);font:700 16px/1 system-ui;grid-column:3;grid-row:1}

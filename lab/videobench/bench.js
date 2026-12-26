@@ -42,7 +42,12 @@ const DECK_LIMIT = 20000;
 const IDLE_LIMIT = 2500;
 const SEEK_STEP_US = 100000;
 const files = {a:null, b:null};
-const deckFormat=mountTapeFormats();
+// Only a confirmed native delivery binds the original to this playback File.
+// Retain the readout, not another reference to the original movie.
+const av1Deliveries=new WeakMap();
+const deckFormat=mountTapeFormats(av1Deliveries,side=>{
+    if (side==='a' && desktop && $('encoder-view').open) deliveryEditor?.sync();
+});
 // Only the original in-memory File identities qualify for demo defaults.
 // A user's own clip, even with the same filename, is always an ordinary input.
 const reelFiles = new WeakMap();
@@ -346,7 +351,7 @@ function mountTransportTabs() {
 }
 mountTransportTabs();
 
-const desk = mountConsole({seekTime, reviewRate, files, saveRows, stop: () => player.stop(),
+const desk = mountConsole({seekTime, reviewRate, files, av1Deliveries, saveRows, stop: () => player.stop(),
     transportProgram:side=>recordings[side]?.selection,
     ratesChanged:text=>reportLine('report-rates',text,'streams'),
     audioChanged:automatic=>{
@@ -8150,6 +8155,17 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (changed.length) throw Error('Requires FFmpeg · '+changed.join(', ')+'. Use the command or apply browser defaults.');
         return quick;
     }
+    function aspectWarning() {
+        if (!desktop || !active || edited || active.size==='source' || !getSource() || +active.videoIndex) return '';
+        const video=deckFormat.video('a');
+        if (!video?.width || !video.height) return '';
+        const [w,h]=active.size.split('x').map(Number);
+        if (Math.abs((w/h)/(video.width/video.height)-1)<=.015) return '';
+        const cropped=['Left','Right','Top','Bottom'].some(k=>+active['crop'+k]);
+        return video.width+'×'+video.height+' → '+w+'×'+h+' changes the aspect ratio. '+
+            (cropped?'':'FFmpeg will add padding. ')+'Direct comparison will be unavailable. '+
+            (cropped?'Clear the crop and choose ':'Choose ')+'Frame size → Source to match A.';
+    }
     // Keep only the result for the current immutable take. A late read
     // cannot enable Replace B for a different source or audio choice.
     let soundCheck;
@@ -8231,6 +8247,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!reviewOption.hidden && !edited) why.textContent=(reviewTS.checked?'':'Select the review.mp4 option above. ')+
             'Copy the command, replace input.mov and run it in a new folder. Choose Load finished file into B… and select review.mp4. Keep output.ts for transport checks.'+
             (active.codec==='hevc'?' If this browser cannot play HEVC, B stays unchanged.':'');
+        const warning=aspectWarning();
+        if (warning) {
+            if (!reason) why.dataset.state='warning';
+            why.textContent=warning+' '+why.textContent;
+        }
         // The same route is visible when the full editor is collapsed.
         if (!output.hidden) guideTarget.textContent=!active?'Check the advanced settings.':edited?'Edited command · Restore to record here.':
             !fitB.hidden?(desktop?'Save to a folder or switch to H.264 for B.':'FFmpeg command · Choose Apply browser defaults to try H.264 here.'):
@@ -8811,8 +8832,9 @@ function mountEncoderEditor(selectDeckFiles) {
                     message=>meter.show('loading',message),current);
                 guard();
                 const inputTracks=selectedTS()?[]:await trackBitrates(master,control.signal,'export');
+                const outputTracks=browserTrack?null:await trackBitrates(original || movie,control.signal,'export');
                 const rows=browserTrack?browserReadback(browserTrack,spec,spec.copyAudio,inputTracks):
-                    deliveryReadback(settings,inputTracks,await trackBitrates(original || movie,control.signal,'export'),!!file);
+                    deliveryReadback(settings,inputTracks,outputTracks,!!file);
                 const checkRow=outputCheck(rows,receipt?'B · MP4 review copy':file?'B · Imported movie':
                     browserTrack?'B · Browser':original?'B · AV1 original':'B · FFmpeg');
                 guard();
@@ -8826,6 +8848,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     pendingNative=false;
                     guard();
                     acceptedDeliveries.add(movie);
+                    if (original) av1Deliveries.set(movie,{size:original.size,
+                        videoBps:outputTracks.find(t=>t.kind==='video' && t.codec==='av01')?.bps});
                 }
                 if (!file) localEncodes.set(movie,deckId.a);
                 selectDeckFiles('b',[movie]);
@@ -8844,7 +8868,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 done.append(checkRow);
                 done.hidden=false;
                 ready=true;
-                if (!file) meter.finish('Ready in B · '+(movie.size/1048576).toFixed(2)+' MiB');
+                if (!file) meter.finish('Ready in B · '+(original?'AV1 original · ':'')+((original || movie).size/1048576).toFixed(2)+' MiB');
                 if (receipt) return receipt+'Ready in B · MP4 review copy from '+(settings.container==='ts'?'output.ts.':'the saved segments.');
                 return 'Ready in B · '+movie.name+' · '+(movie.size/1048576).toFixed(2)+' MiB. '+(file?'Check the trim and cue before comparing.':note);
             } catch (error) {
