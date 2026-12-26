@@ -428,6 +428,7 @@ final class BenchApp: NSObject, NSApplicationDelegate {
     @objc func showTools() { _ = makeWindow(tools: true) }
     @objc func chooseReference() { current?.web.evaluateJavaScript("document.getElementById('a')?.click()") }
     @objc func chooseCandidate() { current?.web.evaluateJavaScript("document.getElementById('b')?.click()") }
+    @MainActor @objc func prepareCameraCopy() { if let current { current.tapes.prepareCameraCopy(current) } }
     @MainActor @objc func saveTape() { if let current { current.tapes.save(current) } }
     @MainActor @objc func openTape() { if let current { current.tapes.open(current) } }
     private var recentTapes = RecentTapes()
@@ -516,6 +517,7 @@ final class BenchApp: NSObject, NSApplicationDelegate {
         item(file, "Back to Decks", #selector(showFileInput), "L", self)
         item(file, "Choose Reference Clip…", #selector(chooseReference), "o", self)
         item(file, "Choose Encodes…", #selector(chooseCandidate), "O", self)
+        item(file, "Prepare Camera Copy from A…", #selector(prepareCameraCopy), "", self)
         file.addItem(.separator())
         item(file, "Save Local Tape…", #selector(saveTape), "", self)
         item(file, "Open Local Tape…", #selector(openTape), "", self)

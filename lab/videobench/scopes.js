@@ -1330,7 +1330,9 @@ export function openCamera(side,validSize,load,desktop,available) {
             if (!validSize(video,false) || !timed()) return failed();
             clearTimeout(reviewTimer);
             settled=true;
-            note.textContent=text+' '+video.duration.toFixed(1)+' s · '+(file.size/MiB).toFixed(2)+' MiB';
+            note.textContent=text+' '+video.duration.toFixed(1)+' s · '+(file.size/MiB).toFixed(2)+' MiB'+
+                (desktop && clip.name.startsWith('camera-') && side==='a' ?
+                    '. For matching size and timing, choose Source for frame size and fps when encoding B.' : '');
             use.disabled=false;
         }
         // Phones can defer loadeddata until Play. Start from the metadata

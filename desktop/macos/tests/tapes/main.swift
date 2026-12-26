@@ -1003,6 +1003,16 @@ func reopen() throws {
     check(history.entries.isEmpty && history.data == nil, "clear recent list")
     check(try names(library) == children, "clearing history does not remove a tape")
     check(RecentTapes(data:Data("bad".utf8)).entries.isEmpty, "malformed history")
+    // A stored path on a disconnected drive must not trigger a lookup at
+    // startup. The user can clear it without touching the unavailable folder.
+    let offline = RecentTapes.Entry(path:root.appendingPathComponent("absent volume/tape").path,
+        title:entry.title, date:entry.date, device:entry.device, inode:entry.inode, size:entry.size,
+        modified:entry.modified)
+    var unavailable = RecentTapes(data:try PropertyListEncoder().encode([offline]))
+    check(unavailable.entries == [offline], "offline volume remains listed")
+    expectRefusal("offline recent tape") { _ = try unavailable.entries[0].reopen(progress:progress()) }
+    unavailable.clear()
+    check(unavailable.data == nil, "offline listing cleared")
     let moved = library.appendingPathComponent("moved")
     try fm.moveItem(at:tape,to:moved)
     expectRefusal("moved recent tape") { _ = try entry.checkedFolder() }
@@ -1041,7 +1051,7 @@ func reopen() throws {
     }
     try Data(repeating: 90, count: other.count).write(to:right, options:.atomic)
     expectRefusal("changed recent media") { _ = try entry.reopen(progress:progress()) }
-    print("PASS recent tape restart, deduplication, clear, moved folder, symlink and changed clip")
+    print("PASS recent tape restart, deduplication, clear, offline path, moved folder, symlink and changed clip")
     refuse("equal size change")
     try fm.removeItem(at:right)
     refuse("missing B")

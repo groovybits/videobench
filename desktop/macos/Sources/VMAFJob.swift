@@ -24,7 +24,8 @@ final class VMAFJob: @unchecked Sendable {
             case .track(let side): return "Deck \(side.rawValue) needs exactly one video track. Select a service or extract the required video first."
             case .codec(let side): return "The codec on deck \(side.rawValue) is outside this VMAF profile. Try AVC, HEVC, ProRes, DNx, VP9, AV1, MPEG-2 or FFV1."
             case .pixels(let side): return "Deck \(side.rawValue) needs planar 8, 10 or 12-bit YUV 4:2:0, 4:2:2 or 4:4:4. RGB and alpha need separate preparation."
-            case .rangeConflict(let side): return "Deck \(side.rawValue) reports both full and limited range. The file and decoded pictures disagree. Confirm the original levels before converting to a consistently tagged SDR copy. No score was calculated."
+            case .rangeConflict(let side):
+                return "Deck \(side.rawValue) reports both full and limited range. No score was calculated. If you know a Mac camera recording uses limited-range sRGB, load it on A and choose “Prepare Camera Copy from A…” in the File menu. Otherwise verify the original levels first."
             case .cadence(let side): return "Deck \(side.rawValue) exceeds the 60 fps timing limit. Export at 60 fps or lower and check for timestamp bursts."
             case .profile(let side): return "Deck \(side.rawValue) needs progressive pictures from 320×180 to 3840×2160 in either orientation, with even sides, up to 4:1, 60 fps and 4,096 frames. Use automatic sizing for UHD or long clips. Deck trims do not shorten the file."
             case .rotation(let side): return "Deck \(side.rawValue) has an unsupported display transform. Use one fixed right-angle rotation without mirroring, stretching or shifting the picture."
