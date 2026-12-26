@@ -36,7 +36,7 @@ for (const [page, entry] of [['index.html', 'bench.js?v=studio112'], ['tools.htm
     assert.match(html, /href="\.\/tools\.css\?v=vision13"/);
   }
 }
-assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=studio0613['"]/);
+assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=studio130['"]/);
 for (const name of ['bench.js', 'experiment.js', 'report-model.js', 'packet-finding.js', 'gsi-browser.js', 'engine/gsi-worker.js', 'engine/gsi-gpu.js', 'engine/gsi-inference.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'caption-reader.js', 'tape-text.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js','engine/capture-worker.js','engine/avc-clock.js','engine/avc-bounded.js']) {
   let source=file(name);
   if (name==='gsi-browser.js') source=source.replace('indexedDB.databases()', '').replace('indexedDB.deleteDatabase(cacheName)', '');
