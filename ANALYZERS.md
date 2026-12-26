@@ -1,5 +1,7 @@
 # VideoBench · Choose your measurements
 
+See [measurement checks](MEASUREMENT-CHECKS.md) for source diagnostics, test inputs, tolerances, measured coverage and open questions.
+
 Choose the **Analyzers** gear below the tapes to change which measurements run. Open **Report** for your results. If you see a picture glitch, note its time and inspect the surrounding frames. For a broadcast or streaming recording, compare that interval with the program clock and packet errors in **MPEG-TS**. A timing coincidence alone cannot establish the cause.
 
 In **Report → Inspect picture difference**, inspect the matched preview pair with the largest RGB difference. The report keeps both clocks, hash distance and unpaired counts visible. A suitable capture offers a [two-bitrate experiment](EXPERIMENTS.md#test-two-bitrates). Check or change the rates and save the proposal with the clips in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). A gap alone cannot tell you what caused a picture problem.
