@@ -328,7 +328,7 @@ struct DeliveryEncode {
             return snapshot
         }
 
-        fileprivate func verify() throws {
+        func verify() throws {
             let snapshot = try entries()
             if file == "output.m3u8" {
                 let names = snapshot.keys

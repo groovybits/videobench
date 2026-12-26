@@ -7446,6 +7446,9 @@ function deliveryArgs(v, describe=false) {
     if (mpeg || x264 || x265) args.push("-bf",String(s.bframes));
     if (mpeg && interlaced) args.push("-flags:v","+ildct+ilme");
     if (c === "av1") args.push("-preset",String(s.avSpeed));
+    // Keep closely spaced camera pictures on their own ticks in Source mode.
+    if (c === "av1" && f === "mp4" && s.fps === "source" && s.scan === "progressive")
+      args.push("-fps_mode:v","passthrough","-enc_time_base:v","demux");
     if (c === "vp9") args.push("-cpu-used",String(s.avSpeed));
   }
   if (x264 || x265) {
