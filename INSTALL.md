@@ -13,15 +13,19 @@ The web player and apps can receive fixes between [suite releases](suite.json). 
 
 ## Install VideoBench on a Mac
 
-1. Download [VideoBench 1.0.0 for Mac](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip.sha256). This universal ZIP contains build **26.0**, player **df08f70b**, for Intel and Apple silicon.
+1. Download the [VideoBench 1.0.0 disk image](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.dmg.sha256). The signed and notarized DMG contains build **26.0**, player **df08f70b**, for Intel and Apple silicon.
 2. To verify the download, keep both files together with their original names. In Terminal, run the following command from that folder. Look for `OK`. If verification fails, download both files again before installing.
 
    ```sh
-   shasum -a 256 -c VideoBench-macOS-1.0.0-df08f70b.zip.sha256
+   shasum -a 256 -c VideoBench-macOS-1.0.0-df08f70b.dmg.sha256
    ```
 
-3. Quit any earlier version. Keep a backup of the old app and [your tape folders](#upgrade-the-player-and-reopen-an-experiment). Unzip the download, move **VideoBench.app** to **Applications** and open it. The menu bar says **Perception Studio**.
+3. Quit any earlier version. Keep a backup of the old app and [your tape folders](#upgrade-the-player-and-reopen-an-experiment). Open the DMG and drag **VideoBench** to the **Applications** folder in the window. When copying finishes, eject the disk and open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 4. Run the test card above. You can compare supported local clips without installing command-line tools. For [quick encoding](desktop/macos/README.md#make-a-quick-copy), install Homebrew FFmpeg, FFprobe and Python 3. [Native VMAF](desktop/macos/README.md#matched-vmaf) needs additional tools and a model.
+
+**ZIP option.** The [ZIP archive](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip) contains the same app. Use its [own checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.0.0-df08f70b.zip.sha256), unzip the archive and move VideoBench.app to Applications.
+
+If Chrome says **Blocked by your organization**, ask your administrator to review the download policy for ensomnia.net. You can also use [VideoBench in your browser](https://ensomnia.net/lab/videobench/) if permitted. The installer requires no separate certificate or security exception.
 
 ## Run the 1.0.0 source release
 
@@ -211,7 +215,7 @@ docker compose -f compose.registry.yaml up -d videobench
 
 This restores the player version. It cannot recover deleted browser data. If the shelf looks empty, check the address and profile before changing anything.
 
-For a Mac folder tape, retain the entire folder outside the app bundle. Quit the app and keep your previous app or ZIP. Open the new build, choose **TapeDeck**, open the saved folder and verify both outputs and cues. To roll back, quit and launch the previous app. A browser shelf and a tape folder are separate stores.
+For a Mac folder tape, retain the entire folder outside the app bundle. Quit the app and keep your previous app or installer. Open the new build, choose **TapeDeck**, open the saved folder and verify both outputs and cues. To roll back, quit and launch the previous app. A browser shelf and a tape folder are separate stores.
 
 ### Check what came back
 

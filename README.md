@@ -28,7 +28,7 @@ Open **Advanced settings · Broadcast & streaming** under **Record** for [more p
 | Where | How to start |
 | --- | --- |
 | Any supported browser | [Run VideoBench](https://ensomnia.net/lab/videobench/) or [add it to your device](https://ensomnia.net/lab/#install), including Android and Windows. |
-| Mac app | [Install the signed, notarized ZIP](INSTALL.md#install-videobench-on-a-mac) on macOS 14 or later, Intel or Apple silicon. |
+| Mac app | [Install VideoBench from the signed, notarized DMG](INSTALL.md#install-videobench-on-a-mac) on macOS 14 or later, Intel or Apple silicon. |
 | iPhone and iPad | Use the browser today. The [native Perception Studio app](desktop/ios/README.md) is waiting for Apple’s review. Native access is by TestFlight invitation. |
 | Local server, Docker or command line | Follow the [installation guide](INSTALL.md) for the [1.0.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v1.0.0). |
 

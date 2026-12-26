@@ -4,6 +4,12 @@
 
 **Check the player without sharing a recording.** Save any work you want to keep. Choose **Test Signals → Quick test card → Run reel**. Look for 23 matched pairs. Turn on **Gaps** to see the extra picture on A. If that works, try a short local clip with the same settings that caused the problem.
 
+## Installing on a Mac
+
+Open the [Mac disk image](https://ensomnia.net/lab/#mac-download), drag VideoBench to Applications and wait for the copy to finish. Eject the disk before launching the app from Applications. [Check the installer and its checksum](INSTALL.md#install-videobench-on-a-mac) if it fails to open.
+
+If Chrome says **Blocked by your organization**, ask your administrator to review the download policy for ensomnia.net. You can also use [VideoBench in your browser](https://ensomnia.net/lab/videobench/) if permitted. The installer requires no separate certificate or security exception.
+
 ## Recording and playback
 
 | What happened | What to try |
