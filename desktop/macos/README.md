@@ -6,6 +6,8 @@ The signed and notarized desktop app runs on Intel and Apple silicon Macs with m
 
 Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. The [pending App Store release](https://ensomnia.net/lab/#apple-store) is the mobile app, also intended for Apple silicon Macs on macOS 15 or later.
 
+**VideoBench 1.2.0 · Mac build 28.0** is the source candidate in this checkout. The signed download above stays on 1.1.0 until a new disk image is verified and published.
+
 ## Record a camera take
 
 1. Save any current work before replacing a deck. Try **Test Signals → Quick test card → Run reel**. Look for 23 matched pairs and one gap.
