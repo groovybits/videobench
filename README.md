@@ -8,10 +8,12 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 ## Choose a way to run it
 
+[VideoBench 1.1.2 on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Invited testers can try **Perception Studio 1.4.0 (56)** in internal TestFlight on iPhone, iPad and Mac Catalyst. [Stability checks are in progress](ROADMAP.md#in-progress-and-next).
+
 | Device | Start here |
 | --- | --- |
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
-| iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. |
+| iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
 | Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.1.0 suite locally](INSTALL.md#run-the-110-source-release). |
 

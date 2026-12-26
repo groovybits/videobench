@@ -1,8 +1,40 @@
 # Perception Studio · Release roadmap
 
-**[Perception Studio 1.1.0](RELEASE-NOTES.md)** brings together VideoBench, TapeDeck, FrameAlign and FFmpeg PHAlign. [Open VideoBench](https://ensomnia.net/lab/videobench/) and try **Test Signals → Quick test card**. Step through a missing picture, compare the two clocks and save the matched pairs as a CSV.
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Downloads](https://ensomnia.net/lab/downloads/) · [Install](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store)
 
-[Downloads](https://ensomnia.net/lab/downloads/) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#in-progress-and-next)
+## Available now
+
+- **Public web player 1.1.2** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
+- **Suite 1.1.0** remains the [numbered source release](RELEASE-NOTES.md). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+
+## In progress and next
+
+### 1.4.0 · One combined release
+
+Invited testers can install **1.4.0 (56)** through internal TestFlight on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). This candidate combines recording, reports and encoding in one release. [Read the changes and known issue](CHANGELOG.md#perception-studio-140--internal-testflight).
+
+Stability checks are in progress. Each affected platform needs at least two sessions, including a cold launch near the end of the [48-hour minimum](RELEASE-CHECKLIST.md#stable-app-updates). A changed binary restarts its checks. Verify [public availability](STORE-READINESS.md) separately for each channel.
+
+| Area | What to try | What to verify |
+| --- | --- | --- |
+| Recording | Record a copy from either deck. Inspect QuickTime stream details, save a tape and reopen it. | Check the destination, audio after restart, ratings, timeline and export. |
+| Reports | Follow a suggested check to the affected packet or graph. Zoom and change tabs. | Confirm units, coverage and selected time. Keep measurements available if the writer is unavailable. |
+| Encoding | Record an H.264 copy. For advanced delivery, export an FFmpeg command to run separately. | Verify the codec, dimensions, timing, color and audio of the output. |
+
+### Goals for later releases
+
+Scope and timing may change as testing progresses.
+
+- **1.5 · Reliability.** Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
+- **1.6 · Evidence-based AI.** Link each explanation to the measured value and the relevant moment in the recording. Flag missing evidence and keep the underlying report readable without a model.
+- **1.7 · Instrumentation.** Make it easier to inspect picture, audio and transport readings at the same moment. Show units and the time range behind each reading.
+- **1.8 · Advanced encoding.** Compare encoding settings and check the resulting file or stream against the requested codec, size, timing and audio settings.
+- **1.9 · Portable reviews.** Let a reviewer reopen an exported report with its selected ranges, notes and settings on another device. Make clear which media the reviewer needs.
+
+### Longer term
+
+Explore a **station workflow** for scheduling programs and rehearsing playout privately. A future **on-demand service** could let viewers browse and play authorized recordings from the same library. Both remain proposals.
 
 ## Web player 1.1.2
 
@@ -10,21 +42,12 @@ Choose **REC → From → To** to make one H.264 copy. A → B is the default. U
 
 Open the readout below a loaded tape to inspect its stream details. For a fragmented QuickTime capture the first fragment can provide an initial rate estimate. Header information alone never qualifies a picture for scoring. The **1.1.1** transport key layout stays in place.
 
-## In progress and next
+## Release history and superseded plans
 
-### 1.4.0 · One combined release
+<details>
+<summary>Earlier releases and proposals through 1.1.0</summary>
 
-Invited testers can install [1.4.0 (56)](CHANGELOG.md#perception-studio-140--internal-testflight) on iPhone, iPad and Mac. This candidate combines the changes from 1.2 and 1.3. Reserve 1.4.x updates for fixes. The [downloads page](https://ensomnia.net/lab/downloads/) lists the versions currently available.
-
-| Area | What to try | What to verify |
-| --- | --- | --- |
-| Recording | Record a copy from either deck. Inspect QuickTime stream details, save a tape and reopen it. | Check the destination, audio after restart, ratings, timeline and export. |
-| Reports | Follow a suggested check to the affected packet or graph. Zoom and change tabs. | Confirm units, coverage and selected time. Keep measurements available if the writer is unavailable. |
-| Encoding | Start with H.264 or configure a file, HLS or transport stream. | Verify the codec, dimensions, timing, color and audio. Distinguish the master from any playback copy. |
-
-The iPhone and iPad share an archive. The Mac App Store build uses Catalyst. The direct Mac installer includes additional local tools and has its own signing and notarization steps. The web app serves Android and Windows.
-
-Use [one stability window of at least 48 hours](RELEASE-CHECKLIST.md#stable-app-updates) for this combined candidate, with at least two sessions per affected platform. A changed binary restarts its checks. Track [each channel](STORE-READINESS.md) independently.
+These notes preserve links from older releases. Use the [current roadmap](#in-progress-and-next) for active goals and [Downloads](https://ensomnia.net/lab/downloads/) for current versions.
 
 ## Road to 1.1.0
 
@@ -633,3 +656,5 @@ Keep encoding local by default. A future AWS option could run larger experiments
 **Acceptance check** · Compare a local and cloud recipe, interrupt one worker and resume only the missing work. Reopen the verified results from TapeDeck. Check that completion, cancellation and timeout all leave zero running workers and that no other experiment’s media is accessible.
 
 Keep edge-case recovery research and new matching methods on separate branches after MVP. Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
+
+</details>

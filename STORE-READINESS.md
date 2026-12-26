@@ -2,7 +2,7 @@
 
 [Release checklist](RELEASE-CHECKLIST.md#check-each-app) · [Official download routes](https://ensomnia.net/lab/downloads/)
 
-Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available. The invitation-only TestFlight build follows a separate schedule.
+The [public web player](https://ensomnia.net/lab/videobench/) is **1.1.2** and the [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0**. Stability checks for **1.4.0 (56)** are in progress. Apple received the separate iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available.
 
 ## How to tell when a version is available
 
@@ -14,7 +14,7 @@ Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25,
 | Mobile app on Mac | [App Store status](https://ensomnia.net/lab/downloads/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
 | Android and Windows | [Install the web app or add a shortcut](INSTALL.md#install-the-web-app) | Use Chrome on Android or Windows, or Edge on Windows. |
 
-Invited internal testers can install **Perception Studio 1.4.0 (56)** on iPhone, iPad and Mac. Open **TestFlight → Perception Studio** and choose **Install** or **Update**. Check the build number before following the test notes. Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/downloads/) and [support guide](SUPPORT.md) in sync.
+Invited internal testers can install **Perception Studio 1.4.0 (56)** on iPhone, iPad and Mac Catalyst. Open **TestFlight → Perception Studio** and choose **Install** or **Update**. Check the build number before following the test notes. Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/downloads/) and [support guide](SUPPORT.md) in sync.
 
 ## iPhone and iPad follow-up
 

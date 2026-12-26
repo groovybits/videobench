@@ -2,9 +2,9 @@
 
 **[Open the web player](https://ensomnia.net/lab/videobench/)** · [App Store status](https://ensomnia.net/lab/downloads/#apple-store) · [Compare features by device](../../PLAYER.md#what-can-i-do-on-this-device)
 
-The public App Store release of **1.0.0 (51)** is pending. Invited testers on iOS or iPadOS 18 or later can open their invitation in **TestFlight**, accept it and install the newest available **Perception Studio** build. Check the version in TestFlight before reporting a problem.
+While stability checks continue, the [public web player](https://ensomnia.net/lab/videobench/) is **1.1.2**. Public App Store release is pending. [Internal TestFlight](../../INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later.
 
-When released, this mobile app is also intended for Apple silicon Macs with macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [full Mac app](../macos/README.md).
+The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.1.0](../macos/README.md).
 
 ## Test 1.4.0 (56)
 
