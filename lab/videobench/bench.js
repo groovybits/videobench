@@ -2805,7 +2805,7 @@ const guideAdvice={
 };
 // Keep the action with its measurement even when the model changes the
 // order. A report can point to a window without asserting the cause.
-function openFinding({tab,side,kind,pair,anchor}) {
+function openFinding({tab,side,kind,pair,anchor,samplePeakDb}) {
     if (task) { feedback('Finish the current scan before opening a finding.');return; }
     if (tab==='report' && !anchor) {
         $('tab-report').click();
@@ -2815,6 +2815,10 @@ function openFinding({tab,side,kind,pair,anchor}) {
     }
     const target=$('tab-'+tab);
     target.click();
+    if (tab==='audio' && Number.isFinite(samplePeakDb)) {
+        target.focus({preventScroll:true});
+        if (viewer.openAt(sides.indexOf(side),samplePeakDb)) return;
+    }
     let focus=target;
     if (anchor) {
         focus=$(anchor) || target;

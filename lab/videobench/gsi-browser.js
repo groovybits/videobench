@@ -519,9 +519,12 @@ export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,c
         if (count(m?.width) && count(m.height) && m.width && m.height)
             add('format.'+side,'Picture '+name,m.width+' × '+m.height,'px',r.proxy?'Playback copy':'Loaded video',
                 'Compare dimensions before judging lost detail. Scaling changes the pictures used for comparison.',{tab:'streams',anchor:'streams-panel'});
-        if (Number.isFinite(track?.peakDb))
-            add('audio.'+side,'Sample peak '+name,Number(track.peakDb.toFixed(2)),'dBFS','Measured audio',
-                'This is a sample peak. It does not measure true peak or integrated loudness.',{tab:'audio',anchor:'audio-panel'});
+        if (Number.isFinite(track?.peakDb)) {
+            const samplePeakDb=Number(track.peakDb.toFixed(2));
+            add('audio.'+side,'Sample peak '+name,samplePeakDb,'dBFS','Measured audio',
+                'This is a sample peak. It does not measure true peak or integrated loudness.',
+                {tab:'audio',anchor:'audio-panel',side,samplePeakDb});
+        }
         const c=captions[side];
         if (count(c?.changes))
             add('text.'+side,(c.teletext?'Teletext ':'Captions ')+name,c.changes,'changes','Selected service',

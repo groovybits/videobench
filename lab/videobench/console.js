@@ -324,7 +324,7 @@ function trace(host, label, color, rows, limits, axes, clock, source, name, jump
             if (p.gap || (i && !available(rows[i-1]))) point.gap=true;
             return point;
         });
-        return {name,side,unit,points};
+        return {name,side,unit,points,waveform:wave};
     }
     traces.set(chart,{render,move,series});
     traceSizes.observe(chart);
@@ -1103,8 +1103,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         const {line,side,timeUs,state}=selected;
         selected=independent(line) && (state==='nearest' || state==='outside') ? {side,timeUs,state} : null;
     }
-    function collect(result) {
-        const lines=measurements();
+    function collect(result,lines=measurements()) {
         cues=[0,1].map(side=>lines.find(s=>s.side===side && s.pictureMetric)?.points.filter(p=>p.cue) || []);
         pairIds=new Map(result.pairs.map((p,i)=>[p.reference,i+1]));
         if(result.pairs.length){
@@ -1538,10 +1537,32 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         sceneChoices();
         analyze();
     }
-    function openAt(side) {
+    // Use the waveform's own bin centers, including a shorter final bin.
+    // A tied peak belongs to the earliest bin, then the first channel.
+    function samplePeak(lines,side,reportedDb) {
+        let peak,level=0;
+        for (const line of lines) {
+            if (line.side!==side || !line.waveform) continue;
+            for (const [index,{timeUs,min,value}] of line.points.entries()) {
+                if (!Number.isSafeInteger(timeUs) || (index && timeUs<=line.points[index-1].timeUs) ||
+                    !Number.isFinite(min) || !Number.isFinite(value) || min>value) return;
+                const magnitude=Math.max(-min,value);
+                if (magnitude>level || (magnitude===level && timeUs<peak?.timeUs)) {
+                    peak={line,index,timeUs};
+                    level=magnitude;
+                }
+            }
+        }
+        // Check the plotted amplitude at the precision displayed in the report.
+        if (peak && Number((20*Math.log10(level)).toFixed(2))===reportedDb) return peak;
+    }
+    function openAt(side,samplePeakDb) {
         if(!read())return;
+        const lines=samplePeakDb==null?undefined:measurements();
+        const peak=lines && samplePeak(lines,side,samplePeakDb);
+        if (lines && !peak) return;
         stop();
-        series=collect(read());
+        series=collect(read(),lines);
         variants=alternatives?.();
         if(!series.length)return;
         const tab=document.querySelector('.selector [aria-selected=true]')?.id;
@@ -1552,7 +1573,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             metric.add(new Option(label(line),label(line)));
         }
         if (side==null && read().pairs.length && !matched && moment[0]==null) side=1;
-        const choice=series.find(s=>s.side===side && (side?s.pictureMetric==='luma':s.pairKey==='distance'))||
+        const choice=peak?.line || series.find(s=>s.side===side && (side?s.pictureMetric==='luma':s.pairKey==='distance'))||
             series.find(s=>tab===lastTab && label(s)===lastMetric)||
             series.find(s=>s.name.startsWith(preferred))||series[0];
         metric.value=label(choice);
@@ -1561,6 +1582,12 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         dialog.showModal();
         dialog.scrollTop=0;
         refresh();
+        if (peak) {
+            inspect(peak.line,peak.index);
+            help.textContent='Sample peak '+samplePeakDb+' dBFS · The cursor marks the center of the bin containing the peak. '+help.textContent;
+            plots[0].canvas.focus();
+        }
+        return true;
     }
     open.onclick=()=>openAt();
     metric.onchange=()=>{compareChoices();refresh();};

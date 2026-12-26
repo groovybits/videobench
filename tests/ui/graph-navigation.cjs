@@ -22,7 +22,21 @@ async function check(browser,width) {
         // The graph dialog never needs a decoder or the preview engine.
         if (path==='preview.js') return route.fulfill({contentType:'text/javascript',
             body:'export function previewSeries(){throw Error("Unexpected preview")}'});
-        if (['console.js','audio-meter.js','sync.js','cadence.js'].includes(path))
+        if (path==='console.js') return route.fulfill({contentType:'text/javascript',
+            body:file(path)+'\nexport {soundCard,traces};'});
+        // Only the reading list and its destination handler, without loading the player.
+        if (path==='readings.js') {
+            const src=file('bench.js');
+            const fn=name=>src.match(new RegExp('^function '+name+'\\([\\s\\S]*?^}', 'm'))[0];
+            return route.fulfill({contentType:'text/javascript',body:`
+                import {measurementRows,describeReading} from './gsi-browser.js';
+                const $=id=>document.getElementById(id), sides=['a','b'], task=null;
+                const focusChoice=document.createElement('select'),focusVisibility=()=>{};
+                let focusRows=new Map();
+                export ${fn('renderReadings')}
+                ${fn('openFinding')}`});
+        }
+        if (['gsi-browser.js','audio-meter.js','sync.js','cadence.js'].includes(path))
             return route.fulfill({contentType:'text/javascript',body:file(path)});
         return route.abort();
     });
@@ -94,9 +108,81 @@ async function check(browser,width) {
     await page.evaluate(()=>{viewer.clear();viewer.track(0,null,false);});
     await open();
     await reading('reset',0,'0.000000 s · No reading');
+    await peakLinks(page,width);
     assert.deepEqual(errors,[]);
     await page.close();
 }
+// Exercise the report buttons and waveform builder with bin extrema only.
+async function peakLinks(page,width) {
+    await page.reload();
+    await page.evaluate(async()=>{
+        const {soundCard,traces,mountGraphViewer}=await import('./console.js');
+        const {renderReadings}=await import('./readings.js');
+        const {measurementRows,fieldQuestion}=await import('./gsi-browser.js');
+        const host=document.createElement('section');
+        host.innerHTML='<div id="reading-details"><div id="reading-list"></div></div><div id="audio-panel"></div>';
+        document.body.prepend(host);
+        const panel=document.getElementById('audio-panel');
+        const channel=(min,max)=>({min,max,rms:[.1,.1,.1,.1],peakDb:20*Math.log10(Math.max(...max,...min.map(Math.abs)))});
+        const track=(start,...channels)=>({start,channels,channelCount:channels.length,
+            duration:.035,sampleRate:8000,binFrames:80,silencePct:0,correlation:null,
+            peakDb:Math.max(...channels.map(c=>c.peakDb))});
+        const audioTracks=[
+            track(1,channel([0,0,0,0],[.125,.25,.375,.5])),
+            track(5.5,channel([0,0,0,0],[.5,.5,.5,.875]),channel([0,-.25,-.875,0],[0,0,0,0]))
+        ];
+        const sequences=audioTracks.map(t=>[0,.04].map(dt=>({timeUs:Math.round((t.start+dt)*1e6)})));
+        const result={audioTracks,sequences,pairs:[],reason:'Independent decks'};
+        audioTracks.forEach((t,side)=>soundCard(panel,t,side,()=>{},{side,index:0,sequence:sequences[side]}));
+        window.seeks=[];
+        window.viewer=mountGraphViewer({read:()=>result,stop(){},
+            traces:()=>Array.from(panel.querySelectorAll('.trace canvas'),c=>traces.get(c).series()),
+            seekTime(side,timeUs){
+                seeks.push([side,timeUs]);
+                const t=sequences[side][1].timeUs;
+                viewer.track(side?null:t,side?t:null,false);
+                return true;
+            }});
+        const b=measurementRows({result}).find(row=>row.id==='audio.b');
+        window.wrongDeck=fieldQuestion(b,'What is the peak on deck A?').missing;
+        window.updatePeak=db=>{audioTracks[1].peakDb=db;renderReadings({result});};
+        renderReadings({result});
+    });
+    const button=side=>page.locator('[data-reading="audio.'+side+'"] button').first();
+    // The earlier tied bin on B is negative and on the right. A ends in a half-width bin.
+    for (const [side,channel,index,time] of [['b','R',2,5525000],['a','Mono',3,1032500]]) {
+        await button(side).click();
+        const open=await page.locator('#graphs-view').isVisible();
+        const metric=await page.inputValue('#graphs-metric');
+        const value=await page.getAttribute('#graphs-position','aria-valuetext');
+        console.log(width,side,open?'graph':'panel',metric,value);
+        assert.ok(open,'Sample peak '+side+' should open the waveform');
+        assert.equal(metric,side.toUpperCase()+' · Audio · '+channel+' · Waveform');
+        assert.equal(await page.inputValue('#graphs-position'),String(index));
+        assert.ok(value.startsWith((time/1e6).toFixed(6)+' s'));
+        const help=await page.textContent('#graphs-help');
+        assert.match(help,/center of the bin/);
+        assert.ok(help.includes((side==='a'?'-6.02':'-1.16')+' dBFS'));
+        assert.ok(await page.locator('#graphs-plots canvas:focus').count());
+        await page.click('#graphs-close');
+        await page.waitForFunction(()=>!document.querySelector('#graphs-plots canvas'));
+    }
+    await page.evaluate(()=>updatePeak(-30));
+    await button('b').click();
+    assert.ok(await page.locator('#audio-panel:focus').count());
+    await page.evaluate(()=>{
+        document.querySelectorAll('#audio-panel .trace canvas[data-side="1"]').forEach(c=>c.remove());
+        updatePeak(20*Math.log10(.875));
+    });
+    await button('b').click();
+    assert.ok(await page.locator('#audio-panel:focus').count());
+    assert.deepEqual(await page.evaluate(()=>seeks),[[1,5525000],[0,1032500]]);
+    assert.match(await page.evaluate(()=>wrongDeck),/requested deck/);
+    await page.evaluate(()=>updatePeak(-Infinity));
+    assert.equal(await button('b').count(),0);
+    console.log(width,'Missing and inconsistent waveforms stay on panel. Wrong-deck question flagged. Non-finite peak omitted.');
+}
+
 (async()=>{
     const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
         args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']});
