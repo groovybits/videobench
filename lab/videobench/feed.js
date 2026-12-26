@@ -6,6 +6,8 @@ const INIT_LIMIT = 1024 * 1024;
 const TIMEOUT = 15000;
 const URL_ERROR = 'Use a public HTTPS URL ending in .mp4, .webm or .m3u8, without a login, custom port or fragment.';
 const HLS_ERROR = 'Choose clear same-origin fMP4 playlists with an init file and a 1–4 second segment. Keys, byte ranges and alternate media groups are unsupported.';
+const HLS_TS_ERROR = 'This HLS playlist uses MPEG-TS segments. URL previews require fMP4. To inspect a local .ts file, open MPEG-TS and choose Scan A or Scan B on an empty deck.';
+const HLS_LENGTH_ERROR = 'No 1–4 second segment is available for preview. Choose another playlist or export with a 2-second target.';
 const VARIANT_LIMIT = 32;
 const CHOICE_ERROR = 'Discover the HLS master first and choose two different variants.';
 const CHANGED_ERROR = 'The HLS master or variant order changed. Discover the variants again.';
@@ -16,7 +18,7 @@ const MEDIA_ERROR = 'The response is not a supported, self-contained MP4 or WebM
 const SIZE_ERROR = 'Choose a clip no larger than 20 MiB.';
 const LIST_SIZE_ERROR = 'Playlist exceeds 128 KiB.';
 const INIT_SIZE_ERROR = 'HLS initialization exceeds 1 MiB.';
-const messages = new Set([URL_ERROR, HLS_ERROR, NETWORK_ERROR, TIME_ERROR, MEDIA_ERROR,
+const messages = new Set([URL_ERROR, HLS_ERROR, HLS_TS_ERROR, HLS_LENGTH_ERROR, NETWORK_ERROR, TIME_ERROR, MEDIA_ERROR,
     SIZE_ERROR, LIST_SIZE_ERROR, INIT_SIZE_ERROR, CHOICE_ERROR, CHANGED_ERROR, CLOCK_ERROR]);
 class FeedError extends Error {}
 function invalid(reason) { throw new FeedError(reason); }
@@ -137,19 +139,21 @@ function playlist(lines, root) {
             end = true;
         } else if (line.startsWith('#EXTINF:')) {
             const duration = /^#EXTINF:(\d{1,6}(?:\.\d{1,9})?),/.exec(line);
-            if (!init || waiting !== undefined || !duration) invalid(HLS_ERROR);
+            if (waiting !== undefined || !duration) invalid(HLS_ERROR);
             waiting = Number(duration[1]);
         } else {
             if (line.startsWith('#') || waiting === undefined) invalid(HLS_ERROR);
             const segment = publicURL(line, root);
-            if (!/\.(?:m4s|mp4|cmfv)$/i.test(segment.pathname) || init.href === segment.href) invalid(HLS_ERROR);
+            if (!init && /\.ts$/i.test(segment.pathname)) invalid(HLS_TS_ERROR);
+            if (!init || !/\.(?:m4s|mp4|cmfv)$/i.test(segment.pathname) || init.href === segment.href) invalid(HLS_ERROR);
             if (waiting >= 1 && waiting <= 4) picks.push({init,segment,duration:waiting,offset,seq:(sequence ?? 0)+index});
             offset += waiting;
             index++;
             waiting = undefined;
         }
     }
-    if (!picks.length || waiting !== undefined) invalid(HLS_ERROR);
+    if (!index || waiting !== undefined) invalid(HLS_ERROR);
+    if (!picks.length) invalid(HLS_LENGTH_ERROR);
     return {picks,anchor,discontinuity:discontinuity ?? 0};
 }
 
