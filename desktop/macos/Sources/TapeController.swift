@@ -146,10 +146,24 @@ final class TapeController {
                     try Tape.save(settings,files:sources,inside:destination,progress:progress)
                 }) { saved,_ in
                     guard let window = owner.window else { return }
+                    let manifest = saved.appendingPathComponent("Tape.json")
+                    var remembered = false
+                    if let meta = Pick(manifest), meta.url.path == manifest.path {
+                        let labels = settings.members.compactMap { sources[$0]?.label }
+                        remembered = owner.appDelegate?.rememberTape(meta, labels: labels) == true
+                    }
+                    let scoring: String
+                    if let run = settings.run {
+                        let count = run.tracks.filter { $0.measurement?.vmaf != nil }.count
+                        scoring = "VMAF saved for \(count) of \(run.tracks.count) encodes."
+                    } else {
+                        scoring = settings.vmaf == nil ? "Saved without a VMAF score." : "Full-file VMAF saved."
+                    }
                     let alert = NSAlert()
                     alert.messageText = "Tape saved"
-                    alert.informativeText = saved.lastPathComponent +
-                        (settings.vmaf == nil ? "" : "\nFull-file VMAF saved.")
+                    alert.informativeText = saved.path + "\n\n" + scoring + "\n" +
+                        (remembered ? "Reopen this folder from File → Recent Local Tapes." :
+                            "Choose this folder in File → Open Local Tape…")
                     alert.addButton(withTitle: "Done")
                     alert.addButton(withTitle: "Show in Finder")
                     alert.beginSheetModal(for:window) { response in
@@ -162,12 +176,19 @@ final class TapeController {
 
     func open(_ owner: BenchWindow) {
         folder(for:owner,save:false) { source in
-            self.perform(in:owner,title:"Verifying tape files…",operation: { progress in
-                try Tape.reopen(source,progress:progress)
-            }) { tape,progress in
-                guard !progress.isCancelled, let target = owner.appDelegate?.makeWindow() else { return }
-                target.tapes.openAfterLoad(tape)
-            }
+            self.verifyAndOpen(owner) { try Tape.reopen(source,progress:$0) }
+        }
+    }
+
+    func openRecent(_ entry: RecentTapes.Entry, in owner: BenchWindow) {
+        guard let window = owner.window, window.attachedSheet == nil else { return }
+        verifyAndOpen(owner) { try entry.reopen(progress:$0) }
+    }
+
+    private func verifyAndOpen(_ owner: BenchWindow, operation: @escaping (Progress) throws -> Tape.Opened) {
+        perform(in:owner,title:"Verifying tape files…",operation:operation) { tape,progress in
+            guard !progress.isCancelled, let target = owner.appDelegate?.makeWindow() else { return }
+            target.tapes.openAfterLoad(tape)
         }
     }
 
@@ -320,6 +341,9 @@ final class TapeController {
             completion(nil)
             owner.showError(Tape.Failure.changed)
             return true
+        }
+        if let meta = tape.checks.first {
+            owner.appDelegate?.rememberTape(meta, labels: tape.picks.map(\.label))
         }
         completion(playback.map(\.url))
         return true
