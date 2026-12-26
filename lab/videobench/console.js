@@ -1721,6 +1721,21 @@ async function matroskaLayers(file,signal,read,check) {
     });
 }
 
+// QuickTime v2 stores a double after the old 16.16 field. The latter
+// contains a placeholder (often 1 Hz), even in a fully indexed movie.
+function audioEntryRate(entry) {
+    const version=entry.getUint16(8);
+    if (version>2 || (version===2 && entry.byteLength<64)) return;
+    const hz=version===2?entry.getFloat64(32):entry.getUint32(24)/65536;
+    if (hz>=1 && hz<=768000) return hz;
+}
+// Some MP4 muxers halve a rate that cannot fit into 16.16. Withhold
+// that field until the AAC configuration corroborates the media clock.
+function halfRateAAC(entry,codec,hz,scale) {
+    return codec==='mp4a' && entry.getUint16(8)===0 &&
+        (scale===88200 || scale===96000) && hz*2===scale;
+}
+
 // Inspect only local box headers and a bounded movie index. A track's full
 // encoded sample payload includes priming, even when an edit hides it on play.
 // Decline the whole measurement if any track cannot be accounted for.
@@ -1914,8 +1929,8 @@ export async function trackBitrates(file,signal,details=false) {
                 if(total && (version || total!==0xffffffff)) row.seconds=total/mvhd.getUint32(version?20:12);
             }
             if (details && kind==='audio') {
-                const entry=formats[0].data;
-                row.hz=entry.getUint32(24)>>>16;
+                const entry=formats[0].data, rate=audioEntryRate(entry);
+                if (rate && !halfRateAAC(entry,codec,rate,hz)) row.hz=rate;
             }
             if (details==='export' && (kind==='audio' || kind==='text')) {
                 try {
@@ -1943,7 +1958,7 @@ export async function trackBitrates(file,signal,details=false) {
 // tracks, and fragmented recordings can be useful here without a verified
 // sample map. Never use these descriptions as an encoding or scoring input.
 async function isoDeckInfo(file,signal) {
-    let budget=1024*1024, atoms=1024;
+    let budget=1024*1024, atoms=1024, topLevel=192;
     const check=ok=>{if (!ok) throw new RangeError('Unsupported movie header');};
     const code=(v,i)=>String.fromCharCode(v.getUint8(i),v.getUint8(i+1),v.getUint8(i+2),v.getUint8(i+3));
     async function read(box,length=box.end-box.start,offset=0) {
@@ -2020,12 +2035,12 @@ async function isoDeckInfo(file,signal) {
             row.depth=v.getUint8(2)&64?(v.getUint8(2)&32?12:10):8;
         }
     }
-    async function sound(entry,row) {
+    async function sound(entry,row,scale) {
         const v=await read(entry,Math.min(64,entry.end-entry.start)), version=v.getUint16(8);
         check(version<=2);
-        const hz=version===2?v.getFloat64(32):v.getUint32(24)/65536;
+        const hz=audioEntryRate(v), half=halfRateAAC(v,row.codec,hz,scale);
         const channels=version===2?v.getUint32(40):v.getUint16(16);
-        if (hz>=1 && hz<=768000) row.hz=hz;
+        if (hz && !half) row.hz=hz;
         if (row.codec!=='mp4a') {
             if (channels && channels<=256) row.channels=channels;
             return;
@@ -2055,7 +2070,7 @@ async function isoDeckInfo(file,signal) {
         check(decoder.getUint8(0)===0x40);
         const bits=descriptor(decoder,13,5).getUint16(0);
         const rate=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350][bits>>7&15];
-        check(bits>>11===2 && rate && (!row.hz || row.hz===rate));
+        check(bits>>11===2 && rate && (half?rate===scale:!row.hz || row.hz===rate));
         row.profile='AAC-LC';
         row.hz=rate;
         row.channels=[undefined,1,2,3,4,5,6,8][bits>>3&15];
@@ -2077,11 +2092,21 @@ async function isoDeckInfo(file,signal) {
         const fps=count*hz/ticks;
         if (fps<=1000) Object.assign(row,{count,fps,timing:'track average'});
     }
+    // A muxer can put each track in a separate moof, audio first. Look
+    // only as far as the first fragment for this track. Skip media by size
+    // and share the original file-wide box, read and top-level limits.
+    async function* fragmentTracks(first) {
+        yield* boxes(first);
+        for await (const box of boxes({start:first.end,end:file.size})) {
+            if (--topLevel<0 || ['ftyp','moov','mfra'].includes(box.type)) return;
+            if (box.type==='moof') yield* boxes(box);
+        }
+    }
     // An unfinished fragmented recording may have empty sample tables.
     // Read one fragment's actual decode intervals, never extrapolate a total.
     async function fragmentRate(fragment,mvex,row,hz) {
         if (!hz) return;
-        for await (const traf of boxes(fragment)) {
+        for await (const traf of fragmentTracks(fragment)) {
             if (traf.type!=='traf') continue;
             const parts=await children(traf), tfhd=one(parts,'tfhd');
             const head=await read(tfhd,Math.min(32,tfhd.end-tfhd.start)), flags=head.getUint32(0);
@@ -2120,9 +2145,9 @@ async function isoDeckInfo(file,signal) {
     }
     try {
         check(file instanceof Blob && Number.isSafeInteger(file.size));
-        let format='MP4 / MOV',moov,fragment,n=0;
+        let format='MP4 / MOV',moov,fragment;
         for await (const box of boxes({start:0,end:file.size})) {
-            if (++n>192) break;
+            if (--topLevel<0) break;
             if (box.type==='ftyp') {
                 const major=code(await read(box,4),0);
                 if (major==='qt  ') format='QuickTime MOV';
@@ -2171,11 +2196,13 @@ async function isoDeckInfo(file,signal) {
                     if (turn) row.coded=w+'×'+h;
                 }
                 tracks.push(row);
+                let hz,ticks;
+                try { ({hz,ticks}=await clock(one(media,'mdhd'))); }
+                catch { signal?.throwIfAborted(); }
                 try {
                     if (kind==='video') await picture(sample,row);
-                    if (kind==='audio') await sound(sample,row);
+                    if (kind==='audio') await sound(sample,row,hz);
                 } catch { signal?.throwIfAborted(); }
-                const {hz,ticks}=await clock(one(media,'mdhd'));
                 if (hz && ticks && !fragment) row.duration=ticks/hz;
                 if (kind==='video') {
                     if (fragment) await fragmentRate(fragment,mvex,row,hz);
