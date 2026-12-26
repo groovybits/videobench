@@ -8508,7 +8508,7 @@ function mountEncoderEditor(selectDeckFiles) {
                         sourceSize:spec.sourceSize,gop:spec.gop,container:spec.container,profile:spec.profile,
                         deviceTake:deviceTakes.has(master),copyAudio:spec.copyAudio,
                         transport:selectedTS() && recordings.a.selection,
-                        onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
+                        displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
                         (n,total)=>meter.show('encoding','Frame '+n+' of '+total,n/total),
                         (stage,details)=>meter.show(stage,details));
                     if (track?.container!==spec.container || (spec.profile!=='auto' && track.profile!==spec.profile))
@@ -9129,7 +9129,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     const started=performance.now();
                     const copy=await encodeBrowser(ref,{
                         kbps,width,height,transport,deviceTake:deviceTakes.has(ref),copyAudio:keepAAC,
-                        onVerified:track=>verified.push(track),onAudio:info=>{sound[i]=info;}
+                        displayFallback:true,onVerified:track=>verified.push(track),onAudio:info=>{sound[i]=info;}
                     },signal,(n,total)=>{
                         if(currentRun()) meter.show(n===total?'loading':'encoding','Frame '+n+' of '+total,n/total,i+1,count);
                     },(stage,details)=>{
