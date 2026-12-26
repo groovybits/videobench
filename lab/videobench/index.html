@@ -414,6 +414,7 @@
       <p id="gi-facts"></p>
       <details id="reading-details"><summary>What changed?</summary>
         <div id="reading-list"></div>
+        <button type="button" class="console-key" id="save-readings">Save measurements ↓</button>
       </details>
       <p id="gi-written" role="status" hidden></p>
       <button type="button" id="report-writer" class="console-key" hidden>Write summary</button>
@@ -567,6 +568,7 @@
         </section>
       </section>
       <section id="gi-chat" aria-label="Questions about this report">
+        <label id="reading-focus">Focus <select id="reading-choice"><option value="">Whole report</option></select></label>
         <div id="gi-compose">
           <label id="gsi-focus"><span id="gsi-question-label">Your question</span>
             <textarea id="gsi-question" rows="1" maxlength="160" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="send" placeholder="How efficient was the compression?"></textarea>

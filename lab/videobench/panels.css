@@ -46,3 +46,9 @@
 #reading-list button:hover,#reading-list button:focus-visible{text-decoration:underline}
 #gi-overview #reading-list p{display:block;margin:1px 0;color:#e0e9ed;font:400 .84rem/1.46 system-ui}
 #gi-overview #report-writer{margin:6px 5px 0 0;min-height:34px;padding:5px 9px}
+#gi-overview #reading-list article{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center}
+#reading-list .reading-ask{grid-column:2;grid-row:1;min-width:44px;text-align:center;border:1px solid #466168;border-radius:5px;color:#f4fcff}
+#gi-overview #reading-list p{grid-column:1/-1}
+#gi-review #reading-focus:not([hidden]){display:flex;align-items:center;gap:10px;font-size:.88rem;margin:5px 0 8px}
+#gi-review #reading-focus[hidden]{display:none}
+#gi-review #reading-choice{max-width:100%;min-width:0;flex:1;font-size:1rem;min-height:38px}

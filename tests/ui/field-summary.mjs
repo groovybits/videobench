@@ -21,3 +21,17 @@ assert.equal(row('transport.a',{mux:{a:{packets:12,errors:[0,0]}}}).value,0);
 assert.equal(row('transport.a',{mux:{a:{packets:12,errors:[]}}}),undefined);
 assert.doesNotMatch(JSON.stringify(measurementRows({result,quality})),/private/);
 console.log('PASS scope, coverage, saving, actual zero, unknowns and capture caveat');
+const extra={...quality,metrics:[['SSIM','0.90100'],['PSNR Y · dB','34.33'],['CAMBI · added','0.000'],['foreign','123']]};
+assert.equal(row('quality.ssim',{quality:extra}).value,0.901);
+assert.equal(row('quality.cambi',{quality:extra}).value,0);
+assert.equal(row('quality.psnr_y',{quality:extra}).unit,'dB');
+assert.equal(row('quality.foreign',{quality:extra}),undefined);
+const {fieldQuestion}=await import('../../lab/videobench/gsi-browser.js');
+const selected=row('program.b.2',{mux:{b:{services:[{program:2,streams:[
+    {kind:'video',pid:128,packets:134,cc:0,tei:0},{kind:'audio',pid:50,packets:2,cc:1,tei:0},
+    {kind:'audio',pid:50,packets:2,cc:1,tei:0}]}]}}});
+assert.equal(selected.value,136);
+assert.match(fieldQuestion(selected,'audio').facts,/audio PID 50/);
+assert.doesNotMatch(fieldQuestion(selected,'audio').facts,/video PID/);
+assert.match(fieldQuestion(selected,'and the loudness?').missing,/scan measures packets/);
+console.log('PASS zero banding, PSNR, service totals, scoped follow-ups and unavailable readings');

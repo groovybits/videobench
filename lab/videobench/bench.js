@@ -1,6 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio0613';
-import { mountBrowserModel, measurementRows, describeReading, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
+import { mountBrowserModel, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio100';
@@ -2123,7 +2123,8 @@ function updatePromptPreview() {
         $('prompt-task').value===draftPost?'Choose Send or Summarize to preview a draft. Nothing is posted.':'';
     if (!show || !prefs) { $('prompt-preview').textContent=''; return; }
     const question=$('gsi-question').value.trim();
-    const request=reportRequest(question,reportFacts(readings()),prefs.instructions);
+    const scope=focusedReading(question);
+    const request=reportRequest(question,scope?.facts || reportFacts(readings()),prefs.instructions);
     $('prompt-preview').textContent=previewRequest(mode,$('ollama-model').value,
         question,request.evidence,$('gi-style').value,request.instructions,prefs.settings);
 }
@@ -2146,7 +2147,7 @@ function playbackProxy(side) {
 function readings() {
     const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]) || playbackProxy(k));
     return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:desk.timingFinding()?.text,
-        live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
+        captions:{a:tapeText.counts('a'),b:tapeText.counts('b')},live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
 }
 // Export allowlisted measurements, never an application snapshot. In particular,
 // file metadata, report IDs, paths, service names and audio samples stay here.
@@ -2507,8 +2508,35 @@ function mountWritingTools() {
 const refreshWritingTools=mountWritingTools();
 const clearExternalReview=mountReview();
 // Preserve focus and the open state while late analyzers append measurements.
+const focusChoice=$('reading-choice');
+let focusRows=new Map();
+function focusedReading(question) {
+    const row=focusRows.get(focusChoice.value);
+    return row && !$('reading-focus').hidden?{row,...fieldQuestion(row,question)}:null;
+}
+function focusVisibility() {
+    $('reading-focus').hidden=!focusRows.size || ['writing-tools','tinybert','paired'].includes($('gi-model').value);
+}
+focusChoice.onchange=()=>{
+    updatePromptPreview();
+    updateComposer();
+};
+$('save-readings').onclick=()=>{
+    const rows=measurementRows(readings()).map(({source,...record})=>record);
+    if (rows.length) requestDownload('VideoBench-measurements.json',JSON.stringify({
+        schema:'videobench.measurements.v1',rows
+    },null,2),'application/json');
+};
 function renderReadings(data) {
     const list=$('reading-list'), rows=data?measurementRows(data):[];
+    const previousFocus=focusChoice.value;
+    const keys=rows.map(row=>row.id);
+    if (keys.join()!==[...focusRows.keys()].join()) {
+        focusChoice.replaceChildren(new Option('Whole report',''),...rows.map(row=>new Option(row.label,row.id)));
+        if (keys.includes(previousFocus)) focusChoice.value=previousFocus;
+    }
+    focusRows=new Map(rows.map(row=>[row.id,row]));
+    focusVisibility();
     $('reading-details').hidden=!rows.length;
     const previous=new Map(Array.from(list.children,node=>[node.dataset.reading,node]));
     for (const row of rows) {
@@ -2518,7 +2546,23 @@ function renderReadings(data) {
             node.dataset.reading=row.id;
             const open=document.createElement('button');
             open.type='button';
-            node.append(open,document.createElement('p'));
+            const ask=document.createElement('button');
+            ask.type='button';
+            ask.className='reading-ask';
+            ask.setAttribute('aria-label','Ask about '+row.label);
+            ask.textContent='Ask';
+            ask.onclick=()=>{
+                $('report-ask').click();
+                if ($('reading-focus').hidden) {
+                    feedback('Choose Measurements or a writer for questions about one reading.');
+                    $('gi-model').focus();return;
+                }
+                if (guideJob) {feedback('Wait for the current answer or cancel it.');return;}
+                focusChoice.value=row.id;
+                focusChoice.onchange();
+                $('gsi-question').focus();
+            };
+            node.append(open,document.createElement('p'),ask);
             list.append(node);
         }
         previous.delete(row.id);
@@ -2611,6 +2655,7 @@ function refreshGuide(newReport=false) {
     const changed=!guideInputs || sides.some((s,i)=>guideInputs.files[i]!==inputs[i] || guideInputs.ids[s]!==deckId[s]);
     if (changed) guideInputs={files:inputs,ids:{...deckId}};
     const reset=changed || newReport || unavailable;
+    if (changed) focusChoice.value='';
     if (reset) {
         clearExternalReview();
         ++reportRevision;
@@ -2657,6 +2702,7 @@ $('gi-history-toggle').onclick=()=>{
 };
 $('gi-clear').onclick=()=>{
     resetChat();
+    focusChoice.value='';
     answerFacts=null;
     $('gsi-question').value='';
     updateComposer();
@@ -2691,6 +2737,10 @@ function openFinding({tab,side,kind,pair,anchor}) {
         focus=$(anchor) || target;
         if (anchor==='gap-label') $('gap-info').open=true;
         if (!focus.hasAttribute('tabindex') && focus.tabIndex<0) focus.tabIndex=-1;
+    } else if (tab==='ts' && kind==='captions') {
+        $('ts-tab-captions').click();
+        $('tape-text').open=true;
+        focus=$('text-service-'+side).hidden?$('tape-text').querySelector('summary'):$('text-service-'+side);
     } else if (tab==='ts') {
         focus=meter.inspect(side,kind) || target;
         $(focus===$('ts-meter-note')?'ts-tab-overview':kind==='arrival'?'ts-tab-iat':'ts-tab-pids').click();
@@ -2703,7 +2753,44 @@ function openFinding({tab,side,kind,pair,anchor}) {
     focus.focus({preventScroll:true});
     focus.scrollIntoView({block:'nearest'});
 }
+// Focus narrows the evidence and remains visible for follow-ups. No chat
+// transcript is replayed. A change of source invalidates the original request.
+async function explainField(scope,event,rev,signal,question) {
+    const {row,facts,missing}=scope;
+    const status=$('gi-status'),mode=$('gi-model').value,revision=reportRevision;
+    const write=writerMode(mode) && !missing;
+    let interpretation=null;
+    if (write) {
+        $('gi-cancel').hidden=false;
+        $('gi-read').hidden=true;
+        status.textContent='Asking '+writerName()+' about '+row.label+'…';
+        interpretation=await withModelActivity(signal,()=>writeReport(question,facts,event,signal)).catch(()=>null);
+    }
+    if (rev!==guideRevision || signal.aborted) return;
+    if (reportRevision!==revision || focusedReading(question)?.facts!==facts) {
+        $('gi-status').textContent='The reading changed. Ask again for current measurements.';
+        return;
+    }
+    // The application owns the numbers. A writer may suggest a visual or
+    // listening check, never replace or relabel a value in a focused answer.
+    const usable=interpretation && !/[0-9]|https?:|(?:caused by|proves?|certainly|definitely|guarantees?)\b/i.test(interpretation);
+    $('gi-from').textContent=row.label+' · '+(usable?writerName():'Measurements');
+    $('gi-advice').textContent=missing || facts+(usable?' '+interpretation:'');
+    $('gi-advice').hidden=false;
+    status.textContent=missing?'No model request was sent.':usable?'Check the suggestion against the measurement.':
+        write?'Showing the measurement. No separate suggestion was verified.':'Ask a follow-up or change Focus.';
+    const notes=$('gi-notes');
+    const open=document.createElement('button'), li=document.createElement('li');
+    open.type='button';open.textContent='Inspect '+row.label+' ↗';
+    open.onclick=()=>{if (revision===reportRevision) openFinding(row.source);};
+    li.append(open);notes.replaceChildren(li);
+    $('gi-evidence').hidden=false;
+    $('gi-references').open=true;
+    $('gi-reference-label').textContent='Source';
+}
 async function explainReadings(event,rev,signal,question) {
+    const scope=focusedReading(question);
+    if (scope) return explainField(scope,event,rev,signal,question);
     const revision=reportRevision;
     const items=[], links=[];
     const add=(tab,text,action)=>{items.push(text);links.push({tab,...action});};
@@ -2954,9 +3041,10 @@ async function askReport(event) {
     findingPlan.clear();
     $('gi-evidence').hidden=true;
     if (document.activeElement===field) field.blur();
-    button.disabled=field.readOnly=$('gi-clear').disabled=true;
+    focusChoice.disabled=button.disabled=field.readOnly=$('gi-clear').disabled=true;
     updateComposer();
-    $('gi-prompt').textContent=question || (['paired','tinybert'].includes($('gi-model').value)?
+    const focused=focusedReading(question);
+    $('gi-prompt').textContent=focused?focused.row.label+' · '+(question || 'Explain this reading'):question || (['paired','tinybert'].includes($('gi-model').value)?
         'Which finding should I check first?':'Summarize this report');
     $('gi-answer').hidden=false;
     $('gi-start').hidden=true;
@@ -2976,8 +3064,9 @@ async function askReport(event) {
         refreshWriterButton();
         if (!autoWrite && $('gi-auto-write').checked) queueMicrotask(updateOverview);
         $('gi-cancel').hidden=true;
-        button.hidden=button.disabled=field.readOnly=$('gi-clear').disabled=false;
+        focusChoice.disabled=button.hidden=button.disabled=field.readOnly=$('gi-clear').disabled=false;
         if (rev===guideRevision) {
+            if (controller.signal.aborted && $('gi-advice').hidden) $('gi-status').textContent='Question canceled.';
             if (!controller.signal.aborted && !$('gi-advice').hidden) field.value='';
             $('gi-previous').hidden=false;
             $('gi-history-toggle').hidden=!$('gi-history').childElementCount;
@@ -3010,6 +3099,7 @@ function guideMode() {
         $('external-review').before(panel);
     }
     $('gi-chat').hidden=systemTools;
+    focusVisibility();
     refreshWritingTools();
     route.hidden=systemTools || writing || mode==='paired';
     if(!route.hidden) {
@@ -3372,7 +3462,10 @@ async function afterMeasurement(data,inspect,previous=null) {
 const pageDemos=new WeakSet();
 const tapeText=mountTapeText({
     native:desktop,stop:()=>player.stop(),
-    onTracksChanged:k=>reviewCopy.textChanged(k),
+    onTracksChanged:k=>{
+        reviewCopy.textChanged(k);
+        queueMicrotask(()=>{if (!$('gi-overview').hidden) renderReadings(readings());});
+    },
     seek:(side,timeUs)=>!task && seekTime(side,timeUs),
     selectProgram:(side,value)=>{
         const deck=$('ts-video-'+side);

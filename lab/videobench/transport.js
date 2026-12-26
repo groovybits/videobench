@@ -2678,6 +2678,12 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         const d=job.data;
         arrivals.sync();
         onReading(side,d ? {packets:d.packets,programs:d.programs.length,pids:d.pids.length,cc:d.cc,
+            // A single PID may belong to multiple programs. Only count it once
+            // per service. These are elementary stream totals, not the whole TS.
+            services:d.programs.map(p=>({program:p.program,streams:[...new Map(p.streams.map(t=>{
+                const stat=job.byPID.get(t.pid);
+                return [t.pid,{pid:t.pid,kind:t.kind,packets:stat?.packets,cc:stat?.cc,tei:stat?.tei}];
+            })).values()]})),
             videos:d.programs.flatMap(p=>p.streams.filter(t=>t.kind==='video').map(t=>({
                 program:p.program,pid:t.pid,codec:t.codec
             }))),

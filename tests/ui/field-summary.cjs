@@ -12,7 +12,7 @@ require('./local-player.cjs')(async page=>{
     await require('./test-card.cjs')(page);
     await q('results').waitFor({timeout:20000});
     await q('reading-details').locator('summary').click();
-    const gap=page.locator('[data-reading="alignment.preview"] button');
+    const gap=page.locator('[data-reading="alignment.preview"] button:first-child');
     assert.match(await gap.innerText(),/A 1 · B 0/);
     await gap.click();
     assert(await q('gap-info').evaluate(e=>e.open));
