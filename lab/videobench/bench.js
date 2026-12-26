@@ -7336,13 +7336,14 @@ function encoderMeter(status, node, destination) {
             if (bar.getAttribute('value')!==String(previous)) {
                 bar.value=previous;
                 percent.textContent=previous+'%';
-                bar.setAttribute('aria-valuetext',previous+'% · '+title);
             }
         } else if (!previous) {
             bar.removeAttribute('value');
             percent.textContent='';
-            bar.setAttribute('aria-valuetext',title);
         }
+        // Loading and stopping can change the stage without moving the bar.
+        const description=value!=null || previous ? previous+'% · '+title : title;
+        if (bar.getAttribute('aria-valuetext')!==description) bar.setAttribute('aria-valuetext',description);
         info.textContent=detail || (stage==='stopping'?'Cancelling…':'Working on this device');
     }
     function begin() {
@@ -8636,7 +8637,11 @@ function mountEncoderEditor(selectDeckFiles) {
                     [row.requested,row.resolved,row.observed].every(valid) &&
                     (row.status==='match' || row.status==='info' || (row.status==='warning' && name==='Timing'));
             })) throw Error('Could not verify the encoder settings. '+destination()+' is unchanged.');
-        return receipt.rows.map(row=>({...row}));
+        // The sweep worker calls its single input A. Only the player knows
+        // which deck supplied it. Keep the original receipt intact.
+        const rows=receipt.rows.map(row=>({...row}));
+        rows[5].requested=rows[5].requested.replace(/^A (?=\d+ s )/,originDeck()+' ');
+        return rows;
     }
     function outputCheck(rows,label) {
         const box=node('details','encoder-check');
