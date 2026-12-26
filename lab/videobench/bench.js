@@ -5255,8 +5255,14 @@ function openSource(clip, controller) {
             };
             resolve();
         };
+        // WebKit may defer loading a movie inside a hidden monitor. Let the
+        // actual deck become visible before requesting the first picture.
+        show('image',false);
+        show('empty',false);
+        show('originals',true);
         $('originals').append(video);
         video.src = url;
+        video.load();
     });
 }
 function playbackTarget() {
@@ -7410,6 +7416,33 @@ function nativeDeliveryMovies(f,settings) {
         throw Error('Missing or mismatched AV1 delivery. B is unchanged.');
     return {movie,original:read(f.original)};
 }
+class PictureStall extends Error {}
+
+// A paused or offscreen media element can stall on iOS even when the file
+// is complete. Independently decode the first sync sample from our writer.
+// Use the final file's index and bytes, never a frame left over from A.
+async function decodeCopyStart(file,signal,track) {
+    const controller=new AbortController();
+    const cancel=()=>controller.abort();
+    const timer=setTimeout(cancel,6000);
+    signal.addEventListener('abort',cancel,{once:true});
+    try {
+        const {readTrack,decodeWindow}=await import('./engine/avc-clock.js?v=beta10');
+        const index=await readTrack(file,controller.signal);
+        if (index.turn || index.config.codedWidth!==track.width || index.config.codedHeight!==track.height ||
+            index.config.codec!==track.codec || index.rows.length!==track.frames ||
+            !index.rows[0]?.key || index.rows[0].us!==0) return false;
+        const {result}=await decodeWindow(file,index,0,1,frame=>frame.timestamp,controller.signal);
+        return result.length===1 && result[0]===0;
+    } catch {
+        check(signal);
+        return false;
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort',cancel);
+    }
+}
+
 async function openDeliveryPicture(file,signal,track,timeout) {
     check(signal);
     // Use the same local Blob path as source playback. WebKit can defer
@@ -7438,7 +7471,12 @@ async function openDeliveryPicture(file,signal,track,timeout) {
             video.onerror=()=>reject(Error('The player could not decode this output.'+
                 (video.error?.code?' Media error '+video.error.code+'.':'')+' B is unchanged.'+
                 (track?' Try a shorter clip or a smaller picture size.':' Try H.264 MP4.')));
-            timer=setTimeout(()=>reject(Error('Timed out waiting for the first picture. B is unchanged. Keep the player in front and retry.')),timeout);
+            timer=setTimeout(()=>{
+                // Some devices advance readyState without firing loadeddata.
+                if (video.error) return video.onerror();
+                ready();
+                reject(new PictureStall('The player timed out opening the first picture. B is unchanged.'));
+            },timeout);
             abort=()=>reject(signal.reason);
             signal.addEventListener('abort',abort,{once:true});
             video.src=url;
@@ -7461,19 +7499,31 @@ async function openDeliveryPicture(file,signal,track,timeout) {
 async function verifyDeliveryPicture(file,signal,track,retrying) {
     if (!(file instanceof File) || !file.size) throw Error('Choose a nonempty output movie.');
     try {
-        await openDeliveryPicture(file,signal,track,track?6000:15000);
+        await openDeliveryPicture(file,signal,track,track?2000:15000);
     } catch (error) {
         check(signal);
         // Only our verified, size-limited MP4/MOV writer produces a File
         // assembled from many sample buffers. Retry the identical bytes as
         // one buffer and use that very File for playback, saving and analysis.
         if (!track || file.size!==track.bytes || file.size>64*1024*1024) throw error;
-        retrying();
+        const stalled=error instanceof PictureStall;
+        const direct=globalThis.VideoDecoder && globalThis.EncodedVideoChunk;
+        retrying(stalled && direct?'Decoding the first frame directly…':'Retrying playback of the verified copy…');
         const bytes=await file.arrayBuffer().catch(()=>null);
         check(signal);
         if (bytes?.byteLength!==file.size) throw Error('Could not reopen the recording. B is unchanged.');
         file=new File([bytes],file.name,{type:file.type,lastModified:file.lastModified});
-        await openDeliveryPicture(file,signal,track,9000);
+        // A real media error still needs a successful playback retry. A
+        // silent stall can instead be resolved by a real decoder output.
+        if (!(stalled && direct && await decodeCopyStart(file,signal,track))) {
+            check(signal);
+            try { await openDeliveryPicture(file,signal,track,6000); }
+            catch (retryError) {
+                check(signal);
+                if (stalled || !(retryError instanceof PictureStall) || !direct ||
+                    !await decodeCopyStart(file,signal,track)) throw retryError;
+            }
+        }
     }
     check(signal);
     return file;
@@ -8438,7 +8488,32 @@ function mountEncoderEditor(selectDeckFiles) {
     deliveryBox.id='delivery-panel';
     options.append(disclosure,deliveryBox);
     quickBox.append(guide,profiles,label,restoreQuick,useSimple,advanced,toggle);
-    editor.append(intro,demoMaster,quickBox,preflight,recover,options,limits,meter.panel,output,done,actions);
+    const savedCopies=node('div','vm-actions');
+    function forgetCopies() {
+        savedCopies.hidden=true;
+        savedCopies.replaceChildren();
+    }
+    forgetCopies();
+    dialog.addEventListener('close',forgetCopies);
+    // Playback is the last check. Keep already muxed, verified copies
+    // available for export without selecting an unplayable B or re-encoding.
+    async function openCopy(file,signal,track,progress,current,earlier=[]) {
+        try { return await verifyDeliveryPicture(file,signal,track,progress); }
+        catch (error) {
+            if (!track || signal.aborted || !current() || track.bytes!==file.size) throw error;
+            const completed=[...earlier,file];
+            for (const [i,copy] of completed.entries()) {
+                const label=copy.type==='video/quicktime'?'MOV':'MP4';
+                const save=button('Save '+label+(completed.length>1?' '+(i+1):''));
+                save.onclick=()=>saveCopy(copy);
+                savedCopies.append(save);
+            }
+            savedCopies.hidden=false;
+            savedCopies.scrollIntoView({block:'nearest'});
+            throw Error('Recording finished. '+error.message+' Save the completed '+(completed.length>1?'copies':'copy')+' below before closing.');
+        }
+    }
+    editor.append(intro,demoMaster,quickBox,preflight,recover,options,limits,meter.panel,output,savedCopies,done,actions);
     for (const box of [options,output]) {
         for(const type of ['input','change'])box.addEventListener(type,event=>event.stopPropagation());
     }
@@ -8521,8 +8596,8 @@ function mountEncoderEditor(selectDeckFiles) {
                 }
                 guard();
                 if (!file) meter.show('loading','Checking the first picture…');
-                movie=await verifyDeliveryPicture(movie,control.signal,browserTrack,
-                    ()=>meter.show('loading','Retrying playback of the verified copy…'));
+                movie=await openCopy(movie,control.signal,browserTrack,
+                    message=>meter.show('loading',message),current);
                 guard();
                 const inputTracks=selectedTS()?[]:await trackBitrates(master,control.signal,'export');
                 const rows=browserTrack?browserReadback(browserTrack,spec,spec.copyAudio,inputTracks):
@@ -9037,6 +9112,7 @@ function mountEncoderEditor(selectDeckFiles) {
         meter.reset('Export requested for '+variants.length+(variants.length===1?' variant.':' variants.'));
     });
     function busy(active) {
+        if (active) forgetCopies();
         for(const el of [source,advanced,profiles,toggle,options,output,useSimple,restoreQuick]) el.inert=active;
         close.disabled=active;
         dialog.classList.toggle('record-busy',active);
@@ -9138,8 +9214,9 @@ function mountEncoderEditor(selectDeckFiles) {
                         meter.show(stage,details,null,i+1,count);
                     });
                     if (!verified[i]) throw Error('Unable to verify the encoded movie. B is unchanged.');
-                    const playable=await verifyDeliveryPicture(copy,signal,verified[i],
-                        ()=>meter.show('loading','Retrying playback of the verified copy…',null,i+1,count));
+                    const playable=await openCopy(copy,signal,verified[i],
+                        message=>meter.show('loading',message,null,i+1,count),
+                        ()=>currentRun() && deckId.b===previousB,outputs);
                     if (!currentRun()) return;
                     verified[i].elapsedMs=Math.round(performance.now()-started);
                     verified[i].copiedAudio=sound[i]?.status==='copied';
@@ -9188,7 +9265,8 @@ function mountEncoderEditor(selectDeckFiles) {
             done.scrollIntoView({block:'nearest'});
         } catch(error) {
             if (currentRun()) {
-                meter.fail(error);
+                if (savedCopies.hidden) meter.fail(error);
+                else meter.reset(error.message);
                 meter.panel.scrollIntoView({block:'nearest'});
             }
         } finally {
@@ -9204,6 +9282,7 @@ function mountEncoderEditor(selectDeckFiles) {
     source.onclick=()=>$('a').click();
     $('a').addEventListener('change',()=>{
         if(!dialog.open)return;
+        forgetCopies();
         if (quickSource!==localFiles.a) {
             simpleSettings();
             resetQuick();

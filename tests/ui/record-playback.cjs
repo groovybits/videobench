@@ -3,6 +3,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
+const {createHash}=require('node:crypto');
 const {mkdtempSync,rmSync,readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const {tmpdir}=require('node:os');
@@ -14,10 +15,12 @@ async function run() {
     const folder=mkdtempSync(join(tmpdir(),'deck-b-'));
     let browser;
     try {
-        const input=join(folder,'portrait.mov'),old=join(folder,'old.mp4');
-        ff('-f','lavfi','-i','testsrc2=s=360x640:r=30','-f','lavfi','-i','sine=sample_rate=48000',
-            '-t','1','-c:v','libx264','-bf','0','-pix_fmt','yuv420p','-color_range','tv',
-            '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac',input);
+        const input=join(folder,'portrait.mov'),old=join(folder,'old.mp4'),hd=join(folder,'hd.mov');
+        for (const [file,size] of [[input,'360x640'],[hd,'1080x1920']]) {
+            ff('-f','lavfi','-i','testsrc2=s='+size+':r=30','-f','lavfi','-i','sine=sample_rate=48000',
+                '-t','1','-c:v','libx264','-threads','2','-bf','0','-pix_fmt','yuv420p','-color_range','tv',
+                '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac',file);
+        }
         ff('-i',input,'-an','-c:v','copy',old);
         browser=apple?await webkit.launch({executablePath:process.env.WEBKIT_PATH}):
             await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-background-networking',
@@ -70,6 +73,7 @@ async function run() {
                         return;
                     }
                     probes.push({url,file:files.get(url)});
+                    if (window.stallProbe) return; // Neither a media error nor a first picture.
                     if (window.failures-->0) return src.set.call(this,'blob:https://fixture.invalid/missing');
                 }
                 return src.set.call(this,url);
@@ -84,29 +88,69 @@ async function run() {
             assert.equal(await q('encoder-view').locator('video').count(),0);
             assert(await page.evaluate(()=>probeReleased()));
         }
+        const save=q('encoder-view').getByRole('button',{name:'Save MP4',exact:true});
+        async function saveVerified(name,probe) {
+            assert(await save.isVisible(),'Save MP4 missing for '+name);
+            await page.evaluate(()=>{window.savedRetry=false;});
+            const [download]=await Promise.all([page.waitForEvent('download'),save.click()]);
+            const saved=join(folder,name);
+            await download.saveAs(saved);
+            const digest=await page.evaluate(async i=>{
+                const bytes=await probes[i].file.arrayBuffer();
+                return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)));
+            },probe);
+            assert.deepEqual(createHash('sha256').update(readFileSync(saved)).digest(),Buffer.from(digest));
+            ff('-xerror','-i',saved,'-map','0:v','-map','0:a','-f','null','-');
+        }
+        async function playB(width,height) {
+            await q('encoder-close').click();
+            await q('play-b').click();
+            await page.waitForFunction(([w,h])=>{
+                const video=document.querySelector('#originals video');
+                return video?.currentTime>0 && video.videoWidth===w && video.videoHeight===h;
+            },[width,height]);
+        }
         await record(/could not decode.*B is unchanged/);
         assert.equal(await q('name-b').textContent(),'old.mp4');
         assert.equal(await page.evaluate(()=>probes.length),2);
+        await saveVerified('recovered.mp4',0);
+        assert.equal(await q('name-b').textContent(),'old.mp4');
         await page.evaluate(()=>{window.stopProbe=true;});
         await record(/Encoding cancelled/);
         assert.equal(await q('name-b').textContent(),'old.mp4');
+        assert(await save.isHidden(),'Cancellation must not offer a stale download');
         await page.evaluate(()=>{window.failures=1;});
         await record(/Copy ready in B/);
         assert.match(await q('name-b').textContent(),/360x640-1500k\.mp4$/);
         assert.equal(await page.evaluate(()=>probes.length),4);
-        const [download]=await Promise.all([page.waitForEvent('download'),
-            q('encoder-view').getByRole('button',{name:'Save MP4',exact:true}).click()]);
-        const saved=join(folder,'saved.mp4');
-        await download.saveAs(saved);
+        await saveVerified('retry.mp4',2);
         assert(await page.evaluate(()=>window.savedRetry),'Should save the successfully tested file');
-        const original=await page.evaluate(async()=>Array.from(new Uint8Array(await probes[2].file.arrayBuffer())));
-        assert.deepEqual(readFileSync(saved),Buffer.from(original));
-        ff('-xerror','-i',saved,'-map','0:v','-map','0:a','-f','null','-');
-        await q('encoder-close').click();
-        await q('play-b').click();
-        await page.waitForFunction(()=>document.querySelector('#originals video')?.currentTime>0);
+        await playB(360,640);
+
+        await q('a').setInputFiles(hd);
+        await q('encoder-open').click();
+        await q('encoder-view').getByRole('button',{name:/Balanced/}).click();
+        await q('encoder-preflight[data-state=ready]').waitFor();
+        await page.evaluate(()=>{
+            window.stallProbe=true;
+            window.probes=[];
+            window.recoveryFrames=[];
+            // Observe only real decoder output after the first silent player probe.
+            window.VideoDecoder=new Proxy(VideoDecoder,{construct(target,[init]){
+                if (!probes.length) return new target(init);
+                return new target({...init,output(frame){
+                    recoveryFrames.push([frame.displayWidth,frame.displayHeight,frame.timestamp]);
+                    init.output(frame);
+                }});
+            }});
+        });
+        await record(/Copy ready in B/);
+        assert.match(await q('name-b').textContent(),/1080x1920-4000k\.mp4$/);
+        assert.deepEqual(await page.evaluate(()=>recoveryFrames[0]),[1080,1920,0]);
+        await saveVerified('stalled.mp4',0);
+        await playB(1080,1920);
         assert.deepEqual(issues,[]);
-        console.log('PASS',apple?'WebKit':'Chromium','MOV + AAC, 1500 kb/s, failed B preserved, byte-identical retry, independent B playback');
+        console.log('PASS',apple?'WebKit':'Chromium','MOV + AAC, failed B preserved with download, 1500k retry, 1080x1920 4000k silent stall, verified saves and B playback');
     } finally {
         try {await browser?.close();}
         finally {rmSync(folder,{recursive:true,force:true});}
