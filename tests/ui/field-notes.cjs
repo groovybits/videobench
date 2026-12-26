@@ -41,6 +41,7 @@ require('./local-player.cjs')(async page=>{
     await page.waitForFunction(()=>pending.length>4 || !document.querySelector('#reading-progress').textContent.includes('…'));
     assert.doesNotMatch(await q('reading-details').textContent(),/Do not display|99999999/);
     await q('tab-gsi').click();
+    await page.locator('#prompt-settings > summary').click();
     await q('gi-auto-write').uncheck();
     await page.evaluate(()=>pending.at(-1).reply('Late result.'));
     assert.equal(await page.locator('.reading-note').count(),0);
