@@ -8,14 +8,14 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 ## Choose a way to run it
 
-[VideoBench 1.4.3 on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Invited testers can try **Perception Studio 1.4.0 (56)** in internal TestFlight on iPhone, iPad and Mac Catalyst. [Stability checks are in progress](ROADMAP.md#in-progress-and-next).
+[VideoBench 1.4.4 on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Invited testers can try **Perception Studio 1.4.0 (56)** in internal TestFlight on iPhone, iPad and Mac Catalyst. [Stability checks are in progress](ROADMAP.md#in-progress-and-next).
 
 | Device | Start here |
 | --- | --- |
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
 | iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
-| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.4.3 suite locally](INSTALL.md#run-from-source). |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.4.4 suite locally](INSTALL.md#run-from-source). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
 
@@ -34,7 +34,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 Load your original in A and a copy in B. To make your own copy, load A and choose **REC** (Record in the apps), then **Balanced → Record A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Analyze**.
 
-In **web player 1.4.3**, choose **From** and **To** for one H.264 recording. You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
+In **web player 1.4.4**, choose **From** and **To** for one H.264 recording. You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
 
 Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md). [Read the privacy policy](https://ensomnia.net/lab/privacy/).
 
@@ -45,7 +45,7 @@ Open **Advanced settings · Broadcast & streaming** under **Record** for [more p
 - **Auto-summary** adds an optional local interpretation for measured topics when the report breakdown is open. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
 - **Plots only** enlarges the traces. [Find the longest excursion and export the range](ANALYZERS.md#inspect-a-limit-crossing).
 - **Report → What changed?** separates whole-file savings, unmatched preview pictures and scores from the matched frames. [Ask about a reading](ANALYZERS.md#ask-about-a-measurement) to keep a question focused on one measurement or program.
-- **Graphs → Range & limits** lets you inspect the two pictures at a spike, check a scene against a threshold or compare two encodes. [See the measurement checks](MEASUREMENT-CHECKS.md) for units, test inputs and limits.
+- **Graphs → Range & limits** lets you inspect the two pictures at a spike, check a scene against a threshold or compare two encodes. [Choose the readings to export](PLAYER.md#export-graph-readings) and check the row count before saving. [See the measurement checks](MEASUREMENT-CHECKS.md) for units, test inputs and limits.
 - **Report → Check export** compares two copies against a [delivery goal](EXPERIMENTS.md). Review the evidence before choosing a file. On a [batch worker](tools/VARIANT-QUEUE.md), check encoder availability on the machine that will do the work.
 
 For a real-world test, record a slow pan across a bookcase on your phone. [Open the recording on A](PLAYER.md#compare-a-camera-recording), make a lower-bitrate copy on B and pause at the same moving titles. Check the wipe alongside the quality graph to see which letters lost detail.
@@ -93,7 +93,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.4.3](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.4.4](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>

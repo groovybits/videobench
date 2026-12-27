@@ -207,6 +207,12 @@ A missing picture shifts the numbering on one deck. Use the two time readouts to
 
 **Where did the picture change?** Open **Picture → Preview signals → Intervals** for near-black and still runs. Check both decks and unpaired sections. [Inspect levels, precision, blockiness and motion in the CLI report](PICTURE-QUALITY.md#locate-picture-defects).
 
+### Export graph readings
+
+In the web player, pick a **Measurement** in **Graphs**. Open **Range & limits**, move to the first reading you want and choose **Set in**. Move to the last reading and choose **Set out**. Check the times beside **Selected**. Zoom in to inspect a detail or choose **Fit** to see the full plot. These controls change the visible **Window** and keep your selection.
+
+Check the deck, measurement, unit and row count above **Save range CSV**. Only the primary measurement goes into the file. If you select readings 11 through 18, expect eight data rows, including any blanks. [Read the CSV columns and limits](ANALYZERS.md#inspect-a-limit-crossing).
+
 ## Full-resolution quality
 
 [Which pictures did we score?](PICTURE-QUALITY.md) covers the two FFmpeg filters, thumbnail scaling, field order, luma range, 10-bit inputs and the [reproducible format checks](tests/broadcast/working_picture.py). Matching across sizes and scoring at a common resolution are separate operations.

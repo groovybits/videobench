@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 1.4.4 · Check the graph range before saving a CSV
+
+In **Graphs → Range & limits**, use **Set in** and **Set out** to choose readings. **Selected** shows the times you chose. Zoom changes the **Window** while the selection stays in place. Before choosing **Save range CSV**, check the deck, measurement, unit and row count above the button. The file includes both endpoints and leaves missing values blank.
+
 ## VideoBench 1.4.3 · Find recently saved tapes
 
 Choose **Recent ↓** in TapeDeck or Test Signals to see tapes saved in this browser, newest first. Each new tape shows its save time. TapeDeck highlights the tape after confirming it appears in the list. If the save succeeds but the list cannot refresh, reopen TapeDeck before saving again. Choose **Load** to restore the clips, start times and analysis length. For a rated comparison, open **Report → Saved personal ratings**.
