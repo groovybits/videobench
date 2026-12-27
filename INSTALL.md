@@ -61,7 +61,9 @@ Keep the files from one [numbered suite release](https://github.com/groovybits/v
 python3 -IB tools/suite.py --list
 ```
 
-VideoBench can encode a selected progressive MPEG-TS program in the browser. Load the recording into A, choose its video PID and select **Record A → B**. The browser preview is silent. For a compatible H.264 program, the MP4 can keep a time-aligned AAC-LC track. The completion message identifies the audio PID or explains why the copy has video only. Keep the original for [transport analysis](ANALYZERS.md#choose-a-transport-program). For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). For a second check on a short completed recording, [run native regional recovery](RELEASE.md#recover-pairs-in-completed-files).
+To try a local MPEG-TS recording in the browser, load it into A and choose the program and video PID if prompted. If **Listen A** appears, choose an AAC track by language and PID. Press **Play A**, then choose **A** under **Speaker**.
+
+For compatible progressive H.264 video, open **ENC** to make an MP4 with one time-aligned AAC-LC track. The speaker choice is separate. If **Audio to keep** appears, choose the track for the copy and check which tracks will be omitted. Select **Encode A → B** or **Replace B**. Keep the original for [transport analysis](ANALYZERS.md#choose-a-transport-program). For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). For a second check on a short completed recording, [run native regional recovery](RELEASE.md#recover-pairs-in-completed-files).
 
 The player and the Mac app use the same interface. TapeDeck keeps recordings and experiments. FrameAlign matches pictures and reports gaps. FFmpeg PHAlign sends corresponding pictures to filters. Use the [upgrade and restore steps](#upgrade-the-player-and-reopen-an-experiment) if you already have saved tapes.
 
