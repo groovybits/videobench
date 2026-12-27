@@ -35,6 +35,15 @@ final class StaticServer {
                 let path = url.resolvingSymlinksInPath().path
                 guard path.hasPrefix(prefix) else { continue }
                 let relative = String(path.dropFirst(prefix.count))
+                #if os(iOS)
+                // The optional offline source archives add over 80 MB. Let
+                // Foundation map those immutable resources when safe.
+                if relative == "lab/videobench/engine/transport-player.zip" ||
+                   relative == "lab/videobench/engine/transport-source.zip" {
+                    assets[relative] = try Data(contentsOf: url, options: .mappedIfSafe)
+                    continue
+                }
+                #endif
                 assets[relative] = try Data(contentsOf: url)
             }
         }
@@ -64,6 +73,17 @@ final class StaticServer {
     }
 
     // The native delivery validator comes only from this immutable bundle.
+    #if os(iOS)
+    // The private Debug opt-in adds this exact marker only after verifying
+    // both HLS scripts against the pinned source archive.
+    var allowsLocalHLS: Bool {
+        let prefix = "lab/videobench/"
+        let marker = Data(#"<meta name="videobench-local-hls" content="apple-trial">"#.utf8)
+        return files[prefix + "index.html"]?.range(of: marker) != nil &&
+            files[prefix + "hls-local.js"]?.isEmpty == false && files[prefix + "hls-zip.js"]?.isEmpty == false
+    }
+    #endif
+
     var deliveryPlayer: Data? { files["lab/videobench/bench.js"] }
 
     // Desktop requests an ephemeral port. The iOS library must reclaim

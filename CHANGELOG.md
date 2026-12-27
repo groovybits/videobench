@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 1.8.12 · Encode to MPEG-TS on B and save an HLS playlist
+
+- Load a short SDR MP4 on A. Open **ENC → Advanced settings → Delivery preset** and choose **MPEG-TS · H.264 · 1080p · AAC**. Check the audio and omissions before you replace B.
+- **Encode MPEG-TS → B** creates new H.264 pictures locally. The writer packages them with one compatible AAC track or with no audio. After the picture and packet checks, use **Save TS** or open the MPEG-TS analyzer on B.
+- **Save HLS ZIP** splits that recording at keyframes. Unzip it and keep the playlist and parts together. This gives you one on-demand rendition. If the last audio packet ends too early for a safe split, you can still save the TS.
+- Use a build with the transport writer and a compatible browser encoder. Preserve the original for exact audio trims, separate captions and metadata. Existing MP4 options remain available.
+
 ## VideoBench 1.8.11 · Try HEVC MP4 in a compatible browser
 
 - Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. Start with a progressive, upright H.264 MP4 tagged limited-range BT.709. Check your bitrate and choose compatible AAC or no audio. H.264 remains the default.

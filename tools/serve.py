@@ -2,6 +2,7 @@
 """Serve VideoBench locally. The queue leases browser slots, never media."""
 import argparse
 import base64
+import hashlib
 from http.client import HTTPSConnection
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -391,6 +392,7 @@ def main():
                         help='Listen on all container interfaces. Publish to 127.0.0.1 only.')
     parser.add_argument('--jobs', type=int, default=os.getenv('VIDEOBENCH_JOBS', '1'))
     parser.add_argument('--variant-queue', type=Path, help='Monitor and control one trusted, initialized sweep')
+    parser.add_argument('--transport-wasm', type=Path, help='Enable local TS export with the verified transport reactor')
     parser.add_argument('--transport-iat', type=Path, help='Enable loopback test signals with this trusted receiver binary')
     parser.add_argument('--open', action='store_true', help='Open the workbench in a browser')
     args = parser.parse_args()
@@ -414,6 +416,23 @@ def main():
         # The read-only container has a writable, memory-backed /dev/shm.
         test_signal = LoopbackSignal(binary.resolve(), '/dev/shm' if args.container else None)
     assets = static_site(test_signal=test_signal is not None)
+    if args.transport_wasm is not None:
+        module = args.transport_wasm
+        if args.container or not module.is_file() or module.stat().st_size != 759010:
+            parser.error('Expected the verified transport module and a loopback server')
+        wasm = module.read_bytes()
+        if hashlib.sha256(wasm).hexdigest() != 'b347b7a2558edfb3ff586dcd128779aa5e1f0aa6afb6ee4b7093e5963b3a9d06':
+            parser.error('Transport module hash mismatch')
+        assets['/videobench/engine/transport.wasm'] = (TYPES['.wasm'], wasm)
+        kind, page = assets['/videobench/']
+        flag = b'<meta name="videobench-transport" content="b347b7a2">'
+        marker = b'<meta name="videobench-queue" content="home">'
+        if page.count(marker) != 1:
+            parser.error('Unexpected player metadata')
+        page = page.replace(marker, marker + b'\n' + flag + b'\n<meta name="videobench-local-hls" content="trial">')
+        page = page.replace(b'<title>', b'<title>Local MPEG-TS preview | ', 1)
+        page = page.replace(b'<a id="player-version"', b'Local TS preview &middot; <a id="player-version"', 1)
+        assets['/videobench/'] = assets['/videobench/index.html'] = (kind, page)
     variants = worker_panel(assets, args.variant_queue) if args.variant_queue else None
     address = '0.0.0.0' if args.container else '127.0.0.1'
     with ThreadingHTTPServer((address, args.port), Handler) as server:

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
 #include "remux.h"
 #include <errno.h>
 #include <stdio.h>
@@ -7,15 +8,32 @@
 #include <libavutil/mem.h>
 #include <libavutil/opt.h>
 
+enum { MAX_AUDIO_TRACKS = 3 };
+
+typedef struct {
+    int (*requested)(void *);
+    void *opaque;
+    int stopped;
+} Cancellation;
+
+static int check_cancel(Cancellation *c)
+{
+    if (!c->stopped && c->requested && c->requested(c->opaque))
+        c->stopped = 1;
+    return c->stopped ? AVERROR_EXIT : 0;
+}
+
 typedef struct {
     const uint8_t *source;
     uint8_t *dest;
     size_t limit, pos;
+    Cancellation *cancel;
 } Buffer;
 
 static int read_bytes(void *opaque, uint8_t *dst, int n)
 {
     Buffer *b = opaque;
+    if (check_cancel(b->cancel) < 0) return AVERROR_EXIT;
     if (b->pos == b->limit) return AVERROR_EOF;
     size_t count = FFMIN((size_t)n, b->limit - b->pos);
     memcpy(dst, b->source + b->pos, count);
@@ -26,6 +44,7 @@ static int read_bytes(void *opaque, uint8_t *dst, int n)
 static int64_t seek_bytes(void *opaque, int64_t off, int whence)
 {
     Buffer *b = opaque;
+    if (check_cancel(b->cancel) < 0) return AVERROR_EXIT;
     whence &= ~AVSEEK_FORCE;
     if (whence == AVSEEK_SIZE) return b->limit;
     int64_t base = whence == SEEK_SET ? 0 : whence == SEEK_CUR ? (int64_t)b->pos :
@@ -39,6 +58,7 @@ static int64_t seek_bytes(void *opaque, int64_t off, int whence)
 static int write_bytes(void *opaque, const uint8_t *src, int n)
 {
     Buffer *b = opaque;
+    if (check_cancel(b->cancel) < 0) return AVERROR_EXIT;
     if ((size_t)n > b->limit - b->pos) return AVERROR(ENOSPC);
     memcpy(b->dest + b->pos, src, n);
     b->pos += n;
@@ -75,6 +95,13 @@ static int deny_open(AVFormatContext *ctx, AVIOContext **io, const char *url,
 int vb_mp4_to_ts(const uint8_t *mp4, size_t length, uint8_t *ts,
                  size_t capacity, size_t *written)
 {
+    return vb_mp4_to_ts_cancelable(mp4, length, ts, capacity, written, NULL, NULL);
+}
+
+int vb_mp4_to_ts_cancelable(const uint8_t *mp4, size_t length, uint8_t *ts,
+                            size_t capacity, size_t *written,
+                            int (*should_cancel)(void *), void *opaque)
+{
     if (!written) return AVERROR(EINVAL);
     *written = 0;
     if (!mp4 || !ts || !capacity || length < 16 || length > 256u*1024*1024 ||
@@ -83,20 +110,24 @@ int vb_mp4_to_ts(const uint8_t *mp4, size_t length, uint8_t *ts,
     if (memcmp(mp4 + 8, "iso", 3) && memcmp(mp4 + 8, "mp41", 4) &&
         memcmp(mp4 + 8, "mp42", 4) && memcmp(mp4 + 8, "avc1", 4))
         return AVERROR_INVALIDDATA;
-    Buffer in = {mp4, NULL, length, 0}, out = {NULL, ts, capacity, 0};
+    Cancellation cancel = {should_cancel, opaque, 0};
+    if (check_cancel(&cancel) < 0) return AVERROR_EXIT;
+    Buffer in = {mp4, NULL, length, 0, &cancel}, out = {NULL, ts, capacity, 0, &cancel};
     AVIOContext *reader = make_io(&in), *writer = make_io(&out);
     AVFormatContext *src = avformat_alloc_context(), *dst = NULL;
     AVPacket *pkt = av_packet_alloc();
-    int rc = AVERROR(ENOMEM), video = -1, audio = -1;
-    int64_t seen[2] = {0,0};
+    int rc = AVERROR(ENOMEM), video = -1;
+    int64_t seen[1 + MAX_AUDIO_TRACKS] = {0};
     if (!src || !reader || !writer || !pkt) goto end;
+    src->max_streams = 1 + MAX_AUDIO_TRACKS;
     src->pb = reader;
     src->flags |= AVFMT_FLAG_CUSTOM_IO;
     src->io_open = deny_open;
     const AVInputFormat *mov = av_find_input_format("mov");
     VALID(mov);
     TRY(avformat_open_input(&src, NULL, mov, NULL));
-    VALID(src->nb_streams >= 1 && src->nb_streams <= 2 && !src->nb_chapters);
+    TRY(check_cancel(&cancel));
+    VALID(src->nb_streams >= 1 && src->nb_streams <= FF_ARRAY_ELEMS(seen) && !src->nb_chapters);
     for (unsigned i = 0; i < src->nb_streams; i++) {
         const AVStream *st = src->streams[i];
         const AVCodecParameters *p = st->codecpar;
@@ -105,21 +136,27 @@ int vb_mp4_to_ts(const uint8_t *mp4, size_t length, uint8_t *ts,
               !av_packet_side_data_get(p->coded_side_data, p->nb_coded_side_data,
                                        AV_PKT_DATA_DISPLAYMATRIX) &&
               !av_dict_get(st->metadata, "rotate", NULL, 0));
-        if (p->codec_type == AVMEDIA_TYPE_VIDEO && p->codec_id == AV_CODEC_ID_H264) {
-            VALID(video < 0 && p->codec_tag == MKTAG('a','v','c','1') &&
-                  p->extradata_size >= 7 && p->extradata[0] == 1);
+        if (p->codec_type == AVMEDIA_TYPE_VIDEO) {
+            /* Accept only indexed sample entries with out-of-band headers.
+             * FFmpeg's Annex B filters validate their parameter arrays. */
+            const int avc = p->codec_id == AV_CODEC_ID_H264 &&
+                            p->codec_tag == MKTAG('a','v','c','1') &&
+                            p->extradata_size >= 7;
+            const int hevc = p->codec_id == AV_CODEC_ID_HEVC &&
+                             p->codec_tag == MKTAG('h','v','c','1') &&
+                             p->extradata_size > 23 && p->extradata[22] > 0;
+            VALID(video < 0 && (avc || hevc) && p->extradata[0] == 1);
             video = i;
         } else {
-            VALID(audio < 0 && p->codec_type == AVMEDIA_TYPE_AUDIO && p->codec_id == AV_CODEC_ID_AAC &&
+            VALID(p->codec_type == AVMEDIA_TYPE_AUDIO && p->codec_id == AV_CODEC_ID_AAC &&
                   p->codec_tag == MKTAG('m','p','4','a'));
-            audio = i;
         }
     }
     VALID(video >= 0);
     TRY(avformat_alloc_output_context2(&dst, NULL, "mpegts", NULL));
     dst->pb = writer;
     dst->io_open = deny_open;
-    /* The TS muxer requests AVC Annex B framing and wraps raw AAC in ADTS. */
+    /* The TS muxer requests AVC or HEVC Annex B framing and wraps raw AAC in ADTS. */
     dst->flags |= AVFMT_FLAG_CUSTOM_IO | AVFMT_FLAG_AUTO_BSF;
     dst->avoid_negative_ts = AVFMT_AVOID_NEG_TS_MAKE_NON_NEGATIVE;
     dst->max_delay = 0;
@@ -128,10 +165,12 @@ int vb_mp4_to_ts(const uint8_t *mp4, size_t length, uint8_t *ts,
     TRY(av_opt_set_int(dst->priv_data, "pcr_period", 20, 0));
     TRY(av_dict_set(&dst->metadata, "service_name", "VideoBench", 0));
     TRY(av_dict_set(&dst->metadata, "service_provider", "Perception Studio", 0));
+    /* Keep input stream indices intact even when audio precedes the video. */
+    int next_audio_pid = 257;
     for (unsigned i = 0; i < src->nb_streams; i++) {
         AVStream *track = avformat_new_stream(dst, NULL);
         if (!track) { rc = AVERROR(ENOMEM); goto end; }
-        track->id = (int)i == video ? 256 : 257;
+        track->id = (int)i == video ? 256 : next_audio_pid++;
         track->time_base = (AVRational){1,90000};
         TRY(avcodec_parameters_copy(track->codecpar, src->streams[i]->codecpar));
         track->codecpar->codec_tag = 0;
@@ -140,6 +179,7 @@ int vb_mp4_to_ts(const uint8_t *mp4, size_t length, uint8_t *ts,
     }
     TRY(avformat_write_header(dst, NULL));
     while ((rc = av_read_frame(src, pkt)) >= 0) {
+        TRY(check_cancel(&cancel));
         unsigned idx = pkt->stream_index;
         VALID(idx < dst->nb_streams && pkt->size > 0 && !(pkt->flags & AV_PKT_FLAG_CORRUPT) &&
               pkt->pts != AV_NOPTS_VALUE && pkt->dts != AV_NOPTS_VALUE &&
@@ -152,6 +192,7 @@ int vb_mp4_to_ts(const uint8_t *mp4, size_t length, uint8_t *ts,
         seen[idx]++;
     }
     if (rc != AVERROR_EOF) goto end;
+    TRY(check_cancel(&cancel));
     /* A short read can also end with EOF. Require every indexed sample. */
     for (unsigned i = 0; i < dst->nb_streams; i++)
         VALID(seen[i] == src->streams[i]->nb_frames);
@@ -159,8 +200,12 @@ int vb_mp4_to_ts(const uint8_t *mp4, size_t length, uint8_t *ts,
     avio_flush(writer);
     TRY(writer->error);
     VALID(out.pos && !(out.pos % 188));
+    TRY(check_cancel(&cancel));
     *written = out.pos;
 end:
+    /* A demuxer may translate an interrupted read into EOF or invalid data. */
+    if (cancel.stopped) rc = AVERROR_EXIT;
+    cancel.requested = NULL;
     av_packet_free(&pkt);
     avformat_free_context(dst);
     avformat_close_input(&src);

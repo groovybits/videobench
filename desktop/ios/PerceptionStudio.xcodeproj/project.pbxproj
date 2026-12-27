@@ -62,7 +62,9 @@
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = ();
+			inputFileListPaths = ("$(SRCROOT)/TransportInputs.xcfilelist",);
 			inputPaths = (
+				"$(SRCROOT)/TransportInputs.xcfilelist",
 				"$(SRCROOT)/stage.py",
 				"$(SRCROOT)/PlayerOutputs.xcfilelist",
 				"$(SRCROOT)/../macos/scripts/stage-assets.py",
@@ -72,6 +74,7 @@
 				"$(SRCROOT)/../../quality-wasm",
 				"$(SRCROOT)/../../decoder-wasm",
 				"$(SRCROOT)/../../suite.json",
+				"$(VIDEOBENCH_TRANSPORT_PACKAGE:default=$(SRCROOT)/PlayerExport.swift)",
 			);
 			name = "Verify and package shared VideoBench";
 			outputFileListPaths = ("$(SRCROOT)/PlayerOutputs.xcfilelist",);
@@ -116,7 +119,9 @@
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
 			files = ();
+			inputFileListPaths = ("$(SRCROOT)/TransportInputs.xcfilelist",);
 			inputPaths = (
+				"$(SRCROOT)/TransportInputs.xcfilelist",
 				"$(SRCROOT)/stage.py",
 				"$(SRCROOT)/PlayerOutputs.xcfilelist",
 				"$(SRCROOT)/../macos/scripts/stage-assets.py",
@@ -126,6 +131,7 @@
 				"$(SRCROOT)/../../quality-wasm",
 				"$(SRCROOT)/../../decoder-wasm",
 				"$(SRCROOT)/../../suite.json",
+				"$(VIDEOBENCH_TRANSPORT_PACKAGE:default=$(SRCROOT)/PlayerExport.swift)",
 			);
 			name = "Verify and package shared VideoBench";
 			outputFileListPaths = ("$(SRCROOT)/PlayerOutputs.xcfilelist",);

@@ -95,7 +95,7 @@ def inspect(archive, config, privacy, mac=False):
     for arch in arches:
         subprocess.run(["xcrun", "lipo", binary, "-verify_arch", arch], check=True)
     require(b"StudioSmoke-" not in binary.read_bytes(), "Smoke actions in release executable")
-    subprocess.run(["/usr/bin/python3", "-IB", IOS.parent / "macos/scripts/stage-assets.py",
+    subprocess.run(["/usr/bin/python3", "-IB", IOS / "stage.py",
                     "--check", resources], check=True)
     print("PASS", *arches, "archive, application identity, icon, privacy manifest and shared player")
 

@@ -154,10 +154,13 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
     func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard webView === player, let server, let url = action.request.url else { decisionHandler(.cancel); return }
-        // Only the current bundled page can offer a local export.
-        if action.shouldPerformDownload, action.sourceFrame.isMainFrame,
-           let current = webView.url, server.localPath(current) == "lab/videobench/index.html",
-           PlayerExport.isPlayerBlob(url, origin: server.origin) {
+        // Only the current bundled page can offer a local export. A source
+        // link stays on the capability URL, including on an offline device.
+        let document = action.navigationType == .linkActivated && action.request.httpMethod == "GET"
+            && PlayerExport.document(at: url, base: server.baseURL, contains: server.contains) != nil
+        let blob = action.shouldPerformDownload && PlayerExport.isPlayerBlob(url, origin: server.origin)
+        if action.sourceFrame.isMainFrame, let current = webView.url,
+           server.localPath(current) == "lab/videobench/index.html", document || blob {
             guard reportDownload == nil, reportURL == nil, presentedViewController == nil else {
                 decisionHandler(.cancel)
                 showExportError("Finish the current export before saving another file.")
@@ -172,15 +175,14 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             return
         }
         decisionHandler(.cancel)
-        guard action.navigationType == .linkActivated, action.sourceFrame.isMainFrame else { return }
+        guard action.navigationType == .linkActivated, action.sourceFrame.isMainFrame,
+              !["zip", "txt"].contains(url.pathExtension.lowercased()) else { return }
         // Never open the private loopback URL outside this web view.
         if url.scheme == "https", url.user == nil, url.password == nil,
            ["ensomnia.net", "github.com"].contains(url.host ?? "") {
             UIApplication.shared.open(url)
         } else if let path = server.localPath(url),
-                  ["lab", "lab/index.html", "lab/about", "lab/about/index.html", "lab/videobench/tools.html"].contains(path)
-                    || (path.hasPrefix("lab/videobench/engine/") && server.contains(url)
-                        && ["zip", "txt"].contains(url.pathExtension)) {
+                  ["lab", "lab/index.html", "lab/about", "lab/about/index.html", "lab/videobench/tools.html"].contains(path) {
             var publicPage = URLComponents()
             publicPage.scheme = "https"
             publicPage.host = "ensomnia.net"
@@ -201,12 +203,24 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
                   suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
-        guard download === reportDownload, pendingExport == nil else { completionHandler(nil); return }
+        guard download === reportDownload, pendingExport == nil, let server else { completionHandler(nil); return }
         do {
-            guard let file = try PlayerExport(suggestedFilename, mime: response.mimeType) else {
+            let file: PlayerExport?
+            if let request = download.originalRequest?.url, request.scheme == "http" {
+                file = try PlayerExport(document: request, response: response.url, base: server.baseURL,
+                                        mime: response.mimeType, contains: server.contains)
+            } else {
+                let transport = PlayerExport.hasTransport(base: server.baseURL, contains: server.contains)
+                let hls = response.mimeType == "application/zip" && transport &&
+                    PlayerExport.allowsArchive(request: download.originalRequest?.url, response: response.url,
+                                               origin: server.origin, marked: server.allowsLocalHLS)
+                file = try PlayerExport(suggestedFilename, mime: response.mimeType,
+                                        transport: transport, localHLS: hls)
+            }
+            guard let file else {
                 clearReport()
                 completionHandler(nil)
-                showExportError("This app can share VideoBench CSV reports, JSON files and MP4 or MOV copies. Use the web player for other formats.")
+                showExportError("This file is unavailable. Use a save action or a bundled source link in the player.")
                 return
             }
             pendingExport = file

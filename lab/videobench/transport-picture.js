@@ -819,7 +819,7 @@ export async function readTransportAAC(file,program,videoPID,signal,choice) {
     }
     const tables='Choose one stable program with the selected video and one AAC track.';
     const damage='Incomplete, scrambled or discontinuous TS packets.';
-    const format='Choose continuous mono or stereo AAC-LC in ADTS at 44.1 or 48 kHz.';
+    const format='Choose continuous mono or stereo AAC-LC in ADTS at 32, 44.1 or 48 kHz.';
     const timing='Missing or discontinuous AAC presentation times.';
     const validPID=n=>Number.isInteger(n) && n>=16 && n<=8190;
     check(file instanceof File && file.size>=4*packet && file.size<=256*mib && !(file.size%packet),damage);
@@ -894,7 +894,7 @@ export async function readTransportAAC(file,program,videoPID,signal,choice) {
             // MPEG-4, no CRC, AAC-LC, one 1024-sample block, no channel map.
             check(i+7<=a.length && word(a,i)===0xfff1 && a[i+2]>>6===1 && !(a[i+6]&3),format);
             const index=(a[i+2]>>2)&15, count=((a[i+2]&1)<<2)|(a[i+3]>>6);
-            const rate=index===3?48000:index===4?44100:0;
+            const rate=index===3?48000:index===4?44100:index===5?32000:0;
             check(rate && (count===1 || count===2),format);
             if (!hz) {
                 hz=rate;

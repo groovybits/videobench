@@ -7,11 +7,12 @@ const {createInterface} = require('node:readline');
 const {chromium,webkit} = require('playwright');
 const mobileWebKit = process.env.VIDEOBENCH_WEBKIT === '1';
 
-async function run(compare, fixtures, receiver) {
+async function run(compare, fixtures, receiver, transport) {
     const dir=execFileSync('sh',[join(__dirname,'fixtures.sh'),fixtures],{encoding:'utf8'}).trimEnd();
     assert.match(basename(dir),/^videobench\.[a-zA-Z0-9]{8}$/);
     const server=spawn('python3',['-B','tools/serve.py','--port','0',
-        ...(receiver?['--transport-iat',receiver]:[])],{
+        ...(receiver?['--transport-iat',receiver]:[]),
+        ...(transport?['--transport-wasm',transport]:[])],{
         cwd:join(__dirname,'../..'),stdio:['ignore','pipe','inherit']});
     let browser;
     try {
@@ -44,4 +45,4 @@ async function run(compare, fixtures, receiver) {
         finally {rmSync(dir,{recursive:true,force:true});}
     }
 }
-module.exports=(fn,fixtures='',receiver)=>run(fn,fixtures,receiver).catch(error=>{console.error(error);process.exitCode=1;});
+module.exports=(fn,fixtures='',receiver,transport)=>run(fn,fixtures,receiver,transport).catch(error=>{console.error(error);process.exitCode=1;});

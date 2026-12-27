@@ -8,6 +8,14 @@ The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs 
 
 [Preview the shared player at phone width](../../docs/quick-card-phone.png) · Captured in WebKit using the built-in Quick test card.
 
+## MPEG-TS and HLS in candidate 1.8.12 (63)
+
+In a build with **MPEG-TS source and notices** under **ENC**, open a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → MPEG-TS · H.264 · 1080p · AAC**. Keep source timing and the default program and PIDs. Choose **Encode MPEG-TS → B** or confirm replacement of B. This route uses WebCodecs for H.264 and copies one compatible mono or stereo AAC track. It needs local browser encoding support.
+
+**Save TS** keeps the complete file. To inspect it again choose **MPEG-TS → Scan B**. When the cuts pass inspection, **Save HLS ZIP** exports a single local rendition. Keep the extracted playlist and segments together. The saved audio may include extra samples at either end. Keep the original for exact cuts. [Input requirements and limits](../../tools/transport-remux/README.md#run-the-optional-browser-export-locally)
+
+To save the source offline, open **ENC**, scroll to **MPEG-TS source and notices** and choose each link in turn. The two ZIPs include the writer, the shared player and the native Apple host. Save the notices, rebuild instructions and checksums too. Use **Save to Files** on iPhone or iPad, or choose a destination on Mac.
+
 ## Test 1.8.10 (62)
 
 Existing internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Confirm **1.8.10 (62)**. Open **Test Tapes** for the built-in examples. Use **ENC** to open the encoder, even during analysis. The direct Mac download has separate native delivery tools.
@@ -79,6 +87,19 @@ xcodebuild -project desktop/ios/PerceptionStudio.xcodeproj \
 ```
 
 The Xcode build phase uses the Mac staging helper to verify and package the current player, models and code notices directly from the repository. If a retired asset remains in a prior build, use **Clean Build Folder** and rebuild. There is no copy of the player to maintain in this folder.
+
+## Stage the optional transport writer
+
+The ordinary unsigned build omits the writer. For the optional build use one canonical local directory containing only the rebuilt `transport.wasm` and the five files saved above. Follow `TRANSPORT-REBUILD.txt`. Check the digest of `TRANSPORT-SHA256SUMS.txt` against the reviewed package before passing that digest to Xcode. The player ZIP must be the full Git archive with prefix `videobench/` and a commit comment matching `VIDEOBENCH_REVISION`.
+
+```sh
+xcodebuild -project desktop/ios/PerceptionStudio.xcodeproj -scheme PerceptionStudio \
+  -configuration Debug -destination 'generic/platform=iOS Simulator' \
+  CODE_SIGNING_ALLOWED=NO VIDEOBENCH_REVISION="$REVISION" \
+  VIDEOBENCH_TRANSPORT_PACKAGE="$KIT" VIDEOBENCH_TRANSPORT_SHA256="$CHECKSUM_DIGEST" build
+```
+
+For Catalyst use scheme `StoreMac` and destination `generic/platform=macOS,variant=Mac Catalyst`. Use fresh build directories when switching packages. For a signed Release archive the publisher must also set `VIDEOBENCH_TRANSPORT_TESTFLIGHT=YES` for this candidate. To verify an existing archive, supply the same package, revision, digest and opt-in as environment variables to the archive check below. The check reads the archived resources without changing them.
 
 ## Release archive
 
