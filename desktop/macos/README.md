@@ -4,7 +4,7 @@
 
 The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 27.0** with player revision `96d8903f`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 
-Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.8.3 (61)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
+Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.8.10 (62)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
 
 **VideoBench 1.8.0 · Mac build 32.0** is signed and notarized. The direct download stays on 1.1.0 while the standalone app undergoes stability checks.
 
@@ -37,7 +37,7 @@ This build also includes **Show gaps** and [LLM AI 🧠 visual gap review](../..
 
 The app selects Apple Intelligence when available. Open **LLM AI 🧠 → Models** to check readiness or switch sources. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can explain a measured report in **LLM AI 🧠**. It receives your question, optional instructions and a short set of measurements. Choose a writing style and use **Send** or **Summarize**.
 
-In the Mac Catalyst beta **1.8.3 (61)** and the standalone **1.8.0** candidate, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. With [local Ollama](../../ANALYZERS.md#use-ollama), use **Models → Download and use** to install a preset or custom model. No model or Apple account is required for measurement.
+In the Mac Catalyst beta **1.8.10 (62)** and the standalone **1.8.0** candidate, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. With [local Ollama](../../ANALYZERS.md#use-ollama), use **Models → Download and use** to install a preset or custom model. No model or Apple account is required for measurement.
 
 To [compare two saved reviews](../../tools/QUEUE-TAPE.md#compare-two-saved-reviews), open a saved A/B folder and choose **Compare with tape…** in Report. The second folder is checked without replacing the active recordings. New transport reviews include the audio PID and packet share when the Mac remux retains audio.
 

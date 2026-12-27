@@ -8,41 +8,47 @@ The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs 
 
 [Preview the shared player at phone width](../../docs/quick-card-phone.png) · Captured in WebKit using the built-in Quick test card.
 
-## Test 1.8.3 (61)
+## Test 1.8.10 (62)
 
-Existing internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Check for **1.8.3 (61)** before trying the recording, graph and encoder updates. In this build **REC** opens the encoder. Newer web versions label it **ENC**. The advanced editor can export FFmpeg commands. The direct Mac download has separate native delivery tools.
+Existing internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Confirm **1.8.10 (62)**. Open **Test Tapes** for the built-in examples. Use **ENC** to open the encoder, even during analysis. The direct Mac download has separate native delivery tools.
 
 Select a reading in the report and follow it across graphs. Zoom into a quiet section and check whether the displayed coverage refers to that window. Ask about a transport error in LLM AI and open the proposed experiment. The selected deck and packet section should agree with the report. Measurements remain available if the writer is unavailable.
 
-Start with **Test Tapes → Quick test card**. Then choose a recording from Files or Photos. Open the readout under the tape for video and audio details. Use **REC → From → To** to make one H.264 copy. Try A to B and B to A. Verify the confirmation when replacing the source deck. Save a tape, quit and reopen it, compare again and check **Audio**, **Report** and **Save CSV**. Include the build number and steps in TestFlight feedback. Keep personal clips private.
+Start with **Test Tapes → Quick test card**. Then choose a recording from Files or Photos. Open the readout under the tape for video and audio details. Use **ENC → From → To** to make one H.264 copy. Try A to B and B to A. Verify the confirmation when replacing the source deck. Save a tape, quit and reopen it, compare again and check **Audio**, **Report** and **Save CSV**. Include the build number and steps in TestFlight feedback. Keep personal clips private.
 
-## Try the optional encoder in a development build
+### Test 1.8.3 (61)
 
-The default remains **Browser · H.264 MP4**. If the local encoder is available, choose **ENC → From → To → Encoder** (**REC** in TestFlight 1.8.3) and select an **On device** H.264 or HEVC output in MP4 or MOV. Choose a bitrate, check the audio choice, then record. If an eligible browser recording fails, **Try the on-device H.264 encoder** selects that option for the next attempt.
+This was the previous beta. Its encoder button reads **REC** and the on-device encoder requires 48 kHz AAC to keep sound. Update in TestFlight for **ENC** and 44.1 kHz support.
 
-**TestFlight 1.8.3 (61)** requires 48 kHz to keep audio with the Apple encoder. **This development source** also accepts 44.1 kHz. It re-encodes one mono or stereo AAC track at its original sample rate and keeps its length. The track must start at zero and run continuously to the last picture or end up to 250 ms earlier. Choose video only to omit the audio.
+<a id="try-the-optional-encoder-in-a-development-build"></a>
+
+## Try the on-device encoder
+
+The default remains **Browser · H.264 MP4**. If the local encoder is available, choose **ENC → From → To → Encoder** and select an **On device** H.264 or HEVC output in MP4 or MOV. Choose a bitrate, check the audio choice, then record. If an eligible browser recording fails, **Try the on-device H.264 encoder** selects that option for the next attempt.
+
+In **TestFlight 1.8.10 (62)** the on-device encoder re-encodes one mono or stereo AAC track at **44.1 or 48 kHz**. It keeps the original sample rate and duration. The track must start at zero and run continuously to the last picture or end up to 250 ms earlier. Choose video only to omit the audio.
 
 Start with a short, progressive 8-bit BT.709 SDR H.264 or HEVC file up to HD. The encoder accepts upright video, 180° rotation and 90° turns in either direction. It rotates the pixels so the copy displays upright without a rotation tag. Mirroring, scaling and nonstandard offsets are unsupported.
 
 This path supports continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. Fractional rates require complete pictures at the exact 1001-based interval. The encoder accepts square pixels, including an explicit 1:1 tag. The input limits are 120 seconds, 3,600 pictures and 256 MiB. The copy can use up to 64 MiB. Extra tracks are unsupported. The new file can omit descriptive tags such as title and language. Keep the original for those fields. Use Browser for custom dimensions or two copies.
 
-With generated clips, try both deck directions. Check the orientation, picture times, channel order and exported size. Cancel once and verify that both tapes are unchanged. Checks on a Mac do not establish which profiles a physical phone will accept.
+After encoding A to B, choose **Play B** and the **B** speaker. Repeat at a different bitrate and check the sound again. Find both copies in TapeDeck. With generated clips, try both deck directions. Check the orientation, picture times, channel order and exported size. Cancel once and verify that both tapes are unchanged. Checks on a Mac do not establish which profiles a physical phone will accept.
 
 ## Compare a recording
 
 1. In VideoBench, choose **Test Tapes → Quick test card → Run reel**. Expect 23 pairs and one gap.
 2. In the phone’s **Camera** app, film five seconds of moving text or a slow pan across a bookshelf. Return to VideoBench and tap **Choose** on A to select the recording from Photos or Files. Keep the original. A short H.264 MP4 or MOV is a good first test.
-3. Choose **Record → Balanced → Record A → B** to encode a copy. Save an existing B before choosing **Replace B**. For build 51, dismiss the keyboard after editing the bitrate.
+3. Choose **ENC → Balanced → Encode A → B** to encode a copy. Save an existing B before choosing **Replace B**. For build 51, dismiss the keyboard after editing the bitrate.
 4. With **Analyze on load** enabled, wait for the pair count and tap **View report**. Otherwise tap **Analyze**. Pause on the moving text, slide the wipe and compare the letters. Tap **Play B** to watch the copy. [Check limits or recover a completed MP4](../../SUPPORT.md#recording-and-playback).
 5. [Share the result](#sharing-a-comparison) or [save a tape](#opening-a-saved-tape).
 
-**Record A → B** uses a clip already on A. For a new recording with a live preview inside the player, try [Tuner in a supported browser](../../PLAYER.md#compare-a-camera-recording). The native mobile app uses the system picker.
+**Encode A → B** uses a clip already on A. For a new recording with a live preview inside the player, try [Tuner in a supported browser](../../PLAYER.md#compare-a-camera-recording). The native mobile app uses the system picker.
 
 ## Explain a result
 
 In **LLM AI 🧠**, the app selects Apple Intelligence when available. If the model is unavailable, choose **Model → Apple Intelligence** and tap **Check again**. If the option is missing, open **Models → Check this device**. You can switch to **Measurements** while it prepares. Use **Models** for setup. Choose a writing style, ask a question and tap **Send**. Leave the question blank for a summary.
 
-In TestFlight **1.8.3 (61)**, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. The measured overview appears even without a model. In an iPhone browser, select the report text and choose [Writing Tools → Summarize](../../SUPPORT.md#where-is-the-question-box-on-iphone).
+In TestFlight **1.8.10 (62)**, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. The measured overview appears even without a model. In an iPhone browser, select the report text and choose [Writing Tools → Summarize](../../SUPPORT.md#where-is-the-question-box-on-iphone).
 
 On-device writing requires Foundation Models, iOS or iPadOS 26 or later and an available Apple Intelligence model. The bridge takes a short question, an optional preset style and a summary of measured facts. It returns plain text. The player checks reported numbers against the evidence and falls back to measured results when an answer is unavailable or fails validation. Check the interpretation against the measurements. The app excludes clips, filenames and custom tape labels from its evidence. Leave personal details out of your question. TinyBERT searches notes. It cannot generate answers. Neither model changes scores.
 
@@ -50,7 +56,7 @@ On-device writing requires Foundation Models, iOS or iPadOS 26 or later and an a
 
 Load clips on A and B, tap **Analyze** and choose **Save CSV** in the report. This shares the matched sample measurements without attaching either clip. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep working in the app.
 
-Choose **Save MP4** or **Save MOV** after a supported encode to share the video. If the first picture fails to open and REC offers a save button, save the copy before closing REC and check playback in another player. The share sheet also accepts the player’s annotated MP4 copies and JSON exports for settings, ratings, reviews, VMAF and TapeDeck. A review may contain your notes. `Tape.json` can include file fingerprints and measurements. Keep the original recordings separately. The app removes its temporary export when you finish or cancel sharing. Use the web player for other download formats.
+Choose **Save MP4** or **Save MOV** after a supported encode to share the video. If the first picture fails to open and **ENC** offers a save button, save the copy before closing the encoder and check playback in another player. The share sheet also accepts the player’s annotated MP4 copies and JSON exports for settings, ratings, reviews, VMAF and TapeDeck. A review may contain your notes. `Tape.json` can include file fingerprints and measurements. Keep the original recordings separately. The app removes its temporary export when you finish or cancel sharing. Use the web player for other download formats.
 
 ## Opening a saved tape
 
@@ -116,4 +122,4 @@ To try your own build on a device, sign in to **Xcode → Settings → Apple Acc
 
 ## Current boundary
 
-The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone defaults to the web media path. Development builds can also route local files to the optional Apple encoder. Neither path uses Mac file grants or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. The simulator checks cover CSV sharing through presentation of the share sheet. Physical-device persistence and delivery to a destination app still need separate checks.
+The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone defaults to the web media path. TestFlight build 62 and development builds can also route eligible local files to the optional Apple encoder. Neither path uses Mac file grants or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. The simulator checks cover CSV sharing through presentation of the share sheet. Physical-device persistence and delivery to a destination app still need separate checks.
