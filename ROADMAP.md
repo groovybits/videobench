@@ -21,6 +21,13 @@ Check picture timing, color, audio tracks, captions and metadata for each suppor
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
 
+### 1.8.5 · In development
+
+- Watch the AI activity lamp and segmented meter above the analysis tabs. A second meter in **LLM AI** follows the same request. Check automatic summaries, manual questions, cancellation, errors and reduced motion before release.
+- Show the number of audio tracks and detected formats in **Report**. Keep the full list in **Stream info**.
+- In the Apple encoder, preserve the duration and sample rate of supported 44.1 or 48 kHz AAC audio. The current TestFlight build still requires 48 kHz for this encoder.
+- In the Mac tuner and receiver CLI, inspect multiplex and single-PID packet and payload rates. Freeze the Mac display while reception continues, then return to the latest interval. Per-program charts remain planned.
+
 ### 1.8.4 · Encoding and the Analysis report
 
 The web player uses **ENC** for making copies. Supported AVC High 10, High 4:2:2 and High 4:4:4 inputs take the local decoder path for 8-bit 4:2:0 output. The Analysis report separates preview coverage from full-file quality, source details and timing. Retest fullscreen return, picker latency and audio after repeat exports on each Apple platform.
