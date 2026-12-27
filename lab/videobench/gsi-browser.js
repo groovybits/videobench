@@ -447,7 +447,8 @@ export function measuredAnswer(question,data) {
             'To compare bitrate savings, use two complete local files of similar duration with matching pictures. ';
         const advice=data.quality?'Check the lowest-scoring pair for visible detail loss.':
             'Run VMAF on the two files to check how much picture detail the encode preserved.';
-        return lead+overview+' '+advice;
+        const trial=rates?' Prediction · A higher video bitrate may preserve more detail. Encode A twice, changing only the video bitrate. Compare quality and file size.':'';
+        return lead+overview+' '+advice+trial;
     }
     if (data.timing && sound)
         return 'Relative A/V drift estimate. '+data.timing+' This measures changes in timing between decks, not absolute lip sync.';
