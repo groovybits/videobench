@@ -41,6 +41,8 @@ Keep source and web patches independent of store releases. Group features into [
 
 ## Resume safely
 
+Use `fix/` or `feature/` for working branches. Reserve `release/X.Y` for a numbered maintenance line, such as `release/1.4`. Container tests also run on pushes to other `release/` branches, but only `main` and numbered maintenance branches can publish images. Check the run’s branch and commit before retrying a failed job.
+
 1. Read the most recent handoff. Inspect the open PRs, current branch, outstanding workflows and latest public version for each affected repository. Run `git status --short --branch` and `git log -1 --oneline`. Check the live roadmap before editing a staged copy.
 2. Compare the recorded commit, build ID and digest with the actual object. If the last step was an upload, query its status before retrying. Check for an existing release, tag, store build, registry version or pending review. Continue from the first unverified step.
 3. Work in a clean topic branch or separate worktree. Keep unrelated work and existing recordings intact. Link dependent PRs, agree on who updates shared site paths and merge verified changes to `main`. Use a separate linked backport only when an older release line needs it.
