@@ -15,10 +15,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "29.0"
+BUILD = "30.0"
 # The standalone Mac app can advance independently of the coordinated suite.
 # Explicitly name the player for that native release, independent of web patches.
-NATIVE_PLAYER = "1.5.0"
+NATIVE_PLAYER = "1.6.0"
 PREVIEW_ID = IDENTIFIER + ".preview.b" + BUILD.replace(".", "-")
 MINIMUM = "14.0"
 

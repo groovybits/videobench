@@ -4,11 +4,15 @@
 
 ## Available now
 
-- **Public web player 1.5.0** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Public web player 1.6.0** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.5.0** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.6.0** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 
 ## In progress and next
+
+### 1.6.0 · Explain readings and plan a test
+
+In the web player, check [what changed](ANALYZERS.md#ask-about-a-measurement) on each deck. Read sample peaks, follow the A/V estimate to its window and change two bitrate targets to see a prediction. Before sending an optional picture review, inspect the stills and cancel to remove them. Use **Measurements** without a writer at any time.
 
 ### 1.5.0 · Reliability and on-device reports
 
@@ -43,7 +47,6 @@ We test independent fixes in parallel and ship related changes together to the w
 
 Scope and timing may change as testing progresses.
 
-- **1.6 · Evidence-based AI.** Link each explanation to the measured value and the relevant moment in the recording. Flag missing evidence and keep the underlying report readable without a model.
 - **1.7 · Instrumentation.** Make it easier to inspect picture, audio and transport readings at the same moment. Show units and the time range behind each reading.
 - **1.8 · Advanced encoding.** Compare encoding settings and check the resulting file or stream against the requested codec, size, timing and audio settings.
 - **1.9 · Portable reviews.** Let a reviewer reopen an exported report with its selected ranges, notes and settings on another device. Make clear which media the reviewer needs.
@@ -55,7 +58,7 @@ These are acceptance targets. A release is available when its downloads and plat
 | Version | What a reviewer can verify |
 | --- | --- |
 | 1.5.0 | Switch off automatic summaries and reopen the report. The recorded measurements stay available and no new automatic request starts. |
-| 1.6.0 | For each analyzer, check a measured example and a missing value. Every number in a summary leads back to a reading. Missing readings stay unknown. |
+| 1.6.0 | Check measured and missing readings. Changing the two video rates updates a prediction. Preparing or canceling images sends no report or media. |
 | 1.7.0 | Select three times across expanded charts. The cursor stays within one sample interval. A simulated disconnect and recovery appear once each. |
 | 1.8.0 | Inspect all three renditions of a sample HLS export and resume an interrupted job without duplicate files. |
 | 1.9.0 | Reopen a review with and without included media. Confirm that expired and revoked links deny access. |

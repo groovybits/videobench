@@ -14,9 +14,17 @@ VideoBench builds these links from the measurements. You can follow them before 
 
 ## Ask about a measurement
 
+In **LLM AI → Model**, check the description beneath the selector. **Measurements** uses the numbers on your device. A paired writer receives a request only when you send it. The local Ollama option uses the configured local service.
+
+In the web player, the sample peak is a level in dBFS for the measured interval on that deck. For example, **−6.02 dBFS over 0–0.125 s** describes the loudest sample in that interval. The two times mark the interval boundaries. A measured block of zeros appears as **Digital silence**. A missing reading stays unavailable.
+
+For **A/V sync**, a positive change means B audio moved later relative to picture since the first usable window. A negative change means it moved earlier. Select the reading to inspect the window at the indicated time on A. A zero estimate cannot establish absolute lip sync.
+
+To test compression, open **Report → Inspect picture difference → Try two bitrates** when available. Set two different video targets in kb/s. The prediction is a hypothesis. Choose **Review in Record** to inspect the settings, hold the source interval and other controls fixed, then compare actual sizes and quality. The file rate includes all tracks and container overhead.
+
 Open **Report → What changed?**. Select the value to see the measurement or **Ask** to take it into **LLM AI 🧠**. The **Focus** menu keeps follow-up questions on that reading, including the selected program on a multiplex. Choose **Whole report** to clear the focus. Missing data stays visible. You can save the readings as JSON without including the conversation.
 
-In the upcoming 1.5.0 Apple apps, **Report** will add an on-device summary of each file analysis when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. In TestFlight **1.4.0 (56)**, in the browser or with local Ollama, choose **Report → Enable auto-summary** to start. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
+In the next native Apple build, **Report** will add an on-device summary of each file analysis when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. In TestFlight **1.4.0 (56)**, in the browser or with local Ollama, choose **Report → Enable auto-summary** to start. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
 
 In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the question before sending. VideoBench shows relevant readings as you type. When a reading is missing, use the link to open that instrument. Asking a question leaves the analyzer switches unchanged.
 

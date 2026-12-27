@@ -1,9 +1,9 @@
 {
   "suite": "Ensomnia Labs Perception Studio",
-  "version": "1.5.0",
-  "tag": "suite-v1.5.0",
+  "version": "1.6.0",
+  "tag": "suite-v1.6.0",
   "stage": "stable",
-  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v1.5.0",
+  "release": "https://github.com/groovybits/videobench/releases/tag/suite-v1.6.0",
   "share_card": {
     "path": "lab/videobench-preview-v4.jpg",
     "sha256": "6d34d25f1e004cf3fd420f4b97820bd16c6f0a8bb16fbca13652bcad45c86581"
@@ -11,7 +11,7 @@
   "components": {
     "videobench": {
       "source": "groovybits/videobench",
-      "revision": "suite-v1.5.0"
+      "revision": "suite-v1.6.0"
     },
     "core": {
       "source": "groovybits/framealign",

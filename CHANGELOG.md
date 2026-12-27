@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 1.6.0 · Read the measurements and try a change
+
+- **Check the sound.** Under **Report → What changed?**, open the sample peak for A or B. The reading includes dBFS and the measured interval when available. A/V sync estimates show the change in milliseconds, the time on A and the number of usable windows. They cannot establish absolute lip sync.
+- **Try two bitrates.** Under **Inspect picture difference**, change the lower or higher video target. The prediction updates before you choose **Review in Record**. Compare the finished files to check the result. Whole-file bitrates also include audio and packaging.
+- **Choose a writer.** The **LLM AI → Model** menu explains where your question goes. Select **Measurements** to read the report without an AI writer.
+- **Clear a picture preview.** Choose **Cancel review** or close the sharing drawer before sending. This removes the selected stills and approval while keeping your edited text. A request already sent cannot be recalled.
+
 ## VideoBench 1.5.0 · Reliability and on-device reports
 
 **Web player, source and Linux container.** In **LLM AI 🧠**, select a supported local writer to see **Auto-summary** beside the model controls. Browser models and local Ollama still start with summaries off. Open **Report → Results at a glance** to inspect measurements even if the writer is unavailable or you stop it.
