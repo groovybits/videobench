@@ -12,7 +12,7 @@ import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColu
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio185';
 import { mountTapeText } from './tape-text.js?v=studio185';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
-import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio183';
+import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio185';
 import { mountVmaf } from './quality.js?v=studio110deck';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
@@ -163,10 +163,10 @@ function interruptPreview(action) {
     return true;
 }
 // Associate segment validation with the specific Blob, never a name or a deck.
-const hlsSegments = new WeakSet();
+const hlsSegments = new WeakSet(), directClips = new WeakSet();
 const hasLiveInput=()=>sides.some(side=>hlsSegments.has(files[side]));
-// A fully downloaded web file may be scored in memory. It never gains a
-// native file grant, a local tape identity or access to the encoder.
+// A direct download stays a URL preview until the operator confirms a local copy.
+// This never grants filesystem access or turns an HLS segment into a master.
 const scoreFile=side=>fromURL[side] ? (!desktop && !hlsSegments.has(files[side]) ? files[side] : null) : localFiles[side];
 const canScore=()=>!hasLiveInput() && !(desktop && sides.some(side=>fromURL[side]));
 for (const side of sides) {
@@ -202,6 +202,7 @@ for (const side of sides) {
             if (data.kind==='master') return pickHlsPair(address,data.variants);
             if (data.kind === 'hls' && Number.isFinite(data.duration) &&
                 data.duration >= 1 && data.duration <= CLIP_SECONDS) hlsSegments.add(data.file);
+            if (data.kind==='direct') directClips.add(data.file);
             select(side,[data.file],{remote:true,automatic:true});
             if(data.kind==='hls')status('Loaded one HLS segment in deck '+side.toUpperCase()+'. Compare only overlapping excerpts.');
         }
@@ -529,6 +530,7 @@ function sync() {
     $('compare-programs').hidden=desktop || !(recordings.a?.options?.length>1 && recordings.a.video);
     $('compare-programs').disabled=locked || opening;
     $('variant').disabled = locked;
+    tapeSet.paint(locked,opening);
     if (desktop) {
         for (const control of $('picture-settings').querySelectorAll('select,input')) control.disabled=!!task;
         show('picture-options',pictureEnabled());
@@ -565,7 +567,9 @@ function sync() {
     }
     $('compare').disabled = !(files.a && files.b) || !!task || opening;
     $('show-signals').disabled = $('show-tapes').disabled = locked;
-    $('clear').disabled = locked || !(files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
+    const entries=tapeSet.items().length;
+    $('clear').title=entries?'Clear both decks, the report and the working tape ('+entries+')':'Clear both decks and the current report';
+    $('clear').disabled = locked || !(entries || files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
     // A completed comparison leaves Play as the primary action.
     const compared=!!result?.pairs.length && !task && !opening && available.length===2;
     show('compare', !task && !solo && !compared);
@@ -726,6 +730,7 @@ $('full').addEventListener('click', () => {
     status('Analysis will run from each start to the end.');
 });
 function clear() {
+    tapeSet.restore(null);
     tsReport.clear();
     showTransportSummary();
     clearVariants();
@@ -1819,12 +1824,15 @@ for (const side of sides) {
         key.setAttribute('aria-controls','camera-picker');
         key.onclick=()=>{
             if (task || key.hidden || key.disabled) return;
+            // Reserve a place before asking for camera or screen access.
+            if (!desktop && tapeSet.full()) return status(tapeSet.limit,true);
             player.stop();
             const current=deckId[side];
             const available=()=>!task && !key.hidden && !key.disabled && current===deckId[side];
             openCamera(side,validSize,file=>{
                 if (desktop) acceptedRecordings.add(file);
                 else deviceTakes.add(file);
+                if (!desktop) tapeSet.add({file,camera:true});
                 select(side,[file]);
                 queueMicrotask(previewOnLoad);
             },desktop,available);
@@ -1846,6 +1854,149 @@ for (const side of sides) {
 // Additional passes belong to one completed local job. Retain only the current
 // TS source for a rescan and clear every reading when its deck changes.
 const recordings={a:null,b:null}, muxReadings={a:null,b:null};
+// Older tapes can contain just the isolated picture stream. Keep its
+// verified playback slot and receipt, never present it as the original TS.
+const savedVideoOnly=record=>record?.archived?.kind==='selected-video';
+// The tape outlives a deck selection. It owns only local source files and
+// completed copies. Picker ids are never permissions, scores or device paths.
+const tapeSet=(()=>{
+    let items=[], serial=0, version=0;
+    const full=()=>items.length>=64;
+    const limit='Tape full (64 entries). Remove an unused entry in TapeDeck or save, then clear both decks.';
+    const forSide=side=>{
+        if (desktop || fromURL[side]) return null;
+        const record=recordings[side],file=record?.file ?? localFiles[side];
+        if (!(file instanceof File) || !file.size || hlsSegments.has(file)) return null;
+        if (record) {
+            if (!record.selection || !record.video || record.reviewOnly || savedVideoOnly(record)) return null;
+            const {program,pid}=record.selection;
+            return {file,program,pid};
+        }
+        return deviceTakes.has(file)?{file,camera:true}:{file};
+    };
+    const same=(a,b)=>a && b && a.file===b.file && a.program===b.program && a.pid===b.pid;
+    const find=(source,list=items)=>list.find(t=>same(t,source));
+    function add(source,role='source',parent=null) {
+        if (!source) return;
+        const known=find(source);
+        if (known) return known;
+        if (full()) return;
+        const t={...source,role,parent,id:++serial};
+        items.push(t);
+        version++;
+        return t;
+    }
+    const label=t=>(t.role==='encode'?'Encode ':'Source ')+t.id+
+        (t.parent?' ← '+t.parent:'')+(t.program?' · P'+t.program+' PID '+t.pid:'')+
+        ' · '+(t.file.size/1048576).toFixed(2)+' MiB · '+
+        (t.file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128)||'Local file');
+    function paint(locked,opening) {
+        if (desktop) return;
+        for (const side of sides) {
+            const select=$('tape-take-'+side), source=forSide(side);
+            const current=find(source);
+            const takeURL=fromURL[side] && files[side] instanceof File && !hlsSegments.has(files[side]) &&
+                directClips.has(files[side]);
+            const keep=$('keep-take-'+side);
+            keep.hidden=!!current || !(source || takeURL);
+            keep.textContent=takeURL?'Record clip':'+ Source';
+            keep.title=takeURL?'Keep this complete download as a local source':'Keep this source in the working tape';
+            keep.disabled=locked || opening;
+            select.disabled=locked || opening;
+            select.hidden=!items.length;
+            $('takes-'+side).hidden=select.hidden && keep.hidden;
+            if (select.dataset.version!==String(version)) {
+                select.replaceChildren(new Option('On this tape…',''));
+                for (const item of items) select.add(new Option(label(item),String(item.id)));
+                select.dataset.version=String(version);
+            }
+            select.value=current?String(current.id):'';
+            select.title=current?label(current):'Load a source or encode on deck '+side.toUpperCase();
+        }
+    }
+    function room(input,count) {
+        const needsSource=!savedVideoOnly(recordings[input]) && !find(forSide(input));
+        return desktop || items.length+count+(needsSource?1:0)<=64;
+    }
+    function commit(input,outputs) {
+        if (desktop) return;
+        const source=add(forSide(input));
+        if (source || savedVideoOnly(recordings[input]))
+            for (const file of outputs) add({file},'encode',source?.id ?? null);
+    }
+    function restore(list) {
+        items=list || [];
+        serial=Math.max(0,...items.map(t=>t.id));
+        version++;
+        for (const t of items) if (t.camera) deviceTakes.add(t.file);
+    }
+    function load(side,id) {
+        const item=items.find(t=>t.id===id);
+        if (!item || same(item,forSide(side))) return sync();
+        if (interruptPreview(()=>load(side,id))) return;
+        if (task || desktop) return sync();
+        player.stop();
+        if (item.program) {
+            scanRecording(side,item.file,{manual:true,automatic:true,preferred:item});
+            return;
+        }
+        const slot=side==='b'?variants.findIndex(t=>t.file===item.file):-1;
+        if (slot>=0) return void switchVariant(slot,true);
+        select(side,[item.file],{automatic:true});
+    }
+    function keep(side) {
+        if (interruptPreview(()=>keep(side))) return;
+        if (task || desktop) return;
+        if (full()) return status(limit,true);
+        if (fromURL[side]) {
+            const remote=files[side];
+            if (!directClips.has(remote) || hlsSegments.has(remote)) return;
+            if (!confirm('Keep this complete download as a source? Use only clips you have permission to record. Save the tape to keep it after closing.')) return;
+            // No second request. Never promote a playlist excerpt or a network address.
+            const file=new File([remote],remote.name,{type:remote.type});
+            select(side,[file]);
+        }
+        const item=add(forSide(side));
+        sync();
+        if (item) status('On this tape · '+label(item)+'. Open TapeDeck to save the set.');
+    }
+    for (const side of sides) {
+        $('tape-take-'+side).onchange=e=>load(side,Number(e.target.value));
+        $('keep-take-'+side).onclick=()=>keep(side);
+    }
+    function list(busy=false) {
+        const container=$('tape-members');
+        container.replaceChildren();
+        $('tape-set').hidden=desktop || !items.length;
+        if (desktop || !items.length) return;
+        const occupied=sides.map(s=>find(forSide(s)));
+        display('tape-count',items.length+' on this tape');
+        for (const item of items) {
+            const row=document.createElement('li'), text=document.createElement('span');
+            const loaded=sides.filter((s,i)=>occupied[i]===item).join(' + ').toUpperCase();
+            text.textContent=label(item);
+            const button=document.createElement('button');
+            button.type='button';
+            const paired=variants.some(v=>v.file===item.file);
+            button.textContent=loaded?'Deck '+loaded:paired?'B set':'Remove';
+            button.disabled=busy || !!loaded || paired;
+            button.title=loaded||paired?'Eject or replace the loaded clip first':'Remove from both pickers. Saved tapes and originals stay unchanged.';
+            button.onclick=()=>{
+                if (button.disabled || !items.includes(item)) return;
+                items=items.filter(t=>t!==item);
+                for (const t of items) if (t.parent===item.id) t.parent=null;
+                version++;
+                list();
+                sync();
+                display('tape-message','Removed from this working tape. Saved tapes and original files are unchanged.');
+            };
+            row.append(text,button);
+            container.append(row);
+        }
+    }
+    return {paint,commit,room,full,limit,list,restore,add,forSide,find,items:()=>items};
+})();
+
 const extraOptions=$('options-view');
 // Default only the switches the operator has not set in this session.
 // A TS preview or stream copy on Mac still represents a recording.
@@ -3955,6 +4106,17 @@ function programOptions(side,data) {
     if (videos.length!==1) select.add(new Option(videos.length?'Choose a program…':'No video found',''));
     for (const v of videos) select.add(new Option('Program '+v.program+' · PID '+v.pid+' · '+v.codec,v.program+':'+v.pid));
     show('ts-select-'+side,true);
+    if (recording.preferred) {
+        const {program,pid,cue}=recording.preferred;
+        recording.preferred=null;
+        if (!videos.some(v=>v.program===program && v.pid===pid)) {
+            select.value='';
+            programNote(side,'Saved service unavailable. Choose a program.',true);
+            return sync();
+        }
+        select.value=program+':'+pid;
+        return void loadProgram(side,cue);
+    }
     if (recording.compareFrom && videos.length>1) {
         const other=videos.filter(v=>v.program+':'+v.pid!==recording.compareFrom);
         if (other.length===1) {
@@ -4066,7 +4228,7 @@ $('compare-programs').onclick=()=>{
     if ((files.b || packetOnly.b) && !confirm('Replace B with another program from this multiplex?')) return;
     scanRecording('b',recordings.a.file,{manual:true,automatic:true,compareFrom:$('ts-video-a').value});
 };
-function scanRecording(side,file,{manual=false,replay=null,automatic=false,compareFrom=null,reviewOnly=false}={}) {
+function scanRecording(side,file,{manual=false,replay=null,automatic=false,compareFrom=null,reviewOnly=false,preferred=null}={}) {
     if(task || !file)return;
     if(!/\.ts$/i.test(file.name) || file.size<188 || file.size>EQUALITY_BYTES) {
         status('Choose one .ts recording up to 256 MiB.',true);
@@ -4082,7 +4244,7 @@ function scanRecording(side,file,{manual=false,replay=null,automatic=false,compa
     $('name-'+side).title=name+(desktop || reviewOnly?' · Packet scan only':' · Reading programs');
     $('pick-'+side).classList.add('picked');
     reset('Transport monitor','Review program traffic and clocks in MPEG-TS.');
-    recordings[side]={file,replay,automatic,compareFrom,reviewOnly};
+    recordings[side]={file,replay,automatic,compareFrom,reviewOnly,preferred};
     sync();
     if (!manual && !$('auto-mux').checked) {
         status('TS scan off · Turn on Transport stream in Analyzers or use Scan in MPEG-TS.');
@@ -6492,7 +6654,12 @@ $('jump').addEventListener('click', () => {
     visit(next.pos);
     display('details', $('details').textContent + ' · Adjacent gap ' + next.label);
 });
-$('clear').addEventListener('click', ()=>{pinnedReview=null;clear();});
+$('clear').addEventListener('click', ()=>{
+    if (tapeSet.items().length && !confirm('Clear both decks and all '+tapeSet.items().length+
+        ' working tape entries? Unsaved copies will be lost. Saved tapes and original files stay unchanged.')) return;
+    pinnedReview=null;
+    clear();
+});
 $('download').addEventListener('click', download);
 $('inspect').addEventListener('click', () => run(false,true));
 $('inspect-both').addEventListener('click', () => run(false,true));
@@ -9581,7 +9748,9 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (original) av1Deliveries.set(movie,{size:original.size,
                         videoBps:outputTracks.find(t=>t.kind==='video' && t.codec==='av01')?.bps});
                 }
+                if (!tapeSet.room('a',1)) throw Error('Tape full. Save the set or remove an unused entry in TapeDeck.');
                 if (!file) rememberRecording(movie,deckId.a,'b');
+                tapeSet.commit('a',[movie]);
                 selectDeckFiles('b',[movie]);
                 changedDeck=true;
                 $('start-a').value=String((desktop || file) && settings.trimStart || 0);
@@ -10223,8 +10392,12 @@ function mountEncoderEditor(selectDeckFiles) {
         const config=proposal || recipe();
         if(!config || (!standard() && (proposal || config.variants.length!==1))) return;
         if (apple && checkPlan(config.variants).stop) return;
+        if (!tapeSet.room(input,config.variants.length)) {
+            preflight.hidden=false; preflight.textContent='Tape full. Save the set or remove an unused entry in TapeDeck.';
+            return;
+        }
         if (input===output && !confirm('Replace the original on deck '+target+' with its encoded copy? '+
-            (output==='b' && activeVariant>=0?'This unloads every B variant. ':'')+
+            (desktop?'':'The input stays in the tape picker. ')+
             'Save unsaved recordings first. Files on disk stay unchanged.')) return;
         const currentRun=()=>job===control && !signal.aborted && dialog.open;
         const unchanged=()=>from.value===input && to.value===output && localFiles[input]===ref &&
@@ -10363,6 +10536,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 if (!currentRun() || !unchanged() || task) return;
                 acceptedRecordings.add(first);
             }
+            tapeSet.commit(input,outputs);
             for (const file of outputs) rememberRecording(file,previous[input],output);
             selectDeckFiles(output,outputs);
             if (input===output) quickSource=null;
@@ -10372,7 +10546,7 @@ function mountEncoderEditor(selectDeckFiles) {
             done.replaceChildren(handoff,back,compare,quality);
             if (outputs.length===2 && (nativePair || verified.length===2)) {
                 rememberEncodePair(desktop ? {recipe:config} : {version:document.body.dataset.playerBuild,tracks:verified},timings);
-                const keep=button('Save both in TapeDeck…');
+                const keep=button(desktop || fullFile(localFiles.a)?'Save both in TapeDeck…':'Save tape in TapeDeck…');
                 keep.onclick=()=>{ dialog.close(); $('show-tapes').click(); $(desktop?'mac-save-pair':'tape-title').focus(); };
                 done.append(keep);
             }
@@ -10735,15 +10909,15 @@ function mountTapes() {
     // Playback can use a MIME-adjusted Blob. Only archive the original
     // selected Files, including the active B variant and its actual name.
     const canSave = () => sides.some(k=>files[k]) &&
-        sides.every(k=>!fromURL[k] && (!files[k] || localFiles[k] instanceof File));
-    const canSavePair = () => encodePair && canSave() && !!localFiles.a &&
+        sides.every(k=>!fromURL[k] && (desktop || !packetOnly[k] || !!recordings[k]?.video) && (!files[k] || localFiles[k] instanceof File));
+    const canSavePair = () => encodePair && canSave() && !!localFiles.a && (desktop || fullFile(localFiles.a)) &&
         variants.length===2 && variants[activeVariant]?.file===localFiles.b;
     function controls() {
         $('demo-kind').disabled = busy;
         $('feed-format').disabled = busy;
         $('ts-test-feed').disabled = busy;
         savePair.hidden = desktop || !canSavePair();
-        save.textContent = savePair.hidden ? 'Save tape' : 'Save active only';
+        save.textContent = savePair.hidden ? 'Save tape' : tapeSet.items().length?'Save tape · active report':'Save active only';
         $('mac-save-pair').hidden=!desktop || !canSavePair();
         $('mac-save-tape').textContent=$('mac-save-pair').hidden?'Save local tape…':'Save active only…';
         save.disabled = busy || !canSave();
@@ -10752,6 +10926,7 @@ function mountTapes() {
             $('shelf-'+side).disabled=busy || $(side).disabled;
             $('delivery-'+side).disabled=busy || $(side).disabled;
         }
+        tapeSet.list(busy);
         $('delivery-select').disabled=busy;
         const b=currentBatch();
         $('queue-review').hidden=!b;
@@ -11117,8 +11292,8 @@ function mountTapes() {
         return true;
     }
     async function measuredPair(card,media,transfer=false) {
-        // A verified shelf program is a preview source only. IndexedDB keeps
-        // the chosen video bytes, not an exportable copy of the multiplex.
+        // A program receipt describes selected playback. The working set may
+        // separately hold the original multiplex. Neither is a portable review.
         const ts='transport' in card;
         if ((ts && (transfer || 'vmaf' in card || 'quality' in card || 'quality' in media)) ||
             !card.originalFiles || card.decks!=='ab' || card.run || media?.other ||
@@ -11158,6 +11333,10 @@ function mountTapes() {
         return {format:'groovy-tape/1',decks,settings};
     }
     async function restore(media,card,queueOutputs) {
+        let members;
+        try { members=unpackTapeSet(card,media); }
+        catch { return message('Incomplete tape set. The current decks are unchanged.'); }
+        const original={};
         // Reading a graph must not modify the card if the user cancels.
         const run=card.run && structuredClone(card.run);
         let outputs;
@@ -11205,11 +11384,29 @@ function mountTapes() {
                 saved.graph?.leadingBytes===0 && !Object.hasOwn(saved.graph,'audioPID') && saved.sourceHash===card.transport?.[k]?.sourceHash && validPacketSnapshot(saved.graph,card.transport?.[k])))
                 return message('The saved packet graph does not match this program. The current decks are unchanged.');
         }
+        // A resaved video-only tape can also contain other local sources.
+        // Only an explicit playback-only side can omit the original from
+        // such a set. Its media must still pass verifyPrograms below.
+        const videoOnly=card.videoOnlyDecks;
+        if ('videoOnlyDecks' in card && (!['a','b','ab'].includes(videoOnly) ||
+            [...videoOnly].some(k=>card.transport?.[k]?.kind!=='selected-video' ||
+                members?.some(t=>t.file===media[k]))))
+            return message('Invalid saved video selection. The current decks are unchanged.');
         if ('transport' in card) {
             if (desktop) return message('Open this browser program in its original browser library.');
             const stamp=generation;
             message('Checking saved program and video PID…');
             const ok=await verifyPrograms(card,media,createPacketMeter).catch(()=>false);
+            if (ok && members) for (const side of sides) {
+                const pick=card.transport[side];
+                if (!pick || videoOnly?.includes(side)) continue;
+                for (const t of members) if (t.program===pick.program && t.pid===pick.pid &&
+                    await originalProgramSource(t.file,pick)) {
+                    original[side]=t;
+                    break;
+                }
+                if (!original[side]) return message('The original transport recording is missing or changed. Both decks are unchanged.');
+            }
             if (stamp!==generation || task) return;
             if (!ok) return message('The saved program or recording changed. The current decks are unchanged.');
         }
@@ -11222,8 +11419,11 @@ function mountTapes() {
             if (!pair) return message('The saved measurement does not match these recordings. The current decks are unchanged.');
             measured=pair.settings;
         }
-        if ((files.a || files.b || result) && !confirm('Replace the current decks and report? Saved tapes will stay in your archive.')) return;
+        if (tapeSet.items().length ?
+            !confirm('Replace the working tape and both decks? Unsaved copies will be lost. Saved tapes stay in your archive.') :
+            (files.a || files.b || result) && !confirm('Replace the current decks and report? Saved tapes will stay in your archive.')) return;
         clear();
+        tapeSet.restore(members);
         for (const k of sides) if (restored[k]) {
             if (k==='b' && outputs) {
                 select('b',outputs);
@@ -11239,6 +11439,8 @@ function mountTapes() {
                         lengthMs:card.span===''?null:Math.round(Number(card.span)*1000)};
                     return track;
                 })};
+            } else if (original[k]) {
+                scanRecording(k,original[k].file,{manual:true,preferred:{...original[k],cue:card[k]}});
             } else if (card.transport?.[k]) {
                 scanRecording(k,restored[k],{manual:true,replay:{
                     pick:card.transport[k],cue:card[k],packets:card.packets?.[k]}});
@@ -11290,7 +11492,8 @@ function mountTapes() {
         return sides.flatMap(k=>{
             const p=card.transport?.[k];
             return tapeProgram(p) ? [k.toUpperCase()+' · Program '+p.program+' · Video PID '+p.pid+
-                (p.kind==='selected-video'?' · Selected video only':' · Original recording')] : [];
+                (p.kind==='selected-video' && (!card.tapeSet || card.videoOnlyDecks?.includes(k))
+                    ?' · Selected video only':' · Original recording')] : [];
         });
     }
     function exportReport(card) {
@@ -11684,7 +11887,8 @@ function mountTapes() {
                         return message('Choose a local TS recording to save a program.');
                     // Keep the original multiplex graph when reopening a
                     // video-only copy. Never relabel the copy as the source.
-                    saved[k]={...r,graph:r.savedPackets?.graph ?? meter.snapshot(k,r.selection)};
+                    if (savedVideoOnly(r)) card.videoOnlyDecks=(card.videoOnlyDecks ?? '')+k;
+                    saved[k]={...r,graph:r.savedPackets?.graph ?? (savedVideoOnly(r)?null:meter.snapshot(k,r.selection))};
                 }
             }
             if (Object.keys(saved).length) {
@@ -11716,6 +11920,18 @@ function mountTapes() {
             const jpeg=await new Promise(done=>picture.toBlob(done,'image/jpeg',.8));
             if (jpeg) card.poster=await jpeg.arrayBuffer();
         }
+        const members=tapeSet.items().slice();
+        // A local input can still be on the deck without having been pinned.
+        // An isolated TS video is a playback view. Keep its original mux too.
+        let next=Math.max(0,...members.map(t=>t.id));
+        for (const side of sides) {
+            const source=tapeSet.forSide(side);
+            if (source && !tapeSet.find(source,members) && (members.length || source.program || source.camera))
+                members.push({...source,id:++next,parent:null,role:'source'});
+        }
+        if (members.length>64) return message('This tape has more than 64 entries. Remove an unused entry before saving.');
+        packTapeSet(card,media,members);
+        if (members.length) card.summary=members.length+' on tape · '+card.summary;
         const inline=await saveTapeMedia(card,media);
         $('tape-notes').checked=false;
         title.value = '';
@@ -11725,7 +11941,7 @@ function mountTapes() {
             (card.ratings?.length?' Personal ratings saved.':'')+
             (card.delivery?' Delivery settings saved.':'')+(card.reviewCopy?' Annotated MP4 settings saved.':'');
         const where=listed?' Find it under Recent tapes.':' Could not confirm the listing. Reopen TapeDeck before saving again.';
-        message(['Saved “'+label+'” in this browser.'+where+saved+
+        message(['Saved “'+label+'” in this browser.'+(members.length?' '+members.length+' on tape.':'')+where+saved+
             (inline?' Private windows can lose this tape when closed. Keep the originals.':''),...reportNotes(report)].join(' '));
     });
     for (const item of catalog) {
@@ -11803,8 +12019,10 @@ function mountTapes() {
         if (canSavePair()) message('Save both encodes with their master, settings, cues, previews and personal ratings. '+
             variants.map((v,i)=>'B'+(i+1)+(trackMeasurement(i)?.vmaf?' includes full-file VMAF and graphs.':' has no saved VMAF.')).join(' '));
         else if (trial.snapshot() && comparisonSnapshot()) message(info.textContent+' Includes the bitrate test and its measured pair.');
-        if (!desktop && sides.some(k=>recordings[k]?.video)) message(info.textContent+
-            ' The active tape keeps the program and video PID. An isolated video saves only that picture stream.');
+        if (!desktop) for (const k of sides) if (recordings[k]?.video)
+            message(info.textContent+' Deck '+k.toUpperCase()+(savedVideoOnly(recordings[k])
+                ? ' keeps only the saved video. The original transport stream is unavailable.'
+                : ' keeps the source recording, program and video PID.'));
         if (!canSavePair() && fileMeasurement()) message(info.textContent+' Includes full-file VMAF scores and graphs for this pair.');
         else if (!canSavePair() && canSave() && sides.every(k=>localFiles[k])) {
             const eligible=sides.every(k=>!recordings[k] && fullFile(localFiles[k]));
@@ -11813,11 +12031,12 @@ function mountTapes() {
                 ' Only complete original files can save VMAF graphs.'));
         }
         if (canSave() && deliveryEditor.snapshot()) message(info.textContent+(canSavePair()?
-            ' Choose Save active only for the delivery settings.':' Includes your delivery settings.'));
+            ' Choose '+save.textContent+' for the delivery settings.':' Includes your delivery settings.'));
         if (reviewCopy.snapshot() && comparisonSnapshot()) message(info.textContent+(canSavePair()?
-            ' Choose Save active only for the Annotated MP4 settings.':' Includes your Annotated MP4 settings.'));
+            ' Choose '+save.textContent+' for the Annotated MP4 settings.':' Includes your Annotated MP4 settings.'));
         $('tape-notes').checked=false;
         $('tape-notes-option').hidden=desktop || !(canSave() || canSavePair()) || !tapeNotes(canSavePair()).length;
+        if (!desktop && tapeSet.items().length) message(info.textContent+' Saves the sources and encodes listed below with the active decks.');
         shelfView(tests);
         dialog.showModal();
         controls();

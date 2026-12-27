@@ -416,6 +416,88 @@ export async function tapeTransaction(mode, operation) {
     } finally { db.close(); }
 }
 
+// A picker entry names a member of this tape only. Keep Files in the media
+// record so listing cards never reads the copies or needs a file locator.
+const setFormat='videobench.tape-set.v1';
+const deckMembers=['a','b','other'];
+const extraMembers=Array.from({length:64},(_,i)=>'v'+i);
+const extraKeys=media=>Object.keys(media).filter(k=>/^v\d/.test(k));
+export function packTapeSet(card,media,items) {
+    if (!Array.isArray(items) || items.length>extraMembers.length)
+        throw new Error('A tape can keep up to 64 source files and encodes.');
+    if (Object.hasOwn(card,'tapeSet') || extraKeys(media).length)
+        throw new Error('This tape already contains a file set.');
+    if (!items.length) return;
+    const extra={}, members=[], slots=new Map();
+    let next=0;
+    for (const item of items) {
+        if (!(item?.file instanceof File)) throw new Error('Choose local files for this tape.');
+        const {file,id,role,parent,camera,program,pid}=item;
+        let key=slots.get(file) ?? deckMembers.find(k=>media[k]===file);
+        if (!key) {
+            key=extraMembers[next++];
+            extra[key]=file;
+        }
+        slots.set(file,key);
+        const member={key,bytes:file.size,id,role,parent};
+        if (camera!==undefined) member.camera=camera;
+        if (program!==undefined || pid!==undefined) Object.assign(member,{program,pid});
+        members.push(member);
+    }
+    // Validate the whole set before changing either caller-owned record.
+    const tapeSet={format:setFormat,members};
+    unpackTapeSet({tapeSet},{...media,...extra});
+    card.tapeSet=tapeSet;
+    Object.assign(media,extra);
+}
+
+export function unpackTapeSet(card,media) {
+    const extras=extraKeys(media??{});
+    if (!Object.hasOwn(card,'tapeSet') && !extras.length) return null;
+    const set=card.tapeSet;
+    if (!tapeKeys(set,['format','members']) || set.format!==setFormat ||
+        !Array.isArray(set.members) || !tapeInteger(set.members.length,1,extraMembers.length))
+        throw new Error('Missing or invalid tape file list.');
+    const items=[], parents=new Map(), usedExtras=new Set();
+    for (const row of set.members) {
+        if (!tapeKeys(row,['key','bytes','id','role','parent','camera','program','pid']) ||
+            !tapeInteger(row.id,1) || parents.has(row.id) ||
+            !['source','encode'].includes(row.role) ||
+            !(row.parent===null || tapeInteger(row.parent,1)) ||
+            ('camera' in row && row.camera!==true))
+            throw new Error('Invalid tape file entry.');
+        const {key,bytes,id,role,parent,camera,program,pid}=row;
+        if (!deckMembers.includes(key) && !usedExtras.has(key)) {
+            if (key!==extraMembers[usedExtras.size]) throw new Error('Invalid tape file slot.');
+            usedExtras.add(key);
+        }
+        const file=media && Object.hasOwn(media,key) && media[key];
+        if (!(file instanceof File) || !tapeInteger(bytes,1) || file.size!==bytes)
+            throw new Error('Missing or incomplete tape file.');
+        if (items.some(t=>t.file===file && t.program===program && t.pid===pid))
+            throw new Error('Repeated tape file entry.');
+        const item={file,id,role,parent};
+        if (camera) item.camera=true;
+        if ('program' in row || 'pid' in row) {
+            if (!tsFile(file) || !tapeInteger(program,1,65535) || !tapeInteger(pid,1,8190))
+                throw new Error('Invalid tape program or video PID.');
+            Object.assign(item,{program,pid});
+        }
+        parents.set(id,parent);
+        items.push(item);
+    }
+    if (extras.length!==usedExtras.size) throw new Error('Unlisted tape files.');
+    // An encode can outlive its source. Removal must set its parent to
+    // null explicitly. Never guess a replacement from order or filename.
+    for (const {parent} of items) {
+        let hops=0;
+        for (let p=parent;p!==null;p=parents.get(p))
+            if (!parents.has(p) || ++hops>=items.length)
+                throw new Error('Missing or circular tape file parent.');
+    }
+    return items;
+}
+
 // Private WebKit can store bytes but refuse File objects. Keep small
 // recordings in the same origin and the same transaction as their card.
 // Do not retry quota or cancellation failures, or copy large tapes into RAM.
@@ -432,14 +514,16 @@ export async function saveTapeMedia(card,media) {
         if (e?.name!=='UnknownError') throw e;
     }
     const files=Object.entries(media).filter(([,file])=>file!=null);
-    if (files.reduce((n,[,file])=>n+file.size,0)>inlineLimit)
+    const copies=new Map(files.map(([,file])=>[file,null]));
+    if (Array.from(copies.keys()).reduce((n,file)=>n+file.size,0)>inlineLimit)
         throw new Error('File storage unavailable',{cause:inlineTape});
     const members={};
-    for (const [side,file] of files) {
+    for (const file of copies.keys()) {
         const data=await file.arrayBuffer();
         if (data.byteLength!==file.size) throw new Error('Changed recording.');
-        members[side]={name:file.name,type:file.type,lastModified:file.lastModified,data};
+        copies.set(file,{name:file.name,type:file.type,lastModified:file.lastModified,data});
     }
+    for (const [side,file] of files) members[side]=copies.get(file);
     await store({format:inlineTape,members});
     return true;
 }
@@ -447,14 +531,21 @@ export async function saveTapeMedia(card,media) {
 export async function loadTapeMedia(id) {
     const raw=await tapeTransaction('readonly',(_,blobs)=>blobs.get(id));
     if (raw?.format!==inlineTape) return raw;
-    const media={};
+    const media={}, copies=new Map();
     let bytes=0;
     for (const [side,member] of Object.entries(raw.members)) {
+        if (!deckMembers.includes(side) && !extraMembers.includes(side) &&
+            !['quality','quality1','quality2'].includes(side)) throw new Error('Unknown tape member.');
+        if (copies.has(member)) {
+            media[side]=copies.get(member);
+            continue;
+        }
         const {name,type,lastModified,data}=member;
-        if (!['a','b','other','quality','quality1','quality2'].includes(side) || !(data instanceof ArrayBuffer) || !data.byteLength ||
+        if (!(data instanceof ArrayBuffer) || !data.byteLength ||
             (bytes+=data.byteLength)>inlineLimit || typeof name!=='string' || typeof type!=='string' ||
             !Number.isSafeInteger(lastModified)) throw new Error('Incomplete tape.');
         media[side]=new File([data],name,{type,lastModified});
+        copies.set(member,media[side]);
     }
     return media;
 }
@@ -469,8 +560,8 @@ const tapeKeys=(v,keys)=>v!==null&&typeof v==='object'&&!Array.isArray(v)&&
 const tapeTwo=v=>Array.isArray(v)&&v.length===2;
 
 // A selection belongs to the playback deck. The packet graph may point to
-// another service. Keep the selected bytes on the shelf, never an additional
-// copy of the multiplex. A source digest records provenance, not a signature.
+// another service. The receipt covers the selected bytes. The source may
+// be retained separately as a tape member. The digest checks consistency.
 const tsFile=f=>f instanceof File && /\.ts$/i.test(f.name) && tapeInteger(f.size,188,256*1024**2);
 const tsTrack=t=>t && tapeInteger(t.program,1,65535) && tapeInteger(t.pid,16,8190);
 const tsSame=(t,r)=>t.program===r.program && t.pid===r.pid;
@@ -532,6 +623,11 @@ export function tapeProgram(p) {
 async function programHash(file) {
     const [, ...bytes]=await identity(file,undefined,chunk=>chunk.arrayBuffer());
     return bytes.map(n=>n.toString(16).padStart(2,'0')).join('');
+}
+export async function originalProgramSource(file,pick) {
+    if (!tsFile(file) || file.size!==pick?.sourceBytes || !tapeHash(pick.sourceHash)) return false;
+    try { return await programHash(file)===pick.sourceHash; }
+    catch { return false; }
 }
 export async function saveProgram(recording,played) {
     const {selection,file,video,archived}=recording;

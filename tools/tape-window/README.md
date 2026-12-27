@@ -4,10 +4,10 @@ The [TapeDeck archive](https://ensomnia.net/hls-video-gallery/bench.html#shelf) 
 
 1. Choose a local master or an encode, load both decks, or choose a public pair.
 2. Set the cues and analysis length. Run Compare to include a pair map with the saved tape.
-3. Open **Tapes**, name the tape and choose **Save tape**. Only the active B variant is copied. The tape includes the full active files even for short analysis windows.
+3. Open **Tapes**, name the tape and choose **Save tape**. When a working set is present, check the sources and encodes listed below the controls. Saving includes those files and the active report. Remove unused entries first. The tape includes the full active files even for short analysis windows.
 4. Select **Report** to download the saved preview samples, warnings and measured pairs. Loading the files starts a fresh session. Delete a tape from **My tapes** to remove its media and report together.
 
-Storage is opt-in, origin-wide IndexedDB on this browser profile. Anyone using the same profile could see it. Clearing browser data or storage pressure may remove the files. Keep originals. There is no account sync, public upload or sharing of local tapes. Remote URL loads and the synthetic built-in demo cannot be saved. New window links contain an opaque local identifier and require the same browser profile.
+Storage is opt-in, origin-wide IndexedDB on this browser profile. Anyone using the same profile could see it. Clearing browser data or storage pressure may remove the files. Keep originals. There is no account sync, public upload or sharing of local tapes. Direct MP4 or WebM downloads need explicit **Record clip** confirmation before saving. HLS previews and the synthetic built-in demo cannot be saved this way. New window links contain an opaque local identifier and require the same browser profile.
 
 ## Build and test
 
