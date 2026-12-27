@@ -13,6 +13,15 @@ const sec = n => (n/1000).toFixed(3)+' s';
 const db = n => (Number.isFinite(n) ? n.toFixed(1) : '−∞')+' dBFS';
 const field = n => Number.isFinite(n) ? Number(n.toFixed(6)) : '';
 
+// The visible time, the graph action and the report use the same window.
+export function driftReadout(driftMs,timeMs,usable,total) {
+    const time=sec(timeMs);
+    const label=driftMs===0?'No relative change in usable windows':
+        'Largest relative change '+ms(driftMs)+' at A '+time;
+    return {time,text:label+' · '+usable+' of '+total+' windows usable.',
+        reading:{driftMs,timeMs,usable,total}};
+}
+
 function add(host, tag, cls='', label='') {
     const el=document.createElement(tag);
     if (cls) el.className=cls;
@@ -723,14 +732,11 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
             return;
         }
         const peak=good.reduce((a,b)=>Math.abs(b.drift)>Math.abs(a.drift)?b:a);
-        const time=sec(peak.time+result.starts.a/1000);
-        const label=peak.drift===0?'No relative change in usable windows':
-            'Largest relative change '+ms(peak.drift)+' at A '+time;
-        const summary=label+' · '+good.length+' of '+windows.length+' windows usable.';
+        const {time,text,reading}=driftReadout(peak.drift,peak.time+result.starts.a/1000,good.length,windows.length);
         const action=key(panel,peak.drift===0?'Inspect first usable window':
             'Inspect pair '+(peak.pair+1)+' near '+time,()=>seek(peak.pair));
         action.id='inspect-drift';
-        timing={pair:peak.pair,text:summary,action};
+        timing={pair:peak.pair,text,action,reading};
         // The horizontal axis represents windows of audio, not frame indices.
         // Keep missing data blank and mark only the measured window.
         trend('Relative A/V drift · estimate',windows,'drift',ink[1],windows.indexOf(peak));

@@ -2200,7 +2200,8 @@ function playbackProxy(side) {
 }
 function readings() {
     const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]) || playbackProxy(k));
-    return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:desk.timingFinding()?.text,
+    const timing=desk.timingFinding();
+    return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:timing?.text,drift:timing?.reading,
         captions:{a:tapeText.counts('a'),b:tapeText.counts('b')},live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
 }
 // Export allowlisted measurements, never an application snapshot. In particular,

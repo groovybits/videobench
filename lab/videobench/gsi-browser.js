@@ -456,7 +456,7 @@ export function measuredAnswer(question,data) {
 
 // Stable, local evidence keys. Never include source names, URLs, captions,
 // clip metadata strings, image data or model-generated numbers in this list.
-export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,captions={}}={}) {
+export function measurementRows({result:r,quality:q,mux={},timing,drift,scoring,live,captions={}}={}) {
     const rows=[];
     function add(id,label,value,unit,scope,explanation,source,state='measured') {
         rows.push({id,label,value,unit,scope,explanation,source,state});
@@ -526,8 +526,19 @@ export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,c
     if (r?.audioTracks?.some(Boolean))
         add('audio.scanned','Audio',r.audioTracks.slice(0,2).map(Boolean),'','Scanned tracks',
             'Check the levels on each measured deck. Peak level alone cannot tell you how loud a program sounds.',{tab:'audio',anchor:'audio-panel'});
-    if (timing) add('sync.relative','A/V sync',null,'','Compared audio',
-        'This estimates relative drift between the tapes. It cannot establish absolute lip sync.',{tab:'sync',anchor:'inspect-drift'},'estimated');
+    if (timing) {
+        // Use the same window as the graph. Never parse its prose into model evidence.
+        const {driftMs,timeMs,usable,total}=drift || {};
+        const validEstimate=Number.isFinite(driftMs) && Number.isFinite(timeMs) && timeMs>=0 &&
+            count(usable) && usable>0 && count(total) && usable<=total;
+        const value=validEstimate?Number(driftMs.toFixed(1)):null;
+        const scope=validEstimate?'Estimated change at A '+(timeMs/1000).toFixed(3)+' s · '+usable+' of '+total+' windows usable':'Compared audio';
+        const direction=value===null?'This estimates relative drift between the tapes.':
+            value===0?'No change was measurable at this precision in the usable windows.':
+            'B audio moved '+(value>0?'later':'earlier')+' relative to picture since the first usable window.';
+        add('sync.relative','A/V sync',value,validEstimate?'ms':'',scope,
+            direction+' This cannot establish absolute lip sync.',{tab:'sync',anchor:'inspect-drift'},'estimated');
+    }
     for (const side of ['a','b']) {
         const d=mux[side],scan=packetScan(d);
         if (scan?.errors==null) continue;
@@ -629,10 +640,12 @@ export function reportSections(rows) {
     for (const [title,pattern] of [
         ['Alignment',/^alignment\./],['Picture quality',/^quality\./],
         ['Data rate',/^file\./],['Transport',/^transport\./],
-        ['Audio',/^audio\.[ab]$/],['Captions',/^text\./],['Dimensions',/^format\./]
+        ['Audio',/^audio\.[ab]$/],['A/V sync',/^sync\.relative$/],
+        ['Captions',/^text\./],['Dimensions',/^format\./]
     ]) {
         const fields=rows.filter(row=>pattern.test(row.id) &&
-            (row.state==='measured' || row.state==='derived') && row.value!=null);
+            (row.state==='measured' || row.state==='derived' ||
+                (row.id==='sync.relative' && row.state==='estimated')) && row.value!=null);
         if (!fields.length) continue;
         const evidence=fields.map(fieldEvidence).join('\n');
         if (evidence.length>3200) continue;
