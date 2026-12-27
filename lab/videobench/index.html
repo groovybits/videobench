@@ -505,7 +505,8 @@
             <label>Lower kb/s<input id="gi-low" type="number" inputmode="numeric" min="1" max="20000" step="1" required autocomplete="off"></label>
             <label>Higher kb/s<input id="gi-high" type="number" inputmode="numeric" min="1" max="20000" step="1" required autocomplete="off"></label>
           </div>
-          <p id="gi-check">Check the same reference picture in both copies. If either misses it, leave the result open. Watch both before comparing file sizes.</p>
+          <p id="gi-prediction" role="status" aria-atomic="true"></p>
+          <p id="gi-check">Check the same picture in both copies. If either misses it, leave the result open. Measure quality and file size after encoding. Audio and packaging also affect file size.</p>
           <div class="gi-buttons">
             <button class="console-key" type="button" id="gi-edit">Review in Record</button>
             <button class="console-key" type="button" id="gi-save">Save with tape</button>

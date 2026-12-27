@@ -1181,6 +1181,7 @@ header nav a{white-space:nowrap}
 #gi-trial h3{font:650 .87rem/1.35 system-ui;letter-spacing:0;text-transform:none;color:#f4eee1;margin:10px 0 6px}
 #bay-report #gi-coverage,#bay-report #gi-observation{font:500 .8rem/1.5 var(--mono);color:#c3ebe5}
 #bay-report #gi-cause{color:#ffcea1}
+#bay-report #gi-prediction:not(:empty){color:var(--aqua);font-weight:600;font-variant-numeric:tabular-nums}
 #gi-trial .gi-rates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 #bay-report .gi-rates label{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;font-size:.78rem;min-width:0}
 .gi-rates input{box-sizing:border-box;min-width:0;width:100%;padding:7px 5px;background:#09181c;color:#d3fff1;border:1px solid #56717b;border-radius:5px;font:600 1rem/1.35 var(--mono)}
