@@ -589,6 +589,9 @@ function mountStreamMonitor(deckFormat,seek) {
             }
         }
     }
+    function labelTime(s) {
+        s.slider.setAttribute('aria-valuetext','Deck '+letter(s.index)+', '+s.state.textContent+' '+s.clock.textContent);
+    }
     function refresh(s,force=false) {
         if (!s.slider || s.card.hidden || !s.card.isConnected || (!force && host.closest('[hidden]'))) return;
         const t=Math.min(s.span,Math.max(0,s.time));
@@ -608,8 +611,8 @@ function mountStreamMonitor(deckFormat,seek) {
             s.window.textContent=stamp(lo)+' – '+stamp(hi)+' · 30 s view';
         }
         s.slider.value=t;
-        s.slider.setAttribute('aria-valuetext',stamp(t));
         s.clock.textContent=stamp(t);
+        labelTime(s);
         s.card.style.setProperty('--sm-position',(t-lo)*100/width+'%');
         for(const row of s.rows) {
             const {history:h}=row;
@@ -617,15 +620,21 @@ function mountStreamMonitor(deckFormat,seek) {
             const active=t>=h.startUs && (t<h.endUs || t===s.span && t===h.endUs);
             row.now.textContent=active?rate(row.values[index]):'—';
             if (repaint) draw(row.graph,lo,hi,h.stepUs,row.values,row.max);
-            for (const {ch,levels,peak,rms,wave,envelope} of row.audio) {
+            for (const {ch,levels,peak,rms,wave,envelope,reading} of row.audio) {
                 const j=Math.floor(Math.max(levels.startUs,Math.min(t-1,levels.endUs-1))/levels.stepUs);
                 const inRange=t>=levels.startUs && (t<levels.endUs || t===s.span && t===levels.endUs);
                 if (repaint) {
                     const origin=envelope.stepUs*envelope.offset;
                     draw(wave,lo-origin,hi-origin,envelope.stepUs,envelope.max,1,envelope.min);
                 }
+                // Only real, all-zero samples establish silence. No reading
+                // inside the track is different from being outside its span.
+                const silent=ch.min[j]===0 && ch.max[j]===0 && ch.peak[j]===-Infinity && ch.rms[j]===-Infinity;
+                const text=!inRange?'No audio here':silent?'Measured silence':
+                    Number.isFinite(ch.peak[j]) && Number.isFinite(ch.rms[j])?'Audio present':'Unavailable';
+                if (reading.textContent!==text) reading.textContent=text;
                 for(const [meter,value] of [[peak,ch.peak[j]],[rms,ch.rms[j]]]) {
-                    meter.textContent=inRange && value!=null?db(value):'—';
+                    meter.textContent=inRange && (silent || Number.isFinite(value))?db(value):'—';
                     meter.style.setProperty('--sm-level',(inRange && Number.isFinite(value)?Math.min(100,Math.max(0,100+value*100/60)):0)+'%');
                 }
             }
@@ -678,7 +687,8 @@ function mountStreamMonitor(deckFormat,seek) {
         if (timed.length) {
             const controls=add(card,'div','sm-controls');
             const clock=add(controls,'div','sm-at');
-            const state=add(clock,'span');
+            clock.id='sm-time-'+side;
+            s.state=add(clock,'span');
             s.clock=add(clock,'span','sm-clock');
             const hold=key(controls,'',()=>{
                 s.held=!s.held;
@@ -691,7 +701,8 @@ function mountStreamMonitor(deckFormat,seek) {
             hold.classList.add('sm-hold');
             function updateMode() {
                 controls.classList.toggle('sm-held',!!s.held);
-                state.textContent=s.held?'Held':'Cursor';
+                s.state.textContent=s.held?'Held':'Following';
+                if (s.slider) labelTime(s);
                 hold.textContent=s.held?'Follow playback':'Hold cursor';
                 hold.setAttribute('aria-label',hold.textContent+' for deck '+letter(index));
                 hold.title=s.held?'Return to the latest playback time':'Inspect this deck’s chart without moving playback';
@@ -705,6 +716,8 @@ function mountStreamMonitor(deckFormat,seek) {
             s.slider.max=s.span;
             s.slider.step='1000';
             s.slider.setAttribute('aria-label','Deck '+letter(index)+' stream time');
+            // Also expose the visible clock to clients that read the raw range value.
+            s.slider.setAttribute('aria-describedby',clock.id);
             s.end=add(scrub,'span');
             s.window=add(card,'small','sm-window');
             s.window.hidden=s.span<=30e6;
@@ -747,15 +760,15 @@ function mountStreamMonitor(deckFormat,seek) {
                     add(group,'small','',title);
                     return add(group,'span');
                 };
-                audio.push({ch,levels,wave,envelope:levels.envelopes[n],peak:meter('PK'),rms:meter('RMS')});
+                audio.push({ch,levels,wave,envelope:levels.envelopes[n],peak:meter('PK'),rms:meter('RMS'),
+                    reading:add(meters,'small','sm-reading')});
             }
+            if (t.kind==='audio' && s.levels && !levels) add(row,'p','sm-note','Audio levels unavailable.');
             s.rows.push({history:t.history,values:t.values,max:t.max,graph,now,audio});
         }
         if (list.some(t=>t.kind==='audio' && t.history)) {
             if (s.measuring) add(card,'p','sm-note','Measuring audio tracks…');
             else if (!s.levels) key(card,'Measure audio tracks',()=>measure(s));
-            else if (list.some(t=>t.kind==='audio' && t.history && !s.levels.some(l=>l.track===t.track)))
-                add(card,'p','sm-note','Some audio tracks can’t be measured separately here. Their bitrates are still shown.');
         }
         refresh(s,true);
     }

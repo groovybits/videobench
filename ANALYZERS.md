@@ -71,6 +71,8 @@ Open **Streams** as soon as a tape is loaded. If the panel has sections, choose 
 
 Choose **Hold cursor** on one deck to inspect a bitrate spike while the file keeps playing. Click a plot or move the slider to read a different instant without seeking. The held reading stays with that deck across **Streams**, **Audio** and **Picture**. **Follow playback** returns to the latest time reported by the player. Replacing the file clears the hold.
 
+**Held** shows the time you chose. **Following** tracks the playhead. For each measured channel, **Audio present** means the interval contains a nonzero reading. **Measured silence** means all measured samples in the interval were zero (−∞ dBFS). **No audio here** means the time falls outside that track. **Unavailable** means the player lacks a reliable reading. A dash alone cannot establish silence.
+
 For an indexed MP4 or MOV, watch the total payload and individual tracks. Read the numbers to compare rates. Each plot scales to its own peak. The monitor shows up to 30 seconds at once. Once analysis is available, open **Graphs** for a larger view of supported histories.
 
 - **Track rate** counts sample bytes by presentation start in 250 ms intervals. Each reading covers up to the last second through the end of that interval. A short first or final interval uses its covered duration. Each sample counts once. The combined chart uses the movie clock and appears when all tracks have timing.

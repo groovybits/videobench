@@ -2992,6 +2992,11 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 .sm-plot.sm-wave canvas{height:26px}
 .sm-plot:after{position:absolute;content:"";width:2px;background:white;inset-block:0;left:clamp(0px,var(--sm-position,0%),100% - 2px);box-shadow:0 0 5px #000;pointer-events:none}
 .sm-meters{padding-top:3px;gap:8px}
+.sm-reading{min-width:9em;text-align:right}
+@container (max-width:420px){
+ .sm-meters{flex-wrap:wrap;row-gap:2px}
+ .sm-reading{flex-basis:100%}
+}
 .sm-meters div{flex:1;gap:4px}
 .sm-meters span{flex:1;background:linear-gradient(90deg,var(--tape) var(--sm-level,0%),#405361 var(--sm-level,0%)) left bottom/100% 3px no-repeat;padding-bottom:4px;text-align:right;white-space:nowrap;font:650 .74rem var(--mono)}
 #stream-monitor .sm-note{color:#bdcfd6;font-size:.75rem;margin:6px 0 8px;line-height:1.4}
