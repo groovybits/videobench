@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.7.0 · Inspect an event across decks
+
+- **Keep your place in Graphs.** Select a time in an audio trace on A, check B and switch back. A keeps the exact reading until you choose another time or replace the source. Shorter charts now limit inherited zoom to their available samples.
+- **Check caption delivery.** The service table explains which programs it compares. The command-line report lists the files and service counts it checked and identifies what remains unverified, including other renditions and player rendering.
+- **Monitor arrivals in the Mac source build.** Set each UDP or RTP tuner’s peak interarrival time limit before listening. The event log shows the measured peak, one second without accepted datagrams and the return of traffic. A quiet period alone cannot identify a network fault. The current Mac download and TestFlight build predate this control.
+
 ## VideoBench 1.6.0 · Read the measurements and try a change
 
 - **Check the sound.** Under **Report → What changed?**, open the sample peak for A or B. The reading includes dBFS and the measured interval when available. A/V sync estimates show the change in milliseconds, the time on A and the number of usable windows. They cannot establish absolute lip sync.

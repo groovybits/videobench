@@ -33,6 +33,8 @@ async function check(browser,width) {
                 const $=id=>document.getElementById(id), sides=['a','b'], task=null;
                 const focusChoice=document.createElement('select'),focusVisibility=()=>{};
                 let focusRows=new Map();
+                const reportRevision=1;
+                ${fn('bindSource')}
                 export ${fn('renderReadings')}
                 ${fn('openFinding')}`});
         }

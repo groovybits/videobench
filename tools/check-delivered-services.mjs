@@ -133,7 +133,15 @@ async function check(source,files) {
     const pass=ids.size>0 && clean(a.summary) && clean(b.summary) &&
         a.summary.lastVideoPts===b.summary.lastVideoPts &&
         Object.values(services).every(s=>s.status==='exact');
-    console.log(JSON.stringify({pass,clockHz:90000,source:a.summary,delivered:b.summary,services},null,2));
+    const coverage={
+        input:files.length>1?'continuous-segments':'single-file',
+        deliveredFiles:files.length,
+        sourceServices:a.services.size,
+        deliveredServices:b.services.size,
+        checked:['decoded screens','clears','relative timing'],
+        unchecked:['playlist','other renditions','player rendering']
+    };
+    console.log(JSON.stringify({pass,clockHz:90000,coverage,source:a.summary,delivered:b.summary,services},null,2));
     process.exitCode=pass?0:1;
 }
 

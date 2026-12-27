@@ -4,11 +4,15 @@
 
 ## Available now
 
-- **Public web player 1.6.0** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Public web player 1.7.0** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.6.0** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.7.0** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 
 ## In progress and next
+
+### 1.7.0 · Follow an event across decks
+
+In **Graphs**, select an audio sample on A, inspect B and return to A. Check each [stream rate](ANALYZERS.md#compare-bitrates) and read the scope of the caption service check. The [Mac source build](desktop/macos/README.md#monitor-a-live-transport-stream) also logs peak interarrival times, quiet periods and recovery. The public Mac installer and current TestFlight build predate the new controls.
 
 ### 1.6.0 · Explain readings and plan a test
 
@@ -47,7 +51,6 @@ We test independent fixes in parallel and ship related changes together to the w
 
 Scope and timing may change as testing progresses.
 
-- **1.7 · Instrumentation.** Make it easier to inspect picture, audio and transport readings at the same moment. Show units and the time range behind each reading.
 - **1.8 · Advanced encoding.** Compare encoding settings and check the resulting file or stream against the requested codec, size, timing and audio settings.
 - **1.9 · Portable reviews.** Let a reviewer reopen an exported report with its selected ranges, notes and settings on another device. Make clear which media the reviewer needs.
 
@@ -59,7 +62,7 @@ These are acceptance targets. A release is available when its downloads and plat
 | --- | --- |
 | 1.5.0 | Switch off automatic summaries and reopen the report. The recorded measurements stay available and no new automatic request starts. |
 | 1.6.0 | Check measured and missing readings. Changing the two video rates updates a prediction. Preparing or canceling images sends no report or media. |
-| 1.7.0 | Select three times across expanded charts. The cursor stays within one sample interval. A simulated disconnect and recovery appear once each. |
+| 1.7.0 | Select three times across expanded charts. The cursor stays within one sample interval. Check rates per stream. An injected high interval, quiet period and return each appear once with a time. |
 | 1.8.0 | Inspect all three renditions of a sample HLS export and resume an interrupted job without duplicate files. |
 | 1.9.0 | Reopen a review with and without included media. Confirm that expired and revoked links deny access. |
 | 2.0.0 | Repeat capture, encoding, playback, report and restore checks twice, including a cold launch. Fix reproducible release blockers on each affected platform before publishing. Document unresolved issues. |

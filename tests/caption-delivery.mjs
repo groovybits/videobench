@@ -133,6 +133,20 @@ function report(code,...files) {
     const result=JSON.parse(stdout);
     assert.equal(result.pass,code===0);
     assert.equal(result.clockHz,90000);
+    // A successful text comparison covers only the supplied files.
+    assert.ok(result.coverage);
+    const {sourceServices,deliveredServices}=result.coverage;
+    for (const count of [sourceServices,deliveredServices])
+        assert(Number.isInteger(count) && count>=0 && count<=Object.keys(result.services).length);
+    if (code===0) assert.deepEqual([sourceServices,deliveredServices],[4,4]);
+    if (files[1]==='--segments' && code===1) assert.deepEqual([sourceServices,deliveredServices],[4,2]);
+    assert.deepEqual(result.coverage,{
+        input:files[1]==='--segments'?'continuous-segments':'single-file',
+        deliveredFiles:files[1]==='--segments'?files.length-2:1,
+        sourceServices,deliveredServices,
+        checked:['decoded screens','clears','relative timing'],
+        unchecked:['playlist','other renditions','player rendering']
+    });
     return result.services;
 }
 function states(services) {

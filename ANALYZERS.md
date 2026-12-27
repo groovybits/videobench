@@ -61,6 +61,8 @@ An [installed browser text model](#other-model-options) or [local Ollama](#use-o
 
 ## Compare bitrates
 
+In **Audio → Graphs**, select a waveform sample on A. You can switch to a different audio trace, look at deck B and return to A without rounding the selection to a video frame. An independent deck with no corresponding time shows a dash. Selecting a new sample sets a new time. Changing the source clears the old selection.
+
 Select the bitrate line in **Report** to open **Streams**. **B vs A** shows the percentage change from A. For example, 6 Mb/s in A and 4.5 Mb/s in B gives −25%. Check that both clips cover the same material before interpreting the difference.
 
 | Reading | What it measures |
@@ -279,6 +281,8 @@ The browser uses WebGPU if available, with WebAssembly on the CPU as the fallbac
 4. Compare **B − A**. A positive number means the words arrived later on B relative to the respective picture starts. A clear requires an actual blank display after that line on both tapes. Repeated wording, interruptions and unsupported commands require inspection. Matching words alone cannot prove that two videos are aligned.
 
 Open **Service check** below the transcript to compare all readable services across both selected programs. Each row counts text cues and clears, the commands that remove text. A service can move to another PID. If a service is absent on B, check the selected program and recording interval before attributing the difference to encoding. Interrupted or ambiguous reads call for inspection. Consistent text can still arrive late or move on screen. Use **Prev** and **Next** to check its timing and placement.
+
+A **Service check** covers the selected programs only. Check the playlist, other renditions and actual player rendering separately. The [command-line report](transport/CAPTION-DELIVERY.md) includes service counts and lists the checks outside its scope.
 
 For practice, choose **Test Signals → Captions → Teletext**. On page 888 the first words appear at 1.000 s on A and 1.500 s on B. Page 889 repeats a sound description. At 5.000 s the recording loses teletext on B. Both pages recover independently.
 
