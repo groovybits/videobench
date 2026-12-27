@@ -174,6 +174,8 @@ To share outside the local conversation, open **LLM AI 🧠 → Share a report o
 
 **Use your own chat.** Choose **Copy report → Open ChatGPT**, then paste and send in your chat. Alternatively choose **Share text…** if your browser offers it. Check the text before sharing. The answer stays in the other app. Direct API requests below are separate and always use the reviewed original question and readings, without draft edits.
 
+**Check the pictures.** Select **Prepare preview pictures** to see the stills first. Choose **Cancel review** or close the drawer to clear the selection and its approval. Your edited text stays available. This cannot recall anything you already sent or downloaded.
+
 **Save a file.** Choose **Save text** to download `VideoBench-review.txt`. Use **Save JPEG** under each still you want. This works offline in the loaded player, including on the public site, phones and containers. Inspect each file before attaching it to a service you trust. **Open ChatGPT** opens the site without sending the report.
 
 **Send directly from this computer.** Use the [standalone Python server](HOME.md#from-source) without `--container` or the [Mac app](desktop/macos/README.md). [OpenAI API billing](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) is separate from a ChatGPT subscription. Each request can incur a charge.
@@ -190,7 +192,7 @@ To share outside the local conversation, open **LLM AI 🧠 → Share a report o
    | Installed Mac app | `/Applications/VideoBench.app/Contents/MacOS/VideoBench` |
 
 3. Prepare the report as above. Under **Send through the OpenAI API**, choose **Check connection**. This reads local settings. It does not verify account credit or permission to use a model. Restart from the configured terminal after changing either setting.
-4. Review the question, instructions, evidence and pictures. Tick the approval box and choose **Send once to OpenAI**. Each new review needs confirmation. Check the answer against **Report**.
+4. Review the question, instructions, evidence and pictures. **Cancel review** or close the drawer before sending to clear the pictures and approval without sending anything. To proceed, tick the approval box and choose **Send once to OpenAI**. Each new review needs confirmation. Check the answer against **Report**.
 
 The direct request allows up to 1,000 characters for the question including instructions and 48,000 characters of evidence. If the timeline is too long, choose **Include measurements → Overview only** or save the full report for manual review. Only the selected preview stills accompany the text. Original video and audio tracks stay on the device. Stills can reveal faces, captions or confidential material. Share only what you have permission to disclose.
 

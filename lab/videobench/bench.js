@@ -2289,7 +2289,8 @@ function mountReview() {
     const api=reviewConnection();
     el('direct').hidden=!api;
     taskPicker(el('task'),question,'Custom question');
-    let pending=null,model='',pictures=[],snapshot='',consent=null;
+    let pending=null,model='',pictures=[],measurements='',snapshot='',consent=null;
+    let submitted=false;
     // Keep user edits and the clipboard/share payload separate from the
     // measured snapshot. Never present an old completion against a new report.
     let revision=0;
@@ -2311,6 +2312,7 @@ function mountReview() {
         check.disabled=!!pending;
         confirm.disabled=!ready || !model || !!pending || snapshot.length>48000;
         send.disabled=confirm.disabled || !confirm.checked || consent!==question.value;
+        el('cancel').hidden=!!pending || !(confirm.checked || (images.checked && !submitted));
         el('stop').hidden=!pending;
         for(const control of [question,detail,images,el('task'),el('refresh')])control.disabled=!!pending;
     }
@@ -2354,21 +2356,44 @@ function mountReview() {
             frames.textContent='Choose a preview pair or a gap picture first.';
         }
     }
-    function refresh(){
-        discard();
-        capture();
-        snapshot=evidenceForReview(detail.value);
+    function displaySnapshot(){
+        snapshot=measurements;
         if(pictures.length)snapshot+='\nPreview stills in order · '+pictures.map(p=>p.label).join(', ');
         evidence.value=snapshot;
         el('size').textContent=snapshot.length.toLocaleString()+' characters · '+pictures.length+' pictures.'+
             (snapshot.length>48000?' Save the full report or choose fewer measurements for the API.':'');
-        revoke();
     }
+    function refresh(){
+        discard();
+        submitted=false;
+        revoke();
+        capture();
+        measurements=evidenceForReview(detail.value);
+        displaySnapshot();
+        sync();
+    }
+    // Cancel before submission without touching a separately edited text copy.
+    function cancelSelection(){
+        confirm.checked=false;
+        consent=null;
+        if (images.checked) {
+            images.checked=false;
+            capture();
+            displaySnapshot();
+        }
+        sync();
+    }
+    el('cancel').onclick=()=>{
+        if (pending || el('cancel').hidden) return;
+        cancelSelection();
+        status.textContent=api?'Selection cleared. Sending requires a new approval.':'Preview pictures cleared.';
+        images.focus();
+    };
     function clear(){
         discard();
         pending?.abort();
         pending=null;
-        model=snapshot=question.value=evidence.value=el('size').textContent='';
+        model=measurements=snapshot=question.value=evidence.value=el('size').textContent='';
         consent=null;
         pictures=[];
         frames.replaceChildren();
@@ -2388,7 +2413,7 @@ function mountReview() {
         if(!box.open)prepareReview();
     });
     box.ontoggle=()=>{
-        if (!box.open){confirm.checked=false;consent=null;sync();return;}
+        if (!box.open){cancelSelection();return;}
         prepareReview();
     };
     question.addEventListener('input',()=>{discard();revoke();});
@@ -2455,6 +2480,7 @@ function mountReview() {
         sync();
         if (submit && send.disabled) return;
         if (!submit)model='';
+        else submitted=true;
         const job=pending=new AbortController();
         const payload=submit?{confirmed:true,question:question.value,evidence:snapshot,images:pictures.map(p=>p.jpeg)}:null;
         revoke();
