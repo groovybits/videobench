@@ -4,11 +4,17 @@
 
 ## Available now
 
-- **Public web player 1.4.4** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Public web player 1.5.0** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.4.4** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.5.0** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 
 ## In progress and next
+
+### 1.5.0 · Reliability and on-device reports
+
+The web player and source package include the four updates below. Browser and local Ollama summaries remain optional. With a supported writer selected, use **LLM AI 🧠 → Auto-summary**. You can inspect the [report measurements](ANALYZERS.md#check-the-report-summary) with the writer off.
+
+The next Apple build is still in preparation. Check that Apple Intelligence summarizes file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
 
 ### 1.4.0 · One combined release
 
@@ -37,7 +43,6 @@ We test independent fixes in parallel and ship related changes together to the w
 
 Scope and timing may change as testing progresses.
 
-- **1.5.0 · Reliability and on-device reports.** Test automatic Apple Intelligence summaries for completed reports, with a visible off switch and measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
 - **1.6 · Evidence-based AI.** Link each explanation to the measured value and the relevant moment in the recording. Flag missing evidence and keep the underlying report readable without a model.
 - **1.7 · Instrumentation.** Make it easier to inspect picture, audio and transport readings at the same moment. Show units and the time range behind each reading.
 - **1.8 · Advanced encoding.** Compare encoding settings and check the resulting file or stream against the requested codec, size, timing and audio settings.

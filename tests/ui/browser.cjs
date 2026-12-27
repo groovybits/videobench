@@ -83,7 +83,7 @@ async function run(test, options = {}) {
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
           .replace(/^(experiment\.js)\?v=studio130$/, '$1')
-          .replace(/^((?:bench|gsi-browser)\.js|console\.css)\?v=studio150$/, '$1')
+          .replace(/^((?:bench|gsi-browser|tools)\.js|console\.css)\?v=studio150$/, '$1')
           .replace(/^((?:preview|sync|console)\.js|console\.css)\?v=studio0712$/, '$1')
           .replace(/^((?:transport|ratings|result-store)\.js)\?v=studio110$/, '$1')
           .replace(/^((?:bench|tape-text|quick-encode)\.js)\?v=studio0711$/, '$1')
