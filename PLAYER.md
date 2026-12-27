@@ -40,6 +40,7 @@ With the recording on A, [make a copy on B](#record-a-copy-on-a-phone-or-in-a-br
 | First comparison | The [keyboard walkthrough test](tests/ui/first-run.cjs) checks pair 10, the gap and all 23 CSV rows. | The short card exercises preview matching. Use **Heavy compression** for a full-file quality test. |
 | Test signals | [Six signal pairs](tests/ui/check-diagnostic-reels.py) passed local decoding and timing checks. In [Pulse](DEMO.md), A and B have the same 120 pictures with the stereo channels reversed. | This verifies the test files. To check playback, watch the channel meters and listen at low volume. |
 | Camera and sound | [Capture tests](tests/camera-input.mjs) passed with simulated inputs, including permission denial, microphone opt-in, switching cameras and cleanup. [Audio checks](tests/quality/sync.mjs) cover delay, gaps and silence. | Real cameras, OS permission prompts and shared audio need a check on your device. |
+| QuickTime camera files | [Generated MOV tests](tests/camera-record-clock.mjs) verified picture timestamps and compatible AAC timing, including variable frame intervals. The [portrait test](tests/ui/camera-quicktime.cjs) checks orientation and audio with **Balanced** and **Smaller file**. | These tests use generated files. A physical phone and its camera still need a separate check. |
 | Picture quality | [Native FFmpeg checks](tests/quality/check.mjs) passed all 16 metric combinations on a generated 11-pair comparison. [Graph checks](tests/quality/graphs.mjs) cover distinct clocks and gaps. | Results describe those samples. Check the pair count and the actual pictures in your clip. |
 | Timing and captions | [Cadence](tests/quality/cadence.mjs), [caption](tests/caption-reader.mjs) and [teletext](tests/teletext.mjs) tests passed on generated inputs including repeats, missing pictures and data loss. | Verify the program, service and timing on your own recording. |
 | iPhone and iPad | [Simulator checks](desktop/ios/README.md#simulator-smoke-test) reopened a tape and reached the CSV share sheet in the earlier pilot. | Test saving to your chosen destination separately. The simulator does not establish physical device support. |
@@ -61,7 +62,11 @@ In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad
 2. Wait for the first picture check. The player stays paused. Choose **Save MP4** to keep a single copy. If a completed copy fails to open, [save it before closing Record](SUPPORT.md#recording-and-playback).
 3. With **Analyze on load** enabled, review the counts of paired and unpaired pictures and choose **View report** when ready. Otherwise choose **Analyze**. Choose **Play B** to watch the result.
 
-The web player can copy a camera recording that starts with a short delay before the first picture. REC checks that the delay is at most 250 ms and that the video runs continuously at normal speed. The copy starts at the first picture, preserving variable frame intervals. Compatible AAC keeps its timing relative to that picture. If REC cannot verify the timing, keep the original and [check the recovery steps](SUPPORT.md#recording-and-playback).
+For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bitrate and audio. When you copy from A to B or B to A, the browser checks the same settings it will use to record. Some checks need the first decoded pictures. If the browser suggests [a different size or rate](SUPPORT.md#recording-and-playback), review the new settings before you start.
+
+**QuickTime camera files.** Use a completed MOV. REC reads additional Apple timing information for pictures stored out of display order and can keep compatible AAC audio. REC accepts a delay of up to 250 ms before the first picture of a continuous recording at normal speed. The copy starts at the first picture and keeps the intervals between pictures, even when they vary. Copied audio keeps its timing relative to that picture.
+
+Check the orientation of a portrait copy. If the message says the device rendered the colors, compare the copy with the original before sharing. For incomplete files or timing errors, keep the original and [check the recovery steps](SUPPORT.md#recording-and-playback).
 
 [Recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) depend on the input, device and encoder. For a supported Mac workflow, see [Make a quick copy](desktop/macos/README.md#make-a-quick-copy).
 
@@ -120,7 +125,16 @@ Load a local MP4, MOV or WebM on A, B or both. The browser must support the code
 
 **Play** opens one or two local files in the monitor, muted. Playback continues to the end by default. [Self-hosted playback limit](RELEASE.md#what-to-try-in-the-player). Scrub, loop, adjust speed, switch the A/B speakers or drag the wipe. Both decks follow elapsed time from their chosen starts. A shorter deck holds its last picture and goes silent while the other continues. This view uses native playback and can show unrelated footage. It does not establish correspondence or compute a score. **Set starts here** copies the monitor clocks into the start fields while both loaded decks still have footage.
 
-**Inspect** and **Analyze** run from each local start to the end by default. Enter seconds in **Analysis length** for a shorter interval. Allow at least three pictures per loaded deck. Start with a short selection on a phone.
+**Inspect** and **Analyze** run from each local start to the end by default. On the web, **Analysis length** sets the same duration from each start. Allow at least three pictures per loaded deck.
+
+| Enter | What it means |
+| --- | --- |
+| `1.5` or `00:00:01.500` | One and a half seconds. Use up to three decimal places. |
+| `00:02:30` | Two minutes and 30 seconds. |
+| `00:00:01:12` | One second and 12 frames. Choose **24 fps** for a duration of 1.5 seconds. |
+| `00:01:00;02` | Drop-frame timecode. At **29.97 fps** this is the first valid label at the one-minute mark. |
+
+For an entry ending in frames, choose the timecode rate from the menu that appears. Check the duration shown in seconds, rounded to the nearest millisecond. [TapeDeck](#keep-and-compare-your-work) reopens the saved duration in seconds. If a frame number is invalid, [correct the timecode](SUPPORT.md#why-is-my-analysis-length-invalid) before analyzing or saving. Clear the field or choose **Full clip** to use the rest of each clip from its selected start.
 
 The browser captures presented pictures and adjusts preview resolution to fit memory. For long selections, **Overview** samples across the interval, up to 16,000 pictures per deck. Match and timing reports describe the captured samples. Use native decode to check exact frame numbers.
 
@@ -170,7 +184,8 @@ Open **LLM AI 🧠** to ask about this comparison. The Mac, iPhone and iPad apps
 
 **Automatic summaries.** In TestFlight **1.8.0 (60)**, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
 
-* **Summarize in your iPhone browser.** Choose **Apple Intelligence · Writing Tools → Select report text**. Tap the selection, then choose **Writing Tools → Summarize**. This option prepares text for the system menu on supported devices. For questions, choose **Measurements** or a connected writer.
+* **Ask on iPhone or iPad in a browser.** After analysis, tap **LLM AI**. If your browser has no built-in writer and you haven’t chosen another model, **Measurements** brings **Ask about your results** into view. Tap the field to open the keyboard. You can ask about the readings without installing a model.
+* **Summarize selected text.** On a supported Apple device, choose **Model → Apple Intelligence · Writing Tools → Select report text**. Tap the selection and choose **Writing Tools → Summarize**. Tap **Ask a question with Measurements** to return to your draft.
 * **Write an answer.** Choose an [installed browser model](ANALYZERS.md#other-model-options), Apple Intelligence in an eligible native app or [local Ollama](ANALYZERS.md#use-ollama). The writing styles are Plain English, Scientific, Literary, Playful and Broadcast briefing. To install Ollama weights on the Mac or localhost, start the service with `./tools/start-local-model.sh --serve`, then open **Models** and choose a preset or custom tag → **Download and use**.
 * **Find a note.** [TinyBERT](ANALYZERS.md#search-a-report-on-your-phone) searches existing findings. [Private HTTPS pairing](tools/PAIRED-NOTES.md) shares only finding categories by default. The computer owner can enable written answers with `--allow-answers`. Choose **Write with** to send a question and measured evidence to that computer.
 * **Work without a model.** Select **Measurements** to review the evidence, [test two bitrates](EXPERIMENTS.md#test-two-bitrates) and save a recipe in TapeDeck.

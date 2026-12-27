@@ -19,6 +19,7 @@ const code = [
   section('function check(signal)','function grid('),
   section('function sparse(','// The macOS shell'),
   section('let referenceSelection','async function tsPreview('),
+  section('function playbackProxy(', 'function readings('),
   section('async function localClips(','// A canvas may ignore'),
   '({choose,localClips})'
 ].join('\n');
@@ -40,7 +41,9 @@ function bench(mac=false) {
   }
   const localFiles={};
   const {choose,localClips} = runInNewContext(code,{
-    // This test only selects movies. TS controls are mounted by the full player.
+    // Ordinary movie selections, with no Apple bridge, demo reel or saved review.
+    nativeNotes:false, reelFiles:new WeakMap(), compareLamps:noop,
+    tsReport:{summary:()=>null}, batch:null, savedPair:null,
     packetOnly:{}, recordings:{}, scoredScan:null, forgetVideo:noop,
     meter:{reset:noop}, isTransportPreview:()=>false,
     File, setTimeout, clearTimeout, AbortController, sides:['a','b'], files:{}, localFiles, EQUALITY_BYTES:256*1024*1024, fromURL:{}, OVERVIEW_LIMIT:16000,
