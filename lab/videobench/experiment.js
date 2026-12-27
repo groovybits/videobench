@@ -364,10 +364,10 @@ export function nativeNoteKey(line) {
     if (/^\d+ preview pairs · \d+ unpaired range/.test(line)) return 'gap';
     if (/^All \d+ preview pairs lined up\./.test(line)) return 'aligned';
     if (line.startsWith('Both soundtracks were measured.')) return 'audio';
-    if (/^Deck [AB] ends with \d+ extra bytes\./.test(line)) return 'tail';
+    if (/^Deck [AB] ends with \d+ extra bytes?\./.test(line)) return 'tail';
     if (/^Deck [AB] · /.test(line)) {
-        if (line.includes(' packets. No mux errors counted.')) return 'muxClear';
-        if (/ packets\. \d+ mux errors\./.test(line)) return 'muxError';
+        if (/ packets?\. No mux errors counted\./.test(line)) return 'muxClear';
+        if (/ packets?\. \d+ mux errors?\./.test(line)) return 'muxError';
     }
     if (/^\d+ picture pairs contributed to VMAF\./.test(line))
         return line.includes(' unpaired positions')?'qualityGap':'quality';
@@ -450,7 +450,7 @@ export function mountFindingPlan($,edit) {
             (enabled(k) && (k!=='ai' || enabled('mux') || check==='mux')));
         edit('Check '+list.map(k=>goals[k]).join(', '));
     };
-    return {clear,show(lines){
+    return {clear,show(lines,transport=false){
         clear();
         for(const line of lines) {
             const key=nativeNoteKey(line);
@@ -458,6 +458,14 @@ export function mountFindingPlan($,edit) {
             const deck=line.match(/^Deck [AB]/)?.[0];
             pick.add(new Option((deck?deck+' · ':'')+findingTests[key][0],String(findings.length)));
             findings.push({key,line});
+        }
+        // Mirror the measured summary. Operator selection and explicit note
+        // ranking take precedence over this initial choice.
+        if (transport) {
+            for (const key of ['muxError','tail','muxClear']) {
+                const index=findings.findIndex(f=>f.key===key);
+                if (index>=0) { pick.selectedIndex=index; break; }
+            }
         }
         toggle.hidden=!findings.length;
     }};
@@ -555,7 +563,7 @@ export function mountModelSetup($,appleChanged) {
         'Measured notes work without a model. Apple Intelligence can answer questions using measured facts on this device.' :
         'Measured notes work on this device. A supported built-in text model can answer questions about the report. Optional downloads may use several GB.';
     const result=$('model-result'), action=$('model-action'), use=$('model-use');
-    let request=null, attempts=0, ready=false;
+    let request=null, attempts=0, ready=false, availabilityCheck=null;
     function showApple(label,message) {
         local.textContent='Apple Intelligence'+(label?' · '+label:'');
         $('apple-model-status').textContent=message;
@@ -564,7 +572,7 @@ export function mountModelSetup($,appleChanged) {
         $('apple-retry').disabled=check.disabled;
         appleChanged(ready);
     }
-    async function refresh(message='',manual=false) {
+    async function refresh(message='',manual=false,resuming=false) {
         if (check.disabled) return;
         const number=++attempts;
         check.disabled=true;
@@ -579,8 +587,15 @@ export function mountModelSetup($,appleChanged) {
         try {
             if (manual) result.scrollIntoView({block:'nearest'});
             if (native) {
-                showApple('Checking','Checking Apple Intelligence on this device…');
-                const state=await nativeModelRequest({op:'modelAvailability'});
+                // Returning from Settings must not hide the writer controls or
+                // interrupt an existing question while we check the new state.
+                if (!resuming) showApple('Checking','Checking Apple Intelligence on this device…');
+                let state;
+                do {
+                    availabilityCheck=new AbortController();
+                    state=await nativeModelRequest({op:'modelAvailability'},availabilityCheck.signal);
+                } while (availabilityCheck.signal.aborted);
+                availabilityCheck=null;
                 ready=state==='available';
                 const messages=new Map([
                     ['available','Text · ready. Apple Intelligence can explain your measurements.'],
@@ -664,7 +679,11 @@ export function mountModelSetup($,appleChanged) {
     if (native) {
         $('apple-retry').onclick=()=>refresh();
         function resume() {
-            if (!document.hidden && !ready && !check.disabled) void refresh();
+            if (document.hidden) return;
+            // A reply requested before suspension may be stale in either
+            // direction. Replace only that probe, never a generation request.
+            if (availabilityCheck) availabilityCheck.abort();
+            else void refresh('',false,true);
         }
         document.addEventListener('visibilitychange',resume);
         window.addEventListener('pageshow',event=>{if (event.persisted) resume();});

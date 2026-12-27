@@ -1,26 +1,27 @@
 # Perception Studio distribution and store readiness
 
-[Release checklist](RELEASE-CHECKLIST.md#check-each-app) · [Official download routes](https://ensomnia.net/lab/#downloads)
+[Release checklist](RELEASE-CHECKLIST.md#check-each-app) · [Official download routes](https://ensomnia.net/lab/downloads/)
 
-Apple received the iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/#apple-store) for the official link when available. The invitation-only TestFlight build follows a separate schedule.
+The [public web player](https://ensomnia.net/lab/videobench/) is **1.4.0** and the [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0**. Stability checks for **1.4.0 (56)** are in progress. Apple received the separate iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available.
 
 ## How to tell when a version is available
 
 | Platform | Public access | Version and release status |
 | --- | --- | --- |
-| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight 1.2.0 (53)](desktop/ios/README.md) requires an invitation and iOS or iPadOS 18 or later. The store submission uses build 51. |
+| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. See the [1.4.0 candidate test notes](desktop/ios/README.md#test-140-56). The store submission uses build 51. |
 | Mac desktop | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.1.0, build 27.0, player `96d8903f`. Supports Intel and Apple silicon on macOS 14 or later. |
-| Mac App Store | [StoreMac checks](desktop/ios/STORE-MAC.md) | [TestFlight 1.2.0 (53)](INSTALL.md#test-the-mac-app-with-testflight) is available to invited internal testers. The public listing is a draft. Hardware testing on Intel and Apple silicon remains open. |
-| Mobile app on Mac | [App Store status](https://ensomnia.net/lab/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
+| Mac App Store | No public download yet | [Mac TestFlight](INSTALL.md#test-the-mac-app-with-testflight) requires an internal invitation and macOS 15 or later. The public listing is a draft. [Mac release checks](desktop/ios/STORE-MAC.md) |
+| Mobile app on Mac | [App Store status](https://ensomnia.net/lab/downloads/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
 | Android and Windows | [Install the web app or add a shortcut](INSTALL.md#install-the-web-app) | Use Chrome on Android or Windows, or Edge on Windows. |
 
-Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/#downloads) and [support guide](SUPPORT.md) in sync.
+Invited internal testers can install **Perception Studio 1.4.0 (56)** on iPhone, iPad and Mac Catalyst. Open **TestFlight → Perception Studio** and choose **Install** or **Update**. Check the build number before following the test notes. Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/downloads/) and [support guide](SUPPORT.md) in sync.
 
 ## iPhone and iPad follow-up
 
-* Test file selection, saved tapes after relaunch and sharing CSV, MP4 and JSON with a destination app on real devices. [Simulator checks](desktop/ios/README.md#simulator-smoke-test) stop at the share sheet.
-* Verify recording with the keyboard open after editing a bitrate. The [hosted player](INSTALL.md) includes a fix after build 51. For that build, dismiss the keyboard first.
-* Check on-device writing on eligible hardware with iOS or iPadOS 26 or later. Repeat the comparison with writing unavailable. Measured results must remain usable.
+[Simulator checks](desktop/ios/README.md#simulator-smoke-test) reopen a saved tape, restore its cue and reach the CSV share sheet. The system file picker and a completed export to another app need separate confirmation.
+
+* Verify recording with the keyboard open after editing a bitrate. The [hosted player](https://ensomnia.net/lab/videobench/) includes a fix after build 51. For that build, dismiss the keyboard first.
+* Check that measured results remain usable when writing is unavailable. Report on-device writing separately only when confirmed on eligible hardware with iOS or iPadOS 26 or later.
 * Recheck the submitted build, screenshots, reviewer instructions, privacy disclosures and export information before changing territories or data handling.
 
 ## Publisher decisions

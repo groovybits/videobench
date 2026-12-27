@@ -1,6 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio0613';
-import { mountBrowserModel, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio069';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio130';
+import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio130';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio110';
@@ -2673,8 +2673,23 @@ function updateOverview() {
     const data=readings();
     const text=$('gi-review').hidden?'':reportOverview(data);
     $('gi-overview').hidden=!text;
-    $('gi-facts').textContent=text;
+    const overview=$('gi-facts'),revision=reportRevision;
+    overview.textContent=text;
     renderReadings(text?data:null);
+    // Keep each scan's next action beside the measurements, even without a writer.
+    for (const row of focusRows.values()) {
+        const {side,kind}=row.source;
+        if (!row.id.startsWith('transport.') || (!row.value && kind!=='tail')) continue;
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='console-key';
+        button.textContent='Deck '+side.toUpperCase()+(kind==='tail'?' · Inspect recording end':' · Inspect peak section')+' ↗';
+        button.setAttribute('aria-controls','bay-ts');
+        button.onclick=()=>{
+            if (revision===reportRevision && button.isConnected) openFinding(row.source);
+        };
+        overview.append(' ',button);
+    }
     refreshWriterButton();
     if (!text || appleBlocked() || !['ollama','local'].includes($('gi-model').value) ||
         !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();
@@ -2805,7 +2820,7 @@ const guideAdvice={
 };
 // Keep the action with its measurement even when the model changes the
 // order. A report can point to a window without asserting the cause.
-function openFinding({tab,side,kind,pair,anchor}) {
+function openFinding({tab,side,kind,pair,anchor,samplePeakDb}) {
     if (task) { feedback('Finish the current scan before opening a finding.');return; }
     if (tab==='report' && !anchor) {
         $('tab-report').click();
@@ -2815,6 +2830,10 @@ function openFinding({tab,side,kind,pair,anchor}) {
     }
     const target=$('tab-'+tab);
     target.click();
+    if (tab==='audio' && Number.isFinite(samplePeakDb)) {
+        target.focus({preventScroll:true});
+        if (viewer.openAt(sides.indexOf(side),samplePeakDb)) return;
+    }
     let focus=target;
     if (anchor) {
         focus=$(anchor) || target;
@@ -2836,6 +2855,32 @@ function openFinding({tab,side,kind,pair,anchor}) {
     focus.focus({preventScroll:true});
     focus.scrollIntoView({block:'nearest'});
 }
+// Keep a local answer visible while the writer works. Switching writers
+// invalidates the pending reply without sending the question again.
+function showMeasurements(text,label='Measured answer') {
+    $('gi-from').textContent=label;
+    $('gi-advice').textContent=text;
+    $('gi-advice').hidden=false;
+}
+// Use the same checked packet counts and byte positions in both question modes.
+function transportNotes(side) {
+    const d=muxReadings[side], scan=packetScan(d);
+    if (!scan) return [];
+    const notes=[], {errors,tail}=scan, deck='Deck '+side.toUpperCase();
+    // Unknown counts must not turn into an all-clear experiment.
+    if (errors!==null) {
+        const lead=deck+' · '+d.packets.toLocaleString()+(d.packets===1?' packet. ':' packets. ');
+        const event=errors && meter.finding(side,'mux');
+        const note=errors?errors+(errors===1?' mux error. ':' mux errors. ')+(event?
+            'Peak section '+(event.bin+1)+' of '+d.errors.length+'. '+event.text:'Inspect the affected PIDs.')+
+            ' A recording alone cannot prove network loss.':
+            'No mux errors counted. '+(receiverSummary(side) || 'File timestamps cannot measure network arrivals.');
+        notes.push({kind:'mux',text:lead+note});
+    }
+    if (tail) notes.push({kind:'tail',text:deck+' ends with '+tail+(tail===1?' extra byte. ':' extra bytes. ')+
+        (meter.finding(side,'tail')?.text || 'Check the end of the recording.')});
+    return notes;
+}
 // Focus narrows the evidence and remains visible for follow-ups. No chat
 // transcript is replayed. A change of source invalidates the original request.
 async function explainField(scope,event,rev,signal,question) {
@@ -2844,14 +2889,20 @@ async function explainField(scope,event,rev,signal,question) {
     const write=writerMode(mode) && !missing;
     let interpretation=null;
     if (write) {
+        showMeasurements(facts,row.label+' · Measurements');
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
         status.textContent='Asking '+writerName()+' about '+row.label+'…';
         interpretation=await withModelActivity(signal,()=>writeReport(question,facts,event,signal)).catch(()=>null);
     }
-    if (rev!==guideRevision || signal.aborted) return;
+    if (rev!==guideRevision) return;
     if (reportRevision!==revision || focusedReading(question)?.facts!==facts) {
-        $('gi-status').textContent='The reading changed. Ask again for current measurements.';
+        $('gi-advice').hidden=true;
+        status.textContent='The reading changed. Ask again for current measurements.';
+        return;
+    }
+    if (signal.aborted) {
+        status.textContent='Question canceled. Showing the measurement.';
         return;
     }
     // The application owns the numbers. A writer may suggest a visual or
@@ -2870,6 +2921,10 @@ async function explainField(scope,event,rev,signal,question) {
     $('gi-evidence').hidden=false;
     $('gi-references').open=true;
     $('gi-reference-label').textContent='Source';
+    if (!missing && row.id.startsWith('transport.')) {
+        const note=transportNotes(row.source.side).find(n=>n.kind===row.source.kind);
+        if (note) findingPlan.show([note.text]);
+    }
 }
 async function explainReadings(event,rev,signal,question) {
     const scope=focusedReading(question);
@@ -2897,17 +2952,7 @@ async function explainReadings(event,rev,signal,question) {
         }
     }
     for (const side of sides) {
-        const d=muxReadings[side];
-        if (!d?.packets) continue;
-        const errors=d.errors.reduce((s,n)=>s+n,0);
-        const lead='Deck '+side.toUpperCase()+' · '+d.packets.toLocaleString()+' packets. ';
-        const event=meter.finding(side,'mux');
-        add('ts',lead+(errors?errors+' mux errors. '+(event?
-            'Peak section '+(event.bin+1)+' of '+d.errors.length+'. '+event.text:'Inspect the affected PIDs.')+
-            ' A recording alone cannot prove network loss.':
-            'No mux errors counted. '+(receiverSummary(side) || 'File timestamps cannot measure network arrivals.')),{side,kind:'mux'});
-        if (d.tail) add('ts','Deck '+side.toUpperCase()+' ends with '+d.tail+' extra bytes. '+
-            (meter.finding(side,'tail')?.text || 'Check the end of the recording.'),{side,kind:'tail'});
+        for (const {text,kind} of transportNotes(side)) add('ts',text,{side,kind});
     }
     if(q) {
         const unmatched=q.referenceCount+q.candidateCount-2*q.count;
@@ -2937,7 +2982,9 @@ async function explainReadings(event,rev,signal,question) {
     const noScore=/\bVMAF\b/i.test(question) && !evidence.quality?.count && !joint;
     const unavailable=!assist && (joint?joint.missing:
         [missingReading(question,facts),noScore?'No VMAF score yet. Open VMAF to compare two recordings.':''].filter(Boolean).join(' '));
+    const fallback=summary || reportOverview(evidence) || facts;
     if (writing && facts && !unavailable) {
+        showMeasurements(joint?jointReply(joint,null).answer:fallback);
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
         status.textContent='Asking '+source+' about these results…';
@@ -2967,6 +3014,11 @@ async function explainReadings(event,rev,signal,question) {
         catch { /* The measured notes are complete without inference. */ }
     }
     if(rev!==guideRevision)return;
+    if (revision!==reportRevision) {
+        $('gi-advice').hidden=true;
+        status.textContent='The report changed. Ask again for current measurements.';
+        return;
+    }
     if (signal.aborted || !Number.isInteger(first) || first<0 || first>=items.length) first=null;
     status.textContent=signal.aborted?'Review canceled. Showing measured notes.':
         first!==null?'First check selected by '+source+'. Measurements unchanged.':
@@ -2976,9 +3028,8 @@ async function explainReadings(event,rev,signal,question) {
         'Based on the available measurements.';
     const order=items.map((_,i)=>i);
     if(first!==null)order.unshift(...order.splice(first,1));
-    const fallback=summary || reportOverview(evidence) || facts;
     const key=items.length?nativeNoteKey(items[order[0]]):null;
-    let answer=guideAdvice[key] || fallback;
+    let answer=signal.aborted && writing?fallback:guideAdvice[key] || fallback;
     if (!signal.aborted && joint) {
         const reply=jointReply(joint,written,custom);
         answer=reply.answer;
@@ -3012,12 +3063,17 @@ async function explainReadings(event,rev,signal,question) {
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
     $('gi-advice').hidden=false;
-    if (revision!==reportRevision) return;
     if ((written || joint) && !signal.aborted) linkSources($('gi-reference-label'),evidence);
     $('gi-evidence').hidden=!items.length && !$('gi-references').querySelector('.gi-sources');
     $('gi-references').open=portable || remote;
     $('gi-reference-label').textContent=portable || remote ? 'Matching notes · '+items.length : 'Sources';
-    findingPlan.show(order.map(i=>items[i]));
+    // Keep Sources in their original order. A missing reading cannot
+    // justify offering an unrelated experiment for this question.
+    if (!unavailable) {
+        const transport=first===null && !signal.aborted && (links.every(l=>l.tab==='ts') ||
+            /\b(?:packets?|pids?|mux|transport|mpeg[- ]ts)\b/i.test(question));
+        findingPlan.show(order.map(i=>items[i]),transport);
+    }
     for(const i of order) {
         const li=document.createElement('li'), link=document.createElement('button');
         link.type='button';link.textContent=items[i];
@@ -3340,7 +3396,7 @@ function renderMuxLine(side,d,newReport=false) {
     const text=!d?'':d.pending?'Reading packets…':d.failed?'Scan unavailable · Check MPEG-TS':
         (d.selectedCopy?'Selected video copy · ':d.original || !desktop?'Original · ':'Scan only · ')+d.programs+(d.programs===1?' program · ':' programs · ')+d.pids+' PIDs · '+
         d.packets.toLocaleString()+' packets · '+d.cc+' CC · '+d.tei+' TEI · '+d.crc+' CRC · '+d.invalid+
-        ' malformed'+(d.tail?' · '+d.tail+' trailing bytes':'');
+        ' malformed'+(d.tail?' · '+d.tail+(d.tail===1?' trailing byte':' trailing bytes'):'');
     const timing=d?.packets && receiverSummary(side);
     reportLine('report-mux-'+side,text && title+text+(timing?' · '+timing:''),'ts',newReport);
 }
@@ -4288,6 +4344,8 @@ async function tsPreview(file,{startUs=0,span=null,expected,signal=new AbortCont
             duration:durationUs/1e6,analysisDuration:(Math.min(endUs,durationUs)-startUs)/1e6,
             mime:movie?mime:queue?'video/mp4':'video/mp2t',bytes:file.size,remote:false,seek:false,overview:false,
             decoded,retained:samples.length};
+        // Even a selected end beyond EOF is an explicit interval for audio.
+        if (movie && frame.end && startUs===0 && span==null) metadata.wholeMovie=true;
         return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
     } finally { worker.terminate(); }
 }
@@ -7334,13 +7392,14 @@ function encoderMeter(status, node, destination) {
             if (bar.getAttribute('value')!==String(previous)) {
                 bar.value=previous;
                 percent.textContent=previous+'%';
-                bar.setAttribute('aria-valuetext',previous+'% · '+title);
             }
         } else if (!previous) {
             bar.removeAttribute('value');
             percent.textContent='';
-            bar.setAttribute('aria-valuetext',title);
         }
+        // Loading and stopping can change the stage without moving the bar.
+        const description=value!=null || previous ? previous+'% · '+title : title;
+        if (bar.getAttribute('aria-valuetext')!==description) bar.setAttribute('aria-valuetext',description);
         info.textContent=detail || (stage==='stopping'?'Cancelling…':'Working on this device');
     }
     function begin() {
@@ -7591,6 +7650,24 @@ function deliveryArgs(v, describe=false) {
     if (x265) args.push("-hls_fmp4_init_filename","output-init.mp4");
     args.push("-hls_segment_filename",x265 ? "output-%05d.m4s" : "output-%05d.ts");
   }
+  // Keep these last. Archived settings can be shown for correction only if
+  // every other check passed, including TS mux headroom at the requested rate.
+  if ((hls || f === "ts") && a === "aac" && s.channels === 1) {
+    // FFmpeg limits mono AAC to 6144 bits per 1024 samples, even on success.
+    const limit = Math.floor(6 * s.audioHz / 1000);
+    if (s.audioRate > limit) {
+      const error = new Error("For mono AAC at " + s.audioHz + " Hz, choose " + limit + " kb/s or less.");
+      error.code = "mono-aac-rate";
+      throw error;
+    }
+  }
+  // Full-range samples in ProRes MOV can reopen as limited range.
+  // MXF carries the range flag separately.
+  if (pro && f === "mov" && s.range === "full") {
+    const error = new Error("For ProRes in MOV, choose Limited under Output range. Full range can be read as limited.");
+    error.code = "prores-mov-range";
+    throw error;
+  }
   args.push("-f",allowed.muxer,hls ? "output.m3u8" : "output." + f);
   return args;
 }
@@ -7826,8 +7903,35 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B')
 // The delivery editor and the Mac runner both use the same, typed FFmpeg plan.
 // Arbitrary edits to the displayed command never cross the native bridge.
 function mountBroadcastEncoder({node,button,field,select,number,container,output,getSource,run,done,showPlan,checkPlan,refresh,guideTarget}) {
-    const route=node('p','delivery-route',desktop?'Record to B for comparison or save the full output to a folder.':
-        'Record H.264 in MP4 or MOV at source timing. Use FFmpeg for other codecs, frame rates or audio conversion.');
+    const route=node('p','delivery-route');
+    route.id='delivery-reopen';
+    route.setAttribute('role','status');
+    // Describe this editor's output, independently of the Mac review copy.
+    function reopenHint(plan) {
+        if (edited) return 'Select Restore command to see how to reopen the planned output.';
+        if (!plan) return 'Correct the settings below to see how to reopen your output.';
+        if (plan.container==='hls') {
+            if (plan.codec==='h264') return 'Keep output.m3u8 with its .ts segments. Load a URL requires fMP4 for HLS. '+
+                'Inspect one local segment up to 256 MiB in MPEG-TS using Scan A or Scan B on an empty deck.';
+            const [videoWidth,videoHeight]=plan.size.split('x').map(Number);
+            const outside=plan.size!=='source' && !validSize({videoWidth,videoHeight},true);
+            return 'Load a URL samples one 1–4 s fMP4 segment. Use public HTTPS, CORS and one origin for the init file and segments. '+
+                'HEVC support required. Preview limit 1080p, 20 MiB.'+
+                (outside?' '+videoWidth+'×'+videoHeight+' exceeds the preview limit. Try '+(videoHeight>videoWidth?'1080×1920':'1920×1080')+'.':'')+
+                (+plan.segment>4?' A '+plan.segment+' s target may leave no eligible segment. Try 2 s.':'');
+        }
+        if (plan.container==='ts') return 'Inspect output.ts up to 256 MiB in MPEG-TS using Scan A or Scan B on an empty deck. '+
+            'Keep the TS for program and PID details.';
+        if (plan.container==='webm') return desktop?
+            'Use Encode to folder for WebM. Choose H.264 MP4 to record directly to B.':
+            'Use FFmpeg to create output.webm. Select Load finished file into B if your browser supports WebM playback.';
+        if (plan.container==='mxf') return 'Use a compatible player for output.mxf. This editor cannot send MXF directly to B. '+
+            'Make a separate H.264 MP4 for B.';
+        if (plan.container==='mov' && plan.codec==='prores') return 'Open the MOV on a deck and select Stream info to inspect its headers. '+
+            'Playback requires ProRes support.';
+        return desktop?'Record to B for comparison or save the full output to a folder.':
+            'Record H.264 in MP4 or MOV at source timing. Use FFmpeg for other codecs, frame rates or audio conversion.';
+    }
     const fields=node('div','delivery-fields'), profiles=node('div','delivery-top');
     const browserAVC=desktop?{}:{fps:'source',bframes:'0'};
     const presets=[
@@ -7851,6 +7955,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     ];
     const choose=select(profiles,'Delivery preset',presets.map(([text],i)=>[String(i),text]));
     choose.id='delivery-preset';
+    choose.setAttribute('aria-describedby',route.id);
     // No selected preset until an explicit choice. Selecting the first one
     // must dispatch change too, even on a fresh tape.
     const placeholder=new Option('Choose a preset…','');
@@ -8159,6 +8264,10 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         return {state:'ready',text:'FFmpeg reports '+[...names].join(', ')+'. Input decoding is checked during recording.'};
     }
     probe.onclick=checkMac;
+    function correctionField(error) {
+        if (error.code==='mono-aac-rate') return controls.audioRate;
+        if (error.code==='prores-mov-range') return controls.range;
+    }
     function build(changed) {
         done.hidden=true;
         const fmt=wrapper.value;
@@ -8171,6 +8280,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (pro && changed===pixel) profile.value=pixel.value==='yuv444p10le'?'4444':'standard';
         restrict(controls.audioHz,(fmt==='mxf' || sound.value==='opus')?['48000']:['ac3','mp2'].includes(sound.value)?['48000','44100']:['48000','44100','96000']);
         restrict(controls.channels,sound.value==='mp2'?['2','1']:['2','1','6']);
+        // An older draft may already select Full. Keep it visible for correction.
+        for (const option of controls.range.options)
+            if (option.value==='full') option.disabled=pro && fmt==='mov';
         restrict(controls.tune,[...controls.tune.options].map(o=>o.value).filter(v=>c!=='hevc' || v!=='film'));
         restrict(controls.scan,['h264','mpeg2','prores'].includes(c)?['progressive','deinterlace','tff','bff']:['progressive','deinterlace']);
         restrict(mode,c==='mpeg2'?['vbr','cbr']:modern?['vbr','crf']:['vbr','cbr','crf']);
@@ -8205,9 +8317,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         visible(fmt==='ts' && sound.value!=='none','audioPid');
         refreshSearch();
         const data={};
+        let correction;
         edited=false;
         feedback.textContent='';
         active=null;
+        controls.audioRate.removeAttribute('aria-invalid');
+        controls.range.removeAttribute('aria-invalid');
         try {
             for (const [key,input] of Object.entries(controls)) {
                 if (input.parentElement.hidden || input.closest('details').hidden) continue;
@@ -8237,8 +8352,15 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             command.value='';
             message.dataset.state='error';
             message.textContent=e.message;
+            const field=correctionField(e);
+            if (field) {
+                field.closest('details').open=true;
+                field.setAttribute('aria-invalid','true');
+                correction=data;
+            }
         }
         sync();
+        return correction;
     }
     // Updating the form is a separate action. Never record an approximation
     // or upload a clip when a requested format is unavailable on this deck.
@@ -8300,6 +8422,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     }
     function sync() {
         dock.hidden=output.hidden;
+        const hint=reopenHint(active);
+        if (route.textContent!==hint) route.textContent=hint;
         checkTake(!desktop && deviceTakes.has(localFiles.a) && localFiles.a.type==='video/mp4'?localFiles.a:null);
         reviewOption.hidden=!!desktop || active?.container!=='ts' || !!deliveryToBReason(active);
         reviewTS.disabled=edited;
@@ -8467,7 +8591,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             if (draft.version!==1 || !Number.isInteger(preset) || !presets[preset] ||
                 Object.keys(draft).length!==3 || Object.values(values).some(v=>typeof v!=='string'))
                 throw Error();
-            deliveryArgs(values);
+            let warning;
+            try { deliveryArgs(values); }
+            catch (e) {
+                if (!correctionField(e)) throw e;
+                warning=e.message;
+            }
             choose.selectedIndex=preset;
             const data={...defaults,...values};
             if (![...size.options].some(o=>o.value===data.size)) {
@@ -8475,11 +8604,14 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 data.size='custom';
             }
             for (const [key,input] of Object.entries(controls)) input.value=data[key];
-            build();
-            if (!active || Object.keys(values).length!==Object.keys(active).length ||
-                Object.entries(active).some(([k,v])=>v!==values[k])) throw Error();
+            // A draft awaiting correction must round-trip without becoming
+            // an active command, a new snapshot or an executable native job.
+            const correction=build();
+            const restored=warning?correction:active;
+            if (!restored || Object.keys(values).length!==Object.keys(restored).length ||
+                Object.entries(restored).some(([k,v])=>v!==values[k])) throw Error();
             visited=remember.checked=true;
-            return 'Delivery settings restored in Record → Advanced settings. Review before encoding.';
+            return 'Delivery settings restored in Record → Advanced settings. '+(warning || 'Review before encoding.');
         } catch {
             resetFields();
             return 'Delivery settings could not be restored. Check the preset before encoding.';
@@ -8634,7 +8766,11 @@ function mountEncoderEditor(selectDeckFiles) {
                     [row.requested,row.resolved,row.observed].every(valid) &&
                     (row.status==='match' || row.status==='info' || (row.status==='warning' && name==='Timing'));
             })) throw Error('Could not verify the encoder settings. '+destination()+' is unchanged.');
-        return receipt.rows.map(row=>({...row}));
+        // The sweep worker calls its single input A. Only the player knows
+        // which deck supplied it. Keep the original receipt intact.
+        const rows=receipt.rows.map(row=>({...row}));
+        rows[5].requested=rows[5].requested.replace(/^A (?=\d+ s )/,originDeck()+' ');
+        return rows;
     }
     function outputCheck(rows,label) {
         const box=node('details','encoder-check');

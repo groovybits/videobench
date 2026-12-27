@@ -113,6 +113,30 @@ function focusedEvidence(question,evidence,instructions) {
         /\b(?:efficiency|compress\w*|bit\s?rate|size|quality|VMAF|frames?|pairs?|gaps?|transport|packets?|programs?|PIDs?)\b/i.test(question)) return evidence;
     return evidence.split('\n',1)[0].match(/Relative A\/V drift estimate\..*?(?= Unpaired pictures| MPEG-TS |$)/)?.[0] || evidence;
 }
+// Compact writers see a qualitative description of each measured deck.
+// Keep the exact counts in the report and use the same priority as Inspect.
+function transportBrief(lead) {
+    const facts=['The transport scan includes packet counts.'];
+    let mux=false, partial=false;
+    for (const [,side,fields] of lead.matchAll(/\bMPEG-TS ([AB]) · \d+ packets?\b([^.\n]*)/g)) {
+        const notes=[];
+        if (/\b[1-9]\d* mux errors?\b/.test(fields)) {
+            notes.push(/\b1 mux error\b/.test(fields)?'the scan counted a mux error':'the scan counted mux errors');
+            mux=true;
+        } else if (/\b0 mux errors\b/.test(fields)) notes.push('the scan counted no mux errors');
+        if (/\b[1-9]\d* trailing bytes?\b/.test(fields)) {
+            notes.push('the recording ends with a partial packet');
+            partial=true;
+        }
+        if (/\b(?:[2-9]|\d\d+) programs\b/.test(fields)) notes.push('the stream contains multiple programs');
+        if (notes.length) facts.push('Deck '+side+' · '+notes.join(', ')+'.');
+    }
+    facts.push(mux?'Inspect the affected PIDs in the peak error section.':
+        partial?'Check the recording end for an incomplete packet.':
+        'Check the program map table (PMT) for the expected video and audio PIDs.');
+    facts.push('These counts alone cannot establish network loss.');
+    return facts.join(' ');
+}
 function ollamaPrompt({model,question,evidence,style,instructions},size=''){
     const compression=/\b(?:compression|efficiency|bit\s?rate|file size|smaller|savings?)\b/i.test(question) &&
         !/\b(?:audio|sound|drift|sync|settings?|encoder|change|adjust|tune|recommend)\b/i.test(question);
@@ -134,13 +158,8 @@ function ollamaPrompt({model,question,evidence,style,instructions},size=''){
         'Quote the supplied measurements exactly. Do not invent numbers, causes, playback observations or test results. '+
         interpretationLimits+
         'If evidence is missing say what is unknown. End with a useful check. No commands, markup or links.';
-    const facts=transport?[
-        'The measured counts are displayed separately.',
-        /\b(?:[2-9]|\d\d+) programs\b/.test(lead)?'The recording contains multiple programs.':'Check the program map.',
-        /\b[1-9]\d* mux errors\b/.test(lead)?'Mux errors were counted.':'',
-        /trailing bytes/.test(evidence)?'Check the recording boundary.':'',
-        'Suggest one action. Open the program map table (PMT) and compare its video and audio PIDs with the expected service. No PCR interval or network arrival readings were supplied.'
-    ].join(' '):grounded?[
+    const facts=transport?
+        transportBrief(lead)+' No PCR interval or network arrival readings were supplied.':grounded?[
         lead.includes('lower than')?'The encode has a lower file bitrate.':
             lead.includes('higher than')?'The encode has a higher file bitrate.':'The file bitrates are similar.',
         lead.includes('VMAF NEG')?'A VMAF score is available for matched pictures.':'There is no VMAF score yet.',
@@ -168,7 +187,7 @@ function localPrompt(question,evidence,instructions) {
     if (lead.includes('VMAF NEG averaged')) context.push('The quality measurement compares corresponding pictures, including pictures changed by compression.');
     else if (lead.includes('No VMAF score')) context.push('No quality score is available. Focus on the preview or timing.');
     if (lead.includes('Relative A/V drift estimate.')) context.push('The audio and picture comparison measures relative timing changes between the recordings.');
-    if (lead.includes('MPEG-TS ')) context.push('The transport scan includes packet counts.');
+    if (lead.includes('MPEG-TS ')) context.push(transportBrief(lead));
     if (!context.length) return {question,evidence};
     return {lead,evidence:context.join(' '),
         question:'Suggest one specific check and explain why. Use no numbers. Do not predict playback, assume a fault or claim you viewed the recordings.'};

@@ -6,21 +6,23 @@
 
 ## Choose the right app
 
+The [public web player](https://ensomnia.net/lab/videobench/) is **1.4.0**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. While stability checks continue, **1.4.0 (56)** is available through internal TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-140-56).
+
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
-* **iPhone and iPad** — Check [App Store status](https://ensomnia.net/lab/#apple-store). Public release is pending. [TestFlight 1.2.0 (53)](desktop/ios/README.md) requires an invitation. Use the web player without an invitation.
-* **Mac** — The full app runs on macOS 14 or later, on Intel or Apple silicon. Choose the disk image for live network inputs, camera controls and native tools. Invited testers on macOS 15 or later can also [test the sandboxed Mac app](INSTALL.md#test-the-mac-app-with-testflight).
+* **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
+* **Mac** — The full app runs on macOS 14 or later, on Intel or Apple silicon. Choose the disk image for live network inputs, camera controls and native tools. Invited testers on macOS 15 or later can also [test the sandboxed Mac app](INSTALL.md#test-the-mac-app-with-testflight). Its library is separate from the full desktop app.
 
 [Device help](https://ensomnia.net/lab/support/#devices) · [Compare features](PLAYER.md#what-can-i-do-on-this-device) · [Try a workflow](https://ensomnia.net/lab/features/#use-cases)
 
 ## Installing on a Mac
 
-Open the [Mac disk image](https://ensomnia.net/lab/#downloads), drag VideoBench to Applications and wait for the copy to finish. Eject the disk before launching the app from Applications. [Check the installer and its checksum](INSTALL.md#install-videobench-on-a-mac) if it fails to open.
+Open the [Mac disk image](https://ensomnia.net/lab/downloads/), drag VideoBench to Applications and wait for the copy to finish. Eject the disk before launching the app from Applications. [Check the installer and its checksum](INSTALL.md#install-videobench-on-a-mac) if it fails to open.
 
 If Chrome says **Blocked by your organization**, ask your administrator to review the download policy for ensomnia.net. You can also use [VideoBench in your browser](https://ensomnia.net/lab/videobench/) if permitted. The installer requires no separate certificate or security exception.
 
 ## Mac beta audio
 
-In TestFlight 1.2.0 (53), a saved comparison can measure supported mono and stereo AAC-LC audio without opening the speakers. Check **Audio** on both decks after reopening a tape. For other formats, try **Measure A** or **Measure B** with the app in front. If a meter stays blank, check that the clip has an audio track and audio analysis is enabled. Include the track format, macOS version and last step in TestFlight feedback. Keep personal recordings private.
+The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape before playback. Check **Audio** on both decks after reopening a tape. For other formats, try **Measure A** or **Measure B** with the app in front. If a meter stays blank, check that the clip has an audio track and audio analysis is enabled. Include the track format, macOS version and last step in TestFlight feedback. Keep personal recordings private.
 
 ## Camera and microphone
 
@@ -34,7 +36,9 @@ In TestFlight 1.2.0 (53), a saved comparison can measure supported mono and ster
 | What happened | What to try |
 | --- | --- |
 | Record dismissed the keyboard | On iPhone or iPad build 51, finish editing the bitrate and dismiss the keyboard first. If the progress bar has not started, tap **Record A → B** or **Replace B**. The hosted player includes the first-tap fix. |
+| REC stops at “Checking frame times” | Keep the original recording. If you imported an edited copy, try the original from Camera. If that also fails, use TestFlight feedback and include the import route, source and destination decks, preset and exact message. No footage is needed. |
 | Recording reached 99% | Wait for the first picture check. When the copy is ready, close **Record** and choose **Play B**. The new copy starts paused. |
+| Scoring stays idle after replacing B | Check that the new encode is on B, then open **Analysis → VMAF** and start a new run for the current decks. See the [1.4.0 release notes](CHANGELOG.md#perception-studio-140--internal-testflight). |
 | The recording finished but B did not change | If the player offers **Save MP4**, save the completed file **before closing Record**. Try playing that file separately. The previous B stays in place if the picture check fails. Try a smaller picture size or a shorter clip. |
 | B is shorter than A | Check the notice in **Record**. For supported ordinary MOV and MP4 files the web player and mobile app copy the first 120 seconds or 3,600 frames, whichever comes first. At 60 fps that is one minute. A retains the full original. [Check recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser). |
 | B has no sound or the colors look different | Read the completion message. A quick copy can omit incompatible audio. Device-rendered SDR can differ from A. Keep the original and check both decks before sharing. |
@@ -50,9 +54,12 @@ Keep the originals. Avoid clearing site data or deleting the app while looking f
 
 * **Browser** — Open the same address in the same browser profile on the same device, then choose **TapeDeck → My tapes → Load**.
 * **iPhone or iPad app** — [Reopen the tape](desktop/ios/README.md#opening-a-saved-tape) inside Perception Studio. Its library is separate from the browser.
-* **Mac app** — Choose **TapeDeck → Open local tape…** and select the entire [tape folder](desktop/macos/README.md#local-tapes-on-the-mac) containing `Tape.json` and the recordings.
+* **Mac TestFlight app** — Open **Perception Studio → TapeDeck** and choose **Load**. If you saved a folder containing `Tape.json`, use the [desktop download](INSTALL.md#install-videobench-on-a-mac) to reopen it.
+* **Mac desktop download (.dmg)** — Choose **TapeDeck → Open local tape…** and select the entire [tape folder](desktop/macos/README.md#local-tapes-on-the-mac) containing `Tape.json` and the recordings.
 
 ## Report a problem
+
+**Using TestFlight?** Send beta feedback from TestFlight. Include the build number, the last step that worked and the exact message. If REC stopped, say whether the clip came from the in-app camera, Photos or Files, which deck you recorded from and the preset you chose. A text description is enough. Crop out names and personal footage if you include a screenshot.
 
 [Report a bug](https://github.com/groovybits/videobench/issues/new/choose) with the version beside VideoBench, the app build if applicable, device, operating system and browser. Include the signal or file format, selected preset, steps, expected result and first unexpected message. Mention whether the test card worked.
 

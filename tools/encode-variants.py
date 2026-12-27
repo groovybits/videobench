@@ -354,6 +354,12 @@ def window_filter(start, seconds, *, rebase=True):
     return chain
 
 
+def audio_layout(name, channels):
+    # A custom channel map can contain user labels. Only retain common, consistent names.
+    names = {1: ('mono',), 2: ('stereo',), 6: ('5.1', '5.1(side)'), 8: ('7.1',)}
+    return name if name in names.get(channels, ()) else None
+
+
 def audio_language(stream):
     # Carry just the MP4 language code. Never import arbitrary stream metadata.
     value = stream.get('tags', {}).get('language', '')
@@ -373,7 +379,8 @@ def measure(path, seconds, start=0, *, cache=None):
                           '-show_entries', 'stream=codec_name,profile,level,has_b_frames,pix_fmt,color_range,width,height,time_base,'
                           'start_time,duration,nb_frames,avg_frame_rate,r_frame_rate', '-of', 'json', str(path)).stdout)
     stream = data['streams'][0]
-    fields = 'stream=codec_type,codec_name,sample_rate,channels,start_time,duration,bit_rate:stream_tags=language'
+    fields = ('stream=codec_type,codec_name,sample_rate,channels,channel_layout,start_time,duration,bit_rate'
+              ':stream_tags=language')
     tracks = json.loads(run('ffprobe', '-v', 'error', *INPUT, '-show_entries', fields,
                             '-of', 'json', str(path)).stdout)['streams']
     sound = next((track for track in tracks if track.get('codec_type') == 'audio'), {})
@@ -420,6 +427,8 @@ def measure(path, seconds, start=0, *, cache=None):
     subtitles = sum(track.get('codec_type') == 'subtitle' for track in tracks)
     if subtitles:
         info['separate_subtitle_tracks'] = subtitles
+    if sound:
+        info['audio_channel_layout'] = audio_layout(sound.get('channel_layout'), sound.get('channels'))
     if language := audio_language(sound):
         info['audio_language'] = language
     if cache is not None:
@@ -483,6 +492,25 @@ def audio_options(spec, master):
     tag = ['-metadata:s:a:0', 'language=' + language] if language else []
     return ['-map', '0:a:0', '-map_metadata:s:a', '-1', *tag, '-af', chain, '-c:a', 'aac',
             '-b:a', f'{spec.audio_kbps}k', '-threads:a', '1']
+
+
+def audio_readout(master, output):
+    measured = output['measured_audio_kbps']
+    bitrate = f'{measured:.1f} kb/s average' if measured is not None else 'rate unavailable'
+    # Queue verification recomputes receipts, including those made before layout probes.
+    if 'audio_channel_layout' not in output:
+        return 'AAC, ' + bitrate
+    rate, channels = output['audio_sample_rate'], output['audio_channels']
+    if type(rate) is not int or rate <= 0 or type(channels) is not int or channels <= 0:
+        raise argparse.ArgumentTypeError('Could not verify AAC sample rate and channel count.')
+    frequency = f'{rate} Hz'
+    source = master.get('audio_sample_rate')
+    if type(source) is int and source > 0 and source != rate:
+        frequency += f' (source {source} Hz)'
+    layout = audio_layout(output['audio_channel_layout'], channels)
+    if not layout:
+        layout = '1 channel' if channels == 1 else f'{channels} channels'
+    return f'AAC, {frequency}, {layout}, {bitrate}'
 
 
 def encode_receipt(spec, master, output, start, seconds):
@@ -597,10 +625,9 @@ def encode_receipt(spec, master, output, start, seconds):
                 or output['audio_start_us'] is None or output['audio_start_us'] + output['audio_duration_us']
                 > output['duration_us'] + 1_000_000 // output['audio_sample_rate'] + 2):
             raise argparse.ArgumentTypeError('AAC timing exceeds the measured video. Discard this incomplete run.')
-        measured = output['measured_audio_kbps']
         add('Audio', f'AAC {spec.audio_kbps} kb/s',
             option('-c:a', 'aac') + ' ' + option('-b:a', f'{spec.audio_kbps}k'),
-            f'AAC, {measured:.1f} kb/s average' if measured is not None else 'AAC, rate unavailable')
+            audio_readout(master, output))
     else:
         require('-an' in argv, 'FFmpeg audio selection')
         add('Audio', 'Off', '-an', 'No audio track')

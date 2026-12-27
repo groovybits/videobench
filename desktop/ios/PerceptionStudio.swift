@@ -189,7 +189,7 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             guard let file = try PlayerExport(suggestedFilename, mime: response.mimeType) else {
                 clearReport()
                 completionHandler(nil)
-                showExportError("This app can share VideoBench CSV reports, JSON files and MP4 copies. Use the web player for other formats.")
+                showExportError("This app can share VideoBench CSV reports, JSON files and MP4 or MOV copies. Use the web player for other formats.")
                 return
             }
             pendingExport = file

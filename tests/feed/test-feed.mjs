@@ -117,6 +117,22 @@ for (const body of [
 ]) {
     fixture(body);await assert.rejects(loadFeed(list));assert.deepEqual(calls,[list]);cases++;
 }
+// Explain the two common delivery settings that cannot preview here.
+// Rejected playlists must not request media or echo path/query details.
+const tsList = '#EXTM3U\n#EXTINF:2,\nprivate-segment.TS?unlisted=1\n#EXT-X-ENDLIST\n';
+for (const [body, reason] of [
+    [tsList, /MPEG-TS.*Scan A.*Scan B/],
+    [tsList.replace('private-segment.TS','segment.m4s'), /init file/],
+    [tsList.replace('private-segment.TS','https://other.example.com/segment.ts'), /same-origin/],
+    [tsList.replace('#EXTINF:', '#EXT-X-KEY:METHOD=NONE\n#EXTINF:'), /Keys/],
+    [manifest.replace(/#EXTINF:[^,]+,/g,'#EXTINF:6,'), /1–4 second.*2-second/],
+    [manifest.replace(/#EXTINF:[^,]+,/g,'#EXTINF:0.75,'), /1–4 second.*2-second/],
+    [manifest.replace('#EXT-X-ENDLIST','#EXTINF:3,'), /init file/]
+]) {
+    fixture(body);
+    await assert.rejects(loadFeed(list), err=>reason.test(err.message) && !/private-segment|unlisted/.test(err.message));
+    assert.deepEqual(calls,[list]);cases++;
+}
 fixture();mock(url('init.mp4'),'<html>','video/mp4');await assert.rejects(loadFeed(list));
 assert.equal(calls.length,2);cases++;
 fixture();mock(url('list0.m4s'),mp4,'video/mp4');await assert.rejects(loadFeed(list));

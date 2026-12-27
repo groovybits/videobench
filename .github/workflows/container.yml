@@ -4,6 +4,10 @@ on:
     branches: [main, 'release/*']
     paths: &container_paths
       - 'suite.json'
+      - 'package.json'
+      - 'HOME.md'
+      - 'RELEASE-NOTES.md'
+      - 'tools/*bump_player.py'
       # Keep the coordinated image revision current for packaging-only releases.
       - 'desktop/macos/build.py'
       - 'desktop/macos/scripts/build-srt.py'
@@ -54,6 +58,8 @@ jobs:
           persist-credentials: false
       - name: Verify player assets and deployment package
         run: |
+          python3 -IB tools/bump_player.py --check
+          python3 -B tools/test_bump_player.py
           python3 -B tools/verify.py
           python3 -B tools/test_deploy_zip.py
           (cd tools && python3 -B -m unittest test_suite_members test_release_sync test_suite_assets)

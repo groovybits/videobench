@@ -1,8 +1,52 @@
 # Perception Studio · Release roadmap
 
-**[Perception Studio 1.1.0](RELEASE-NOTES.md)** brings together VideoBench, TapeDeck, FrameAlign and FFmpeg PHAlign. [Open VideoBench](https://ensomnia.net/lab/videobench/) and try **Test Signals → Quick test card**. Step through a missing picture, compare the two clocks and save the matched pairs as a CSV.
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Downloads](https://ensomnia.net/lab/downloads/) · [Install](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store)
 
-[Downloads](https://ensomnia.net/lab/#install) · [Install the suite](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [Release manifest](suite.json) · [Release checks](RELEASE.md#repeat-the-tests) · [What comes next](#in-progress-and-next)
+## Available now
+
+- **Public web player 1.4.0** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
+- **Suite 1.4.0** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+
+## In progress and next
+
+### 1.4.0 · One combined release
+
+Invited testers can install **1.4.0 (56)** through internal TestFlight on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). This candidate combines recording, reports and encoding in one release. [Read the changes and known issues](CHANGELOG.md#perception-studio-140--internal-testflight).
+
+Stability checks are in progress. Each affected platform needs at least two sessions, including a cold launch near the end of the [48-hour minimum](RELEASE-CHECKLIST.md#stable-app-updates). A changed binary restarts its checks. Verify [public availability](STORE-READINESS.md) separately for each channel.
+
+| Area | What to try | What to verify |
+| --- | --- | --- |
+| Recording | Record a copy from either deck. Inspect QuickTime stream details, save a tape and reopen it. | Check the destination, audio after restart, ratings, timeline and export. |
+| Reports | Follow a suggested check to the affected packet or graph. Zoom and change tabs. | Confirm units, coverage and selected time. Keep measurements available if the writer is unavailable. |
+| Encoding | Record an H.264 copy. For advanced delivery, export an FFmpeg command to run separately. | Verify the codec, dimensions, timing, color and audio of the output. |
+
+### Planned point updates
+
+We group related fixes into small, tested releases. Web updates can go live as soon as their checks pass. About once a week we collect the verified changes into a minor version for Apple. Each candidate needs [stability checks](RELEASE-CHECKLIST.md#stable-app-updates) and review. These are targets, not promised store dates.
+
+| Target | What changes | How to check it |
+| --- | --- | --- |
+| 1.4.1 | Refresh automatic VMAF after replacing B | Replace the encode twice. Look for one new run per eligible replacement and no stale score. Check that disabling automatic scoring still works. |
+| 1.4.2 | Handle camera recording timestamps and explain failed imports | Open a new take and a saved original. Keep both decks intact when the input cannot be encoded. |
+| 1.4.3 | Make saved tapes easy to find and expand the quick tests | Save, close and reopen a tape with its settings and ratings. Find a sample signal without importing footage. |
+| 1.4.4 | Show graph units, selection times and export limits together | Switch graphs and compare the displayed interval with the exported data. |
+| 1.4.5 | Link the report summary to recorded evidence | Open the underlying measurement from the summary. Read the same evidence without a writer. |
+
+### Goals for later releases
+
+Scope and timing may change as testing progresses.
+
+- **1.5 · Reliability.** Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
+- **1.6 · Evidence-based AI.** Link each explanation to the measured value and the relevant moment in the recording. Flag missing evidence and keep the underlying report readable without a model.
+- **1.7 · Instrumentation.** Make it easier to inspect picture, audio and transport readings at the same moment. Show units and the time range behind each reading.
+- **1.8 · Advanced encoding.** Compare encoding settings and check the resulting file or stream against the requested codec, size, timing and audio settings.
+- **1.9 · Portable reviews.** Let a reviewer reopen an exported report with its selected ranges, notes and settings on another device. Make clear which media the reviewer needs.
+
+### Longer term
+
+Explore a **station workflow** for scheduling programs and rehearsing playout privately. A future **on-demand service** could let viewers browse and play authorized recordings from the same library. Both remain proposals.
 
 ## Web player 1.1.2
 
@@ -10,23 +54,12 @@ Choose **REC → From → To** to make one H.264 copy. A → B is the default. U
 
 Open the readout below a loaded tape to inspect its stream details. For a fragmented QuickTime capture the first fragment can provide an initial rate estimate. Header information alone never qualifies a picture for scoring. The **1.1.1** transport key layout stays in place.
 
-## In progress and next
+## Release history and superseded plans
 
-Public app updates group tested features into stable minor releases. Nightly builds and web patches can move ahead independently. Reserve **1.2.x** patches for fixes, including urgent repairs. Follow the [release checklist](RELEASE-CHECKLIST.md#stable-app-updates) for each candidate.
+<details>
+<summary>Earlier releases and proposals through 1.1.0</summary>
 
-| App milestone | Focus | Estimated effort |
-| --- | --- | --- |
-| **1.2.0** | Verify recording routes, stream details and reopening saved comparisons. Internal TestFlight **53** is active for iPhone, iPad and Mac. Check both audio tracks after a cold launch. Test the direct Mac download separately from the Mac App Store draft. | 3–5 active engineering days |
-| **1.3.0** | Link AI explanations to graph positions, units and score coverage. Keep the measurements usable when AI is unavailable. | 5–8 active engineering days |
-| **1.4.0** | Expand encoding options. Verify software and hardware presets against actual output, including Intel and NVIDIA where available. | 5–10 active engineering days |
-
-Use the first day of 1.2.0 to check the deck controls and stream details against known files. Budget another one to two days for native recording, saving, restoring and exporting. Allow one to two days for upgrades, packaging and regressions. A new platform with unresolved issues can stay in testing while verified channels proceed.
-
-For 1.3.0, each explanation must link to the right evidence and omit unavailable values. For 1.4.0, check codec, dimensions, frame timing, sound and color against the resulting file, then reopen it in the lab.
-
-Each minor version is a release decision for each app. Budget **13–23 active engineering days** across the three milestones, plus a separate stability window of **at least 48 hours** for each. Run at least two test sessions on each affected platform during that window. Platforms can test in parallel. Allow extra time for fixes, retesting, Apple processing and review. Check [distribution status](STORE-READINESS.md) separately for each platform.
-
-**Parallel FFmpeg work.** The [optional filter prototype](https://github.com/groovybits/ffmpeg-phalign/blob/suite-v1.1.0/upstream/README.md) in 1.1.0 buffers both inputs. The experimental rolling window needs more tests for memory, early output, cuts, repeats, rate changes, uneven endings and slow consumers. Compare it with a two-pass file workflow. Keep uncertain pairs out of scoring. Review licensing, portability and cleanup before seeking feedback. App releases can proceed independently of any upstream proposal or acceptance.
+These notes preserve links from older releases. Use the [current roadmap](#in-progress-and-next) for active goals and [Downloads](https://ensomnia.net/lab/downloads/) for current versions.
 
 ## Road to 1.1.0
 
@@ -88,7 +121,7 @@ Start with the [player guide](PLAYER.md#try-your-first-comparison). For a record
 
 ### Downloads on the Labs homepage
 
-[Downloads](https://ensomnia.net/lab/#install) links to the browser player, source ZIP, command-line tools, container setup and the four releases. The [signed and notarized Mac app](INSTALL.md#install-videobench-on-a-mac) is available for Intel and Apple silicon Macs running macOS 14 or later. Keep the previous app and your saved tape folders until you can reopen each comparison.
+[Downloads](https://ensomnia.net/lab/downloads/) links to the browser player, source ZIP, command-line tools, container setup and the four releases. The [signed and notarized Mac app](INSTALL.md#install-videobench-on-a-mac) is available for Intel and Apple silicon Macs running macOS 14 or later. Keep the previous app and your saved tape folders until you can reopen each comparison.
 
 ### iPhone and iPad pilot at 1.0.0
 
@@ -635,3 +668,5 @@ Keep encoding local by default. A future AWS option could run larger experiments
 **Acceptance check** · Compare a local and cloud recipe, interrupt one worker and resume only the missing work. Reopen the verified results from TapeDeck. Check that completion, cancellation and timeout all leave zero running workers and that no other experiment’s media is accessible.
 
 Keep edge-case recovery research and new matching methods on separate branches after MVP. Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
+
+</details>

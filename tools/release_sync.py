@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from suite import check_browser
     from suite_assets import check_assets, check_pins
-    from suite_members import repositories
+    from suite_members import component_tags, repositories
     from verify import player_version, stamp_player
 finally:
     sys.path.pop(0)
@@ -115,59 +115,76 @@ def check_tag(repo, tag, expected, get):
 
 
 class DownloadLinks(HTMLParser):
-    """Collect only navigation and links in the actual homepage download section."""
-    def __init__(self):
+    """Check the two public entry points separately, including cross-page anchors."""
+
+    def __init__(self, data):
         super().__init__()
-        self.depth = self.count = 0
-        self.nav = False
         self.links = set()
+        self.ids = []
+        self.main = False
+        self.content = set()
+        self.feed(data.decode("utf-8"))
+        self.close()
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
-        if tag == "section":
-            if values.get("id") == "downloads":
-                self.count += 1
-                self.depth += 1
-            elif self.depth:
-                self.depth += 1
-        if tag == "a":
-            href = values.get("href", "")
-            if self.depth:
-                self.links.add(href)
-            elif href == "#downloads":
-                self.nav = True
+        if tag == "main":
+            self.main = True
+        if "id" in values:
+            self.ids.append(values["id"])
+        if tag == "a" and values.get("href"):
+            self.links.add(values["href"])
+            if self.main:
+                self.content.add(values["href"])
 
     def handle_endtag(self, tag):
-        if tag == "section" and self.depth:
-            self.depth -= 1
+        if tag == "main":
+            self.main = False
 
 
 def check_downloads(spec, get, public_mac=False):
-    html = DownloadLinks()
-    html.feed(get(WEB + "lab/").decode("utf-8"))
-    html.close()
-    require(html.count == 1 and html.nav and html.depth == 0, "missing or ambiguous homepage Downloads section")
+    home = DownloadLinks(get(WEB + "lab/"))
+    page = DownloadLinks(get(WEB + "lab/downloads/"))
+    require("/lab/downloads/" in home.links and "/lab/videobench/" in home.content,
+            "missing homepage link to Downloads or the player")
+    for anchor in ("install", "apple-store", "developer-tools"):
+        require("/lab/downloads/#" + anchor in home.links and page.ids.count(anchor) == 1,
+                "missing or ambiguous Downloads route for " + anchor)
+
+    # The hosted Mac build moves independently of the source suite.
+    def images(links):
+        return {link for link in links if re.split("[?#]", link.lower(), maxsplit=1)[0].endswith(".dmg")}
+
+    dmgs = images(home.content)
+    require(len(dmgs) == 1 and dmgs == images(page.content) == images(home.links | page.links),
+            "missing or inconsistent Mac image links")
+    image = next(iter(dmgs))
+    require(re.fullmatch(r"/lab/downloads/VideoBench-macOS-\d+\.\d+\.\d+-[a-f0-9]{8}\.dmg", image)
+            and image + ".sha256" in page.content, "unexpected Mac image path or missing checksum")
     repo = "https://github.com/groovybits/"
     tag = spec["tag"]
     source = repo + "videobench/blob/" + tag + "/"
     release = repo + "videobench/releases/download/" + tag + "/"
+    guide = repo + "videobench/blob/main/INSTALL.md"
     required = {"/lab/videobench/", "/lab/videobench/#shelf", repo + "homebrew-ensomnia",
-                source + "compose.registry.yaml", source + "INSTALL.md",
+                source + "compose.registry.yaml", guide,
                 release + "VideoBench-" + spec["version"] + ".zip"}
-    required.update(repo + name + "/releases/tag/" + tag for name in repositories(spec["version"]).values())
+    tags = component_tags(spec)
+    required.update(repo + name + "/releases/tag/" + tags[key]
+                    for key, name in repositories(spec["version"]).items())
     required.update("https://crates.io/crates/" + spec["components"][key]["crate"] for key in ("core", "filter"))
-    required.update(source + "INSTALL.md#" + fragment for fragment in (
+    required.update(guide + "#" + fragment for fragment in (
         "run-the-player-in-a-container", "add-command-line-analysis", "optional-offline-tapedeck-storage"))
     if public_mac:
         required.add(release + "VideoBench-macOS.zip")
     else:
-        required.add(source + "INSTALL.md#build-the-mac-app")
-    binary = {link for link in html.links if link.split("?")[0].endswith("VideoBench-macOS.zip")}
+        required.add(source + "desktop/macos/README.md")
+    binary = {link for link in home.links | page.links if link.split("?")[0].endswith("VideoBench-macOS.zip")}
     require(binary == ({release + "VideoBench-macOS.zip"} if public_mac else set()),
             "Mac download does not match verified distribution mode")
-    missing = required - html.links
+    missing = required - page.content
     require(not missing, "missing Downloads links " + ", ".join(sorted(missing)))
-    return f"{len(required)} current destinations"
+    return f"{len(required)} current destinations and {image} with checksum link"
 
 
 def check_release(spec, raw, get, release_files=None, source_digests=None):
@@ -368,9 +385,10 @@ def audit(args, get=read_public):
     if args.local_only:
         print("UNTESTED GitHub, Cargo and public site. Local checks only.")
     else:
+        tags = component_tags(spec)
         for key, repo in repositories(spec["version"]).items():
             revision = args.revision if key == "videobench" else components[key]["revision"]
-            check("GitHub " + repo, check_tag, repo, spec["tag"], revision, get)
+            check("GitHub " + repo, check_tag, repo, tags[key], revision, get)
         check("GitHub release", check_release, spec, raw, get, args.release_files, source_digests)
         if args.team_id:
             check("signed Mac app", check_signature, args.app, args.team_id)
@@ -378,7 +396,7 @@ def audit(args, get=read_public):
             print("Source distribution only. No public signed Mac package verified.")
         for key in ("core", "filter"):
             check("Cargo " + repositories(spec["version"])[key], check_crate, components[key], get)
-        check("homepage Downloads", check_downloads, spec, get, bool(args.team_id))
+        check("homepage and Downloads", check_downloads, spec, get, bool(args.team_id))
         check("public player", check_host, files, get)
     if failures:
         print("INCOMPLETE", ", ".join(failures))

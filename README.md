@@ -4,20 +4,24 @@
 
 Compare a video with an encode or another recording. Find the same scene after a cut, see where quality changes and check whether the sound still lines up.
 
-**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [Downloads](https://ensomnia.net/lab/#downloads) · [App Store status](https://ensomnia.net/lab/#apple-store) · [Manuals](https://ensomnia.net/lab/manuals/) · [Use cases](https://ensomnia.net/lab/features/#use-cases) · [Get help](SUPPORT.md)
+**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [Downloads](https://ensomnia.net/lab/downloads/) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store) · [Manuals](https://ensomnia.net/lab/manuals/) · [Use cases](https://ensomnia.net/lab/features/#use-cases) · [Get help](SUPPORT.md)
 
 ## Choose a way to run it
+
+[VideoBench 1.4.0 on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Invited testers can try **Perception Studio 1.4.0 (56)** in internal TestFlight on iPhone, iPad and Mac Catalyst. [Stability checks are in progress](ROADMAP.md#in-progress-and-next).
 
 | Device | Start here |
 | --- | --- |
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
-| iPhone or iPad | Use the web app now. [TestFlight 1.2.0 (53)](desktop/ios/README.md) is invitation only on iOS and iPadOS 18 or later. The public [App Store release](https://ensomnia.net/lab/#apple-store) is pending. |
+| iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
-| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.1.0 suite locally](INSTALL.md#run-the-110-source-release). |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.4.0 suite locally](INSTALL.md#run-the-140-source-release). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
 
 [![The Quick test card in VideoBench. The first pair after the gap shows 1.250 seconds on A and 1.125 on B, with waveform and vectorscope on the right.](docs/quick-card.png)](https://ensomnia.net/lab/videobench/)
+
+*Quick test card from the [1.0 operator guide](docs/studio/manual.md). Newer versions may show different controls.*
 
 ## Try your first comparison
 
@@ -30,13 +34,13 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 Load your original in A and a copy in B. To make your own copy, load A and choose **REC** (Record in the apps), then **Balanced → Record A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Analyze**.
 
-In **web player 1.1.2**, choose **From** and **To** for one H.264 recording. You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
+In **web player 1.4.0**, choose **From** and **To** for one H.264 recording. You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
 
-Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md).
+Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md). [Read the privacy policy](https://ensomnia.net/lab/privacy/).
 
 Open **Advanced settings · Broadcast & streaming** under **Record** for [more presets and delivery formats](ENCODER-PLAN.md#delivery-editor). If B already holds a clip, save any work you want to keep before choosing **Replace B**. Check measurements in **Report** and open **Ratings** to score a copy or compare two encodes blind.
 
-## Explore the results in player 1.1.0
+## Explore the results
 
 - **Auto-summary** adds an optional local interpretation for measured topics when the report breakdown is open. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
 - **Plots only** enlarges the traces. [Find the longest excursion and export the range](ANALYZERS.md#inspect-a-limit-crossing).
@@ -89,7 +93,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.1.0](RELEASE.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.4.0](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>

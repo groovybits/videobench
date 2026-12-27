@@ -1,6 +1,6 @@
 // Generated counters only. No media, model, DOM or network required.
 import assert from 'node:assert/strict';
-import {measuredSummary,reportOverview,reportSources,reportFacts,measuredAnswer} from '../../lab/videobench/gsi-browser.js';
+import {measuredSummary,reportOverview,reportSources,reportFacts,measuredAnswer,measurementRows,fieldEvidence} from '../../lab/videobench/gsi-browser.js';
 const multiplex={mux:{a:{packets:137,pids:14,programs:3,tail:37,errors:[0],name:'private',videos:[{codec:'hidden'}]}}};
 assert.match(reportFacts(multiplex),/137 packets, 0 mux errors, 3 programs, 14 PIDs/);
 assert.match(measuredAnswer('How many programs?',multiplex),/3 programs, 14 PIDs/);
@@ -110,3 +110,42 @@ assert.deepEqual(reportSources({result:{...full,pairs:[]}}).map(r=>r.label),['Pr
 assert.deepEqual(reportSources(partial).map(r=>r.label),['Preview · 52 pairs','4 gap ranges']);
 assert.deepEqual(reportSources({result:{...full,proxy:true}}).map(r=>r.label),['Preview · 52 pairs','4 gap ranges']);
 console.log('PASS evidence links separate preview from VMAF and preserve deck and file boundaries.');
+
+// Packet sections use the same one-based position as the inspector. The
+// first of two equal peaks wins. Counts alone cannot diagnose a network.
+const bins=Array(96).fill(0);
+bins[0]=1;
+bins[4]=bins[95]=2;
+const scan={mux:{a:{packets:960,errors:bins,name:'private',services:[{program:4,name:'hidden'}]},
+    b:{packets:200,errors:[0,0,1],tail:37}}};
+const scanBefore=structuredClone(scan);
+const question='What do the transport stream errors mean?';
+const transportAnswer=measuredAnswer(question,scan);
+for (const text of [reportOverview(scan),reportFacts(scan),measuredSummary('overview',scan),transportAnswer]) {
+    assert.match(text,/TS A · 960 packets.*5 mux errors\. Check packet section 5 of 96 \(2 of 5 mux errors\)/);
+    assert.match(text,/TS B · 200 packets.*1 mux error\b.*Check packet section 3 of 3\./);
+    assert.doesNotMatch(text,/private|hidden|96 of 96|seconds/);
+}
+assert.match(transportAnswer,/affected PIDs.*cannot establish network loss/);
+const [first,second]=measurementRows(scan);
+assert.equal(first.value,5);
+assert.match(fieldEvidence(first),/packet section 5 of 96/);
+assert.match(fieldEvidence(second),/packet section 3 of 3/);
+assert.deepEqual([first.source,second.source],reportSources(scan).slice(0,2).map(({label,...target})=>target));
+assert.deepEqual(scan,scanBefore);
+
+const clean={mux:{a:{packets:120,errors:[0,0]}}};
+assert.match(measuredAnswer(question,clean),/0 mux errors.*PCR spacing/);
+assert.doesNotMatch(reportOverview(clean),/packet section/);
+const boundary=measuredAnswer(question,multiplex);
+assert.match(boundary,/37 trailing bytes.*where the recording ended/);
+assert.doesNotMatch(boundary,/section|affected PIDs/);
+for (const errors of [undefined,[],[0,,1],[-1,2],[0.5],[NaN],[Infinity],['private'],[Number.MAX_SAFE_INTEGER,1]]) {
+    const invalid={mux:{a:{packets:120,errors,tail:'hidden'}}};
+    for (const text of [measuredAnswer(question,invalid),reportFacts(invalid)]) {
+        assert.match(text,/120 packets/);
+        assert.doesNotMatch(text,/mux error|packet section|PCR spacing|private|hidden|trailing bytes|NaN|Infinity/);
+    }
+    assert.deepEqual(measurementRows(invalid),[]);
+}
+console.log('PASS packet graph peaks, deck-specific links, tied counts, clean scans, partial tails and invalid counters.');

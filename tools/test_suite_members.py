@@ -4,11 +4,35 @@ import unittest
 from unittest.mock import patch
 import subprocess
 import sys
-from suite_members import release_stage, repositories
+from suite_members import component_tags, release_stage, repositories
 from suite import check_tag, promote_latest
 
 
 class SuiteMembers(unittest.TestCase):
+    def test_reused_release_tags(self):
+        members = {key: {"version": "1.1.0"} for key in ("core", "filter", "gallery")}
+        spec = {"version": "1.4.0", "tag": "suite-v1.4.0", "components": members}
+        self.assertEqual(component_tags(spec), {
+            "videobench": "suite-v1.4.0", "core": "suite-v1.1.0",
+            "filter": "suite-v1.1.0", "gallery": "suite-v1.1.0"})
+        members["gallery"]["version"] = "1.4.0"
+        members["filter"]["version"] = "1.3.12"
+        self.assertEqual(component_tags(spec)["gallery"], "suite-v1.4.0")
+        self.assertEqual(component_tags(spec)["filter"], "suite-v1.3.12")
+        for version in ("1.3.99", "1.4.0-rc.1", "2.0.0-beta.1"):
+            tag = "suite-v" + version
+            self.assertEqual(set(component_tags({**spec, "version": version, "tag": tag}).values()), {tag})
+
+    def test_invalid_component_tags(self):
+        members = {key: {"version": "1.1.0"} for key in ("core", "filter", "gallery")}
+        spec = {"version": "1.4.0", "tag": "suite-v1.4.0", "components": members}
+        with self.assertRaises(ValueError):
+            component_tags({**spec, "tag": "suite-v1.1.0"})
+        for key in members:
+            for invalid in (None, 1, "", "1.01.0", "1.1.0-rc.1", "1.1.0/other", "1.4.1", "1.10.0"):
+                with self.subTest(key=key, version=invalid), self.assertRaisesRegex(ValueError, key):
+                    component_tags({**spec, "components": {**members, key: {"version": invalid}}})
+
     def test_isolated_entrypoints(self):
         for name in ('suite.py', 'release_sync.py'):
             subprocess.run([sys.executable, '-IB', Path(__file__).with_name(name), '--help'],

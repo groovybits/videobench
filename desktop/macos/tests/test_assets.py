@@ -48,22 +48,33 @@ class AssetTests(unittest.TestCase):
         maintenance = suite["browser_matcher"].get("player_maintenance")
         if maintenance is not None:
             self.assertEqual(player, maintenance)
-        if player != suite["version"]:
-            self.assertEqual(suite["stage"], "stable")
-            series, patch = suite["version"].rsplit(".", 1)
-            current, update = player.rsplit(".", 1)
-            self.assertEqual(current, series)
-            self.assertGreater(int(update), int(patch))
-
         # Mac build numbers are independent of suite and player versions.
         mac = ROOT / "desktop/macos"
         builder = runpy.run_path(str(mac / "build.py"))
+        self.assertTrue(builder["native_version_allowed"](suite, player),
+                        f"Unexpected desktop player {player} for suite {suite['version']}")
         build = builder["BUILD"]
         self.assertRegex(build, r"^[1-9][0-9]*(?:\.[0-9]+){0,2}$")
         self.assertEqual(builder["PREVIEW_ID"], builder["IDENTIFIER"] + ".preview.b" + build.replace(".", "-"))
         documented = re.search(r"VideoBench (\S+) · Mac build ([0-9.]+)", (mac / "README.md").read_text())
         self.assertIsNotNone(documented, "Missing player and Mac build pair in the Mac guide")
         self.assertEqual(documented.groups(), (player, build))
+
+    def test_native_release_boundaries(self):
+        native_version_allowed = runpy.run_path(str(ROOT / "desktop/macos/build.py"))["native_version_allowed"]
+        suite = {"stage": "stable", "version": "1.1.1", "browser_matcher": {}}
+        for player in ("1.1.1", "1.1.2", "1.2.0"):
+            self.assertTrue(native_version_allowed(suite, player, "1.2.0"))
+        for player in ("1.0.1", "1.1.0", "1.2.1", "1.3.0", "2.0.0"):
+            self.assertFalse(native_version_allowed(suite, player, "1.2.0"))
+        self.assertTrue(native_version_allowed(suite, "1.2.1", "1.2.1"))
+        self.assertFalse(native_version_allowed(suite, "1.2.0", "1.1.1"))
+        self.assertFalse(native_version_allowed(suite, "2.0.0", "2.0.0"))
+        self.assertFalse(native_version_allowed(dict(suite, stage="beta"), "1.2.0", "1.2.0"))
+        suite["browser_matcher"]["player_maintenance"] = "1.1.2"
+        self.assertFalse(native_version_allowed(suite, "1.2.0", "1.2.0"))
+        self.assertFalse(native_version_allowed(suite, "1.1.3", "1.1.3"))
+        self.assertTrue(native_version_allowed(suite, "1.1.2", "1.1.2"))
 
     def test_batch_identity(self):
         revision = "0123abcd" + "f" * 32

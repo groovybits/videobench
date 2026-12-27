@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import os
 import plistlib
+import re
 import shutil
 import subprocess
 import sys
@@ -14,9 +15,30 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "27.0"
+BUILD = "28.0"
+# The standalone Mac app can advance independently of the coordinated suite.
+# Explicitly name the player for that native release, independent of web patches.
+NATIVE_PLAYER = "1.4.0"
 PREVIEW_ID = IDENTIFIER + ".preview.b" + BUILD.replace(".", "-")
 MINIMUM = "14.0"
+
+
+def native_version_allowed(suite, player, declared=NATIVE_PLAYER):
+    """Allow a distinct native minor only with an explicit source release target."""
+    version = suite["version"]
+    maintenance = suite["browser_matcher"].get("player_maintenance")
+    if maintenance is not None and player != maintenance:
+        return False
+    if player == version:
+        return True
+    if suite["stage"] != "stable" or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", player):
+        return False
+    major, minor, patch = map(int, version.split("."))
+    p_major, p_minor, p_patch = map(int, player.split("."))
+    if (p_major, p_minor) == (major, minor):
+        return p_patch > patch
+    return (player == declared and p_major == major and p_minor > minor
+            and "player_maintenance" not in suite["browser_matcher"])
 
 
 def run(*args):
@@ -84,6 +106,11 @@ def make_app(staging, architectures, preview, *, development_helper=None):
     binary = contents / "MacOS/VideoBench"
     binary.parent.mkdir(parents=True)
     run(sys.executable, ASSETS, resources)
+    manifest = json.loads((resources / "release-manifest.json").read_bytes())
+    player = manifest["upstreamUIVersion"]
+    suite = json.loads((ROOT.parents[1] / "suite.json").read_bytes())
+    if not preview and not native_version_allowed(suite, player):
+        raise SystemExit(f"Check the Mac player version {player} against suite {suite['version']} before packaging.")
     build_receiver(staging, contents, architectures)
     streams = resources / "Receivers"
     streams.mkdir()
@@ -101,8 +128,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
             raise SystemExit(f"Missing experiment tool {filename}")
         shutil.copyfile(source, experiment / filename)
     shutil.copyfile(ROOT / "scripts/quick-encode.py", experiment / "quick-encode.py")
-    manifest = json.loads((resources / "release-manifest.json").read_bytes())
-    version = manifest["upstreamUIVersion"].split("-")[0]
+    version = player.split("-")[0]
     run("iconutil", "-c", "icns", ROOT / "Artwork/VideoBench.iconset",
         "-o", resources / "VideoBench.icns")
     name = "Perception Studio Preview " + BUILD if preview else "Perception Studio"

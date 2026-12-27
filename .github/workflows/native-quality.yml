@@ -5,6 +5,7 @@ on:
     tags: ['suite-v*', 'native-v*']
     paths: &native_paths
       - 'tools/native/**'
+      - 'tools/native_receipt.py'
       - 'matcher/framealign-*/regional/**'
       - 'matcher/framealign-*/chroma.rs'
       - 'tools/inspect_video.py'
@@ -17,6 +18,7 @@ on:
     paths: *native_paths
 permissions:
   contents: read
+  actions: read
 jobs:
   native:
     if: >-
@@ -37,12 +39,23 @@ jobs:
           else
             git merge-base --is-ancestor HEAD origin/main
           fi
+      - name: Verify identical native inputs against the prior successful release
+        id: inputs
+        if: startsWith(github.ref, 'refs/tags/native-v') == false
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api repos/groovybits/videobench/actions/runs/51897358531 > "$RUNNER_TEMP/receipt.json"
+          python3 -IB tools/native_receipt.py < "$RUNNER_TEMP/receipt.json" >> "$GITHUB_OUTPUT"
       - name: Test native recovery and color timing against the vendored core
+        if: steps.inputs.outputs.verified != 'true'
         run: |
           set -eu
           version=$(jq -r .components.core.version suite.json)
           cargo test --manifest-path "matcher/framealign-$version/Cargo.toml" --locked --offline --lib -- regional::bracket:: regional::normalize::innovation:: chroma::tests::
       - name: Build offline analysis image and verify models
+        if: steps.inputs.outputs.verified != 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg

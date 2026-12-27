@@ -14,7 +14,7 @@ from zipfile import ZipFile
 # relative to this file only, then restore the original import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
-    from suite_members import NAMES, release_stage, repositories
+    from suite_members import NAMES, component_tags, release_stage, repositories
     from verify import player_version
 finally:
     sys.path.pop(0)
@@ -118,6 +118,7 @@ def check(remote):
     members = repositories(version)
     require(set(spec['components']) == set(members), 'Incomplete release set')
     try:
+        tags = component_tags(spec)
         check_browser(spec, None if remote else player,
                       lambda name: (ROOT / 'lab/videobench/engine' / name).read_bytes())
     except ValueError as exc:
@@ -137,10 +138,10 @@ def check(remote):
         if remote:
             if name not in spec['components']:
                 continue
-            ref = 'refs/tags/' + tag
+            ref = 'refs/tags/' + tags[name]
             output = git(ROOT, 'ls-remote', '--tags', 'https://github.com/' + repo + '.git', ref, ref + '^{}')
             refs = {refname: oid for oid,refname in (line.split() for line in output.splitlines())}
-            require(refs.get(ref + '^{}', refs.get(ref)) == rev, 'Tag mismatch in ' + repo)
+            require(refs.get(ref + '^{}', refs.get(ref)) == rev, f'Tag mismatch in {repo} at {ref}')
         else:
             if name == 'videobench':
                 continue

@@ -1,12 +1,16 @@
 # Perception Studio for iPhone and iPad
 
-**[Open the web player](https://ensomnia.net/lab/videobench/)** · [App Store status](https://ensomnia.net/lab/#apple-store) · [Compare features by device](../../PLAYER.md#what-can-i-do-on-this-device)
+**[Open the web player](https://ensomnia.net/lab/videobench/)** · [App Store status](https://ensomnia.net/lab/downloads/#apple-store) · [Compare features by device](../../PLAYER.md#what-can-i-do-on-this-device)
 
-The public App Store release of **1.0.0 (51)** is pending. Invited testers on iOS or iPadOS 18 or later can open their invitation in **TestFlight**, accept it and install the newest available **Perception Studio** build. Check the version in TestFlight before reporting a problem.
+While stability checks continue, the [public web player](https://ensomnia.net/lab/videobench/) is **1.4.0**. Public App Store release is pending. [Internal TestFlight](../../INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later.
 
-When released, this mobile app is also intended for Apple silicon Macs with macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [full Mac app](../macos/README.md).
+The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.1.0](../macos/README.md).
 
-## Test 1.2.0 (53)
+## Test 1.4.0 (56)
+
+Internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Check for **1.4.0 (56)** before trying the recording, graph and encoder updates. On the store apps, REC uses the local media controls. The advanced editor can export FFmpeg commands. The direct Mac download has separate native delivery tools.
+
+Select a reading in the report and follow it across graphs. Zoom into a quiet section and check whether the displayed coverage refers to that window. Ask about a transport error in LLM AI and open the proposed experiment. The selected deck and packet section should agree with the report. Measurements remain available if the writer is unavailable.
 
 Start with **Test Signals → Quick test card**. Then choose a recording from Files or Photos. Open the readout under the tape for video and audio details. Use **REC → From → To** to make one H.264 copy. Try A to B and B to A. Verify the confirmation when replacing the source deck. Save a tape, quit and reopen it, compare again and check **Audio**, **Report** and **Save CSV**. Include the build number and steps in TestFlight feedback. Keep personal clips private.
 
@@ -22,7 +26,7 @@ Start with **Test Signals → Quick test card**. Then choose a recording from Fi
 
 ## Explain a result
 
-In **LLM AI 🧠**, the app selects Apple Intelligence when available. In build 52, choose **Model → Apple Intelligence** and tap **Check again** if the model is unavailable. You can switch to **Measurements** while it prepares. Use **Models** for setup. Choose a writing style, ask a question and tap **Send**. Leave the question blank for a summary. Enable **Auto-summary** to include a model interpretation in the main report for this session. The measured overview appears even without a model.
+In **LLM AI 🧠**, the app selects Apple Intelligence when available. If the model is unavailable, choose **Model → Apple Intelligence** and tap **Check again**. If the option is missing, open **Models → Check this device**. You can switch to **Measurements** while it prepares. Use **Models** for setup. Choose a writing style, ask a question and tap **Send**. Leave the question blank for a summary. Enable **Auto-summary** to include a model interpretation in the main report for this session. The measured overview appears even without a model.
 
 On-device writing requires Foundation Models, iOS or iPadOS 26 or later and an available Apple Intelligence model. The bridge takes a short question, an optional preset style and a summary of measured facts. It returns plain text. The player checks reported numbers against the evidence and falls back to measured results when an answer is unavailable or fails validation. Check the interpretation against the measurements. The app excludes clips, filenames and custom tape labels from its evidence. Leave personal details out of your question. TinyBERT searches notes. It cannot generate answers. Neither model changes scores.
 
@@ -30,7 +34,7 @@ On-device writing requires Foundation Models, iOS or iPadOS 26 or later and an a
 
 Load clips on A and B, tap **Analyze** and choose **Save CSV** in the report. This shares the matched sample measurements without attaching either clip. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep working in the app.
 
-Choose **Save MP4** after a supported encode to share the actual video. The share sheet also accepts the player’s annotated MP4 copies and JSON exports for settings, ratings, reviews, VMAF and TapeDeck. A review may contain your notes. `Tape.json` can include file fingerprints and measurements. Keep the original recordings separately. The app removes its temporary export when you finish or cancel sharing. Use the web player for other download formats.
+Choose **Save MP4** or **Save MOV** after a supported encode to share the video. If the first picture fails to open and REC offers a save button, save the copy before closing REC and check playback in another player. The share sheet also accepts the player’s annotated MP4 copies and JSON exports for settings, ratings, reviews, VMAF and TapeDeck. A review may contain your notes. `Tape.json` can include file fingerprints and measurements. Keep the original recordings separately. The app removes its temporary export when you finish or cancel sharing. Use the web player for other download formats.
 
 ## Opening a saved tape
 

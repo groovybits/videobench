@@ -2,7 +2,9 @@
 
 **[Open VideoBench](https://ensomnia.net/lab/videobench/)** and choose **Test Signals → Quick test card → Run reel**. Expect 23 matched pairs and one gap. Local comparisons run on your device.
 
-[Official downloads](https://ensomnia.net/lab/#downloads) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
+[Official downloads](https://ensomnia.net/lab/downloads/) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
+
+**Which version will I get?** The [web player](#install-the-web-app) is **1.4.0**. The [direct Mac installer](#install-videobench-on-a-mac) is **1.1.0**. The [source release](#run-the-140-source-release) and [container](#run-the-player-in-a-container) use **1.4.0**. Internal TestFlight offers **1.4.0 (56)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight) while [stability checks](ROADMAP.md#in-progress-and-next) continue.
 
 ## Install the web app
 
@@ -15,17 +17,17 @@ Open [VideoBench](https://ensomnia.net/lab/videobench/) directly on the device. 
 | iPhone or iPad | In Safari, choose **Share → Add to Home Screen**, or bookmark the player. |
 | Mac or Linux | Open the link in a supported browser. Bookmark it or use your browser’s install option if offered. |
 
-These shortcuts open the web player. Keep your original files and use the same browser profile to find saved tapes. For a separate local installation, see the [source archive](#run-the-110-source-release) or [Linux container](#run-the-player-in-a-container).
+These shortcuts open the web player. Keep your original files and use the same browser profile to find saved tapes. For a separate local installation, see the [source archive](#run-the-140-source-release) or [Linux container](#run-the-player-in-a-container).
 
 ## Get the iPhone or iPad app
 
-[App Store status and official link when available](https://ensomnia.net/lab/#apple-store). Public release of **1.0.0 (51)** is pending. After release, the same mobile app is also intended for Apple silicon Macs running macOS 15 or later. For desktop features, [install the Mac disk image](#install-videobench-on-a-mac).
+The public App Store release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available. In the meantime, [open the web player](https://ensomnia.net/lab/videobench/) without an invitation.
 
-Invited testers on iOS or iPadOS 18 or later can install TestFlight, open their invitation and choose **Accept → Install**. In TestFlight, check for **Perception Studio 1.2.0 (53)**. [Try a phone recording](desktop/ios/README.md#compare-a-recording).
+Invited internal testers on iOS or iPadOS 18 or later can open their invitation in TestFlight, accept it and choose **Install** or **Update**. Confirm **Perception Studio 1.4.0 (56)** in TestFlight before following the [recording and saved tape checks](desktop/ios/README.md#test-140-56). [Try a phone recording](desktop/ios/README.md#compare-a-recording).
 
 ## Test the Mac app with TestFlight
 
-On macOS 15 or later, invited internal testers can open **TestFlight → Perception Studio → Install** or **Update**. Look for **1.2.0 (53)**. The beta has its own tape library. Keep your originals and the [full desktop app](#install-videobench-on-a-mac) for live tuners and native FFmpeg jobs.
+On macOS 15 or later, invited internal testers can open **TestFlight → Perception Studio → Install** or **Update**. Confirm **1.4.0 (56)** before following the [candidate test notes](desktop/ios/README.md#test-140-56). The Mac Catalyst beta has its own tape library. Keep your originals and the [full desktop app](#install-videobench-on-a-mac) for live tuners and native FFmpeg jobs.
 
 Try a short MOV or MP4 with mono or stereo AAC-LC audio. Record A to B, save both decks in **TapeDeck** and quit. Reopen the tape and check **Audio** for readings from both decks before pressing Play. In **Report**, try **Save CSV** and check the saved file. [Troubleshoot audio](SUPPORT.md#mac-beta-audio).
 
@@ -45,9 +47,11 @@ Try a short MOV or MP4 with mono or stereo AAC-LC audio. Record A to B, save bot
 
 If Chrome says **Blocked by your organization**, ask your administrator to review the download policy for ensomnia.net. You can also use [VideoBench in your browser](https://ensomnia.net/lab/videobench/) if permitted. The installer requires no separate certificate or security exception.
 
-## Run the 1.1.0 source release
+<a id="run-the-110-source-release"></a>
 
-Download the [VideoBench source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.1.0/VideoBench-1.1.0.zip) and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
+## Run the 1.4.0 source release
+
+Download the [VideoBench source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.4.0/VideoBench-1.4.0.zip) and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
 
 Keep the files from one [numbered suite release](https://github.com/groovybits/videobench/releases) together. Run the commands below from the extracted folder. Each tool keeps its own version. This command lists the versions and revisions selected by [suite.json](suite.json) for that release.
 
@@ -55,13 +59,13 @@ Keep the files from one [numbered suite release](https://github.com/groovybits/v
 python3 -IB tools/suite.py --list
 ```
 
-[VideoBench 1.1.0](CHANGELOG.md#perception-studio-110) can encode a selected progressive MPEG-TS program in the browser. Load the recording into A, choose its video PID and select **Record A → B**. The browser preview is silent. For a compatible H.264 program, the MP4 can keep a time-aligned AAC-LC track. The completion message identifies the audio PID or explains why the copy has video only. Keep the original for [transport analysis](ANALYZERS.md#choose-a-transport-program). For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). For a second check on a short completed recording, [run native regional recovery](RELEASE.md#recover-pairs-in-completed-files).
+VideoBench can encode a selected progressive MPEG-TS program in the browser. Load the recording into A, choose its video PID and select **Record A → B**. The browser preview is silent. For a compatible H.264 program, the MP4 can keep a time-aligned AAC-LC track. The completion message identifies the audio PID or explains why the copy has video only. Keep the original for [transport analysis](ANALYZERS.md#choose-a-transport-program). For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). For a second check on a short completed recording, [run native regional recovery](RELEASE.md#recover-pairs-in-completed-files).
 
 The player and the Mac app use the same interface. TapeDeck keeps recordings and experiments. FrameAlign matches pictures and reports gaps. FFmpeg PHAlign sends corresponding pictures to filters. Use the [upgrade and restore steps](#upgrade-the-player-and-reopen-an-experiment) if you already have saved tapes.
 
 ## Run the player in a container
 
-The [release Compose file](compose.registry.yaml) selects the published `ghcr.io/groovybits/videobench:1.1.0` image for Linux AMD64 and ARM64. Start Docker with Compose or use Podman with a Compose provider. For Podman, substitute `podman compose` and see the [rootless volume options](HOME.md).
+The [release Compose file](compose.registry.yaml) selects the `ghcr.io/groovybits/videobench:1.4.0` image for Linux AMD64 and ARM64. Start Docker with Compose or use Podman with a Compose provider. For Podman, substitute `podman compose` and see the [rootless volume options](HOME.md).
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -158,7 +162,8 @@ After an interruption, repeat just the worker and status commands on the same qu
 
 * **Browser.** In [VideoBench](https://ensomnia.net/lab/videobench/), load a local file on A or B. Open **TapeDeck**, enter a name and choose **Save tape**. This creates a copy in the browser’s storage for this site. Return to **TapeDeck → My tapes → Load** in the same profile on the same device. **Report ↓** downloads measurements only. Keep separate copies of the original files and any encodes.
 * **iPhone and iPad app.** Use **TapeDeck → Save tape** and [reopen it in the same app](desktop/ios/README.md#opening-a-saved-tape). The browser has a separate library. Deleting the app can remove its tapes.
-* **Mac app.** Load local files and choose **TapeDeck → Save local tape…**. Choose or create a private destination and select **Save Copies**. Keep the entire new folder containing `Tape.json`. Choose **TapeDeck → Open local tape…** to reopen it. For a two-encode run, **Save both encodes…** keeps both versions and **Save active only…** keeps the current selection.
+* **Mac TestFlight app.** In Perception Studio, open **TapeDeck**, name the tape and choose **Save tape**. Reopen it with **Load** in the [same app](desktop/ios/README.md#opening-a-saved-tape). Keep your originals. The desktop download and the browser each have their own storage.
+* **Mac desktop download (.dmg).** Load local files and choose **TapeDeck → Save local tape…**. Choose or create a private destination and select **Save Copies**. Keep the entire new folder containing `Tape.json`. Choose **TapeDeck → Open local tape…** to reopen it. For a two-encode run, **Save both encodes…** keeps both versions and **Save active only…** keeps the current selection.
 * **Command-line library.** Use the Rust tool below for a private folder you can search, verify and copy to MinIO or S3. Add the original recordings or [import a worker export](tools/QUEUE-TAPE.md#open-in-native-tapedeck). The tool does not automatically read the browser shelf or watch Mac tape folders.
 
 To inspect an export in the browser, choose **TapeDeck → Open folder…** or **Select files…**. Select the complete export with the recordings and `Tape.json`. A worker batch also needs `Queue.json` and `sweep.json`. A pair exported by the Rust tool includes `Review.json`. Opening the export loads the decks. **Save review** for a batch remembers your place and measurements on this device. Keep the export to reopen the recordings.

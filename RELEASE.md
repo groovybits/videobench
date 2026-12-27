@@ -1,6 +1,12 @@
-# Perception Studio · 1.1.0
+# Perception Studio · 1.4.0
 
-For the next update, follow the [release checklist](RELEASE-CHECKLIST.md). The pinned details below reproduce this release.
+Use the [1.4.0 release notes](RELEASE-NOTES.md) and [installation guide](INSTALL.md#run-the-140-source-release) for VideoBench and its Linux container. The [manifest](suite.json) pins the other three projects to their existing 1.1.0 versions and source revisions. The suite tag is `suite-v1.4.0`.
+
+For a source package check, [verify the ZIP and companion files](tools/RELEASE-SYNC.md#check-the-source-downloads) against the exact release commit. Follow the [release checklist](RELEASE-CHECKLIST.md) to check each distribution channel separately.
+
+## Previous release · 1.1.0
+
+The instructions and results below describe the [1.1.0 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.1.0). Use the [archived guide](https://github.com/groovybits/videobench/blob/suite-v1.1.0/RELEASE.md) to reproduce those checks with their original links.
 
 **Release build** · Reproduce the browser player and Mac build 27.0 from the same clean `suite-v1.1.0` checkout. Run `export VIDEOBENCH_REVISION="$(git rev-parse HEAD)"` before staging and verifying. The player badge adds the first eight characters of that commit to `1.1.0`. Reserve `tools/bump_player.py` for subsequent player updates.
 
