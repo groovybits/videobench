@@ -274,7 +274,7 @@ function pickHlsPair(address,options) {
     dialog.showModal();
 }
 for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b','inspect-a','inspect-b','inspect-both',
-    'encoder-open','load-a','load-b','tuner-a','tuner-b','take-a','take-b','compare-programs',
+    'load-a','load-b','tuner-a','tuner-b','take-a','take-b','compare-programs',
     'saved-results','ts-quality','vmaf-inspect','show-tapes','show-signals']) {
     const key=$(id);
     key.addEventListener('click',event=>{
@@ -460,6 +460,7 @@ function updateGuide(opening, available) {
     }
     let guide, control;
     if (task?.automatic) guide='Analyzing the loaded clips. Play, replace a clip or choose Stop at any time.';
+    else if (task?.analysis) guide='Analyzing. Choose ENC to stop analysis and open the encoder, or wait for the report.';
     else if (task || opening) guide='Analysis controls return when the current step finishes.';
     else if (!track.hidden) {
         guide='Choose a video on '+(waiting.length===2?'each deck':'deck '+selection.toUpperCase())+
@@ -506,7 +507,8 @@ function sync() {
     const live=hasLiveInput();
     recordingOptions(live);
     $('options-open').title=live?'Appearance and analyzers · Offline passes unavailable for HLS samples':'Appearance and analyzers · Choose a console finish or recording checks';
-    $('encoder-open').disabled = locked;
+    // ENC can offer to stop a manual analysis. Other jobs retain their locks.
+    $('encoder-open').disabled = locked && !task.analysis;
     $('compare-programs').hidden=desktop || !(recordings.a?.options?.length>1 && recordings.a.video);
     $('compare-programs').disabled=locked || opening;
     $('variant').disabled = locked;
@@ -5899,17 +5901,18 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
     }
     if(!demo)for(const side of sides){feedState[side].input.value='';feedState[side].box.open=false}
     const controller = new AbortController();
-    task = {demo, controller, automatic, comparing: !inspect && !demo, background: !!desktop && !demo};
     const {signal} = controller;
-    reset(demo ? 'Preparing the moving test card…' : 'Checking clips…');
-    status('Preparing local previews…');
-    sync();
-    if (task.comparing) {
-        if (queueVmaf.checked && !queueVmaf.disabled) vmaf.queue(true);
-        else offerQuality();
-    }
     let measured=null;
     try {
+        task = {demo, controller, automatic, analysis: !demo && !autoplay,
+            comparing: !inspect && !demo, background: !!desktop && !demo};
+        reset(demo ? 'Preparing the moving test card…' : 'Checking clips…');
+        status('Preparing local previews…');
+        sync();
+        if (task.comparing) {
+            if (queueVmaf.checked && !queueVmaf.disabled) vmaf.queue(true);
+            else offerQuality();
+        }
         if (!demo && !automatic && !hasLiveInput() && $('auto-audio').checked) desk.prepareAudio();
         compareLamps('Preparing previews');
         let endFailed = false;
@@ -6005,9 +6008,9 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
             status(message, true);
         }
     } finally {
-        compareLamps();
         const next=task.next;
         task = null;
+        compareLamps();
         if (next) for (const action of next) queueMicrotask(action);
         sync();
         if (completed && !signal.aborted) document.dispatchEvent(new Event('benchmeasured'));
@@ -10346,7 +10349,24 @@ function mountEncoderEditor(selectDeckFiles) {
         refresh();
     };
     open.addEventListener('click',()=>{
-        if(task || dialog.open)return;
+        if (dialog.open) return;
+        cancelPreviewStart();
+        if (task) {
+            if (!task.analysis) return;
+            if (task.openingEncoder) return feedback('Waiting for analysis to stop before opening ENC…');
+            if (!task.automatic && !task.controller.signal.aborted &&
+                !confirm('Stop the current analysis and open ENC? Your clips and start times stay in place. Choose Cancel to keep analyzing.')) {
+                feedback('Analysis continues.');
+                return;
+            }
+            // Wait for the queue and the decoder to release this job. Use the
+            // normal open path exactly once, after any pending deck changes.
+            feedback(task.automatic ? 'Stopping automatic analysis to open ENC…' : 'Stopping analysis to open ENC…');
+            task.openingEncoder=true;
+            (task.next ??= []).push(()=>open.click());
+            task.controller.abort();
+            return;
+        }
         player.stop();
         proposal=replay=null;
         advanced.open=false;
