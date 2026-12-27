@@ -1,19 +1,21 @@
-# Ensomnia Labs Perception Studio 1.8.1
+# Ensomnia Labs Perception Studio 1.8.2
 
-VideoBench 1.8.1 · Record from a camera MOV
+VideoBench 1.8.2 · Follow stream bitrates and audio levels
 
-- **Record a phone clip.** Load a QuickTime MOV on A, choose **Record → Balanced** or **Smaller file** and save a copy to B. The web player now handles more portrait recordings, reordered frame times and compatible AAC audio. Check the recording status for any conversion before saving your copy.
-- **Set the analysis length.** Enter seconds or a duration such as `00:01:30`. For frame precision, select the rate and enter timecode. Invalid entries leave the previous length in place.
-- **Ask a question on the phone.** Open **LLM AI** on the web to ask about the measurements. Apple Writing Tools stays available as a separate choice.
+- **Open Streams** with one or two supported MP4 or MOV files. Follow how much data each track uses over time. Compare the payload with the file average, including container overhead.
+- **Listen and measure.** See individual waveforms, sample peaks and RMS levels in dBFS for supported mono and stereo tracks. A dash means no reading. Silence reads −∞.
+- **Keep your place.** Select a time, switch to Audio or Picture and follow the same deck. Each deck has its own clock. Longer files show a moving 30-second window.
 
-**Apple availability.** This patch updates the web player, source and container. Internal TestFlight remains at **1.8.0 (60)** on iPhone, iPad and Mac Catalyst. The direct Mac download remains **1.1.0 (27.0)**. To use the camera fix today, open the web player.
+Independent channel readings depend on the decoder and file size. See [measurement limits](https://github.com/groovybits/videobench/blob/suite-v1.8.2/ANALYZERS.md#compare-bitrates). Live transport monitoring remains separate.
+
+**Apple availability.** Internal TestFlight remains at **1.8.0 (60)** on iPhone, iPad and Mac Catalyst. The direct Mac download remains **1.1.0 (27.0)**. Only development builds include the new optional Apple encoder. The browser continues to record H.264 MP4.
 
 [Open the web player](https://ensomnia.net/lab/videobench/) · [Downloads by platform](https://ensomnia.net/lab/downloads/)
 
 ## Install or upgrade
 
-Download [VideoBench-1.8.1.zip](https://github.com/groovybits/videobench/releases/download/suite-v1.8.1/VideoBench-1.8.1.zip), `suite.json`, `compose.registry.yaml` and `SHA256SUMS` from this release. Keep the four files together and verify the three downloads with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` before unpacking.
+Download [VideoBench-1.8.2.zip](https://github.com/groovybits/videobench/releases/download/suite-v1.8.2/VideoBench-1.8.2.zip), `suite.json`, `compose.registry.yaml` and `SHA256SUMS` from this release. Keep the four files together and verify the three downloads with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` before unpacking.
 
-[Run from source](https://github.com/groovybits/videobench/blob/suite-v1.8.1/INSTALL.md#run-from-source) or use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v1.8.1/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:1.8.1`. The three companion projects keep their 1.1.0 versions and source revisions. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v1.8.1/suite.json) for the exact pins.
+[Run from source](https://github.com/groovybits/videobench/blob/suite-v1.8.2/INSTALL.md#run-from-source) or use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v1.8.2/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:1.8.2`. The three companion projects keep their 1.1.0 versions and source revisions. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v1.8.2/suite.json) for the exact pins.
 
-Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. The previous [1.8.0 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.0) remains available for rollback.
+Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. The previous [1.8.1 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.1) remains available for rollback.

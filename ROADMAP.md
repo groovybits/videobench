@@ -4,9 +4,9 @@
 
 ## Available now
 
-- **Public web player 1.8.1** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.1** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.2** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.0 (60)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-180-60).
 
 ## In progress and next
@@ -21,11 +21,15 @@ Check picture timing, color, audio tracks, captions and metadata for each suppor
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
 
-### Next · See every stream on a shared timeline
+### 1.8.2 · Follow stream bitrates and audio levels
 
-The [Streams plan](https://ensomnia.net/lab/roadmap/#streams) puts both decks in one compact view. Compare codecs and track rates as soon as a file opens. Follow the rolling bitrate of each video, audio, caption and data track. Keep the file average, timed payload and full transport rate separate.
+In [Streams](ANALYZERS.md#compare-bitrates), compare track rates on both tapes, follow playback and read channel levels in Audio. MP4 and MOV file charts show encoded payload over time. Available waveforms and levels depend on the audio layout and decoder.
 
-Expand an audio track for its waveform and channel peak and RMS levels in dBFS. A silent track should read −∞. A missing reading should leave a gap. Carry the same cursor into Audio, Picture and MPEG-TS. For live inputs, keep a bounded history and let an operator freeze the view and return to live without interrupting collection.
+The [Apple development build](desktop/ios/README.md#try-the-optional-encoder-in-a-development-build) includes an optional local encoder. Generated Mac exports cover H.264 and HEVC in MP4 and MOV at 23.976, 29.97 and 59.94 fps. A physical camera recording on iPhone still needs verification.
+
+### Next · Extend the monitor to live inputs
+
+Bring the [Streams view](https://ensomnia.net/lab/roadmap/#streams) to transport programs, individual PIDs and streaming renditions. Keep full packet rates separate from payload rates. Carry the cursor into MPEG-TS. For live inputs, retain a bounded history and allow operators to freeze the view and return to live while collection continues.
 
 ### Toward 2.0 · Media inspection and delivery
 

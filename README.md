@@ -8,14 +8,14 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 ## Choose a way to run it
 
-[VideoBench 1.8.1 on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Existing internal testers can install [Perception Studio 1.8.0 (60)](desktop/ios/README.md#test-180-60) in TestFlight on iPhone, iPad and Mac Catalyst. The standalone Mac 1.8.0 installer is [undergoing stability checks](ROADMAP.md#in-progress-and-next).
+[VideoBench on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Existing internal testers can install [Perception Studio 1.8.0 (60)](desktop/ios/README.md#test-180-60) in TestFlight on iPhone, iPad and Mac Catalyst. The standalone Mac 1.8.0 installer is [undergoing stability checks](ROADMAP.md#in-progress-and-next).
 
 | Device | Start here |
 | --- | --- |
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
 | iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
-| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.1 suite locally](INSTALL.md#run-from-source). |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.2 suite locally](INSTALL.md#run-from-source). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
 
@@ -34,7 +34,9 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 Load your original in A and a copy in B. To make your own copy, load A and choose **REC** (Record in the apps), then **Balanced → Record A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Analyze**.
 
-In **web player 1.8.1**, choose **From** and **To** for one H.264 recording. You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
+In **web player 1.8.2**, choose **From** and **To** for one H.264 recording. You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
+
+Check [Streams](ANALYZERS.md#compare-bitrates) to see when bitrate spikes, which track changed and what happened to the audio at that point. With a supported MP4 or MOV you can do this before running a comparison.
 
 Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md). [Read the privacy policy](https://ensomnia.net/lab/privacy/).
 
@@ -98,7 +100,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.1](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.2](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>
