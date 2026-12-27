@@ -33,7 +33,7 @@ final class PlayerExport {
             return name == "VideoBench-review.mp4" || matches(#"VideoBench-B[12]-[0-9a-f]{12}\.mp4"#)
                 || matches(#"VideoBench-[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k\.mp4"#)
         case "video/quicktime":
-            // Only the browser encoder emits MOV, never the review or B1/B2 actions.
+            // MOV is a single recording, never a review or a B1/B2 export.
             return matches(#"VideoBench-[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k\.mov"#)
         default:
             return false

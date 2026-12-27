@@ -21,6 +21,16 @@ Check picture timing, color, audio tracks, captions and metadata for each suppor
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
 
+### Next · See every stream on a shared timeline
+
+The [Streams plan](https://ensomnia.net/lab/roadmap/#streams) puts both decks in one compact view. Compare codecs and track rates as soon as a file opens. Follow the rolling bitrate of each video, audio, caption and data track. Keep the file average, timed payload and full transport rate separate.
+
+Expand an audio track for its waveform and channel peak and RMS levels in dBFS. A silent track should read −∞. A missing reading should leave a gap. Carry the same cursor into Audio, Picture and MPEG-TS. For live inputs, keep a bounded history and let an operator freeze the view and return to live without interrupting collection.
+
+### Toward 2.0 · Media inspection and delivery
+
+Use FFmpeg libraries to expose stream timing and metadata across inspection, conversion and delivery. Check supported formats and channels on each device. Compare measured fields with independent readers, label unavailable values and keep network transfer opt-in. Portable reviews and recovery tests follow the first encoding and Streams work.
+
 ### 1.8.1 · Web recording and analysis controls
 
 - **Record between decks.** The browser checks and records with the same H.264 MP4 settings in either direction. [Generated QuickTime tests](PLAYER.md#what-has-been-tested) cover portrait video, variable frame intervals and compatible AAC. Physical phone checks remain open.
