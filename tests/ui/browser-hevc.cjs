@@ -17,26 +17,31 @@ const pcm=file=>ff('-i',file,'-map','0:a:0','-f','s16le','pipe:1');
 
 // Set VIDEOBENCH_HEVC_HD=1 for a second encode of a 44.1 kHz clip.
 const hd=process.env.VIDEOBENCH_HEVC_HD==='1';
+// VIDEOBENCH_HEVC_REORDER=1 exercises presentation offsets and an AVC export after HEVC.
+const reordered=process.env.VIDEOBENCH_HEVC_REORDER==='1';
 const {w,h,fps,seconds,hz}=hd ? {w:1280,h:720,fps:30,seconds:4,hz:44100} :
     {w:320,h:192,fps:24,seconds:1,hz:48000};
 
-function verify(source,copy) {
+function verify(source,copy,hevc=true) {
     const {streams,format}=probe(copy,'-show_streams','-show_format');
     assert.match(format.format_name,/\bmp4\b/);
-    assert.deepEqual(streams.map(s=>s.codec_name),['hevc','aac']);
+    assert.deepEqual(streams.map(s=>s.codec_name),[hevc?'hevc':'h264','aac']);
     const [video,audio]=streams;
-    assert.deepEqual([video.width,video.height,video.pix_fmt,video.profile],[w,h,'yuv420p','Main']);
+    assert.deepEqual([video.width,video.height,video.pix_fmt],[w,h,'yuv420p']);
+    if (hevc) assert.equal(video.profile,'Main');
     assert.deepEqual([video.codec_tag_string,video.color_range,video.color_primaries,video.color_transfer,video.color_space],
-        ['hvc1','tv','bt709','bt709','bt709']);
+        [hevc?'hvc1':'avc1','tv','bt709','bt709','bt709']);
     assert.deepEqual([audio.sample_rate,audio.channels,audio.tags?.language],[String(hz),2,'spa']);
     ff('-i',copy,'-map','0:v:0','-map','0:a:0','-f','null','-');
-    const elementary=copy+'.hevc';
-    ff('-i',copy,'-map','0:v:0','-c:v','copy','-bsf:v','hevc_mp4toannexb','-f','hevc',elementary);
-    const [raw]=probe(elementary,'-show_entries','stream=color_range,color_transfer,color_primaries,color_space').streams;
-    console.log('HEVC elementary color declarations',raw);
-    assert.equal(raw.color_range,'tv');
-    for (const tag of ['color_transfer','color_primaries','color_space'])
-        assert(!raw[tag] || raw[tag]==='bt709','Elementary '+tag+' contradicts BT.709');
+    if (hevc) {
+        const elementary=copy+'.hevc';
+        ff('-i',copy,'-map','0:v:0','-c:v','copy','-bsf:v','hevc_mp4toannexb','-f','hevc',elementary);
+        const [raw]=probe(elementary,'-show_entries','stream=color_range,color_transfer,color_primaries,color_space').streams;
+        console.log('HEVC elementary color declarations',raw);
+        assert.equal(raw.color_range,'tv');
+        for (const tag of ['color_transfer','color_primaries','color_space'])
+            assert(!raw[tag] || raw[tag]==='bt709','Elementary '+tag+' contradicts BT.709');
+    }
     const {frames}=probe(copy,'-select_streams','v:0','-show_entries','frame=pts_time');
     assert.equal(frames.length,fps*seconds);
     frames.forEach(({pts_time},i)=>assert(Math.abs(Number(pts_time)-i/fps)<1e-6,'Unexpected PTS at picture '+i));
@@ -56,13 +61,19 @@ async function exercise(page,folder) {
     ff('-f','lavfi','-i','testsrc2=size='+w+'x'+h+':rate='+fps+':duration='+seconds+','+
         'setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
         '-f','lavfi','-i','aevalsrc=0.1*sin(2*PI*440*t)|0.1*sin(2*PI*880*t):s='+hz+':d='+seconds,
-        '-c:v','libx264','-threads:v','2','-bf','0','-pix_fmt','yuv420p','-color_range','tv',
+        '-c:v','libx264','-threads:v','2','-bf',reordered?'3':'0','-pix_fmt','yuv420p','-color_range','tv',
         '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
         '-c:a','aac','-metadata:s:a:0','language=spa',source);
     ff('-i',source,'-an','-c:v','copy',old);
     const [input]=probe(source,'-select_streams','v:0','-show_streams').streams;
     assert.deepEqual([input.color_range,input.color_primaries,input.color_transfer,input.color_space],
         ['tv','bt709','bt709','bt709'],'Generated master is missing BT.709 tags');
+    if (reordered) {
+        const video=probe(source,'-select_streams','v:0','-show_entries','packet=pts,dts').packets;
+        assert(video.some((p,i)=>i>0 && Number(p.pts)<Number(video[i-1].pts)),'Need non-monotonic input PTS in decode order');
+        assert(video[0].dts<0 && video[0].pts===0);
+        console.log('AVC input in decode order',video.slice(0,5));
+    }
     const master=readFileSync(source);
     const q=id=>page.locator('#'+id), preset=q('delivery-preset'), run=q('delivery-to-b');
     const save=q('encoder-view').getByRole('button',{name:/^Save (?:HEVC )?MP4$/});
@@ -201,6 +212,27 @@ async function exercise(page,folder) {
         await manual();
         latest=repeat.suggestedFilename();
         console.log('PASS second HEVC encode with changed bitrate, saved audio and original preserved.');
+    }
+
+    if (reordered) {
+        await q('out-codec').selectOption('h264');
+        assert.equal(await preflight(),'','H.264 must remain available after HEVC');
+        await run.click();
+        await feedback.filter({hasText:/Ready in B/}).waitFor({timeout:40000});
+        const details=await q('encoder-view').locator('.encoder-check').textContent();
+        assert.match(details,/H\.264 MP4/);
+        assert.doesNotMatch(details,/HEVC|hvc1/i);
+        const [avc]=await Promise.all([page.waitForEvent('download'),save.click()]);
+        const reverted=join(folder,'back-to-avc.mp4');
+        await avc.saveAs(reverted);
+        assert.notEqual(avc.suggestedFilename(),latest);
+        latest=avc.suggestedFilename();
+        assert.equal(await q('name-b').textContent(),latest);
+        assert.equal(await q('name-a').textContent(),'master.mp4');
+        assert(readFileSync(source).equals(master));
+        verify(source,reverted,false);
+        await manual();
+        console.log('PASS explicit return to H.264 after HEVC from reordered AVC');
     }
 
     // A ready capability from the tagged master cannot authorize an untagged replacement.
