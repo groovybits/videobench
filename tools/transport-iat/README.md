@@ -17,7 +17,7 @@ tmp=$(mktemp -d)
 rustc --edition=2021 -O main.rs -o "$tmp/transport-iat"
 "$tmp/transport-iat" --listen 127.0.0.1:5000 --mode udp --seconds 5
 "$tmp/transport-iat" --listen 127.0.0.1:5000 --mode udp --seconds 5 --progress yes
-"$tmp/transport-iat" --listen 127.0.0.1:5000 --mode rtp --sample example.ts > example.iat.json
+"$tmp/transport-iat" --listen 127.0.0.1:5000 --mode rtp --pid 256 --sample example.ts > example.iat.json
 ```
 
 The examples expect an existing sender on the local machine. Use a specific local IPv4 address and port 1024–65535. For multicast, use the group address in `--listen GROUP:PORT` and select the local address with `--interface LOCAL_IPV4`. Wildcard binds and hostnames are rejected. Pin the sender with `--source IPv4:PORT` or the first valid sender wins. RTP also locks to its first valid SSRC. Use RTP v2 with static MPEG-TS payload type 33.
@@ -63,6 +63,8 @@ Exit 0 means at least one accepted datagram, 2 means none, and 1 signals a confi
 ## Inspect the arrival timeline
 
 In **MPEG-TS → Network timing · IAT** in VideoBench, choose **Open IAT report**. Use a receiver summary or the last snapshot of a JSON Lines progress file. The final JSON report adds `timeline.window_ms` (250) and `timeline.bins`. Read rows in order from the start of the capture. For example, row 0 covers the first quarter second. Row 1 starts at 250 ms. A 30-second run needs at most 120 rows. The last row may be partial when an input limit stops the run.
+
+For a timed report with `--pid`, move the slider or use the arrow keys. A window starts on the monotonic socket clock relative to capture start. The packet at 250 ms belongs to the second window only. Multiply the packet count by 188 bytes, 8 bits and 4 windows per second for the packet rate. For payload, multiply just the payload bytes by 32. The readout gives the total multiplex rate, the full packet rate for that PID and the payload rate for that PID in bits per second. A complete quiet window reads zero. A partial window shows **Rates unavailable**. Reports saved without a PID keep the timing display. Continuous monitor snapshots use a separate format.
 
 To link timing to packets, save the sample and the final report from the same run. The last command above writes `example.ts` and `example.iat.json`. On the Mac app use **Save TS** and **Save IAT…** after a UDP or RTP capture. Scan the unmodified recording in **MPEG-TS** and open its IAT report.
 
