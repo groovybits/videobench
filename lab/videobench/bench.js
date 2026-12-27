@@ -1787,7 +1787,15 @@ tsQueue.onchange=()=>{
     queueVmaf.dispatchEvent(new Event('change'));
 };
 $('ts-quality').onclick=()=>vmaf.open(!!(scoreFile('a') && scoreFile('b')));
+// REC defaults to scoring the new B against the A selected at commit.
+// B can itself be the encoder input. Its source ID need not be A's ID.
+const recordingReference=new WeakMap();
+function rememberRecording(file,sourceId,output) {
+    localEncodes.set(file,sourceId);
+    if (output==='b' && localFiles.a) recordingReference.set(file,deckId.a);
+}
 function recordingOptions(live) {
+    const recordedB=!!localFiles.a && recordingReference.get(localFiles.b)===deckId.a;
     const recorded=sides.some(side=>recordings[side]);
     const raw=sides.some(side=>packetOnly[side]);
     const converted=sides.some(side=>isTransportPreview(files[side]));
@@ -1795,7 +1803,7 @@ function recordingOptions(live) {
     for (const key of ['ai','audio','mux','vmaf']) {
         const control=$('auto-'+key);
         control.disabled=key==='vmaf'?queueBlocked:live && (key==='audio' || !recorded);
-        const on=!control.disabled && (overrides.get(key) ?? (key!=='vmaf' || !!reelKind()));
+        const on=!control.disabled && (overrides.get(key) ?? (key!=='vmaf' || recordedB || !!reelKind()));
         if (on===control.checked) continue;
         control.checked=on;
         if (key==='ai') refreshPatterns();
@@ -1817,6 +1825,7 @@ function recordingOptions(live) {
         queueBlocked?'For VMAF, load both progressive originals on the decks without field processing or a converted preview.':
         raw && sides.some(side=>packetOnly[side] && !files[side])?'Select the video to analyze on each tape. The packet graphs still cover every program.':
         raw?'VMAF reads each selected video to the end. Multiplex selections contain video only.':
+        recordedB?'Recordings to B include VMAF by default. Turn it off to skip the full-file score.':
         reelKind()?'Demo reels include VMAF by default. Turn it off to skip the full-file score.':
         'You can add VMAF during analysis. You can also run it later from the report.';
     display('ts-quality-note',note);
@@ -8914,6 +8923,8 @@ function mountEncoderEditor(selectDeckFiles) {
         changedDeck=false;
         const automatic=$('auto-preview').checked && !hasLiveInput();
         const solo=!files.a || !files.b;
+        const skipped=!solo && queueVmaf.disabled && overrides.get('vmaf')!==false ?
+            ' VMAF skipped. '+$('options-note').textContent : '';
         const review=++reviewNumber;
         back.hidden=!automatic;
         back.textContent='Back to bench';
@@ -8921,7 +8932,7 @@ function mountEncoderEditor(selectDeckFiles) {
         quality.hidden=solo || automatic || queueVmaf.checked || queueVmaf.disabled;
         handoff.hidden=false;
         if (!automatic) {
-            handoff.textContent=!solo && queueVmaf.checked?'Analyze to include VMAF.':'Ready for analysis.';
+            handoff.textContent=!solo && queueVmaf.checked?'Analyze to include VMAF.':'Ready for analysis.'+skipped;
             return;
         }
         if (!desktop && document.hidden) {
@@ -8943,7 +8954,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 const n=result.pairs.length;
                 handoff.textContent=solo?'Analysis ready in Report. Deck '+destination()+' · '+(a+b).toLocaleString('en-US')+' preview pictures.':
                     'Comparison ready in Report. '+n.toLocaleString('en-US')+
-                    ' preview pairs · Unpaired A '+(a-n)+' · B '+(b-n)+'.';
+                    ' preview pairs · Unpaired A '+(a-n)+' · B '+(b-n)+'.'+skipped;
                 back.textContent='View report';
             } else handoff.textContent='Analysis stopped. '+$('status').textContent;
         };
@@ -9115,7 +9126,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (original) av1Deliveries.set(movie,{size:original.size,
                         videoBps:outputTracks.find(t=>t.kind==='video' && t.codec==='av01')?.bps});
                 }
-                if (!file) localEncodes.set(movie,deckId.a);
+                if (!file) rememberRecording(movie,deckId.a,'b');
                 selectDeckFiles('b',[movie]);
                 changedDeck=true;
                 $('start-a').value=String((desktop || file) && settings.trimStart || 0);
@@ -9800,7 +9811,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 if (!currentRun() || !unchanged() || task) return;
                 acceptedRecordings.add(first);
             }
-            for (const file of outputs) localEncodes.set(file,previous[input]);
+            for (const file of outputs) rememberRecording(file,previous[input],output);
             selectDeckFiles(output,outputs);
             if (input===output) quickSource=null;
             changedDeck=true;
