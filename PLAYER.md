@@ -104,6 +104,8 @@ To score the files, open **Analysis → VMAF**. With two files loaded, choose **
 
 Load a local recording in A. VideoBench starts inspecting it. Add an encode in B to compare them. Choose **Play** to watch both. Replacing either recording clears the old report. After a successful comparison, choose **More → Analyze again** to repeat it. Changing the analysis window brings **Analyze** back beside **Play**. To work manually, turn off **Analyzers → Analyze on load**.
 
+With **Analyze on load** on, recording to B starts a fresh VMAF run for each eligible copy. To skip full-file scoring, turn off **VMAF after analysis** in Analyzers. Canceling a replacement keeps the existing B and its results.
+
 To make your own B, open **Record**, choose **Balanced** and start recording. Watch **REC** and the elapsed time. **Stop recording** cancels the job. Keep the tab visible. With **Analyze on load** enabled, VideoBench starts comparing the local pair as soon as B is ready, even with the recording window open. Choose **Back to bench** for **Report**. With automatic analysis off, choose **Analyze** when ready.
 
 **Save MP4** keeps the copy. **VMAF** scores supported full files separately and follows the comparison if enabled. Save the pair in TapeDeck after scoring to reopen the graphs later.
