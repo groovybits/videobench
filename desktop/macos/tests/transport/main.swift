@@ -69,6 +69,45 @@ let after = try Data(contentsOf: source)
 precondition(after == original)
 print("PASS 24 TS pictures decoded from MP4, mixed B picks, original bytes preserved, cleanup, unsupported tracks, cancellation and URL rejection")
 
+// A tag describes a chosen PID. It must never choose the PID for us.
+func checkLanguageSelection() throws {
+    for tag in [nil, "", "fr", "eng ", "a1b", "en\n", "éo", "Kor", "UnD", "mul", "mis", "zxx", "eng,spa"] {
+        precondition(TransportMovie.audioLanguage(programTags: [tag], streamTags: [tag]) == nil)
+    }
+    precondition(TransportMovie.audioLanguage(programTags: ["ENG"], streamTags: ["eng"]) == "eng")
+    precondition(TransportMovie.audioLanguage(programTags: ["eng"], streamTags: ["spa"]) == nil)
+    precondition(TransportMovie.audioLanguage(programTags: ["eng"], streamTags: []) == nil)
+    precondition(TransportMovie.audioLanguage(programTags: ["eng"], streamTags: ["eng", "eng"]) == nil)
+    precondition(TransportMovie.audioLanguage(programTags: ["eng", "spa"], streamTags: ["eng"]) == nil)
+
+    for (name, languages) in [("forward", ["eng", "spa"]), ("reverse", ["spa", "eng"]),
+                              ("ambiguous", ["unknown", "unknown"])] {
+        let url = dir.appendingPathComponent(name + ".ts")
+        let master = try Data(contentsOf: url)
+        do {
+            _ = try TransportMovie.prepare([url], task: VMAFJob())
+            fatalError("Multiple audio PIDs require a choice")
+        } catch VMAFJob.Failure.cancelled {}
+        for (i, language) in languages.enumerated() {
+            let pid = 257 + i
+            let clip = try TransportMovie.prepare([url], task: VMAFJob(), choose: { _, choices in
+                precondition(choices.count == 2)
+                return choices.firstIndex {
+                    $0.hasPrefix("Program 101 · H.264 PID 256 · ") && $0.hasSuffix("AAC PID \(pid) · Source tag \(language)")
+                }
+            })[0]
+            precondition(clip.recording?.audioPID == pid && clip.recording?.program == 101)
+            precondition(clip.label == "\(name) (TS copy 1 · P101).mp4")
+            precondition(clip.selectionReply as? [String: Bool] == programReply)
+            try FileManager.default.copyItem(at: clip.url, to: dir.appendingPathComponent("\(name)-\(pid).mp4"))
+        }
+        let unchanged = try Data(contentsOf: url)
+        precondition(unchanged == master)
+    }
+    print("PASS source tag labels on explicit PIDs in both orders, cancelled choice, unknown language and unchanged master")
+}
+try checkLanguageSelection()
+
 // The player verifies the receipt. Native code grants only explicitly selected
 // filenames, and the same file identity must survive through the remux.
 func checkDeliverySelection() throws {

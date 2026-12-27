@@ -7,7 +7,7 @@ import JavaScriptCore
 // as the player in a new context without a DOM, native bridge or file access.
 struct DeliveryEncode {
     enum Failure: Error {
-        case settings, master, destination, output, probe, encoder, deckFormat, deckLimit, deckPlayback
+        case settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
 
         static func message(_ error: Error) -> String {
             switch error {
@@ -18,6 +18,7 @@ struct DeliveryEncode {
             case Failure.deckLimit: return "The delivery and any playback copy for B exceed 48 MiB total. Shorten the trim, lower the bitrate or use Encode to folder."
             case is PlaybackCopy.Failure: return "Could not prepare a verified AV1 playback copy. Check FFprobe and libx264, or use Encode to folder."
             case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
+            case Failure.deliveryAudio: return "The delivery changed the selected audio tracks or language. No folder was saved."
             case Failure.probe: return "Could not check FFmpeg on this Mac. Try the check again."
             case Failure.encoder: return "This FFmpeg cannot write the selected format, encoder, pixel format or text track."
             case Failure.master: return "Choose a local MP4 or MOV in A. For a TS, choose a program with a lossless copy."
@@ -287,6 +288,7 @@ struct DeliveryEncode {
         }
         private var verified: [String:Entry] = [:]
         fileprivate private(set) var parts: [URL] = []
+        fileprivate var selectedAudio: AudioTrack?
         private var owned = false
 
         init(parent: URL, file: String) throws {
@@ -434,12 +436,16 @@ struct DeliveryEncode {
             let name = "VideoBench-" + kind.uppercased() + "-Review-" + UUID().uuidString + ".mp4"
             let stage = try Staged(parent: FileManager.default.temporaryDirectory, file: name)
             try Self.remuxReview(parts: package.parts, codec: codec, fragmented: fragmented,
+                                 selectedAudio: package.selectedAudio,
                                  destination: stage.path.appendingPathComponent(name), task: task)
             try stage.verify()
             let (pick, payload) = try preparedMovie(master: master, stage: stage, name: name, task: task)
             return (package, pick, payload)
         } catch VMAFJob.Failure.cancelled {
             throw VMAFJob.Failure.cancelled
+        } catch Failure.deliveryAudio {
+            // A proven discrepancy in the package is not a playback failure.
+            throw Failure.deliveryAudio
         } catch {
             guard master.current else { throw Failure.master }
             return (package, nil, nil)
@@ -485,6 +491,68 @@ struct DeliveryEncode {
         try encode(master: master, parent: parent, task: task, deckName: nil)
     }
 
+    // Keep a single language label only. Reject non-ASCII before case folding,
+    // including characters that would otherwise fold into an ASCII letter.
+    static func languageCode(_ raw: String?) -> String? {
+        guard let raw, raw.utf8.count == 3,
+              raw.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) })
+        else { return nil }
+        let code = raw.lowercased()
+        return ["und", "mul", "mis", "zxx"].contains(code) ? nil : code
+    }
+
+    // No track and one track with no usable label are different outcomes.
+    struct AudioTrack: Equatable {
+        let language: String?
+        init(_ raw: String?) { language = DeliveryEncode.languageCode(raw) }
+    }
+
+    // Follow the exact audio ordinal from the bundled recipe. A label never
+    // selects a stream, and the page cannot supply tags or a probe command.
+    private func selectedAudioIndex() throws -> Int {
+        let maps = zip(arguments, arguments.dropFirst()).compactMap { key, value in
+            key == "-map" && value.hasPrefix("0:a:") ? value : nil
+        }
+        guard maps.count == 1, let map = maps.first,
+              let index = Int(map == "0:a:0?" ? "0" : String(map.dropFirst(4))),
+              (0...255).contains(index), map == (index == 0 ? "0:a:0?" : "0:a:\(index)")
+        else { throw Failure.settings }
+        return index
+    }
+
+    // Limit the source probe to the chosen track. For a package, check every
+    // declared audio stream in the verified first TS file or fMP4 init.
+    private static func probeAudio(_ url: URL, mov: Bool, index: Int? = nil,
+                                   tool: URL, stage: Staged, task: VMAFJob) throws -> AudioTrack? {
+        struct Report: Decodable {
+            struct Stream: Decodable { let codec_type: String; let tags: [String:String]? }
+            let streams: [Stream]
+        }
+        let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
+        guard tool.deletingLastPathComponent() == probe.deletingLastPathComponent()
+        else { throw VMAFJob.Failure.missing }
+        let file = stage.path.appendingPathComponent(UUID().uuidString + ".json")
+        defer { unlink(file.path) }
+        let format = mov ? ["-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0"] : ["-f", "mpegts"]
+        let selector = index.map { "a:\($0)" } ?? "a"
+        let args = [probe.path, "-v", "error", "-protocol_whitelist", "file"] + format +
+            ["-select_streams", selector, "-show_entries", "stream=codec_type:stream_tags=language",
+             "-of", "json", "-o", file.path, "-i", url.path]
+        try task.invoke(args, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path, "LC_ALL=C"],
+                        stage.path, timeoutSeconds: 15)
+        let (reader, size) = try Self.reviewFile(file)
+        defer { try? reader.close() }
+        guard size <= 8192, let data = try reader.read(upToCount: size + 1), data.count == size,
+              let report = try? JSONDecoder().decode(Report.self, from: data) else { throw Failure.probe }
+        if report.streams.isEmpty {
+            if let index, index != 0 { throw Failure.output }
+            return nil // The default first track is optional.
+        }
+        guard report.streams.count == 1, let audio = report.streams.first, audio.codec_type == "audio"
+        else { throw Failure.deliveryAudio }
+        return AudioTrack(audio.tags?["language"])
+    }
+
     private func encode(master: Pick, parent: URL, task: VMAFJob, deckName: String?) throws -> Staged {
         guard Self.supported(master) else { throw Failure.master }
         let tool = try Self.ffmpeg()
@@ -494,6 +562,15 @@ struct DeliveryEncode {
         guard master.current else { throw Failure.master }
         let stage = try Staged(parent: parent, file: deckName ?? file)
         var output = arguments
+        let transport = file == "output.ts" || file == "output.m3u8"
+        if transport && !arguments.contains("-an") {
+            stage.selectedAudio = try Self.probeAudio(master.url, mov: true, index: selectedAudioIndex(),
+                                                     tool: tool, stage: stage, task: task)
+            guard master.current else { throw Failure.master }
+            var metadata = ["-map_metadata:s", "-1"]
+            if let code = stage.selectedAudio?.language { metadata += ["-metadata:s:a:0", "language=" + code] }
+            output.insert(contentsOf: metadata, at: output.count - 1)
+        }
         if let deckName {
             // A size-limited FFmpeg process may still exit successfully. A
             // one-byte sentinel ensures its truncated movie cannot become B.
@@ -508,6 +585,13 @@ struct DeliveryEncode {
                         "LC_ALL=C"], stage.path, timeoutSeconds: 6 * 60 * 60)
         guard master.current else { throw Failure.master }
         try stage.verify()
+        if transport {
+            guard let first = stage.parts.first else { throw Failure.output }
+            let audio = try Self.probeAudio(first, mov: first.lastPathComponent == "output-init.mp4",
+                                            tool: tool, stage: stage, task: task)
+            guard audio == stage.selectedAudio else { throw Failure.deliveryAudio }
+            guard master.current else { throw Failure.master }
+        }
         return stage
     }
 }
@@ -516,6 +600,7 @@ extension DeliveryEncode {
     // Only native, freshly staged HLS or TS output enters this path. Never hand a
     // playlist or a segment URI to FFmpeg, even with a file-only whitelist.
     static func remuxReview(parts: [URL], codec: ReviewCodec, fragmented: Bool,
+                            selectedAudio: AudioTrack? = nil,
                             destination: URL, task: VMAFJob) throws {
         func privateFolder(_ url: URL) -> Bool {
             var info = stat()
@@ -574,8 +659,8 @@ extension DeliveryEncode {
             // One extra packet distinguishes an oversized report from EOF.
             let file = scratch.appendingPathComponent(UUID().uuidString + ".json")
             defer { unlink(file.path) }
-            let fields = "stream=index,codec_name,width,height,sample_rate,channels,nb_read_frames,nb_read_packets:" +
-                "stream_side_data=:packet=stream_index,pts_time,dts_time,duration_time,flags:packet_side_data="
+            let fields = "stream=index,codec_type,codec_name,width,height,sample_rate,channels,nb_read_frames,nb_read_packets:" +
+                "stream_tags=language:stream_side_data=:packet=stream_index,pts_time,dts_time,duration_time,flags:packet_side_data="
             let args = [probe.path, "-read_intervals", "%+#65537", "-count_frames", "-count_packets",
                         "-show_entries", fields, "-of", "json=compact=1", "-o", file.path]
             try task.invoke(args + input(url, mov: mov), env, scratch, timeoutSeconds: 180)
@@ -588,13 +673,16 @@ extension DeliveryEncode {
         }
 
         let before = try inspect(joined, mov: fragmented)
+        guard before.streams.first?.codec_name == codec.rawValue else { throw Failure.deckFormat }
+        guard before.audioTracks == (selectedAudio.map { [$0] } ?? []) else { throw Failure.deliveryAudio }
         guard (1...2).contains(before.streams.count),
-              before.streams.first?.codec_name == codec.rawValue,
               before.streams.count == 1 || before.streams.last?.codec_name == "aac"
         else { throw Failure.deckFormat }
         var args = [tool.path, "-nostdin", "-n", "-xerror", "-copyts", "-start_at_zero"]
         args += input(joined, mov: fragmented)
-        args += ["-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy"]
+        args += ["-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_metadata:s", "-1",
+                 "-map_chapters", "-1", "-c", "copy"]
+        if let code = before.audioTracks.first?.language { args += ["-metadata:s:a:0", "language=" + code] }
         if codec == .hevc { args += ["-tag:v", "hvc1"] }
         if !fragmented && before.streams.count == 2 { args += ["-bsf:a", "aac_adtstoasc"] }
         args += ["-movie_timescale", "90000", "-video_track_timescale", "90000", "-avoid_negative_ts", "disabled",
@@ -626,9 +714,17 @@ extension DeliveryEncode {
     private struct ReviewProbe: Decodable {
         struct Stream: Decodable, Equatable {
             let index: Int
-            let codec_name, nb_read_frames, nb_read_packets: String
+            let codec_type, codec_name, nb_read_frames, nb_read_packets: String
             let width, height, channels: Int?
             let sample_rate: String?
+            var tags: [String:String]?
+            // MP4 can add 'und' to untagged tracks. Compare the selected
+            // audio language separately from codec and sample properties.
+            var media: Self {
+                var copy = self
+                copy.tags = nil
+                return copy
+            }
         }
         struct Packet: Decodable {
             let stream_index: Int
@@ -636,12 +732,16 @@ extension DeliveryEncode {
         }
         let streams: [Stream]
         let packets: [Packet]
+        var audioTracks: [AudioTrack] {
+            streams.filter { $0.codec_type == "audio" }.map { AudioTrack($0.tags?["language"]) }
+        }
 
         func matches(_ copy: Self) -> Bool {
             // Compare in decode order within each track, permitting different
             // interleaving. Anchor both tracks to the first video PTS. Allow
             // 100 microseconds for rescaling to video and audio clock ticks.
-            guard streams == copy.streams, packets.count == copy.packets.count,
+            guard streams.map(\.media) == copy.streams.map(\.media), audioTracks == copy.audioTracks,
+                  packets.count == copy.packets.count,
                   let first = packets.first(where: { $0.stream_index == 0 }), first.flags.contains("K"),
                   let a = Double(first.pts_time),
                   let b = copy.packets.first(where: { $0.stream_index == 0 }).flatMap({ Double($0.pts_time) })

@@ -112,7 +112,7 @@ After building the app, run `python3 -IB desktop/macos/tests/fields/compare.py` 
 
 ## Open a transport recording
 
-Use **Choose file** on A or **Choose files** on B for a local 188-byte MPEG-TS recording up to 256 MiB. Dragging a TS file onto the deck cannot grant the native reader access. Install Homebrew FFmpeg and FFprobe locally. Choose the program and track when the recording has several options.
+Use **Choose file** on A or **Choose files** on B for a local 188-byte MPEG-TS recording up to 256 MiB. Dragging a TS file onto the deck cannot grant the native reader access. Install Homebrew FFmpeg and FFprobe locally. Choose the program and track when the recording has several options. **Source tag** reports the audio language from one scan. The temporary MP4 carries that tag when the stream and program agree. Missing, conflicting or multiple labels appear as **unknown**. Listen to confirm the intended track, especially when two tracks share a language or the recording includes program changes.
 
 The player puts H.264 or HEVC pictures and compatible AAC, AC-3 or E-AC-3 audio in a temporary MP4 without re-encoding. The list flags video-only choices. Picture starts at the first usable keyframe. Earlier sound can play before the first picture. Packets that depend on pictures before the recording began cannot be recovered. Keep the original for transport analysis.
 

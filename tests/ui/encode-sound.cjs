@@ -11,7 +11,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     ff('-f','lavfi','-i','testsrc2=size=640x360:rate=30:duration=3',
         '-f','lavfi','-i','sine=sample_rate=48000:frequency=700:duration=3',
         '-vf','setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
-        '-c:v','libx264','-threads:v','2','-c:a','aac',source);
+        '-c:v','libx264','-threads:v','2','-c:a','aac','-metadata:s:a:0','language=spa',source);
     const original=pcm(source);
     assert(original.length>=48000*3*2 && original.some(byte=>byte!==0));
     await q('options-open').click();
@@ -50,6 +50,9 @@ require('./local-player.cjs')(async(page,fixture)=>{
             await save.waitFor({timeout:30000});
             const [copy]=await Promise.all([page.waitForEvent('download'),save.click()]);
             assert(pcm(await copy.path()).equals(original),mode+' changed the decoded AAC samples');
+            const tags=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','a',
+                '-show_entries','stream_tags=language','-of','json',await copy.path()]));
+            assert.deepEqual(tags.streams.map(s=>s.tags?.language),['spa'],mode+' changed the AAC language');
         }
         await q('encoder-close').click();
         await speaker(expected);
@@ -74,5 +77,5 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('play-a').click();
     await q('b').setInputFiles(source);
     await speaker('off');
-    console.log('PASS AAC samples, selected speaker, dual-rate switch, reverse encode, explicit mute and fresh import');
+    console.log('PASS AAC samples and language, selected speaker, dual-rate switch, reverse encode, explicit mute and fresh import');
 },'empty');

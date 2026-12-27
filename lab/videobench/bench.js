@@ -8533,6 +8533,71 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     const reviewOption=node('label','delivery-remember','Also copy the streams from output.ts into review.mp4 for B. No re-encoding.');
     reviewOption.prepend(reviewTS);
     reviewTS.onchange=()=>build();
+    // A terminal command can be reused on a different input. Keep this
+    // opt-in tied to a single file and track, outside reusable presets.
+    const useLanguage=node('input'), languageNote=node('span');
+    useLanguage.type='checkbox';
+    useLanguage.id='delivery-use-language';
+    useLanguage.onchange=()=>build();
+    const languageOption=node('label','delivery-remember'), trackNote=node('p','delivery-route');
+    trackNote.id='delivery-track-list';
+    trackNote.hidden=true;
+    languageOption.append(useLanguage,languageNote);
+    languageOption.hidden=true;
+    let languageRead;
+    function languageFile(plan) {
+        return !desktop && !verifyOnly && plan && ['ts','hls'].includes(plan.container) &&
+            plan.audio!=='none' && localFiles.a instanceof File && getSource()?localFiles.a:null;
+    }
+    function updateLanguage() {
+        const file=languageFile(active);
+        if (file!==(languageRead?.file??null)) {
+            const rebuild=useLanguage.checked && !edited;
+            useLanguage.checked=false;
+            languageRead?.control.abort();
+            languageRead=null;
+            if (file) {
+                const control=new AbortController();
+                const read=languageRead={file,control};
+                import('./quick-encode.js?v=studio188').then(({movieAudioLanguages})=>
+                    movieAudioLanguages(file,control.signal)).catch(()=>[]).then(tags=>{
+                    if (read!==languageRead || file!==localFiles.a) return;
+                    read.tags=tags;
+                    updateLanguage();
+                });
+            }
+            if (rebuild) return build();
+        }
+        const index=Number(active?.audioIndex);
+        if (languageRead && index!==languageRead.index) {
+            languageRead.index=index;
+            useLanguage.checked=false;
+        }
+        const tags=languageRead?.tags, tag=tags?.[index];
+        trackNote.hidden=edited || !(tags?.length>1);
+        if (!trackNote.hidden) {
+            const omitted=tags.flatMap((v,i)=>i===index?[]:[i+' · '+(v || 'unknown')]);
+            const hint=index>=tags.length?'A has no audio track '+index+'. Check Audio & track selection.':
+                'For A, this command keeps audio '+index+' · '+(tag || 'unknown')+'. Omits '+omitted.join(', ')+'.';
+            if (trackNote.textContent!==hint) trackNote.textContent=hint;
+        }
+        languageOption.hidden=!tag || edited;
+        if (tag) {
+            const hint='Keep '+tag+' from A · audio track '+index+' in this command only. Use the same file for input.mov.';
+            if (languageNote.textContent!==hint) languageNote.textContent=hint;
+        }
+    }
+    function labelCommand(args,plan) {
+        if (!useLanguage.checked || !languageRead || languageRead.file!==languageFile(plan) ||
+            languageRead.index!==Number(plan.audioIndex)) return args;
+        const tag=languageRead.tags?.[languageRead.index];
+        if (typeof tag!=='string' || !/^[a-z]{3}$/.test(tag)) throw Error('Check the language on the selected audio track.');
+        // The chosen track must exist, including when its ordinal is zero.
+        const optional=args.indexOf('0:a:0?');
+        if (optional>=0) args[optional]='0:a:0';
+        args.splice(-1,0,'-map_metadata:s','-1','-metadata:s:a:0','language='+tag);
+        return args;
+    }
     preview.append(node('summary','','Expert · Edit FFmpeg command'),node('p','','Change any FFmpeg option for use in a terminal. Edits apply to the copied command only. Changing a control rebuilds it.'),command,rebuild);
     const bar=node('div','delivery-actions'), copy=button('Copy command'), save=button('Save command'), render=button('Encode to folder…');
     render.id='delivery-render';
@@ -8648,7 +8713,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (e.key==='Enter') {e.preventDefault();hits.firstElementChild?.click();}
         if (e.key==='Escape' && query.value) {e.preventDefault();query.value='';refreshSearch();}
     };
-    container.append(route,profiles,support,finder,fields,message,reviewOption,keep,preview);
+    container.append(route,profiles,support,finder,fields,message,trackNote,languageOption,reviewOption,keep,preview);
     // Keep the primary destination within reach even when the settings are long.
     const scope=node('p','delivery-feedback');
     scope.id='delivery-service-scope';
@@ -8798,9 +8863,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             if (data.captions==='omit') delete data.captions;
             const args=deliveryArgs(data);
             const quote=v=>/^[\w.:/+=,%@-]+$/.test(v)?v:"'"+v.replaceAll("'","'\\''")+"'";
-            command.value=args.map(quote).join(' ');
+            command.value=labelCommand(args,data).map(quote).join(' ');
             if (!desktop && data.container==='ts' && !deliveryToBReason(data) && reviewTS.checked)
-                command.value+=' && '+tsReviewArgs(data.codec,data.audio).map(quote).join(' ');
+                command.value+=' && '+labelCommand(tsReviewArgs(data.codec,data.audio),data).map(quote).join(' ');
             active=data;
             requirements=needs(args);
             message.dataset.state='ready';
@@ -8894,6 +8959,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         const hint=reopenHint(active);
         if (route.textContent!==hint) route.textContent=hint;
         checkTake(!desktop && deviceTakes.has(localFiles.a) && localFiles.a.type==='video/mp4'?localFiles.a:null);
+        updateLanguage();
         reviewOption.hidden=!!desktop || active?.container!=='ts' || !!deliveryToBReason(active);
         reviewTS.disabled=edited;
         if (reviewOption.hidden) reviewTS.checked=false;
@@ -8982,6 +9048,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             v.captions==='text' && 'Timed text'].filter(Boolean).join(' · ');
     }
     function apply() {
+        useLanguage.checked=false;
         if (choose.selectedIndex>=presets.length) choose.selectedIndex=0;
         const data={...defaults,...presets[choose.selectedIndex][1]};
         for (const [key,input] of Object.entries(controls)) input.value=data[key];
@@ -8994,6 +9061,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     choose.onchange=reset.onclick=()=>{apply();activate();};
     fields.oninput=fields.onchange=e=>{build(e.target);activate();};
     command.oninput=()=>{
+        useLanguage.checked=false;
         planRevision++;
         edited=true;
         sync();
@@ -9056,6 +9124,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         return {version:1,preset:choose.selectedIndex<presets.length?choose.selectedIndex:0,values:{...active}};
     }
     function restore(draft,named=false) {
+        useLanguage.checked=false;
         // The preset is just a starting point. Require a complete, lossless
         // round trip through the current form before offering its settings.
         try {

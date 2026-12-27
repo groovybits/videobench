@@ -5,7 +5,17 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 python3 -IB scripts/stage-assets.py "$tmp/Resources"
 ffmpeg -nostdin -n -v error -f lavfi -i testsrc2=size=480x270:rate=24:duration=3 \
-    -f lavfi -i anullsrc=r=48000:cl=stereo:d=3 -c:a aac -c:v libx264 -threads 2 -pix_fmt yuv420p "$tmp/Selected deck A's master.mp4"
+    -f lavfi -i sine=frequency=440:sample_rate=48000:duration=3 \
+    -f lavfi -i sine=frequency=880:sample_rate=48000:duration=3 \
+    -map 0:v -map 1:a -map 2:a -c:a aac -ac 2 -c:v libx264 -threads 2 -pix_fmt yuv420p \
+    -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa -metadata title=PrivateTestTitle \
+    -metadata:s:a:1 handler_name=PrivateTestHandler "$tmp/Selected deck A's master.mp4"
+ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
+    -map 0:v -map 0:a:1 -map 0:a:0 -c copy "$tmp/reversed.mp4"
+ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
+    -map 0:v -map 0:a:1 -map_metadata -1 -c copy "$tmp/untagged.mp4"
+ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
+    -map 0:v -c copy "$tmp/video-only.mp4"
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/MovieReader.swift Sources/QuickEncodes.swift Sources/PlaybackCopy.swift Sources/DeliveryEncode.swift \
     tests/delivery/main.swift -o "$tmp/check"
@@ -83,7 +93,32 @@ aac,48000,2"
                 -map 0:a:0 -c:a copy -f adts "$parent.source.aac"
             ffmpeg -nostdin -v error -xerror -n -protocol_whitelist file -i "$review" \
                 -map 0:a:0 -c:a copy -f adts "$parent.review.aac"
-            cmp "$parent.source.aac" "$parent.review.aac" ;;
+            cmp "$parent.source.aac" "$parent.review.aac"
+            case "${parent##*/}" in
+                *-unknown-aac) language=und; hz=880 ;;
+                *-reversed-aac|*-second-aac|*-hevc-*) language=spa; hz=880 ;;
+                *) language=eng; hz=440 ;;
+            esac
+            python3 -IB - "$language" "$hz" "$media" "$review" <<'PY'
+import array, json, subprocess, sys
+
+language, hz, *files = sys.argv[1:]
+for name in files:
+    result = subprocess.check_output([
+        "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "a",
+        "-show_entries", "stream=codec_name:stream_tags:format_tags", "-of", "json", name])
+    assert b"PrivateTest" not in result
+    audio, = json.loads(result)["streams"]
+    assert audio.get("tags", {}).get("language", "und") == language, audio
+    pcm = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", name,
+        "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"])
+    samples = array.array("h", pcm)[24000:72000]
+    observed = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
+    assert len(samples) == 48000 and abs(observed - int(hz)) <= 1, observed
+    print("PASS", name.rsplit("/", 1)[-1], language, observed, "Hz, no source title or handler")
+PY
+            ;;
     esac
     test "$streams" = "$expected"
     original=$(video_hash "$media")
