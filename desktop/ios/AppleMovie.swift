@@ -36,7 +36,7 @@ struct AppleMovie: Sendable {
                render: (Int, CVPixelBuffer) throws -> Void) async throws {
         try Task.checkCancellation()
         let writer = try AVAssetWriter(outputURL: url, fileType: container.type)
-        writer.movieTimeScale = Self.sampleRate
+        writer.movieTimeScale = timeline.movieScale
         let settings: [String: Any] = [
             AVVideoCodecKey: codec.type, AVVideoWidthKey: width, AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [

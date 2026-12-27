@@ -13,7 +13,10 @@ struct CameraTimeline: Sendable {
     let audioCount: Int
     let encoderRate: Int32
     let delayed: Bool
-    var scale: Int32 { delayed ? 600 : encoderRate }
+    let scale: CMTimeScale
+    // 240 kHz is the common clock for 48 kHz audio and all supported video
+    // rates. A silent movie may end between two audio sample boundaries.
+    var movieScale: CMTimeScale { AppleMovie.sampleRate % scale == 0 ? AppleMovie.sampleRate : 240_000 }
 
     func hold(_ index: Int) -> CMTime {
         (index + 1 < starts.count ? starts[index + 1] : end) - starts[index]
@@ -32,20 +35,10 @@ struct CameraTimeline: Sendable {
         try Task.checkCancellation()
         if segments.count == 1 {
             let run = segments[0].timeMapping
-            guard !segments[0].isEmpty, run.target == range, run.source.duration == end,
-                  [24, 25, 30, 50, 60].contains(rate) else {
-                throw Failure("Choose continuous video at 24, 25, 30, 50 or 60 fps.")
+            guard !segments[0].isEmpty, run.target == range, run.source.duration == end else {
+                throw Failure("Choose one continuous full-speed video track.")
             }
-            guard samples == 0 || CMTime(value: Int64(samples), timescale: AppleMovie.sampleRate) == end else {
-                throw Failure("Audio and video end at different times. Choose a continuous clip or turn off audio.")
-            }
-            let fps = Int32(rate)
-            let count = CMTimeConvertScale(end, timescale: fps, method: .default)
-            guard count == end, count.value > 0, count.value <= maximumFrames else {
-                throw Failure("Choose a clip with up to 3,600 complete pictures.")
-            }
-            return Self(starts: (0..<count.value).map { CMTime(value: $0, timescale: fps) },
-                        end: end, audioCount: samples, encoderRate: fps, delayed: false)
+            return try continuous(rate: rate, end: end, audioCount: samples)
         }
 
         // Accept a single short empty edit followed by one full-speed run.
@@ -66,7 +59,35 @@ struct CameraTimeline: Sendable {
         }
         let starts = try delayedStarts(asset, video: video, first: lead.duration, end: end)
         return Self(starts: starts, end: end, audioCount: samples,
-                    encoderRate: Int32(rate.rounded()), delayed: true)
+                    encoderRate: Int32(rate.rounded()), delayed: true, scale: 600)
+    }
+
+    // The float only selects a candidate clock. Require an exact endpoint,
+    // then AppleInput checks each decoded picture against this schedule.
+    static func continuous(rate: Float, end: CMTime, audioCount: Int) throws -> Self {
+        let rates: [(scale: CMTimeScale, step: Int64)] = [
+            (24, 1), (25, 1), (30, 1), (50, 1), (60, 1),
+            (24_000, 1001), (30_000, 1001), (60_000, 1001)
+        ]
+        // AVFoundation can report adjacent Float values for the same
+        // fractional rate in MOV and MP4. Never round picture times.
+        guard let (scale, step) = rates.first(where: {
+            let fps = Float($0.scale) / Float($0.step)
+            return $0.step == 1 ? rate == fps : abs(fps - rate) <= fps.ulp
+        }) else {
+            throw Failure("Choose continuous video at 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps.")
+        }
+        let ticks = CMTimeConvertScale(end, timescale: scale, method: .default)
+        guard ticks.isNumeric, ticks == end, ticks.value > 0, ticks.value.isMultiple(of: step),
+              ticks.value / step <= maximumFrames else {
+            throw Failure("Choose a clip with up to 3,600 complete pictures.")
+        }
+        guard audioCount == 0 || CMTime(value: Int64(audioCount), timescale: AppleMovie.sampleRate) == end else {
+            throw Failure("Audio and video end at different times. Choose a continuous clip or turn off audio.")
+        }
+        let starts = (0..<(ticks.value / step)).map { CMTime(value: $0 * step, timescale: scale) }
+        return Self(starts: starts, end: ticks, audioCount: audioCount,
+                    encoderRate: Int32(rate.rounded()), delayed: false, scale: scale)
     }
 
     private static func audioSamples(_ audio: AVAssetTrack?, videoEnd: CMTime) async throws -> Int {

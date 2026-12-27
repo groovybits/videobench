@@ -1,9 +1,47 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+import CoreMedia
 import Foundation
 
 // Optional input is a generated, short, 48 kHz mono AAC and BT.709 movie.
 @main @MainActor enum RecordTransferTests {
+    static func checkPictureTimes() throws {
+        func reject(_ rate: Float, _ end: CMTime, audio: Int = 0) throws {
+            do {
+                _ = try CameraTimeline.continuous(rate: rate, end: end, audioCount: audio)
+                fatalError("Accepted unsupported picture timing")
+            } catch is AppleMovie.Failure {}
+        }
+        for fps: Int32 in [24, 25, 30, 50, 60] {
+            let second = CMTime(value: 1, timescale: 1)
+            let clock = try CameraTimeline.continuous(rate: Float(fps), end: second, audioCount: 48_000)
+            precondition(clock.starts.count == fps && clock.end == second && clock.scale == fps)
+        }
+        for scale: Int32 in [24_000, 30_000, 60_000] {
+            let rate = Float(scale) / 1001
+            let step = CMTime(value: 1001, timescale: scale)
+            let end = CMTime(value: 1001, timescale: 1000)
+            for reported in [rate.nextDown, rate, rate.nextUp] {
+                let clock = try CameraTimeline.continuous(rate: reported, end: end, audioCount: 48_048)
+                precondition(clock.starts.count == scale / 1000 && clock.end == end && clock.scale == scale)
+                for (index, start) in clock.starts.enumerated() {
+                    precondition(start == CMTime(value: Int64(index) * 1001, timescale: scale))
+                    precondition(clock.hold(index) == step)
+                }
+            }
+            // One more picture can put the movie endpoint between audio samples.
+            let silent = try CameraTimeline.continuous(rate: rate, end: end + step, audioCount: 0)
+            precondition(CMTimeConvertScale(silent.end, timescale: silent.movieScale, method: .default) == end + step)
+            try reject(rate, end, audio: 48_047)
+            try reject(rate, end + CMTime(value: 1, timescale: scale))
+            try reject(rate, end + CMTime(value: 1, timescale: 240_000))
+            try reject(rate.nextUp.nextUp, end)
+            try reject(rate, CMTime(value: 3601 * 1001, timescale: scale))
+        }
+        print("PASS whole and fractional movie clocks, exact holds, partial frames and audio limits")
+    }
+
     static func main() async throws {
+        try checkPictureTimes()
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: dir, withIntermediateDirectories: false)
