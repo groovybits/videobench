@@ -116,6 +116,7 @@ const REVIEWS = 'ensomnia-queue-reviews';
 // Keep observations independent of evictable preview pixels. This separate
 // database leaves the existing TapeDeck media store and its version intact.
 const RATINGS = 'ensomnia-tapedeck-ratings';
+const DELIVERY_PRESETS = 'ensomnia-delivery-presets';
 function open(create, signal, database = DATABASE) {
     check(signal);
     return new Promise((resolve, reject) => {
@@ -139,7 +140,7 @@ function open(create, signal, database = DATABASE) {
                 request.transaction.abort();
                 return;
             }
-            if (database === REVIEWS || database === RATINGS) {
+            if (database === REVIEWS || database === RATINGS || database === DELIVERY_PRESETS) {
                 request.result.createObjectStore(STORE);
                 return;
             }
@@ -331,6 +332,49 @@ export async function loadComparison(key, signal) {
 
 export async function clearComparisons(signal) {
     return transact('clear', signal, store => store.clear());
+}
+
+// A separate, bounded browser library. Saving neither creates a tape nor
+// evicts a comparison. Check duplicates and capacity in the same transaction.
+export async function deliveryPresetStorage(action, name, draft) {
+    const validName=value=>typeof value==='string' && value.length<=48 && value.trim()===value &&
+        /^[\p{L}\p{N}][\p{L}\p{M}\p{N} _()-]*$/u.test(value);
+    if (action!=='list' && !validName(name)) throw new TypeError('Invalid preset name.');
+    if (!['list','save','load','remove'].includes(action)) throw new TypeError('Invalid preset action.');
+    if (action==='save') {
+        // Store only the validated form fields. Never accept command text,
+        // media, locations, or an arbitrary object alongside the plan.
+        const values=draft?.values;
+        if (draft?.version!==1 || typeof draft.reviewTS!=='boolean' || Object.keys(draft).length!==4 ||
+            !Number.isInteger(draft.preset) || draft.preset<0 ||
+            !values || Object.getPrototypeOf(values)!==Object.prototype ||
+            !Object.entries(values).every(([key,value])=>/^[a-z][a-zA-Z]{0,23}$/.test(key) &&
+                typeof value==='string' && /^(?:[\w-]{1,24}|\d{1,6}\.\d{1,3}|\d{1,6}\/1001)$/.test(value)))
+            throw new TypeError('Invalid preset data.');
+        if (estimate(draft)>8192) throw new TypeError('Invalid preset size.');
+        draft={version:1,preset:draft.preset,reviewTS:draft.reviewTS,values:{...values}};
+    }
+    const mode=action==='save'?'save':action==='remove'?'clear':'load';
+    return transact(mode,undefined,(store,set,abort)=>{
+        if (action==='load') {
+            const req=store.get(name);
+            req.onsuccess=()=>set(req.result);
+            return;
+        }
+        const req=store.getAllKeys(null,32);
+        req.onsuccess=()=>{
+            try {
+                const names=req.result.filter(validName);
+                if (action==='save') {
+                    if (req.result.length>=32) throw new RangeError('Preset limit reached.');
+                    store.add(draft,name);
+                    names.push(name);
+                }
+                if (action==='remove') store.delete(name);
+                set(names.filter(key=>action!=='remove' || key!==name).sort());
+            } catch (err) {abort(err);}
+        };
+    },DELIVERY_PRESETS);
 }
 
 // Explicit local tape archive. Use the same database in both player windows.

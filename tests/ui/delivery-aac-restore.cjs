@@ -48,6 +48,29 @@ async function test() {
             };
         `});
         await page.evaluate(()=>form.checkMac());
+        // Check the generated presets before a job starts. A playable review
+        // copy alone gives no assurance about data or caption services.
+        for (const preset of [1,2,15,0]) {
+            const coverage=await page.evaluate(index=>{
+                const select=byID('delivery-preset');
+                select.selectedIndex=index;
+                select.dispatchEvent(new Event('change'));
+                const note=byID('delivery-service-scope');
+                return {message:note?.innerText||'',visible:!!note?.getClientRects().length,
+                    described:['delivery-to-b','delivery-render','delivery-copy-command','delivery-save-command']
+                        .every(id=>byID(id).getAttribute('aria-describedby')?.split(' ').includes('delivery-service-scope')),
+                    invokes:calls.length};
+            },preset);
+            assert.equal(coverage.invokes,0);
+            assert.equal(coverage.visible,preset!==0,'Delivery scope on preset '+preset);
+            if (preset) {
+                assert.match(coverage.message,/SCTE-35/);
+                assert.match(coverage.message,/teletext/);
+                assert.match(coverage.message,/embedded captions/);
+                assert(coverage.described);
+            } else assert.equal(coverage.described,false);
+        }
+        console.log('PASS delivery coverage for TS, HLS with TS or fMP4, and reset to MP4');
         for (const [format,preset,hz,limit] of [['hls',2,44100,264],['ts',15,48000,288]]) {
             const valid=await page.evaluate(({format,preset,hz})=>{
                 const select=byID('delivery-preset');
