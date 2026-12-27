@@ -45,12 +45,17 @@ async function movieIndex(file, signal, generated = false, scanAudio = false) {
         signal?.throwIfAborted();
         return new DataView(bytes);
     };
-    let moov, moovOffset, payload, brand;
+    let moov, moovOffset, payload, brand, openMedia;
     const ranges=[];
     for (let i = 0, n = 0; i < file.size; n++) {
         check(n < 96, badClock);
         const prefix=await read(i,i+16);
-        const box = header(prefix, 0, file.size - i);
+        // A final source mdat can extend to EOF. Never infer a size for
+        // nested boxes, an empty payload or an output under verification.
+        const toEnd=!generated && moov && prefix.byteLength>=8 && prefix.getUint32(0)===0 &&
+            prefix.getUint32(4)===0x6d646174 && file.size-i>8;
+        if (toEnd) openMedia=i;
+        const box = toEnd ? {type:'mdat',start:8,end:file.size-i} : header(prefix, 0, file.size - i);
         if (scanAudio) {
             check(box.type!=='moof','Use a complete, non-fragmented MOV or MP4.');
             if (box.type==='mdat') ranges.push({start:i+box.start,end:i+box.end});
@@ -75,7 +80,7 @@ async function movieIndex(file, signal, generated = false, scanAudio = false) {
         i += box.end;
     }
     check(moov && (!generated || payload),badClock);
-    return {moov,moovOffset,payload,ranges,brand};
+    return {moov,moovOffset,payload,ranges,brand,openMedia};
 }
 // Decode only formats compiled into the phone worker. It still verifies
 // progressive pictures, color, orientation and timestamps on every frame.
@@ -85,7 +90,7 @@ const codecs=new Map([
     ['apch','ProRes 422 HQ'],['apcn','ProRes 422'],['apcs','ProRes 422 LT'],['apco','ProRes 422 Proxy']
 ]);
 async function videoInfo(file, signal, phone = false) {
-    const {moov,moovOffset,ranges}=await movieIndex(file,signal,false,phone);
+    const {moov,moovOffset,ranges,openMedia}=await movieIndex(file,signal,false,phone);
     if (phone) check(ranges.length && !boxes(moov,'mvex').length,
         'Use a complete, non-fragmented MOV or MP4.');
     const tracks=boxes(moov,'trak').filter(t=>single(single(t,'mdia'),'hdlr').getUint32(8)===0x76696465);
@@ -98,10 +103,18 @@ async function videoInfo(file, signal, phone = false) {
         check(descriptions.getUint32(4)===1,'Video format changes within this track. Choose one continuous recording.');
         const entry=header(descriptions,8,descriptions.byteLength);
         check(entry.end===descriptions.byteLength,badClock);
+        if (openMedia) {
+            // An open-ended payload alone cannot prove a capture finished.
+            const n=single(table,'stsz').getUint32(8), chunks=[];
+            check(n>0 && n<=65536,badClock);
+            collectChunks(table,n,chunks,true);
+            check(chunks.every(({start,end})=>ranges.some(r=>start>=r.start && end<=r.end)),
+                'Some video samples are missing from the recording. Choose the completed camera file.');
+        }
         const codec=entry.type.replace(/[^a-z0-9 ._-]/gi,'?');
         check(codecs.has(codec),
             'This recording uses '+codec+'. Choose a compatible H.264, HEVC or ProRes 422 track in MOV or MP4.');
-        return {mdhd,table,codec,track:tracks[0],moov,moovOffset,ranges};
+        return {mdhd,table,codec,track:tracks[0],moov,moovOffset,ranges,openMedia};
     }
     const entry = single(descriptions,'avc1',8);
     const pasp = boxes(entry, 'pasp', 78);
@@ -705,6 +718,24 @@ function programClock(times) {
     return {count:times.length,times,hz:1000000,ticks,order:[],deltas:[],range709:false};
 }
 
+// AVAssetWriter can end a QuickTime visual sample description with a
+// four-byte zero after its extensions. Only recognize it at a box boundary.
+// Retain the same backing bytes for the temporary decoder view.
+function cameraEntry(entry) {
+    const end=entry.byteLength;
+    const invalid='The camera video format description is incomplete. Both decks are unchanged.';
+    check(end>=78,invalid);
+    let last;
+    for(let pos=78,n=0;pos<end;n++) {
+        if(n && end-pos===4 && entry.getUint32(pos)===0)
+            return {entry:new DataView(entry.buffer,entry.byteOffset,pos),last};
+        check(n<512 && end-pos>=8,invalid);
+        last=pos;
+        pos=header(entry,pos,end).end;
+    }
+    return {entry};
+}
+
 class UnsupportedColor extends RangeError {}
 const colorHelp='This recording uses conflicting or unsupported color tags. Export a limited-range BT.709 SDR copy from the original, then open it on the source deck.';
 
@@ -714,7 +745,7 @@ const colorHelp='This recording uses conflicting or unsupported color tags. Expo
 // conversion. Keep the original tags separately for the encoder and muxer.
 async function phoneSDR(file,count,signal,heartbeat) {
     const {table,moov,moovOffset,ranges}=await videoInfo(file,signal,true);
-    const entry=single(single(table,'stsd'),'avc1',8);
+    const {entry}=cameraEntry(single(single(table,'stsd'),'avc1',8));
     check(!['mdcv','clli','dvcC','dvvC','dvwC','sinf'].some(name=>boxes(entry,name,78).length),colorHelp);
     const colors=boxes(entry,'colr',78), c=colors[0];
     check(!colors.length || colors.length===1 && (
@@ -842,9 +873,10 @@ function aacConfig(table,hz,recording=false) {
     const es=descriptor(esds,4,3);
     check(esds.getUint32(0)===0 && !(es.getUint8(2)&224),badClock);
     const decoder=descriptor(es,3,4);
-    // WebKit's recorder clears the reserved low bit of the audio stream type.
+    // WebKit recordings and QuickTime wave-wrapped Apple AAC can clear
+    // the reserved low bit. Still verify the codec, rate and channel count.
     const stream=decoder.getUint8(1);
-    check(decoder.getUint8(0)===0x40 && (stream===0x15 || (recording && stream===0x14)),badClock);
+    check(decoder.getUint8(0)===0x40 && (stream===0x15 || ((recording || wave.length===1) && stream===0x14)),badClock);
     const config=descriptor(decoder,13,5);
     const flags=config.getUint16(0), channels=(flags>>3)&15;
     const rate=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350][(flags>>7)&15];
@@ -892,6 +924,25 @@ function movieRate(moov) {
     return movieHz;
 }
 
+// Some Apple MOVs write signed composition offsets with a v0 ctts.
+// Require corroborating shift, extrema and timeline from cslg before
+// interpreting a high bit as a negative value. Ordinary v0 stays unsigned.
+function appleOffsets(table,c,duration) {
+    if(c.getUint8(0)!==0) return false;
+    const shifts=boxes(table,'cslg');
+    if(shifts.length!==1) return false;
+    const s=shifts[0];
+    if(s.byteLength!==24 || s.getUint32(0)!==0 || s.getInt32(8)>=0 ||
+        s.getInt32(4)!==-s.getInt32(8) || s.getInt32(16)!==0 || s.getInt32(20)!==duration) return false;
+    let min=Infinity,max=-Infinity;
+    for(let i=12;i<c.byteLength;i+=8) {
+        const offset=c.getInt32(i);
+        min=Math.min(min,offset);
+        max=Math.max(max,offset);
+    }
+    return min===s.getInt32(8) && max===s.getInt32(12);
+}
+
 function checkVideoOrigin(track,table,movieHz,duration,hz,maximum=3600,presentation=null,edit=sourceEdit(track)) {
     const standard=!edit || Math.abs(edit.span-duration/hz*movieHz)<=1;
     if(!boxes(table,'ctts').length) {
@@ -912,9 +963,10 @@ function checkVideoOrigin(track,table,movieHz,duration,hz,maximum=3600,presentat
     const invalid='The picture offset table does not cover the video samples.'+clockHelp;
     check(n>0 && n<=maximum && c.byteLength>=8 && c.getUint8(0)<=1 &&
         !(c.getUint32(0)&0xffffff) && c.byteLength===8+c.getUint32(4)*8,invalid);
+    const signed=c.getUint8(0)===1 || appleOffsets(table,c,duration);
     let pts=Infinity, dts=0, j=8, left=0, delta=0, seen=0;
     for(let i=8;i<c.byteLength;i+=8) {
-        const duration=c.getUint32(i), offset=c.getUint8(0)?c.getInt32(i+4):c.getUint32(i+4);
+        const duration=c.getUint32(i), offset=signed?c.getInt32(i+4):c.getUint32(i+4);
         seen+=duration;
         check(duration && seen<=n,invalid);
         for(let k=0;k<duration;k++) {
@@ -1279,9 +1331,9 @@ async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile)
 // interpret the coded pictures and render to sRGB. This route is for making a
 // viewing copy only. It never feeds the scoring decoder or rewrites the source.
 async function cameraDisplay(file,signal) {
-    const {moov,moovOffset,table,track,codec}=await videoInfo(file,signal,true);
+    const {moov,moovOffset,table,track,codec,openMedia}=await videoInfo(file,signal,true);
     check(codec==='avc1' && globalThis.VideoDecoder && globalThis.EncodedVideoChunk,colorHelp);
-    const entry=single(single(table,'stsd'),codec,8);
+    const raw=single(single(table,'stsd'),codec,8), {entry,last}=cameraEntry(raw);
     const width=entry.getUint16(24), height=entry.getUint16(26);
     const aspect=boxes(entry,'pasp',78);
     check(dimensions(width,height) && aspect.length<=1 &&
@@ -1301,15 +1353,42 @@ async function cameraDisplay(file,signal) {
     // the rotated raster back to (0,0). Accept only that exact translation.
     const tkhd=single(track,'tkhd'), pos=tkhd.getUint8(0)?52:40;
     const x=tkhd.getInt32(pos+24),y=tkhd.getInt32(pos+28);
-    let movie=file;
+    // readTrack accepts standard MP4 extensions and signed ctts v1. Give
+    // it a private index of exactly the same size, only after checking the
+    // original color, geometry and timing. Never edit source samples.
+    let adjusted=false, descriptionLength;
+    if (last!==undefined) {
+        const config=single(entry,'avcC',78);
+        check(config.byteLength>=7 && config.byteLength<=65536,colorHelp);
+        // Absorb the zero terminator into the last extension only in the
+        // reader's view. Give WebCodecs exactly the original avcC bytes.
+        const length=raw.byteLength-last;
+        if(raw.getUint32(last)===1) raw.setBigUint64(last+8,BigInt(length));
+        else raw.setUint32(last,length);
+        descriptionLength=config.byteLength;
+        adjusted=true;
+    }
+    const offsets=boxes(table,'ctts')[0];
+    if(offsets && appleOffsets(table,offsets,sampleClock(single(single(track,'mdia'),'mdhd'),table,65536).duration)) {
+        offsets.setUint8(0,1);
+        adjusted=true;
+    }
     if (x || y) {
         const corner=(i,j)=>Math.max(0,-tkhd.getInt32(pos+i)*width)+Math.max(0,-tkhd.getInt32(pos+j)*height);
-        check(x===corner(0,12) && y===corner(4,16),badClock);
+        check(x===corner(0,12) && y===corner(4,16),
+            'The camera image has a custom position. Export an upright copy without cropping.');
         tkhd.setInt32(pos+24,0);
         tkhd.setInt32(pos+28,0);
-        movie=new File([file.slice(0,moovOffset),moov,file.slice(moovOffset+moov.byteLength)],'camera.mov');
+        adjusted=true;
+    }
+    let movie=adjusted ? new File([file.slice(0,moovOffset),moov,file.slice(moovOffset+moov.byteLength)],'camera.mov') : file;
+    if (openMedia) {
+        const size=new DataView(new ArrayBuffer(4));
+        size.setUint32(0,movie.size-openMedia);
+        movie=new File([movie.slice(0,openMedia),size,movie.slice(openMedia+4)],'camera.mov');
     }
     const result=await readTrack(movie,signal);
+    if (descriptionLength) result.config.description=result.config.description.slice(0,descriptionLength);
     const a=result.config.description, length=a[6]*256+a[7];
     check((a[5]&31)===1 && length>0 && length<=4096 && length+8<a.length && (a[4]&3)===3,colorHelp);
     const {tags}=avcSignal(a.subarray(8,length+8));
@@ -1562,7 +1641,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
     heartbeat();
     try {
         let clock, picture, w, h, audio, sdr;
-        onStage('timing');
+        if (rendered) onStage('decoding','Checking camera color and orientation');
+        else onStage('timing');
         const auto=!sourceSize && width==null && height==null;
         const track=rendered ? await wait(()=>cameraDisplay(file,job)) : review || transport || originalPlanes ? null :
             await nativeRecording(file,deviceTake,copyAudio,job,wait);
