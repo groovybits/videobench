@@ -1844,7 +1844,7 @@ tsQueue.onchange=()=>{
     queueVmaf.dispatchEvent(new Event('change'));
 };
 $('ts-quality').onclick=()=>vmaf.open(!!(scoreFile('a') && scoreFile('b')));
-// REC defaults to scoring the new B against the A selected at commit.
+// ENC defaults to scoring the new B against the A selected at commit.
 // B can itself be the encoder input. Its source ID need not be A's ID.
 const recordingReference=new WeakMap();
 function rememberRecording(file,sourceId,output) {
@@ -6463,7 +6463,7 @@ const studioSource='Ensomnia Labs · Generated pictures and 48 kHz stereo test t
 const reelSource='Ensomnia Labs · Original test card and animation with two NASA orbital time lapses. Soundtrack generated with Sound.';
 const reels = {
     compressed:{group:'picture',load:()=>import('./demo-compressed.js'),size:'8.0 MB',
-        hint:'B uses heavy compression. Inspect the wipe or try another bitrate in Record.',
+        hint:'B uses heavy compression. Inspect the wipe or try another bitrate in Encode.',
         recipe:'Compare fine lines on the train. Encode the master twice at different bitrates and check the same frame.'},
     gap:{group:'timing',load:()=>import('./demo-gap.js'),size:'9.4 MB',
         hint:'B omits six pictures at 4 seconds. Use Gaps to inspect the edit.',
@@ -6510,7 +6510,7 @@ const reels = {
     shadows:{group:'picture',master:'shadows-master',load:()=>import('./demo-shadows.js'),
         image:new URL('./signal-shadows.webp',import.meta.url),source:studioSource,size:'288 kB',
         hint:'Compare the dark sky and water. Watch for bands and disappearing stars on B.',
-        recipe:'Record a smaller copy and a higher bitrate copy. Use Scopes to see where the shadow tones bunch together.'},
+        recipe:'Encode a smaller copy and a higher bitrate copy. Use Scopes to see where the shadow tones bunch together.'},
     crawl:{group:'picture',master:'crawl-master',load:()=>import('./demo-crawl.js'),
         image:new URL('./signal-crawl.webp',import.meta.url),source:studioSource,size:'290 kB',
         hint:'Read the smallest moving letters. Check thin strokes and the edges of the bright ticker.',
@@ -6519,7 +6519,7 @@ const reels = {
         image:new URL('./signal-river.webp',import.meta.url),size:'687 kB',silent:true,
         source:'U.S. Geological Survey · Fort Collins Science Center. Green River, Ouray National Wildlife Refuge. U.S. public domain excerpt.',
         hint:'Compare the moving riverbank and fine vegetation. Check whether texture holds together as the camera advances.',
-        recipe:'Record two bitrates and compare the shoreline. Both tapes contain the same 120 pictures in order. Check how many the matcher can verify as the river changes slowly.'},
+        recipe:'Encode two bitrates and compare the shoreline. Both tapes contain the same 120 pictures in order. Check how many the matcher can verify as the river changes slowly.'},
     avocets:{group:'picture',master:'avocets-master',load:()=>import('./demo-avocets.js'),
         image:new URL('./signal-avocets.webp',import.meta.url),size:'1.05 MB',silent:true,
         source:'Peter Pearsal, U.S. Geological Survey · American avocets at Ash Meadows. Cropped U.S. public domain excerpt.',
@@ -7514,7 +7514,7 @@ clear();
 // loaded into the selected deck completes the bar.
 function encoderMeter(status, node, destination) {
     const panel=node('div','encode-meter'), bar=node('progress');
-    const lamp=node('b','record-lamp','REC');
+    const lamp=node('b','record-lamp','ENC');
     lamp.setAttribute('aria-hidden','true');
     lamp.hidden=true;
     const percent=node('strong'), info=node('span'), clock=node('time');
@@ -7596,7 +7596,7 @@ function encoderMeter(status, node, destination) {
         bar.value=100;
         percent.textContent='100%';
         bar.setAttribute('aria-valuetext','100% · Ready in deck '+destination());
-        info.textContent='Recording complete';
+        info.textContent='Encoding complete';
         clock.textContent=time((performance.now()-start)/1000)+' elapsed';
     }
     function fail(error) {
@@ -8096,8 +8096,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             'Make a separate H.264 MP4 for B.';
         if (plan.container==='mov' && plan.codec==='prores') return 'Open the MOV on a deck and select Stream info to inspect its headers. '+
             'Playback requires ProRes support.';
-        return desktop?'Record to B for comparison or save the full output to a folder.':
-            'Record H.264 in MP4 or MOV at source timing. Use FFmpeg for other codecs, frame rates or audio conversion.';
+        return desktop?'Encode to B for comparison or save the full output to a folder.':
+            'Encode H.264 in MP4 or MOV at source timing. Use FFmpeg for other codecs, frame rates or audio conversion.';
     }
     const fields=node('div','delivery-fields'), profiles=node('div','delivery-top');
     const browserAVC=desktop?{}:{fps:'source',bframes:'0'};
@@ -8259,7 +8259,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     feedback.id='delivery-feedback';
     feedback.setAttribute('role','status');
 
-    const toB=button('Record A → B'),loadB=button('Load finished file into B…');
+    const toB=button('Encode A → B'),loadB=button('Load finished file into B…');
     const destination=node('div','delivery-b'), why=node('p'), picker=node('input');
     toB.id='delivery-to-b';
     why.id='delivery-b-help';
@@ -8658,7 +8658,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         };
         toB.disabled=!!reason;
         const hls=desktop && wrapper.value==='hls', ts=desktop && wrapper.value==='ts';
-        toB.textContent=hls?'Save HLS + review on B':ts?'Save MPEG-TS + review on B':files.b?'Replace B':'Record A → B';
+        toB.textContent=hls?'Save HLS + review on B':ts?'Save MPEG-TS + review on B':files.b?'Replace B':'Encode A → B';
         why.dataset.state=reason?'blocked':'ready';
         why.textContent=reason || (!desktop?quick.message:active.codec==='av1'?
             'AV1 MP4 · 48 MiB total including any H.264 playback copy. Save and VMAF use the AV1 original. B changes once playback is verified.':
@@ -8680,7 +8680,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             check?.state==='checking'?'Checking whether this copy can go to B…':
             reason?'Cannot record to B yet. See the recording controls below.':
             hls || ts?'Save the package and review a playable copy on B.':
-            (files.b?'Recording replaces B.':'Record directly to B.')+(desktop?' A stays unchanged.':' Keep this tab visible.');
+            (files.b?'Encoding replaces B.':'Encode directly to B.')+(desktop?' A stays unchanged.':' Keep this tab visible.');
         loadB.disabled=!localFiles.a || !!fromURL.a;
         copy.disabled=save.disabled=!command.value.trim();
         command.disabled=!active;
@@ -8799,7 +8799,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 Object.entries(restored).some(([k,v])=>v!==values[k])) throw Error();
             visited=true;
             if (!named) remember.checked=true;
-            return 'Delivery settings restored in Record → Advanced settings. '+(warning || 'Review before encoding.');
+            return 'Delivery settings restored in Encode → Advanced settings. '+(warning || 'Review before encoding.');
         } catch {
             if (named) throw Error('Invalid saved preset.');
             resetFields();
@@ -9085,7 +9085,7 @@ function mountEncoderEditor(selectDeckFiles) {
     add.title='Copy this variant into a new slot';
     picker.append(add,remove);
     const variants=[], actions=node('div','encoder-actions'), download=button('Export settings');
-    const direct=button('Record A → B'), stop=button('Stop recording'), note=node('output');
+    const direct=button('Encode A → B'), stop=button('Stop encoding'), note=node('output');
     const preflight=node('p'), recover=button('');
     recover.id='encoder-recover';
     recover.hidden=true;
@@ -9646,7 +9646,7 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     restoreQuick.onclick=resetQuick;
     const selectedTS=()=>!!localFiles[from.value] && recordings[from.value]?.video===localFiles[from.value];
-    // Check only the open Record panel. Cache metadata for the current
+    // Check only the open Encode panel. Cache metadata for the current
     // immutable File and discard late replies after a source or plan change.
     let inspected,probe;
     function clearProbe() {
@@ -9748,7 +9748,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     const {trim}=result.input;
                     current.trim=!!trim;
                     const large=trim && plans.some(p=>p.bitrate_kbps*1000*trim.seconds/8>64*1024*1024);
-                    finish('ready',trim?recordingWindow(trim)+(large?
+                    finish('ready',trim?(result.input.conversion?result.input.conversion+' ':'')+recordingWindow(trim)+(large?
                         ' At this rate the copy may exceed 64 MiB. Choose a lower bitrate to keep this length.':''):support);
                 }
             }).catch(error=>{
@@ -9781,7 +9781,7 @@ function mountEncoderEditor(selectDeckFiles) {
         useSimple.hidden=!planLabel || !!proposal;
         limits.hidden=pro;
         if (deliveryEditor) deliveryEditor.sync();
-        $('encoder-title').textContent=replay?'Review saved settings':proposal?'Review two encodes':'Record from '+origin;
+        $('encoder-title').textContent=replay?'Review saved settings':proposal?'Review two encodes':'Encode from '+origin;
         demoMaster.hidden=side!=='a' || occupied('a') || !!job;
         source.disabled=!!proposal;
         advanced.hidden=!!proposal || pro;
@@ -9823,7 +9823,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     (available?' A successful run replaces B. Save your current comparison first.':'');
                 direct.hidden=!available || !!job || !done.hidden;
                 direct.disabled=blocked || !available || !local() || !!task;
-                direct.textContent=desktop?'Record again → Replace B':'Record in browser → Replace B';
+                direct.textContent=desktop?'Encode again → Replace B':'Encode in browser → Replace B';
                 return;
             }
             label.textContent='Two H.264 copies · '+copies.map(v=>v.bitrate_kbps).join(' / ')+
@@ -9835,7 +9835,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 ' This replaces B after both copies finish. Save your current tape first to keep the original comparison.';
             direct.hidden=!runnable() || !!job || !done.hidden;
             direct.disabled=blocked || !local() || !!task || !runnable();
-            direct.textContent='Record both → Replace B';
+            direct.textContent='Encode both → Replace B';
             return;
         }
         const v=variants[current.selectedIndex];
@@ -9847,7 +9847,7 @@ function mountEncoderEditor(selectDeckFiles) {
             plan.checked?'Recipe only. Uncheck the export option to make a copy here.':
             !local()?'Choose a local source for '+origin+' to record to '+target+'.':
             (origin===target?'Replace the source on '+target+' after encoding. Save any unsaved original first.':
-                (replacing?'Recording replaces '+target+'.':'Record directly to '+target+'.')+' '+origin+' stays unchanged.')+
+                (replacing?'Encoding replaces '+target+'.':'Encode directly to '+target+'.')+' '+origin+' stays unchanged.')+
             (web()?' Keep this tab visible.':'')+(normal?'':' For multiple copies or broadcast settings, choose A → B.');
         restoreQuick.hidden=!!job || !done.hidden || !(apple || plan.checked || count!==1 || v.width.value ||
             v.height.value || !copyAudio.checked || (web() ? v.bitrate_kbps.value!=='4000' :
@@ -9909,7 +9909,7 @@ function mountEncoderEditor(selectDeckFiles) {
         const check=pro?null:checkPlan(plans);
         direct.disabled=pro || worker || check.stop || !local() || !!task || isTransportPreview(file) || (!normal && multiple);
         if (check?.stop) guide.textContent=check.state==='checking'?'Checking whether this copy can go to '+target+'…':
-            'Recording to '+target+' is unavailable with this setup. Both decks are unchanged.';
+            'Encoding to '+target+' is unavailable with this setup. Both decks are unchanged.';
         if (check?.state==='unknown') guide.textContent='Support is unconfirmed. You can retry the check before recording.';
         if (check?.settings && (v.width.value || v.height.value || (!twoRates && rate>1500))) {
             // Keep both target rates when fixing dimensions. Never discard a
@@ -9940,7 +9940,7 @@ function mountEncoderEditor(selectDeckFiles) {
         if (!pro && !job && recover.hidden && (check?.state==='blocked' || browserFailure===file)) offerDeviceEncoder();
         // A numeric field commits on blur, between touch down and click.
         // Replacing the tapped text node here can swallow the first tap in WebKit.
-        const directLabel=(replacing?'Replace '+target:'Record '+origin+' → '+target)+(count>1?' · '+count+' copies':'');
+        const directLabel=(replacing?'Replace '+target:'Encode '+origin+' → '+target)+(count>1?' · '+count+' copies':'');
         if (direct.textContent!==directLabel) direct.textContent=directLabel;
         hint.textContent=apple?appleLimits:isTransportPreview(file)?'This is a converted TS preview. Choose a source movie to encode.':
             worker?'Use variant-queue.py capabilities on the worker. A passing test covers a short MP4. Playback depends on the receiving device.':
@@ -11375,7 +11375,7 @@ function mountTapes() {
         }
         row.append(el('small',card.summary));
         for (const line of programLines(card)) row.append(el('small',line));
-        if (card.delivery) row.append(el('small','Saved delivery settings · Open Record to review'));
+        if (card.delivery) row.append(el('small','Saved delivery settings · Open Encode to review'));
         if (Array.isArray(card.localNotes) && card.localNotes.length && card.localNotes.length<=88 &&
             card.localNotes.every(line=>typeof line==='string' && line.length<=3000)) {
             const details=el('details','');

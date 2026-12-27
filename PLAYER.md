@@ -53,22 +53,24 @@ For the input formats, measured counts and expected errors, see [measurement che
 
 Choose **Settings → Console finish** to change the casing. Classic Dark is the default. Light Silver and Macroblock use the same picture, scopes and meters. The choice stays on this device when local storage is available.
 
-* Load a master in A, open **Record** and choose **Balanced**. Choose **Record A → B** for an H.264 MP4. If B already holds a clip, save any comparison you want to keep before choosing **Replace B**. A stays unchanged.
+* Load a master in A, open **Encode** and choose **Balanced**. Choose **Encode A → B** for an H.264 MP4. If B already holds a clip, save any comparison you want to keep before choosing **Replace B**. A stays unchanged.
 * In the Mac app choose **Tuner** beside A or B to watch two network feeds. The live meters keep running when you return to the decks. Stop and keep a sample to compare pictures. Timed captures also support datagram timing export.
 * In a browser choose a reference program on A from a local multiplex, then **Compare another program on B**. For supported public HLS masters, use **Load a URL** and pick the two renditions. The highest advertised bitrate is a suggestion. VideoBench checks for overlapping fragments before replacing the decks.
 * **Ratings** saves scores on this device for matching local clips and settings. [Share and collect scores with a tape](EXPERIMENTS.md#share-and-collect-ratings).
 
 ## Record a copy on a phone or in a browser
 
-In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad app](desktop/ios/README.md), put a short local MOV or MP4 in A. Open **Record** and choose **Balanced**. For two copies, open **Size, audio and two bitrates** and enter a different second target.
+In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad app](desktop/ios/README.md), put a short local MOV or MP4 in A. Open **Encode** and choose **Balanced**. For two copies, open **Size, audio and two bitrates** and enter a different second target.
 
-1. Check the duration before choosing **Record A → B** or **Replace B**. For supported long movies, the copy begins at the start and stops at 120 seconds or 3,600 frames, whichever comes first. The full original stays on A.
+1. Check the duration before choosing **Encode A → B** or **Replace B**. For supported long movies, the copy begins at the start and stops at 120 seconds or 3,600 frames, whichever comes first. The full original stays on A.
 2. Wait for the first picture check. The player stays paused. Choose **Save MP4** to keep a single copy. If a completed copy fails to open, [save it before closing Record](SUPPORT.md#recording-and-playback).
 3. With **Analyze on load** enabled, review the counts of paired and unpaired pictures and choose **View report** when ready. Otherwise choose **Analyze**. Choose **Play B** to watch the result.
 
 For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bitrate and audio. When you copy from A to B or B to A, the browser checks the same settings it will use to record. Some checks need the first decoded pictures. If the browser suggests [a different size or rate](SUPPORT.md#recording-and-playback), review the new settings before you start.
 
-**QuickTime camera files.** Use a completed MOV. REC reads additional Apple timing information for pictures stored out of display order and can keep compatible AAC audio. REC accepts a delay of up to 250 ms before the first picture of a continuous recording at normal speed. The copy starts at the first picture and keeps the intervals between pictures, even when they vary. Copied audio keeps its timing relative to that picture.
+**H.264 profiles.** For High 10, High 4:2:2 and High 4:4:4 MP4 sources, Encode uses the local decoder. The browser copy is 8-bit 4:2:0. Keep the original if you need its full bit depth or chroma resolution.
+
+**QuickTime camera files.** Use a completed MOV. ENC reads additional Apple timing information for pictures stored out of display order and can keep compatible AAC audio. REC accepts a delay of up to 250 ms before the first picture of a continuous recording at normal speed. The copy starts at the first picture and keeps the intervals between pictures, even when they vary. Copied audio keeps its timing relative to that picture.
 
 Check the orientation of a portrait copy. If the message says the device rendered the colors, compare the copy with the original before sharing. For incomplete files or timing errors, keep the original and [check the recovery steps](SUPPORT.md#recording-and-playback).
 
@@ -76,13 +78,13 @@ Check the orientation of a portrait copy. If the message says the device rendere
 
 ## Make a broadcast or streaming copy
 
-Open **Record** to check the source in A and the selected encoder before recording. The browser reads movie metadata and asks WebCodecs about the H.264 settings when it knows the picture size and timing. For a selected TS program or a phone video that needs the local decoder, it may need to read pictures during recording to finish the check. On Mac, use **Advanced settings → Check again** to refresh the list of FFmpeg encoders. These checks leave B unchanged.
+Open **Encode** to check the source in A and the selected encoder before recording. The browser reads movie metadata and asks WebCodecs about the H.264 settings when it knows the picture size and timing. For a selected TS program or a phone video that needs the local decoder, it may need to read pictures during recording to finish the check. On Mac, use **Advanced settings → Check again** to refresh the list of FFmpeg encoders. These checks leave B unchanged.
 
-Open **Record → Advanced settings · Broadcast & streaming**. Choose a preset or edit a field. Collapsing the section keeps your changes. The recording button stays in reach while you adjust the settings. If a format cannot go directly into B, check the message beside the button. **Use H.264 defaults for B**, when offered, changes the form. Review the settings before recording.
+Open **Encode → Advanced settings · Broadcast & streaming**. Choose a preset or edit a field. Collapsing the section keeps your changes. The recording button stays in reach while you adjust the settings. If a format cannot go directly into B, check the message beside the button. **Use H.264 defaults for B**, when offered, changes the form. Review the settings before recording.
 
 In a supported browser, leave **Frame size** at **Source** and change **Video kb/s** to try a different rate at the original display size. Under **GOP, prediction & buffer**, set the maximum number of frames between keyframes. The browser keeps source timing and can copy compatible AAC. Check the size and longest GOP under **Output details**. For settings marked **FFmpeg only**, run the generated command and choose **Load finished file into B…** for a playable movie.
 
-On Mac, **Record A → B** or **Replace B** uses FFmpeg for supported MP4 and MOV copies up to 48 MiB. B changes after the movie passes a playback check. For HLS, **Save HLS + review on B** saves the package and opens a playable MP4 copy made from its segments. If the review copy cannot play or exceeds the limit, the package stays saved and B stays unchanged. Choose **Record to folder…** to save without changing decks. [Delivery controls and limits](ENCODER-PLAN.md#delivery-editor).
+On Mac, **Encode A → B** or **Replace B** uses FFmpeg for supported MP4 and MOV copies up to 48 MiB. B changes after the movie passes a playback check. For HLS, **Save HLS + review on B** saves the package and opens a playable MP4 copy made from its segments. If the review copy cannot play or exceeds the limit, the package stays saved and B stays unchanged. Choose **Record to folder…** to save without changing decks. [Delivery controls and limits](ENCODER-PLAN.md#delivery-editor).
 
 ## Run a demo without bringing a clip
 
@@ -90,7 +92,7 @@ Open **Test Signals → Heavy compression → Run reel**. Deck A loads a 720p MP
 
 In **Test Signals**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
 
-Use **Encode master** or **Encode copy** in Test Signals to load either source into A without first comparing. You can also start on an empty bench with **Record → Load demo master**. Set a bitrate, create a new B and compare it. For a reusable FFmpeg plan, open the recipe settings and export the configuration.
+Use **Encode master** or **Encode copy** in Test Signals to load either source into A without first comparing. You can also start on an empty bench with **Encode → Load demo master**. Set a bitrate, create a new B and compare it. For a reusable FFmpeg plan, open the recipe settings and export the configuration.
 
 ## Try a missing frame
 
@@ -109,7 +111,7 @@ In **Cadence**, select **Gap ›** to inspect the missing picture with its neigh
 
 ## Try your first comparison
 
-Open **TapeDeck** above the tapes to find your recordings. In the web player, the bottom row starts with a square red **REC** key and a wide **PLAY** key. **REC** opens Record settings. It waits for you to confirm before encoding A to B. **PLAY** controls the loaded deck or plays both together. Use **More** for extra actions and the gear for **Analyzers**.
+Open **TapeDeck** above the tapes to find your recordings. In the web player, the bottom row starts with a square red **ENC** key and a wide **PLAY** key. **ENC** opens Record settings. It waits for you to confirm before encoding A to B. **PLAY** controls the loaded deck or plays both together. Use **More** for extra actions and the gear for **Analyzers**.
 
 To score the files, open **Analysis → VMAF**. With two files loaded, choose **VMAF options** to check the settings, then **Run VMAF**. With an empty deck, start with **Choose VMAF clips**. The 1.1.0 apps also have a VMAF shortcut below the decks.
 
@@ -117,7 +119,7 @@ Load a local recording in A. VideoBench starts inspecting it. Add an encode in B
 
 With **Analyze on load** on, recording to B starts a fresh VMAF run for each eligible copy. To skip full-file scoring, turn off **VMAF after analysis** in Analyzers. Canceling a replacement keeps the existing B and its results.
 
-To make your own B, open **Record**, choose **Balanced** and start recording. Watch **REC** and the elapsed time. **Stop recording** cancels the job. Keep the tab visible. With **Analyze on load** enabled, VideoBench starts comparing the local pair as soon as B is ready, even with the recording window open. Choose **Back to bench** for **Report**. With automatic analysis off, choose **Analyze** when ready.
+To make your own B, open **Encode**, choose **Balanced** and start recording. Watch **ENC** and the elapsed time. **Stop encoding** cancels the job. Keep the tab visible. With **Analyze on load** enabled, VideoBench starts comparing the local pair as soon as B is ready, even with the recording window open. Choose **Back to bench** for **Report**. With automatic analysis off, choose **Analyze** when ready.
 
 **Save MP4** keeps the copy. **VMAF** scores supported full files separately and follows the comparison if enabled. Save the pair in TapeDeck after scoring to reopen the graphs later.
 
@@ -285,7 +287,7 @@ These are local recordings. A transport clock can show PCR spacing. Measuring pa
 
 [Compare recorded MPEG-TS files](transport/COMPARE.md) with the optional local tools. Open the report in **Streams** to trace a picture to its packet, inspect clocks and splices, or compare supported captions.
 
-**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Analyze** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. The browser preview is silent. To save a copy of A with sound, choose **Record**. The browser copies compatible AAC from the selected program and reports its PID or explains why the copy is silent. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
+**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Analyze** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. The browser preview is silent. To save a copy of A with sound, choose **Encode**. The browser copies compatible AAC from the selected program and reports its PID or explains why the copy is silent. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
 
 ## Rehearse a handoff
 

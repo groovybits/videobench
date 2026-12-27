@@ -34,7 +34,7 @@ Choose **Settings → Console finish** to use Classic Dark, Light Silver or Macr
 
 [Follow the clocks across two graphs](PLAYER.md#follow-a-picture-across-graphs). The [keyboard walkthrough](PLAYER.md#try-a-missing-frame) also covers stepping through a gap.
 
-Load your original in A and a copy in B. To make your own copy, load A and choose **REC** (Record in the apps), then **Balanced → Record A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Analyze**.
+Load your original in A and a copy in B. To make your own copy, load A and choose **ENC** (Encode), then **Balanced → Record A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Analyze**.
 
 In **web player 1.8.3**, choose **From** and **To** for one H.264 recording. You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
 
@@ -42,13 +42,13 @@ Check [Streams](ANALYZERS.md#compare-bitrates) to see when bitrate spikes, which
 
 Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md). [Read the privacy policy](https://ensomnia.net/lab/privacy/).
 
-Open **Advanced settings · Broadcast & streaming** under **Record** for [more presets and delivery formats](ENCODER-PLAN.md#delivery-editor). If B already holds a clip, save any work you want to keep before choosing **Replace B**. Check measurements in **Report** and open **Ratings** to score a copy or compare two encodes blind.
+Open **Advanced settings · Broadcast & streaming** under **Encode** for [more presets and delivery formats](ENCODER-PLAN.md#delivery-editor). If B already holds a clip, save any work you want to keep before choosing **Replace B**. Check measurements in **Report** and open **Ratings** to score a copy or compare two encodes blind.
 
 ## Explore the results
 
 - **Look at a short interval.** On the web, enter `1.5` seconds or `00:00:01:12` at 24 fps in [Analysis length](PLAYER.md#choose-a-start-for-each-deck). Both select a second and a half from each deck’s start. Choose **Full clip** to analyze the rest of each clip.
 - **Report → Results at a glance** links to [the readings behind the summary](PLAYER.md#read-the-report-and-ask-a-question). You can follow these links with **Auto-summary** off.
-- **Reuse a delivery preset.** Save your web settings in **Record → Advanced settings → My presets**. For several renditions, see [how to run and resume a local queue](tools/VARIANT-QUEUE.md).
+- **Reuse a delivery preset.** Save your web settings in **Encode → Advanced settings → My presets**. For several renditions, see [how to run and resume a local queue](tools/VARIANT-QUEUE.md).
 - **Inspect an event.** Switch between expanded audio charts without losing the selected time. Compare [stream rates](ANALYZERS.md#compare-bitrates) across decks. The [Mac source build](desktop/macos/README.md#monitor-a-live-transport-stream) can log late arrivals, quiet periods and recovery on each tuner.
 - **Check a finding.** In [Report → What changed?](ANALYZERS.md#ask-about-a-measurement), select a reading to inspect its source. In your iPhone browser, open [LLM AI → Measurements](SUPPORT.md#where-is-the-question-box-on-iphone) to ask about the results without a writer. Under **Inspect picture difference**, try two video rates and review the predicted tradeoff before encoding.
 - **Auto-summary** runs on eligible file reports in TestFlight **1.8.0 (60)** when Apple Intelligence is ready and selected. Turn it off in **Report** for the session. In the web player, select a supported local writer and choose **Report → Enable auto-summary**. On iPhone you can also use **Writing Tools** manually on selected report text. Live inputs require a manual request. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).

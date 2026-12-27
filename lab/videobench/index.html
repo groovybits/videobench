@@ -336,7 +336,7 @@
         <label id="avc-preview" hidden><input type="checkbox" id="avc-control" autocomplete="off"> Decode trusted AVC test clips directly · Preview</label>
         <div class="controller" role="group" aria-label="Deck controls">
           <div id="local-actions">
-            <button id="encoder-open" type="button" class="key" aria-label="Record" aria-haspopup="dialog" aria-controls="encoder-view" title="Record a copy from either deck to A or B"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg>Rec</button>
+            <button id="encoder-open" type="button" class="key" aria-label="Encode" aria-haspopup="dialog" aria-controls="encoder-view" title="Encode a copy from either deck to A or B"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg>ENC</button>
             <button type="button" id="watch" class="primary key" aria-pressed="false" disabled>Play</button>
             <button id="compare" type="button" class="key" disabled>Analyze</button>
             <button type="button" id="inspect" class="key" hidden>Analyze</button>
@@ -543,11 +543,11 @@
           <p id="gi-prediction" role="status" aria-atomic="true"></p>
           <p id="gi-check">Check the same picture in both copies. If either misses it, leave the result open. Measure quality and file size after encoding. Audio and packaging also affect file size.</p>
           <div class="gi-buttons">
-            <button class="console-key" type="button" id="gi-edit">Review in Record</button>
+            <button class="console-key" type="button" id="gi-edit">Review in Encode</button>
             <button class="console-key" type="button" id="gi-save">Save with tape</button>
           </div>
           <p id="gi-recipe-note" role="status"></p>
-          <small>For a worker queue, choose Review in Record → Export Mac / CLI settings. Use that recipe with the original master.</small>
+          <small>For a worker queue, choose Review in Encode → Export Mac / CLI settings. Use that recipe with the original master.</small>
         </div>
       </section>
         <p id="trial-unavailable" hidden>No preview pair is available for this check.</p>
@@ -1176,7 +1176,7 @@
   <button id="hls-close" type="button" class="key">Cancel</button>
 </dialog>
 <dialog id="encoder-view" aria-labelledby="encoder-title">
-  <div class="vm-actions"><h2 id="encoder-title">Record from A</h2>
+  <div class="vm-actions"><h2 id="encoder-title">Encode from A</h2>
     <button type="button" class="console-key" id="encoder-close">Close</button></div>
   <div id="encoder-editor"></div>
 </dialog>
