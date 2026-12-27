@@ -294,8 +294,19 @@
           </div>
         </div>
         <div id="analysis-range" class="cue" hidden>
-          <label for="span">Analysis length · s</label>
-          <input id="span" type="number" min="0.001" step="0.001" placeholder="To end" inputmode="decimal" autocomplete="off">
+          <label for="span">Analysis length</label>
+          <input id="span" type="text" aria-describedby="span-hint" placeholder="To end" spellcheck="false" autocomplete="off">
+          <input id="span-seconds" type="number" min="0.001" step="0.001" hidden>
+          <div id="span-info" hidden>
+            <select id="span-fps" aria-label="Timecode frame rate" autocomplete="off" hidden>
+              <option value="">Choose fps</option>
+              <option value="23.976">23.976 fps</option><option value="24">24 fps</option>
+              <option value="25">25 fps</option><option value="29.97">29.97 fps</option>
+              <option value="30">30 fps</option><option value="50">50 fps</option>
+              <option value="59.94">59.94 fps</option><option value="60">60 fps</option>
+            </select>
+            <small id="span-hint" role="status">Seconds or HH:MM:SS. Add :FF for frames or ;FF for drop-frame.</small>
+          </div>
           <button type="button" id="full">Full clip</button>
         </div>
         <label id="avc-preview" hidden><input type="checkbox" id="avc-control" autocomplete="off"> Decode trusted AVC test clips directly · Preview</label>

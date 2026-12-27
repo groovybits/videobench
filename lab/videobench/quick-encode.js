@@ -1290,6 +1290,10 @@ function dimensions(w,h) {
     return [w,h].every(n => Number.isInteger(n) && n >= 16 && n <= 1920 && !(n % 2)) && w * h <= 2073600;
 }
 
+function checkRecordingBitrate(kbps) {
+    check(Number.isInteger(kbps) && kbps>=1 && kbps<=20000, 'Choose a whole bitrate from 1 to 20,000 kb/s.');
+}
+
 const avcProfiles=new Map([['baseline',66],['main',77],['high',100]]);
 
 // Keep explicit sizes and profiles. Only Auto size may use a smaller
@@ -1584,11 +1588,32 @@ export async function inspectRecordingInput(file,{deviceTake,transport},signal) 
         ...(clock.trim?{trim:clock.trim}:{})};
 }
 
+// Simple deck copies only. Keep the plan independent of File handles, UI
+// callbacks and device state. checkRecordingEncoder still probes WebCodecs
+// with the selected input before Record can report encoder support.
+export function localRecordRecipe(request) {
+    const keys=['from','to','codec','container','bitrate_kbps','width','height','copyAudio'];
+    check(request && Object.getPrototypeOf(request)===Object.prototype &&
+        Reflect.ownKeys(request).every(key=>keys.includes(key) &&
+            Object.hasOwn(Object.getOwnPropertyDescriptor(request,key),'value')),
+        'Use only local recording settings.');
+    const {from,to,codec,container,bitrate_kbps,width,height,copyAudio}=request;
+    check(['a','b'].includes(from) && ['a','b'].includes(to) && from!==to,
+        'Choose A to B or B to A for a local copy.');
+    check(codec==='h264' && container==='mp4','Choose H.264 in MP4 for a simple local copy.');
+    check(typeof copyAudio==='boolean','Choose whether to keep compatible AAC.');
+    checkRecordingBitrate(bitrate_kbps);
+    check((width===undefined)===(height===undefined),'Set both dimensions or clear both for automatic sizing.');
+    if (width!==undefined) check(dimensions(width,height),
+        'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
+    return Object.freeze({from,to,codec,container,bitrate_kbps,copyAudio,
+        ...(width===undefined?{}:{width,height})});
+}
+
 export async function checkRecordingEncoder(input,variants,signal) {
     const sizes=[];
     for (const {width,height,bitrate_kbps,sourceSize,profile='auto'} of variants) {
-        check(Number.isInteger(bitrate_kbps) && bitrate_kbps>=1 && bitrate_kbps<=20000,
-            'Choose a whole bitrate from 1 to 20,000 kb/s.');
+        checkRecordingBitrate(bitrate_kbps);
         check((width==null)===(height==null),'Set both dimensions or clear both for automatic sizing.');
         const w=width??input.width,h=height??input.height;
         if (!input.rate || !w || !h) return input.source+' · Picture size and H.264 settings checked during recording.';
@@ -1604,7 +1629,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
     onVerified,copyAudio=true,onAudio,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review, rendered=false) {
     signal?.throwIfAborted();
     checkRecordingSource(file,deviceTake,review);
-    check(Number.isInteger(kbps) && kbps >= 1 && kbps <= 20000, 'Choose a whole bitrate from 1 to 20,000 kb/s.');
+    checkRecordingBitrate(kbps);
     check(container==='mp4' || container==='mov','Choose MP4 or QuickTime MOV for browser recording.');
     check(profile==='auto' || avcProfiles.has(profile),'Choose Automatic, Baseline, Main or High for H.264.');
     check(typeof sourceSize==='boolean' && (!sourceSize || (width==null && height==null)),
