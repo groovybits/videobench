@@ -567,7 +567,9 @@ function sync() {
     }
     $('compare').disabled = !(files.a && files.b) || !!task || opening;
     $('show-signals').disabled = $('show-tapes').disabled = locked;
-    $('clear').disabled = locked || !(files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
+    const entries=tapeSet.items().length;
+    $('clear').title=entries?'Clear both decks, the report and the working tape ('+entries+')':'Clear both decks and the current report';
+    $('clear').disabled = locked || !(entries || files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
     // A completed comparison leaves Play as the primary action.
     const compared=!!result?.pairs.length && !task && !opening && available.length===2;
     show('compare', !task && !solo && !compared);
@@ -1822,6 +1824,8 @@ for (const side of sides) {
         key.setAttribute('aria-controls','camera-picker');
         key.onclick=()=>{
             if (task || key.hidden || key.disabled) return;
+            // Reserve a place before asking for camera or screen access.
+            if (!desktop && tapeSet.full()) return status(tapeSet.limit,true);
             player.stop();
             const current=deckId[side];
             const available=()=>!task && !key.hidden && !key.disabled && current===deckId[side];
@@ -1857,6 +1861,8 @@ const savedVideoOnly=record=>record?.archived?.kind==='selected-video';
 // completed copies. Picker ids are never permissions, scores or device paths.
 const tapeSet=(()=>{
     let items=[], serial=0, version=0;
+    const full=()=>items.length>=64;
+    const limit='Tape full (64 entries). Remove an unused entry in TapeDeck or save, then clear both decks.';
     const forSide=side=>{
         if (desktop || fromURL[side]) return null;
         const record=recordings[side],file=record?.file ?? localFiles[side];
@@ -1874,7 +1880,7 @@ const tapeSet=(()=>{
         if (!source) return;
         const known=find(source);
         if (known) return known;
-        if (items.length>=64) return;
+        if (full()) return;
         const t={...source,role,parent,id:++serial};
         items.push(t);
         version++;
@@ -1941,7 +1947,7 @@ const tapeSet=(()=>{
     function keep(side) {
         if (interruptPreview(()=>keep(side))) return;
         if (task || desktop) return;
-        if (items.length>=64) return status('Tape full. Save it or remove an unused entry in TapeDeck.',true);
+        if (full()) return status(limit,true);
         if (fromURL[side]) {
             const remote=files[side];
             if (!directClips.has(remote) || hlsSegments.has(remote)) return;
@@ -1988,7 +1994,7 @@ const tapeSet=(()=>{
             container.append(row);
         }
     }
-    return {paint,commit,room,list,restore,add,forSide,find,items:()=>items};
+    return {paint,commit,room,full,limit,list,restore,add,forSide,find,items:()=>items};
 })();
 
 const extraOptions=$('options-view');
@@ -6648,7 +6654,12 @@ $('jump').addEventListener('click', () => {
     visit(next.pos);
     display('details', $('details').textContent + ' · Adjacent gap ' + next.label);
 });
-$('clear').addEventListener('click', ()=>{pinnedReview=null;clear();});
+$('clear').addEventListener('click', ()=>{
+    if (tapeSet.items().length && !confirm('Clear both decks and all '+tapeSet.items().length+
+        ' working tape entries? Unsaved copies will be lost. Saved tapes and original files stay unchanged.')) return;
+    pinnedReview=null;
+    clear();
+});
 $('download').addEventListener('click', download);
 $('inspect').addEventListener('click', () => run(false,true));
 $('inspect-both').addEventListener('click', () => run(false,true));
@@ -11408,7 +11419,9 @@ function mountTapes() {
             if (!pair) return message('The saved measurement does not match these recordings. The current decks are unchanged.');
             measured=pair.settings;
         }
-        if ((files.a || files.b || result) && !confirm('Replace the current decks and report? Saved tapes will stay in your archive.')) return;
+        if (tapeSet.items().length ?
+            !confirm('Replace the working tape and both decks? Unsaved copies will be lost. Saved tapes stay in your archive.') :
+            (files.a || files.b || result) && !confirm('Replace the current decks and report? Saved tapes will stay in your archive.')) return;
         clear();
         tapeSet.restore(members);
         for (const k of sides) if (restored[k]) {
