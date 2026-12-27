@@ -102,6 +102,10 @@ require('./local-player.cjs')(async(page,file)=>{
         const speaker=file(name+'.m4a');
         writeFileSync(speaker,Buffer.from(data,'base64'));
         const heard=measure(speaker,440);
+        const audio=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','a','-show_entries',
+            'stream_tags=language','-of','json',speaker],{timeout:20000})).streams;
+        assert.equal(audio.length,1);
+        assert.equal(audio[0].tags?.language,'eng');
         await page.locator('#encoder-open:visible').first().click();
         await keep.waitFor();
         assert.equal(await keep.inputValue(),'','ENC inherited the speaker PID');

@@ -11,8 +11,8 @@ function packet(pid,data,cc=0) {
     bytes.set(data,188-data.length);
     return bytes;
 }
-function table(pid,id,program,rows,cc=0) {
-    const section=[id,...word(0xb000+9+rows.length),...word(program),0xc1,0,0,...rows];
+function table(pid,id,program,rows,cc=0,version=0) {
+    const section=[id,...word(0xb000+9+rows.length),...word(program),0xc1|(version<<1),0,0,...rows];
     let crc=-1;
     for (const byte of section) {
         crc^=byte<<24;
@@ -56,6 +56,7 @@ for (const reverse of [false,true]) {
         for (const choice of [{language},{pid},{pid,language:language.toUpperCase()}]) {
             const result=await read(f,choice);
             assert.equal(result.pid,pid);
+            assert.equal(result.language,language);
             assert.deepEqual(result.bytes,Uint8Array.of(0,language==='eng'?11:22,224));
         }
         await refuse(f,{pid,language:language==='eng'?'spa':'eng'});
@@ -69,7 +70,28 @@ for (const reverse of [false,true]) {
 const only=data=>new File([pat,pmt(eng),video,data],'single.ts');
 const mono=only(audio(257,11));
 assert.deepEqual(await tracks(mono),[{pid:257,language:'eng',codec:'AAC'}]);
+assert.equal((await read(mono)).language,'eng');
 assert.deepEqual(await read(mono),await read(mono,{pid:257,language:'eng'}));
+// A program may vanish from a PAT and return on a new PMT PID. Losing
+// the old service object must not turn the new empty list into permission
+// to omit a track. Keep the warning scoped to this recording and program.
+const silentMap=(program,pid,cc,version)=>table(pid,2,program,[0xe1,0,0xf0,0,...stream(256,[],27)],cc,version);
+const remove=table(0,0,1,[0,102,0xf0,1],1,1);
+const restore=table(0,0,1,[0,102,0xf0,1,0,101,0xf0,2],2,2);
+function scan(...packets) {
+    const bytes=Buffer.concat(packets), meter=createPacketMeter(bytes.length);
+    meter.push(bytes);
+    const result=meter.finish();
+    assert.equal(result.crc+result.invalid+result.cc,0);
+    return meter;
+}
+assert.deepEqual(scan(pat,silentMap(101,4096,0,0)).audioTracks(101),[]);
+assert.equal(scan(pat,pmt(eng),silentMap(101,4096,1,1)).audioTracks(101),undefined);
+assert.deepEqual(scan(pat,pmt(eng),remove).audioTracks(101),[]);
+const restored=scan(pat,pmt(eng),remove,silentMap(102,4097,0,0),restore,silentMap(101,4098,0,0));
+assert.equal(restored.audioTracks(101),undefined);
+assert.deepEqual(restored.audioTracks(102),[]);
+console.log('PASS lost audio stays unverified after PAT removal and return. Other silent programs stay available.');
 const surround=audio(257,11);
 surround[180]|=1; // ADTS channel_configuration 6 (5.1), high bit.
 surround[181]=128;
