@@ -6,7 +6,7 @@
 
 ## Choose the right app
 
-The [public web player](https://ensomnia.net/lab/videobench/) is **1.4.1**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. While stability checks continue, **1.4.0 (56)** is available through internal TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-140-56).
+The [public web player](https://ensomnia.net/lab/videobench/) is **1.4.2**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. While stability checks continue, **1.4.0 (56)** is available through internal TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-140-56).
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
@@ -36,7 +36,7 @@ The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape 
 | What happened | What to try |
 | --- | --- |
 | Record dismissed the keyboard | On iPhone or iPad build 51, finish editing the bitrate and dismiss the keyboard first. If the progress bar has not started, tap **Record A → B** or **Replace B**. The hosted player includes the first-tap fix. |
-| REC stops at “Checking frame times” | Keep the original recording. If you imported an edited copy, try the original from Camera. If that also fails, use TestFlight feedback and include the import route, source and destination decks, preset and exact message. No footage is needed. |
+| REC stops at “Checking frame times” | Keep the original. On the web, follow the timing message. For gaps, speed changes or a delay over 250 ms, export a continuous MOV or MP4 and try again. If only AAC fails, turn off **Keep original audio when compatible (AAC)** for a silent copy. TestFlight 1.4.0 (56) still uses the earlier checks. |
 | Recording reached 99% | Wait for the first picture check. When the copy is ready, close **Record** and choose **Play B**. The new copy starts paused. |
 | Scoring stays idle after replacing B | For a new recording on B, check **Analyze on load** and **VMAF after analysis** in Analyzers. Open **Analysis → VMAF** for eligibility details or a manual run. TestFlight 1.4.0 (56) may still need a manual run after replacement. |
 | The recording finished but B did not change | If the player offers **Save MP4**, save the completed file **before closing Record**. Try playing that file separately. The previous B stays in place if the picture check fails. Try a smaller picture size or a shorter clip. |

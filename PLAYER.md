@@ -61,6 +61,8 @@ In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad
 2. Wait for the first picture check. The player stays paused. Choose **Save MP4** to keep a single copy. If a completed copy fails to open, [save it before closing Record](SUPPORT.md#recording-and-playback).
 3. With **Analyze on load** enabled, review the counts of paired and unpaired pictures and choose **View report** when ready. Otherwise choose **Analyze**. Choose **Play B** to watch the result.
 
+The web player can copy a camera recording that starts with a short delay before the first picture. REC checks that the delay is at most 250 ms and that the video runs continuously at normal speed. The copy starts at the first picture, preserving variable frame intervals. Compatible AAC keeps its timing relative to that picture. If REC cannot verify the timing, keep the original and [check the recovery steps](SUPPORT.md#recording-and-playback).
+
 [Recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) depend on the input, device and encoder. For a supported Mac workflow, see [Make a quick copy](desktop/macos/README.md#make-a-quick-copy).
 
 ## Make a broadcast or streaming copy
