@@ -3164,6 +3164,15 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         paint(s);
     };
     update.watch=fn=>{notify=fn;};
+    update.report=side=>{
+        const rows=states.get(side)?.rows;
+        if (!rows) return [];
+        const fields=new Map(rows);
+        const labels=['Format','Video','Profile','Bit depth','Display size','Frame rate','Duration','Size','Audio'];
+        const facts=labels.map(key=>fields.get(key)).filter(Boolean);
+        if (fields.has('Playback copy')) facts.unshift('Playback copy');
+        return facts;
+    };
     update.video=side=>{
         const header=states.get(side)?.header;
         return header?.displayOnly?undefined:header?.verifiedVideo??header?.video;

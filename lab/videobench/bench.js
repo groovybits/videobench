@@ -76,6 +76,7 @@ const files = {a:null, b:null};
 // Retain the readout, not another reference to the original movie.
 const av1Deliveries=new WeakMap();
 const deckFormat=mountTapeFormats(av1Deliveries,side=>{
+    reportInput(side);
     if (side==='a' && desktop && $('encoder-view').open) deliveryEditor?.sync();
 });
 // Only the original in-memory File identities qualify for demo defaults.
@@ -421,6 +422,16 @@ function showSetup(open) {
 }
 setup.addEventListener('click', () => showSetup(setup.getAttribute('aria-expanded') !== 'true'));
 
+// Use only the presentation fields already read for Stream info. Never put
+// filenames, URLs or source identifiers in the printable report.
+function reportInput(side) {
+    const row=$('report-input-'+side), facts=deckFormat.report(side);
+    row.parentElement.hidden=!facts.length;
+    const text=facts.join(' · ');
+    if (row.textContent!==text) row.textContent=text;
+    $('report-inputs').hidden=!$('report-inputs').querySelector('dl > div:not([hidden])');
+}
+
 // Keep the receipt and monitor tied to the same controls that run the analysis.
 // A packet scan does not imply that the deck has a decodable picture.
 function updateGuide(opening, available) {
@@ -436,6 +447,7 @@ function updateGuide(opening, available) {
             localFiles[side] : files[side];
         deckFormat(side,source,recordings[side],recordings[side]?meter.format(side,recordings[side].selection):null,
             same?m:null,same?result.sequences[index]:null);
+        reportInput(side);
         const video=recordings[side]?.video;
         const ready=$('ready-'+side);
         ready.textContent=files[side] ? (video ? $('name-'+side).title : fromURL[side]?'URL loaded':'File loaded') :
@@ -592,7 +604,6 @@ function reset(message, help = '') {
     $('image').setAttribute('aria-label','Swipe between reference on the left and encode on the right');
     $('timeline').setAttribute('aria-label','Matched pair');
     $('timeline').removeAttribute('aria-valuetext');
-    display('report-name','Alignment report');
     for (const side of sides) show('scan-readout-'+side, false);
     show('save-signals',false);
     show('download',true);
@@ -2823,6 +2834,8 @@ function linkOverview(overview,data) {
 function updateOverview() {
     updatePromptPreview();
     const data=readings();
+    display('report-drift',data.timing?'Relative A/V drift estimate · '+data.timing:'');
+    show('report-drift',!!data.timing);
     const text=$('gi-review').hidden?'':reportOverview(data);
     $('gi-overview').hidden=!text;
     const overview=$('gi-facts');
@@ -5435,6 +5448,13 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     const preview = trimmed ? 'Selected excerpts · '+ranges+'. Originals unchanged.' :
         demo ? '' : (ended ? 'Captured range · ' : 'Full clip · ')+ranges+'.';
     const {warning,counts} = captureNotes(result.metadata, skipped, identical);
+    const independent=!pairs.length && !!result.reason;
+    $('results').classList.toggle('independent',independent);
+    display('preview-heading',pairs.length?'Preview coverage':independent?'Independent previews':'Preview coverage · no pairs');
+    display('pair-heading',independent?'Preview size':'Matched pairs');
+    display('coverage-heading-a',independent?'Deck A':'Reference coverage');
+    display('coverage-heading-b',independent?'Deck B':'Encode coverage');
+    $('sampling-note').classList.toggle('attention',!!(warning || ended || seek || result.metadata?.[0]?.disputedPairs));
     display('sampling-note', [sampling, preview, warning, counts].filter(Boolean).join(' '));
     show('sampling-note', !!(sampling || preview || warning || counts));
     const rateText=demo?'':frameRateSummary(result,sides.map(side=>deckFormat.video(side)));
@@ -5451,7 +5471,6 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         display('identity', 'Independent' + (seek ? ' · 10 Hz' : ''));
         display('count',reason ? '—' : '0');
         display('quality','—');
-        display('report-name','Independent previews');
         show('gap-info',false);
         show('jump',false);
         show('download',false);

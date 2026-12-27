@@ -422,8 +422,8 @@
   </div>
   <div class="bay" id="bay-report" role="tabpanel" aria-labelledby="tab-report" tabindex="0">
     <div class="idle receipt">
-      <span class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</span>
-      <strong>Alignment report</strong>
+      <span class="paper-id">Perception Studio &nbsp; / &nbsp; VideoBench</span>
+      <strong>Analysis report</strong>
       <div class="paper-tracks" aria-label="Deck status">
         <span>A <b id="ready-a">Add reference</b></span>
         <span>B <b id="ready-b">Add encode</b></span>
@@ -468,18 +468,31 @@
       <div id="report-quality" hidden></div>
     </section>
     <section id="results" hidden aria-label="Analysis results">
-    <div class="paper-head row"><div><div class="paper-id">Ensomnia Labs &nbsp; / &nbsp; FrameAlign</div><h2 id="report-name">Alignment report</h2></div>
+    <div class="paper-head row"><div><div class="paper-id">Perception Studio &nbsp; / &nbsp; VideoBench</div><h2 id="report-name">Analysis report</h2></div>
       <div class="paper-controls"><button type="button" id="download" disabled>Save CSV ↓</button><button id="save-signals" type="button" hidden>Save signals ↓</button><button type="button" id="print"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8V3h12v5M6 17H2V8h20v9h-4M6 13h12v8H6zM17 11h1"/></svg>Print</button></div>
     </div>
-    <p id="share-report" hidden><button type="button" id="copy-open">Annotated MP4 ↓</button><a title="Save the paired CSV first, then choose it on the sharing page" href="https://ensomnia.net/lab/share/" target="_blank" rel="noopener noreferrer">Chart &amp; post from CSV ↗</a></p>
-    <p id="rate-change" hidden></p>
-    <dl class="summary">
-      <div><dt>Matched pairs</dt><dd id="count"></dd><small id="grid"></small></div>
-      <div><dt>Reference coverage</dt><dd id="coverage-a"></dd><small id="unpaired-a"></small></div>
-      <div><dt>Encode coverage</dt><dd id="coverage-b"></dd><small id="unpaired-b"></small></div>
+    <section id="report-inputs" aria-labelledby="input-heading" hidden>
+      <h3 id="input-heading" class="report-heading">Source details</h3>
+      <dl>
+        <div hidden><dt>A</dt><dd id="report-input-a"></dd></div>
+        <div hidden><dt>B</dt><dd id="report-input-b"></dd></div>
+      </dl>
+    </section>
+    <h3 class="report-heading" id="preview-heading">Preview coverage</h3>
+    <dl class="summary" aria-labelledby="preview-heading">
+      <div><dt id="pair-heading">Matched pairs</dt><dd id="count"></dd><small id="grid"></small></div>
+      <div><dt id="coverage-heading-a">Reference coverage</dt><dd id="coverage-a"></dd><small id="unpaired-a"></small></div>
+      <div><dt id="coverage-heading-b">Encode coverage</dt><dd id="coverage-b"></dd><small id="unpaired-b"></small></div>
       <div><dt>Preview PSNR</dt><dd id="quality"></dd><small>Pooled RGB · matched only</small></div>
     </dl>
+    <div class="sample-map">
+      <div class="strip"><span>A</span><canvas id="strip-a" width="960" height="22" aria-label="Reference match map"></canvas></div>
+      <div class="strip"><span>B</span><canvas id="strip-b" width="960" height="22" aria-label="Encode match map"></canvas></div>
+      <div class="row legend"><div><span>Paired</span><span>Unpaired</span><span>Selected</span></div><button type="button" id="jump" hidden>Next gap →</button></div>
+    </div>
+    <p id="details"></p>
     <section id="file-quality" aria-label="Full-file picture quality" hidden>
+      <h3 class="report-heading">Full-file quality · VMAF</h3>
       <div class="file-head">
         <label>Lead score
           <select id="quality-model" autocomplete="off" aria-describedby="quality-explanation">
@@ -502,16 +515,16 @@
         <dl id="quality-metrics"></dl>
       </details>
     </section>
-    <div class="sample-map">
-      <div class="strip"><span>A</span><canvas id="strip-a" width="960" height="22" aria-label="Reference match map"></canvas></div>
-      <div class="strip"><span>B</span><canvas id="strip-b" width="960" height="22" aria-label="Encode match map"></canvas></div>
-      <div class="row legend"><div><span>Paired</span><span>Unpaired</span><span>Selected</span></div><button type="button" id="jump" hidden>Next gap →</button></div>
-    </div>
-    <p id="sampling-note" hidden></p>
-    <p id="details"></p>
+    <section id="report-timing" aria-labelledby="timing-heading">
+      <h3 class="report-heading" id="timing-heading">Timing &amp; capture</h3>
+      <p id="rate-change" hidden></p>
+      <p id="report-drift" hidden></p>
+      <p id="sampling-note" hidden></p>
+    </section>
     <details id="gap-info"><summary id="gap-label">Unpaired samples</summary><p>A gap means a preview picture has no verified match. The original may still contain it. Check the capture note and compare a shorter section before reporting frame loss. Hiding gaps affects playback only. Original sample numbers, scores and exports stay the same.</p><ol id="gaps"></ol></details>
     <details id="activity-info"><summary>Perceptual activity</summary><p id="activity-summary"></p></details>
-    <p class="paper-foot">VideoBench &nbsp;·&nbsp; Browser samples &nbsp;·&nbsp; Preview resolution</p>
+    <p id="share-report" hidden><button type="button" id="copy-open">Annotated MP4 ↓</button><a title="Save the paired CSV first, then choose it on the sharing page" href="https://ensomnia.net/lab/share/" target="_blank" rel="noopener noreferrer">Chart &amp; post from CSV ↗</a></p>
+    <p class="paper-foot">Perception Studio &nbsp;·&nbsp; VideoBench</p>
   </section>
     <div class="picture-checks">
       <section id="gi-gap" aria-label="Visual gap review" hidden>
