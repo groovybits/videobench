@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+import AVFoundation
 import CoreGraphics
 import CoreMedia
 import CoreVideo
 import Foundation
 
-// Optional input is a generated, short, 48 kHz mono AAC and BT.709 movie.
+// Optional input is a generated, short, 44.1 or 48 kHz mono or stereo AAC and BT.709 movie.
 @main @MainActor enum RecordTransferTests {
     static func checkCameraRotations() throws {
         func buffer(_ width: Int, _ height: Int) -> CVPixelBuffer {
@@ -67,9 +68,9 @@ import Foundation
     }
 
     static func checkPictureTimes() throws {
-        func reject(_ rate: Float, _ end: CMTime, audio: Int = 0) throws {
+        func reject(_ rate: Float, _ end: CMTime, audio: Int = 0, sampleRate: CMTimeScale = 48_000) throws {
             do {
-                _ = try CameraTimeline.continuous(rate: rate, end: end, audioCount: audio)
+                _ = try CameraTimeline.continuous(rate: rate, end: end, audioCount: audio, sampleRate: sampleRate)
                 fatalError("Accepted unsupported picture timing")
             } catch is AppleMovie.Failure {}
         }
@@ -101,6 +102,10 @@ import Foundation
             let floor = CMTimeConvertScale(end + step, timescale: 48_000, method: .roundTowardZero)
             let short = try CameraTimeline.continuous(rate: rate, end: end + step, audioCount: Int(floor.value))
             precondition(short.audioCount == floor.value && short.starts == silent.starts)
+            let cd = try CameraTimeline.continuous(rate: rate, end: end, audioCount: 44_144, sampleRate: 44_100)
+            precondition(cd.movieScale % scale == 0 && cd.movieScale % cd.sampleRate == 0)
+            precondition(cd.sampleRate == 44_100 && cd.audioCount == 44_144 && cd.end == end)
+            try reject(rate, end, audio: 44_145, sampleRate: 44_100)
             try reject(rate, end, audio: 36_047)
             try reject(rate, end, audio: 48_049)
             try reject(rate, end + CMTime(value: 1, timescale: scale))
@@ -108,6 +113,11 @@ import Foundation
             try reject(rate.nextUp.nextUp, end)
             try reject(rate, CMTime(value: 3601 * 1001, timescale: scale))
         }
+        let one = CMTime(value: 1, timescale: 1)
+        let limit = try CameraTimeline.continuous(rate: 30, end: one, audioCount: 33_075, sampleRate: 44_100)
+        precondition(limit.audioCount == 33_075)
+        try reject(30, one, audio: 33_074, sampleRate: 44_100)
+        try reject(30, one, audio: 32_000, sampleRate: 32_000)
         print("PASS whole and fractional movie clocks, exact holds, partial frames and audio limits")
     }
 
@@ -195,6 +205,13 @@ import Foundation
         guard CommandLine.arguments.count == 2 else { return }
         let source = URL(fileURLWithPath: CommandLine.arguments[1])
         let media = try Data(contentsOf: source)
+        let asset = AVURLAsset(url: source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let track = try await asset.loadTracks(withMediaType: .audio).first,
+              let format = try await track.load(.formatDescriptions).first,
+              let spec = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee else {
+            fatalError("Expected a generated AAC fixture")
+        }
+        let duration = try await track.load(.timeRange).duration
         for cancel in [true, false] {
             let job = try await begin(media.count)
             for offset in stride(from: 0, to: media.count, by: n) {
@@ -204,6 +221,14 @@ import Foundation
             let result = Task { @MainActor in
                 let response = try await transfer.receive(["op": "encode", "id": job]) as! [String: Any]
                 precondition(response["hasAudio"] as? Bool == true)
+                let rate = response["audioSampleRate"] as! Int
+                let samples = response["samples"] as! Int
+                let end = response["audioEndUs"] as! Int64
+                precondition([44_100, 48_000].contains(rate) && Double(rate) == spec.mSampleRate)
+                precondition(response["audioChannels"] as? Int == Int(spec.mChannelsPerFrame))
+                precondition(CMTime(value: Int64(samples), timescale: CMTimeScale(rate)) == duration)
+                precondition(abs(Double(end) - Double(samples) * 1_000_000 / Double(rate)) <= 1)
+                print("PASS source audio receipt", rate, "Hz", spec.mChannelsPerFrame, "channels", samples, "samples", end, "µs")
                 return response["bytes"] as! Int
             }
             await Task.yield()

@@ -172,7 +172,7 @@ final class RecordTransfer {
                 arm(45)
                 return ["bytes": receipt.bytes, "width": receipt.width, "height": receipt.height,
                         "frames": receipt.frames, "samples": receipt.samples, "hasAudio": receipt.hasAudio,
-                        "audioChannels": receipt.audioChannels,
+                        "audioChannels": receipt.audioChannels, "audioSampleRate": receipt.audioSampleRate,
                         "videoKbps": receipt.videoKbps, "firstVideoUs": receipt.firstVideoUs,
                         "videoEndUs": receipt.videoEndUs, "audioEndUs": receipt.audioEndUs] as [String: Any]
             case "read" where data.count == 3 && movie.outputSize > 0:

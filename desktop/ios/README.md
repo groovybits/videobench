@@ -18,11 +18,13 @@ Start with **Test Signals → Quick test card**. Then choose a recording from Fi
 
 ## Try the optional encoder in a development build
 
-In TestFlight 1.8.3 (61), the Apple encoder is optional. The default remains **Browser · H.264 MP4**. If the local encoder is available, choose **REC → From → To → Encoder** and select an **On device** H.264 or HEVC output in MP4 or MOV. Choose a bitrate, check the audio choice, then record. If an eligible browser recording fails, **Try the on-device H.264 encoder** selects that option for the next attempt.
+The default remains **Browser · H.264 MP4**. If the local encoder is available, choose **ENC → From → To → Encoder** (**REC** in TestFlight 1.8.3) and select an **On device** H.264 or HEVC output in MP4 or MOV. Choose a bitrate, check the audio choice, then record. If an eligible browser recording fails, **Try the on-device H.264 encoder** selects that option for the next attempt.
+
+**TestFlight 1.8.3 (61)** requires 48 kHz to keep audio with the Apple encoder. **This development source** also accepts 44.1 kHz. It re-encodes one mono or stereo AAC track at its original sample rate and keeps its length. The track must start at zero and run continuously to the last picture or end up to 250 ms earlier. Choose video only to omit the audio.
 
 Start with a short, progressive 8-bit BT.709 SDR H.264 or HEVC file up to HD. The encoder accepts upright video, 180° rotation and 90° turns in either direction. It rotates the pixels so the copy displays upright without a rotation tag. Mirroring, scaling and nonstandard offsets are unsupported.
 
-This path supports continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. Fractional rates require complete pictures at the exact 1001-based interval. The encoder accepts square pixels, including an explicit 1:1 tag. Continuous audio can end with the picture or up to 250 ms earlier. The copy keeps the original audio length. The input limits are 120 seconds, 3,600 pictures and 256 MiB. The copy can use up to 64 MiB. Keep one 48 kHz mono or stereo AAC track by re-encoding it, or choose video only. Extra tracks are unsupported. The new file can omit descriptive tags such as title and language. Keep the original for those fields. Use Browser for custom dimensions or two copies.
+This path supports continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. Fractional rates require complete pictures at the exact 1001-based interval. The encoder accepts square pixels, including an explicit 1:1 tag. The input limits are 120 seconds, 3,600 pictures and 256 MiB. The copy can use up to 64 MiB. Extra tracks are unsupported. The new file can omit descriptive tags such as title and language. Keep the original for those fields. Use Browser for custom dimensions or two copies.
 
 With generated clips, try both deck directions. Check the orientation, picture times, channel order and exported size. Cancel once and verify that both tapes are unchanged. Checks on a Mac do not establish which profiles a physical phone will accept.
 

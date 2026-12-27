@@ -9008,13 +9008,17 @@ async function recordOnApple(bridge,source,settings,signal,show,target) {
         finally { finished=true; clearTimeout(timer); }
         signal.throwIfAborted();
         const {bytes,frames,samples,width,height,firstVideoUs,videoEndUs,audioEndUs,hasAudio,audioChannels,videoKbps}=receipt || {};
+        // Older Apple bridges only produced 48 kHz audio and omitted the rate.
+        const {audioSampleRate=hasAudio?48000:0}=receipt || {};
         if (![bytes,frames,samples,width,height,firstVideoUs,videoEndUs,audioEndUs,videoKbps].every(Number.isSafeInteger) ||
             bytes<12 || bytes>64*1024*1024 || frames<1 || frames>3600 || videoKbps<1 ||
             width%2 || height%2 || Math.min(width,height)<16 || Math.min(width,height)>1080 || Math.max(width,height)>1920 ||
             firstVideoUs<0 || videoEndUs<=firstVideoUs || videoEndUs>120e6 ||
             typeof hasAudio!=='boolean' || (hasAudio ?
-                !keepAudio || ![1,2].includes(audioChannels) || samples<1 || samples>120*48000 || Math.abs(audioEndUs-samples/48000*1e6)>1 :
-                samples!==0 || audioChannels!==0 || audioEndUs!==0)) throw fail();
+                !keepAudio || ![1,2].includes(audioChannels) || ![44100,48000].includes(audioSampleRate) ||
+                samples<1 || samples>120*audioSampleRate || Math.abs(audioEndUs-samples/audioSampleRate*1e6)>1 ||
+                audioEndUs<=firstVideoUs || audioEndUs>videoEndUs || videoEndUs-audioEndUs>250000 :
+                samples!==0 || audioChannels!==0 || audioEndUs!==0 || audioSampleRate!==0)) throw fail();
         for (let offset=0;offset<bytes;offset+=chunk) {
             signal.throwIfAborted();
             const text=await request({op:'read',id,offset});
@@ -9029,7 +9033,7 @@ async function recordOnApple(bridge,source,settings,signal,show,target) {
         const name='VideoBench-'+width+'x'+height+'-'+bitrateKbps+'k.'+container;
         const file=new File(parts,name,{type:container==='mov'?'video/quicktime':'video/mp4'});
         if (file.size!==bytes) throw fail();
-        return {file,receipt};
+        return {file,receipt:{...receipt,audioSampleRate}};
     } finally {
         signal.removeEventListener('abort',close);
         await close();
@@ -9642,7 +9646,7 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     const appleLimits='One local H.264 or HEVC movie · progressive 8-bit BT.709 SDR · up to HD, 120 s, 3,600 frames and 256 MiB. '+
         'Square pixels · 0°, 90°, 180° or 270°. Continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. '+
-        '48 kHz mono or stereo AAC can end up to 250 ms before video. Extra tracks are unsupported. The copy may omit title, language and other tags. Keep your original. Each copy can use up to 64 MiB.';
+        '44.1 or 48 kHz mono or stereo AAC can end up to 250 ms before video. Extra tracks are unsupported. The copy may omit title, language and other tags. Keep your original. Each copy can use up to 64 MiB.';
     // Offer a local retry without transferring a byte or changing the codec
     // behind the user's back. Single-copy browser presets map exactly.
     function offerDeviceEncoder() {
@@ -10245,7 +10249,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 outputs=[await openCopy(file,signal,m,message=>meter.show('loading',message),
                     ()=>currentRun() && unchanged())];
                 if (!currentRun()) return;
-                const audio=m.hasAudio?(m.audioChannels===2?'Stereo':'Mono')+' AAC · 48 kHz':keepAAC?'No source audio':'Video only';
+                const audio=m.hasAudio?(m.audioChannels===2?'Stereo':'Mono')+' AAC · '+(m.audioSampleRate/1000)+' kHz':keepAAC?'No source audio':'Video only';
                 sound.push({status:'checked',message:audio+'.'});
                 checks.push(outputCheck([
                     {option:'Video',requested:appleCodec(apple),resolved:'On device',
