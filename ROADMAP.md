@@ -13,7 +13,15 @@
 
 The signed and notarized standalone Mac 1.8.0 app is undergoing stability checks. The public disk image stays at 1.1.0 until those checks pass and the new download is published.
 
-### 1.8.x · Planned fixes
+### First priority · Offline encoding across devices
+
+Use **Record** on either deck and show what this device can encode, play or save before starting. The first target is local H.264 and HEVC in MP4 and MOV. Then expand the tested combinations for WebM, broadcast MPEG-TS, HLS, ProRes and MXF. Keep the original master available when playback needs a preview. Sending media to a paired computer or container will require explicit approval.
+
+Check picture timing, color, audio tracks, captions and metadata for each supported output. Warn before a setting would discard or convert a track. Cancel a job and verify both tapes are intact. Publish results separately for each platform, including unsupported combinations.
+
+Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
+
+### In parallel · 1.8.x usability fixes
 
 - **Analysis length.** Enter decimal seconds or broadcast timecode (`HH:MM:SS:FF`). Show the frame rate and flag invalid frame numbers and skipped drop-frame labels.
 - **Questions in the iPhone browser.** When no browser writer is available and no model has been chosen, open **LLM AI** with the **Measurements** question box in view. Keep **Writing Tools** available for selected text and preserve existing drafts and model choices.
@@ -75,6 +83,7 @@ These are acceptance targets. A release is available when its downloads and plat
 | 1.6.0 | Check measured and missing readings. Changing the two video rates updates a prediction. Preparing or canceling images sends no report or media. |
 | 1.7.0 | Select three times across expanded charts. The cursor stays within one sample interval. Check rates per stream. An injected high interval, quiet period and return each appear once with a time. |
 | 1.8.0 | Inspect all three renditions of a sample HLS export and resume an interrupted job without duplicate files. |
+| Next | Export without a network connection. Verify video, audio and metadata in the output and report any omissions. Enter a timecode, reopen a saved range and ask a question in a phone browser. |
 | 1.9.0 | Reopen a review with and without included media. Confirm that expired and revoked links deny access. |
 | 2.0.0 | Repeat capture, encoding, playback, report and restore checks twice, including a cold launch. Fix reproducible release blockers on each affected platform before publishing. Document unresolved issues. |
 
