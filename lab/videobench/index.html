@@ -37,9 +37,9 @@
 <link rel="stylesheet" href="./bench.css?v=studio181">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=studio184">
+<link rel="stylesheet" href="./console.css?v=studio185">
 <link rel="stylesheet" href="./cadence.css?v=studio079">
-<script type="module" src="./bench.js?v=studio184"></script>
+<script type="module" src="./bench.js?v=studio185"></script>
 </head>
 <body data-playback-limit-seconds="0" data-player-build="1.8.4">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -1467,7 +1467,7 @@
         <optgroup label="MPEG-TS">
           <option value="spts">SPTS · One program</option>
           <option value="mpts">MPTS · Two programs</option>
-          <option value="captions">Captions 500 ms late</option>
+          <option value="captions">Closed captions &amp; teletext</option>
         </optgroup>
       </select>
       <button type="button" id="demo-run" class="console-key">Run reel</button>
@@ -1482,7 +1482,11 @@
         <button type="button" id="demo-mpts" hidden>Load MPTS in A</button>
         <button type="button" id="save-spts" hidden>Save .ts</button>
         <button type="button" id="save-mpts" hidden>Save .ts</button>
-        <button type="button" id="demo-teletext" hidden>Teletext · Pages 888 &amp; 889</button>
+        <button type="button" id="demo-ts-b" hidden>Load in B</button>
+        <button type="button" id="demo-clean-pages" hidden>Clean A + B · Captions and pages</button>
+        <button type="button" id="demo-caption-mpts" hidden>MPTS · Missing pages on B</button>
+        <button type="button" id="save-caption-mpts" hidden>Save caption MPTS .ts</button>
+        <button type="button" id="demo-teletext" hidden>Teletext · Interrupted pages</button>
         <button type="button" id="demo-damaged" hidden>Damaged 708 · Captions and packets only</button>
       </div>
       <details id="feed-test" hidden>

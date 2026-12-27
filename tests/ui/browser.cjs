@@ -24,7 +24,7 @@ const files = [
   'demo-lineart-master.js', 'demo-lineart.js', 'demo-shadows-master.js',
   'demo-shadows.js', 'demo-crawl-master.js', 'demo-crawl.js',
   'signal-lineart.webp', 'signal-shadows.webp', 'signal-crawl.webp',
-  'demo.js', 'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js', 'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp', 'caption-core.wasm', 'caption-reader.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'tape-text.js', 'demo-teletext.js', 'lab-card.webp', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
+  'demo.js', 'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js', 'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp', 'caption-core.wasm', 'caption-reader.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'tape-text.js', 'demo-teletext.js', 'demo-caption-mpts.js', 'lab-card.webp', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
   'engine/decoder.wasm', 'engine/DECODER-NOTICE.txt', 'engine/decoder-source.zip', 'engine/framealign.wasm',
   'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
   'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
@@ -84,6 +84,7 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
+          .replace(/^((?:bench|transport|tape-text)\.js|console\.css)\?v=studio185$/, '$1')
           .replace(/^((?:bench|tools|scopes|quick-encode|console)\.js|console\.css)\?v=studio184$/, '$1')
           .replace(/^((?:bench|tools|result-store)\.js|console\.css)\?v=studio183$/, '$1')
           .replace(/^((?:bench|tools|console|audio-meter)\.js|console\.css)\?v=studio182$/, '$1')

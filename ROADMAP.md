@@ -23,6 +23,9 @@ Review the rights to the apps, artwork and guides alongside codec and distributi
 
 ### 1.8.5 · In development
 
+- Show A and B captions together in the report and over the picture. Add a clean control, a downloadable two-program caption multiplex with missing teletext on B, and a choice of destination deck for SPTS and MPTS.
+- Provide a [ten-file broadcast test pack](tests/ui/export-broadcast-signals.mjs) with captions, teletext, multi-track AAC, null packets and interlaced MPEG-2.
+- Expand generated broadcast examples next with language selection, service switches and caption loss across a program break. Include expected results and distinguish intentional failures from reader errors.
 - Queue VMAF by default for selected local transport programs on A and B. Keep the session switch and show progress across panels. Exclude live feeds and converted previews.
 - Watch the AI activity lamp and segmented meter above the analysis tabs. A second meter in **LLM AI** follows the same request. Check automatic summaries, manual questions, cancellation, errors and reduced motion before release.
 - Show the number of audio tracks and detected formats in **Report**. Keep the full list in **Stream info**.

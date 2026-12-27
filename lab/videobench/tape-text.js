@@ -47,6 +47,45 @@ function draw(canvas,track,cue,overlay) {
     }
 }
 
+// Monitor only. Reflow the two services into labeled bands so identically
+// positioned cues cannot cover each other. The page views retain full layout.
+function drawBoth(canvas,messages) {
+    const ctx=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
+    canvas.hidden=false;
+    ctx.clearRect(0,0,w,h);
+    ctx.save();
+    ctx.font='bold 42px system-ui, sans-serif';
+    ctx.textBaseline='middle';
+    const width=w-116;
+    function wrap(text) {
+        const lines=[];
+        let line='';
+        for (const c of text.trim().replace(/\s+/g,' ')) {
+            if (ctx.measureText(line+c).width>width) {
+                if (lines.length) return [...lines,line.trimEnd()+'…'];
+                const split=line.lastIndexOf(' ')+1 || line.length;
+                lines.push(line.slice(0,split).trimEnd());
+                line=line.slice(split);
+            }
+            line+=c;
+        }
+        return [...lines,line.trimStart()];
+    }
+    const bands=messages.map(wrap);
+    let y=h-22-bands.reduce((height,lines)=>height+lines.length*50+16,0);
+    bands.forEach((lines,i)=>{
+        const height=lines.length*50+10;
+        ctx.fillStyle='#03080eed';
+        ctx.fillRect(16,y,w-32,height);
+        ctx.fillStyle=i?'#ffbe93':'#9cebd6';
+        ctx.fillText(i?'B':'A',30,y+height/2);
+        ctx.fillStyle='#fff';
+        lines.forEach((line,n)=>ctx.fillText(line,82,y+30+n*50,width));
+        y+=height+6;
+    });
+    ctx.restore();
+}
+
 // Compare only unique visible phrases. A repeated line or a damaged screen
 // is not a timing anchor. A clear is measurable only at an actual clear.
 export function compareChanges(a,b) {
@@ -152,6 +191,9 @@ export function compareServices(a,b) {
 export function mountTapeText({native,seek,selectProgram,stop,onTracksChanged}) {
     const root=document.getElementById('tape-text'),jobs={},times=[null,null];
     const show=el('show'), screen=el('overlay');
+    // A sample can open its text panel at a known cue. While the two readers
+    // start independently the monitor resets, without an actual picture yet.
+    const initial=[null,null];
     let rows=[], readings=new Map(), pos=-1, page=0, painted=null, manual=false, linkedPicture=false;
     const service=k=>el('service-'+k);
     const program=k=>el('program-'+k);
@@ -224,10 +266,20 @@ export function mountTapeText({native,seek,selectProgram,stop,onTracksChanged}) 
             const match=active.map(cue=>cue?rowsByCue.get(cue):-1);
             pos=Math.max(...match);
         }
-        const k=show.value, overlay=k && linkedPicture?active[sides.indexOf(k)]:null;
-        if (painted!==overlay) {
-            draw(screen,track(k),overlay,true);
-            painted=overlay;
+        const k=show.value;
+        if (k==='both' && linkedPicture) {
+            const messages=active.map((cue,i)=>cue?.issue || cue?.text || (cue?'Clear':
+                times[i]==null?'No picture':times[i]>jobs[sides[i]].end?'End of tape':'Waiting for first cue'));
+            if (!Array.isArray(painted) || messages.some((text,i)=>text!==painted[i])) {
+                drawBoth(screen,messages);
+                painted=messages;
+            }
+        } else {
+            const overlay=k && linkedPicture?active[sides.indexOf(k)]:null;
+            if (painted!==overlay) {
+                draw(screen,track(k),overlay,true);
+                painted=overlay;
+            }
         }
         if (!root.open || (rendered===pos && sides.every((k,i)=>
             !track(k) || (jobs[k].shown===active[i] && jobs[k].hasClock===(times[i]!=null))))) return;
@@ -261,6 +313,7 @@ export function mountTapeText({native,seek,selectProgram,stop,onTracksChanged}) 
         const entry=rows[index];
         if (!entry) return;
         stop();
+        initial.fill(null);
         const {pts,k}=entry;
         const linked=jobs[k].linked && pts>=0 && seek(sides.indexOf(k),Math.round(pts*100/9));
         linkedPicture=linked;
@@ -331,6 +384,7 @@ export function mountTapeText({native,seek,selectProgram,stop,onTracksChanged}) 
             if (job.linked && t.cues.length) show.add(new Option('Tape '+k.toUpperCase(),k));
             for (const cue of t.cues) rows.push({pts:cue.pts,cue,k});
         }
+        if (show.length===3) show.add(new Option('A + B','both'));
         if ([...show.options].some(o=>o.value===selected)) show.value=selected;
         show.disabled=show.length<2;
         el('count').textContent=totals.join(' · ');
@@ -412,7 +466,7 @@ export function mountTapeText({native,seek,selectProgram,stop,onTracksChanged}) 
                     for (const t of tracks) service(k).add(new Option(t.kind==='teletext'?
                         'Page '+t.page+' · '+t.language+' · PID '+t.pid:t.label,t.id));
                     service(k).hidden=false;
-                    const preferred=tracks.find(t=>job.demo && t.page===888)||tracks.find(t=>t.cues.length);
+                    const preferred=tracks.find(t=>job.demo && (job.preferCC?t.id==='CC1':t.page===888))||tracks.find(t=>t.cues.length);
                     if (preferred) service(k).value=preferred.id;
                     if (job.demo) root.open=true;
                 } else {
@@ -424,7 +478,11 @@ export function mountTapeText({native,seek,selectProgram,stop,onTracksChanged}) 
             worker.postMessage({file,head,size,track:{...choice,skip,shift}});
         } catch {done('Could not start the local text reader.');}
     }
-    function load(k,source,{follow=false,demo=false}={}) {
+    function load(k,source,{follow=false,demo=false,initialTicks,preferCC=false}={}) {
+        const i=sides.indexOf(k);
+        const start=source && Number.isSafeInteger(initialTicks)?initialTicks:null;
+        if (initial[i]!=null || start!=null) times[i]=start;
+        initial[i]=start;
         jobs[k]?.worker?.terminate();
         delete jobs[k];
         el('deck-'+k).hidden=!source;
@@ -445,7 +503,7 @@ export function mountTapeText({native,seek,selectProgram,stop,onTracksChanged}) 
             return rebuild(k);
         }
         const {choices}=source;
-        jobs[k]={source,demo};
+        jobs[k]={source,demo,preferCC};
         const picker=program(k);
         picker.replaceChildren();
         if (choices.length!==1) picker.add(new Option(choices.length?'Choose program…':'No program found',''));
@@ -466,10 +524,11 @@ export function mountTapeText({native,seek,selectProgram,stop,onTracksChanged}) 
         scan(k,job.source.choices.find(c=>c.program+':'+c.pid===value),skip,linked);
     }
     function trackClock(a,b) {
-        times[0]=pictureTicks(a);
-        times[1]=pictureTicks(b);
-        manual=false;
         linkedPicture=a!=null || b!=null;
+        if (linkedPicture) initial.fill(null);
+        times[0]=pictureTicks(a)??initial[0];
+        times[1]=pictureTicks(b)??initial[1];
+        manual=false;
         if (rows.length) {
             const label=linkedPicture?'Following the picture monitor':'Text review only';
             if (el('link').textContent!==label) el('link').textContent=label;

@@ -10,10 +10,10 @@ import { transport, deckSignals, openCamera, paintPreview, counter, playbackFram
 import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js?v=studio181';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio110';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio184';
-import { mountTapeText } from './tape-text.js?v=studio0711';
+import { mountTapeText } from './tape-text.js?v=studio185';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio183';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio110';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio185';
 import { mountVmaf } from './quality.js?v=studio110deck';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
@@ -3608,7 +3608,10 @@ function reportTransport(side,d) {
     renderMuxLine(side,d,replaced);
     const r=recordings[side], source=d?.packets?meter.textSource(side):null;
     const follow=!!(source && !desktop && !r?.reviewOnly && d.videos.length);
-    tapeText.load(side,source,{follow,demo:pageDemos.has(r?.file)});
+    const demo=pageDemos.get(r?.file);
+    tapeText.load(side,source,{follow,demo:!!demo,initialTicks:demo?.initialTicks,preferCC:!!demo?.programs});
+    if (desktop && source && demo?.programs)
+        tapeText.select(side,demo.programs[side],0,false);
     if (follow && r?.options && r.selection)
         tapeText.select(side,r.selection.program+':'+r.selection.pid,r.video?.transportTrim?.skippedPackets);
     if (d?.packets) programOptions(side,d);
@@ -3808,7 +3811,7 @@ async function afterMeasurement(data,inspect,previous=null) {
         }
     }
 }
-const pageDemos=new WeakSet();
+const pageDemos=new WeakMap();
 const tapeText=mountTapeText({
     native:desktop,stop:()=>player.stop(),
     onTracksChanged:k=>{
@@ -4096,7 +4099,14 @@ for (const side of sides) {
 }
 $('ts-inspect').onclick=()=>$('ts-open').click();
 $('bay-ts').addEventListener('benchactive',showTransportSummary);
-$('ts-view').addEventListener('close',()=>{showTransportSummary();sync();});
+$('ts-view').addEventListener('close',()=>{
+    showTransportSummary();
+    sync();
+    // If the verified sample opened its report before both packet scans
+    // finished, the automatic score was deferred behind this dialog.
+    if (sides.every(s=>pageDemos.get(recordings[s]?.file)?.flash) && !result && !vmaf.busy())
+        queueScannedPair();
+});
 $('vmaf-view').addEventListener('close',()=>{
     sync();
     if (previewDeferred) previewOnLoad();
@@ -6720,6 +6730,10 @@ function demoHint() {
         '10 s · 720p master · 24 fps · H.264 + AAC · '+reel.size+' MP4 pair');
     show('demo-encodes',movie);
     show('demo-run',!ts);
+    display('demo-run',captions?'A + B · 500 ms delay':'Run reel');
+    if (ts) display('demo-ts-b','Load '+kind.toUpperCase()+' in B');
+    show('demo-ts-b',ts);
+    for (const id of ['demo-clean-pages','demo-caption-mpts','save-caption-mpts']) show(id,captions);
     show('ts-choices',ts || captions);
     show('demo-damaged',captions);
     show('demo-teletext',captions);
@@ -6730,8 +6744,8 @@ function demoHint() {
         show('save-'+k,kind===k);
     }
     display('broadcast-status','');
-    display('demo-hint',captions ? '840 kB · 8 s · 640×360 · 30 fps · H.264 + AAC. Compare CC1 and 708 S1 against three flashes and tones. '+
-        (desktop?'Caption and packet review only.':'Close the report to analyze both recordings.') :
+    display('demo-hint',captions ? 'Compare A and B on CC1 and 708 S1. In the delay test B starts half a second later. '+
+        (desktop?'Caption and packet review only.':'Choose On picture → A + B in MPEG-TS → Captions to follow both during playback.') :
         ts ? (kind==='spts'?'425 kB':'800 kB')+' · 5 s · 640×360 · 24 fps · H.264 + AAC. '+
         (kind==='spts'?'Program 101 loads automatically.':'Choose program 101 or 202 after loading.') :
         reel.hint+(movie?(reel.silent?' VMAF runs':' Audio and VMAF run')+' unless switched off.':''));
@@ -10564,7 +10578,9 @@ function mountTapes() {
         }
     });
 
-    async function captionReel(damaged,teletext=false) {
+    async function captionReel(kind) {
+        const damaged=kind==='damaged', clean=kind==='clean', multiplex=kind==='multiplex';
+        const pages=clean || kind==='interrupted';
         const external=sides.some(k=>{
             const file=recordings[k]?.file || localFiles[k] || files[k];
             return file && !broadcastReels.has(file) && !reelFiles.has(file);
@@ -10575,32 +10591,42 @@ function mountTapes() {
         display('broadcast-status','Checking both caption recordings…');
         let pair, openReport;
         try {
-            const sample=teletext ? await import('./demo-teletext.js?v=studio076') :
-                damaged ? await import('./demo-damaged.js?v=studio076') : await import('./demo-flash.js?v=studio076');
-            const data=teletext?{decks:sample.sizes.map(bytes=>({bytes}))}:parseTransport(sample.report);
-            // Undo build-caption-reels.py's paired blocks without remuxing.
-            // Both complete original files must pass the normal digest check.
-            const bytes=Uint8Array.from(atob(sample.default),c=>c.charCodeAt(0));
-            const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-            const raw=await new Response(stream).arrayBuffer();
-            pair=data.decks.map((deck,i)=>{
-                const blocks=[];
-                for (let start=i*8192;start<raw.byteLength;start+=16384)
-                    blocks.push(raw.slice(start,start+8192));
-                return new File([new Blob(blocks).slice(0,deck.bytes)],sample.names[i],{type:'video/mp2t',lastModified:0});
-            });
-            if (teletext) {
-                for (const [i,file] of pair.entries()) {
-                    const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
-                    if (Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==sample.sha256[i]) throw Error();
-                    pageDemos.add(file);
+            if (multiplex) {
+                const file=await captionMuxFile();
+                pair=[file,file];
+            } else {
+                const sample=pages ? await import('./demo-teletext.js?v=studio076') :
+                    damaged ? await import('./demo-damaged.js?v=studio076') : await import('./demo-flash.js?v=studio076');
+                const data=pages?{decks:sample.sizes.map(bytes=>({bytes}))}:parseTransport(sample.report);
+                // Undo build-caption-reels.py's paired blocks without remuxing.
+                // Both complete original files must pass the normal digest check.
+                const bytes=Uint8Array.from(atob(sample.default),c=>c.charCodeAt(0));
+                const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+                const raw=await new Response(stream).arrayBuffer();
+                pair=data.decks.map((deck,i)=>{
+                    const blocks=[];
+                    for (let start=i*8192;start<raw.byteLength;start+=16384)
+                        blocks.push(raw.slice(start,start+8192));
+                    return new File([new Blob(blocks).slice(0,deck.bytes)],sample.names[i],{type:'video/mp2t',lastModified:0});
+                });
+                if (pages) {
+                    for (const [i,file] of pair.entries()) {
+                        const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
+                        if (Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==sample.sha256[i]) throw Error();
+                    }
+                    // Same bytes on both decks make an explicit clean control.
+                    if (clean) pair[1]=new File([pair[0]],'teletext-clean-b.ts',{type:'video/mp2t',lastModified:0});
+                } else {
+                    openReport=await tsReport.prepareCaptionSample(data,pair,damaged);
+                    if (!openReport) throw Error();
                 }
-            } else openReport=await tsReport.prepareCaptionSample(data,pair,damaged);
+            }
         } catch {
             display('broadcast-status','Could not verify the caption test. Use HTTPS or localhost and reload. Your tapes are unchanged.');
             return;
         }
-        if (!dialog.open || task || !(teletext || openReport)) return;
+        if (!dialog.open) return;
+        if (task) return display('broadcast-status','Finish the current job and retry. Both tapes are unchanged.');
         display('broadcast-status','');
         dialog.close();
         showSetup(true);
@@ -10608,12 +10634,18 @@ function mountTapes() {
         $('span').value='';
         for (const [i,side] of sides.entries()) {
             broadcastReels.add(pair[i]);
+            pageDemos.set(pair[i],{flash:kind==='flash', initialTicks:kind==='flash' || clean || multiplex ? 135000 : null,
+                programs:multiplex?{a:'101:256',b:'202:512'}:null});
             // The 192×112 damaged stream is below the preview decoder limit.
-            scanRecording(side,pair[i],{manual:true,reviewOnly:damaged});
+            scanRecording(side,pair[i],{manual:true,reviewOnly:damaged,
+                compareFrom:multiplex?(side==='a'?'202:512':'101:256'):null});
         }
-        if (teletext) {
-            $('ts-tab-captions').click();
-            status('Open MPEG-TS → Captions. Compare pages 888 and 889 with Next. Watch B recover after 5 seconds.');
+        $('ts-tab-captions').click();
+        if (multiplex || pages) {
+            $('text-delivery').open=multiplex || clean;
+            status(multiplex?'A · 101 carries pages 888 and 889. B · 202 carries the same captions without teletext. See Service check.':
+                clean?'Clean control · Both tapes carry identical CC1, 708 S1 and pages 888 and 889.':
+                'Compare pages 888 and 889 with Next. Watch B recover after 5 seconds.');
             return;
         }
         openReport();
@@ -10621,19 +10653,36 @@ function mountTapes() {
         if (damaged || desktop) status('Caption and packet review only. Reopen the transport report to inspect the captions.');
     }
     $('demo-run').onclick=()=>!busy && ($('demo-kind').value==='captions' ?
-        work(()=>captionReel(false)) : startDemo($('demo-kind').value));
-    $('demo-teletext').onclick=()=>work(()=>captionReel(false,true));
-    $('demo-damaged').onclick=()=>work(()=>captionReel(true));
+        work(()=>captionReel('flash')) : startDemo($('demo-kind').value));
+    $('demo-teletext').onclick=()=>work(()=>captionReel('interrupted'));
+    $('demo-damaged').onclick=()=>work(()=>captionReel('damaged'));
+    $('demo-clean-pages').onclick=()=>work(()=>captionReel('clean'));
+    $('demo-caption-mpts').onclick=()=>work(()=>captionReel('multiplex'));
+    async function captionMuxFile() {
+        const {captionMultiplex}=await import('./demo-caption-mpts.js');
+        return new File([await captionMultiplex()],'VideoBench-caption-mpts.ts',{type:'video/mp2t',lastModified:0});
+    }
+    $('save-caption-mpts').onclick=()=>work(async()=>{
+        display('broadcast-status','Preparing caption MPTS…');
+        try {
+            const file=await captionMuxFile();
+            if (dialog.open) await requestDownload(file.name,file,file.type);
+            display('broadcast-status','');
+        } catch { display('broadcast-status','Could not prepare the caption MPTS. Retry from HTTPS or localhost.'); }
+    });
     $('demo-encode').onclick=()=>!busy && startDemo(masterFor($('demo-kind').value),true);
     $('demo-copy').onclick=()=>!busy && startDemo($('demo-kind').value,true);
     for (const kind of ['spts','mpts']) {
         const label=kind.toUpperCase();
         $('demo-'+kind).onclick=()=>work(()=>broadcast(kind,false));
         $('save-'+kind).onclick=()=>work(()=>broadcast(kind,true));
-        async function broadcast(kind,download) {
-            const current=recordings.a?.file || files.a;
+        $('demo-ts-b').addEventListener('click',()=>{
+            if ($('demo-kind').value===kind) work(()=>broadcast(kind,false,'b'));
+        });
+        async function broadcast(kind,download,side='a') {
+            const current=recordings[side]?.file || files[side];
             if (!download && current && !broadcastReels.has(current) && !reelFiles.has(current) &&
-                !confirm('Replace deck A and its report with the '+label+' example? Deck B stays loaded.')) return;
+                !confirm('Replace deck '+side.toUpperCase()+' and its report with the '+label+' example? The other deck stays loaded.')) return;
             display('broadcast-status',(download?'Preparing ':'Opening ')+label+'…');
             let file;
             try { file=await broadcastFile(kind,download); }
@@ -10647,10 +10696,10 @@ function mountTapes() {
             broadcastReels.add(file);
             dialog.close();
             showSetup(true);
-            if (!desktop) return scanRecording('a',file,{manual:true});
-            select('a',[file]);
+            if (!desktop) return scanRecording(side,file,{manual:true});
+            select(side,[file]);
             $('tab-ts').click();
-            if (!$('auto-mux').checked) runMeter('a');
+            if (!$('auto-mux').checked) runMeter(side);
         }
     }
     for (const [id,op] of [['mac-open-tape','openLocalTape'],['mac-save-tape','saveLocalTape'],['mac-save-pair','saveLocalPair']]) $(id).onclick=async ()=>{

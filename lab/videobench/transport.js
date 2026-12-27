@@ -1177,6 +1177,14 @@ function mountCaptions(panel,data,jump,files,initialService) {
     }
     const standards=hasDigital?(data.decks.some(d=>d.captions)?'CEA-608 / 708':'CEA-708'):'CEA-608';
     add(panel,'summary','Closed captions · '+standards);
+    // On narrow screens the full picture cards stack. Keep both cue states
+    // together above the controls, even when picture decoding is unavailable.
+    const pairText=add(panel,'div','','ts-current-cc');
+    const currentText=['A','B'].map(side=>{
+        const line=add(pairText,'div');
+        add(line,'b',side);
+        return add(line,'span');
+    });
     const nav=add(panel,'div','','ts-caption-nav');
     const service=add(nav,'select');
     service.id='ts-cc-service';
@@ -1255,6 +1263,9 @@ function mountCaptions(panel,data,jump,files,initialService) {
             const packet=reading?.packet;
             details.textContent=digital?(packet?'Sequence '+packet[2]+' · Packet pictures '+packet[1]+'–'+packet[0]:''):
                 d.captions?'Parity errors '+d.captions.parity_errors+' · Unresolved '+d.captions.unresolved:'';
+            const text=reading ? (digital?digitalTranscript(reading.runs):captionLines(reading.runs)) : '';
+            const state=text || note || (!reading?'Unavailable':reading.start===null?'Waiting for first cue':'Clear');
+            if (currentText[s].textContent!==state) currentText[s].textContent=state;
             picture(reading?id:null);
             // The full-size 608 grid is readable on its own. The overlay
             // scales to the video, so also show a normal-size copy below it.
@@ -1262,8 +1273,7 @@ function mountCaptions(panel,data,jump,files,initialService) {
             if (prior===reading?.runs && priorText===showText) return;
             prior=reading?.runs;
             priorText=showText;
-            transcript.textContent=showText && reading?
-                (digital?digitalTranscript(reading.runs):captionLines(reading.runs)):'';
+            transcript.textContent=showText?text:'';
             transcript.hidden=!transcript.textContent;
             slot.scrollTop=0;
             screen.hidden=!reading;

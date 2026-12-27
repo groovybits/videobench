@@ -272,12 +272,14 @@ When playback misses pictures, the browser can recheck both compatible local MP4
 
 ## Try a broadcast recording
 
-Choose **TapeDeck** to browse recordings with local thumbnails. For an example, open **Test Signals** above the tapes, select SPTS or MPTS and load it into deck A. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
+Choose **TapeDeck** to browse recordings with local thumbnails. For an example, open **Test Signals** above the tapes, select SPTS or MPTS and load it into A or B. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
 
 | Tape | Programs | Video and audio PIDs |
 | --- | --- | --- |
 | SPTS | One service, 101 | 256 and 257 |
 | MPTS | Choose 101 or 202 | 256 and 257 for 101, 512 and 513 for 202 |
+
+Choose **Test Signals → Closed captions & teletext** to [try both caption readers](ANALYZERS.md#closed-captions-and-teletext). Start with **Clean A + B**. Then try a delayed caption, an interruption or a two-program multiplex with missing teletext on B. Choose **MPEG-TS → Captions → On picture → A + B** to monitor both services on a linked picture. On the standalone Mac, packet-only examples show both text panels. Use the deck file pickers for linked playback.
 
 These are local recordings. A transport clock can show PCR spacing. Measuring packet arrival intervals requires a capture with arrival timestamps.
 

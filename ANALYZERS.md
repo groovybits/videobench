@@ -286,6 +286,9 @@ node tests/ui/vmaf-after-compare.cjs
 node tests/ui/analyzers.cjs
 node tests/ui/recorded-ts.cjs
 node tests/ui/ts-auto-score.cjs
+node tests/ui/caption-mpts.mjs
+node tests/ui/caption-decks.cjs
+node tests/ui/dual-captions.cjs
 ```
 
 The browser uses WebGPU if available, with WebAssembly on the CPU as the fallback. The separate Candle tool supports CPU, optional Metal and an unverified CUDA build option. The tests use generated data. They check behavior and numerical agreement. They cannot establish real-world model accuracy or guarantee a particular device will accelerate inference.
@@ -293,15 +296,26 @@ The browser uses WebGPU if available, with WebAssembly on the CPU as the fallbac
 ## Closed captions and teletext
 
 1. Load a local 188-byte MPEG-TS recording on A, B or both. For a multiplex, choose the program for each tape. Mac playback can use a converted picture while the text reader uses the original packets.
-2. Open **MPEG-TS → Closed captions & teletext**. Choose CC1–CC4, a digital service or a teletext page by number, language and PID. The PID graph can inspect other traffic without changing the selected video. **Page layout** shows approximate placement and color.
-3. Choose **Next** to step through changes. Open **Timed transcript** to jump to a line. After picture analysis, **On picture** overlays A or B. A jump uses the nearest retained picture where a timeline is available. A text-only scan can still review the original presentation times.
+2. Open **MPEG-TS → Captions**. Choose CC1–CC4, a digital service or a teletext page by number, language and PID. The PID graph can inspect other traffic without changing the selected video. **Page layout** shows approximate placement and color.
+3. Choose **Next** to step through changes. Open **Timed transcript** to jump to a line. After picture analysis, **On picture** offers A, B or **A + B**. The two labeled bands follow each deck’s own picture time. Each band shows up to two lines. For full text and placement, use **Timed transcript** and **Page layout**. This display setting does not burn text into an export. A jump uses the nearest retained picture where a timeline is available. A text-only scan can still review the original presentation times.
 4. Compare **B − A**. A positive number means the words arrived later on B relative to the respective picture starts. A clear requires an actual blank display after that line on both tapes. Repeated wording, interruptions and unsupported commands require inspection. Matching words alone cannot prove that two videos are aligned.
 
 Open **Service check** below the transcript to compare all readable services across both selected programs. Each row counts text cues and clears, the commands that remove text. A service can move to another PID. If a service is absent on B, check the selected program and recording interval before attributing the difference to encoding. Interrupted or ambiguous reads call for inspection. Consistent text can still arrive late or move on screen. Use **Prev** and **Next** to check its timing and placement.
 
 A **Service check** covers the selected programs only. Check the playlist, other renditions and actual player rendering separately. The [command-line report](transport/CAPTION-DELIVERY.md) includes service counts and lists the checks outside its scope.
 
-For practice, choose **Test Signals → Captions → Teletext**. On page 888 the first words appear at 1.000 s on A and 1.500 s on B. Page 889 repeats a sound description. At 5.000 s the recording loses teletext on B. Both pages recover independently.
+Open **Test Signals → Closed captions & teletext** and choose a case.
+
+| Test | What to expect |
+| --- | --- |
+| Clean A + B | Both decks show the same CC1, 708 S1 and pages 888 and 889. The two tapes contain identical bytes. |
+| A + B · 500 ms delay | The report opens at 1.500 s, when both decks show FIRST FLASH. Step back to 1.000 s and only A has started. |
+| MPTS · Missing pages on B | A uses program 101. B uses program 202. Both have CC1 and 708 S1. Only A has pages 888 and 889. **Service check** flags exactly those two pages. **Save caption MPTS .ts** saves the whole multiplex. |
+| Damaged 708 | An intentional sequence gap interrupts B. Step forward to see it recover. This is a caption and packet test only. |
+
+For a teletext interruption, choose **Teletext · Interrupted pages**. On page 888 the first words appear at 1.000 s on A and 1.500 s on B. Page 889 repeats a sound description. At 5.000 s the recording loses teletext on B. Both pages recover independently.
+
+To make a local pack of ten synthetic TS files, run `node tests/ui/export-broadcast-signals.mjs broadcast-signals` with FFmpeg, FFprobe and Node installed. Supply a new directory. Open `START-HERE.txt` in the pack for the expected results. In addition to captions, the pack covers two AAC tracks versus one, constant mux rate with null packets, and top-field-first MPEG-2 with MP2 audio.
 
 The reader supports GA94 caption data in MPEG-2 video, AVC and HEVC, a subset of CEA-708 and Level 1 Latin teletext text from up to four declared PIDs. Graphics, extended character sets, precise fonts and effects are outside this view. The displayed text stays in the current view and is excluded from automatic sharing and AI prompts. A separately generated transport report made with `--captions` contains readable text.
 
