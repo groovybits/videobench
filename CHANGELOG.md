@@ -1,5 +1,15 @@
 # Perception Studio changes
 
+## VideoBench 1.8.5 · Captions, audio and live rates
+
+- Select **A + B** in the caption controls to see both services on the picture. The report labels each deck separately. In **Test Signals**, try the two-program caption recording to see how a missing teletext page differs from an empty caption.
+- Select a local transport program on both decks. Eligible files queue VMAF automatically. You can switch panels during processing or turn automatic scoring off. Live inputs and temporary previews stay excluded.
+- **Report** lists audio track counts and formats. The AI meter shows when a model request is active.
+- In the Mac tuner source and receiver CLI, inspect multiplex, packet and payload rates for a selected PID. Freezing the Mac graph keeps reception running.
+- The Apple encoder source preserves supported 44.1 and 48 kHz AAC timing.
+
+**Apple availability.** Existing internal testers have **1.8.3 (61)** for iPhone, iPad and Mac Catalyst. The direct Mac download is **1.1.0 (27.0)**. Changes to native code require a new build.
+
 ## VideoBench 1.8.4 · Encoding and the Analysis report
 
 - Use **ENC** to encode a copy from either deck. Opening the picker gives immediate feedback. If a manual scan is underway, you can finish it or stop it to open the encoder.

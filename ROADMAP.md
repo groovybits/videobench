@@ -6,7 +6,7 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.4** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.5** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.3 (61)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-183-61).
 
 ## In progress and next
@@ -21,7 +21,11 @@ Check picture timing, color, audio tracks, captions and metadata for each suppor
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
 
-### 1.8.5 · In development
+### Next · Sources and variations on one tape
+
+Keep each completed camera or stream recording as a source. Choose any source or earlier encode on either deck, then encode from that selection. Save the set with its active decks. Removing a variation from the working list leaves the original and past saves intact. Live transmission and scoring of a finished recording are separate operations.
+
+### 1.8.5 · Captions, audio and live rates
 
 - Show A and B captions together in the report and over the picture. Add a clean control, a downloadable two-program caption multiplex with missing teletext on B, and a choice of destination deck for SPTS and MPTS.
 - Provide a [ten-file broadcast test pack](tests/ui/export-broadcast-signals.mjs) with captions, teletext, multi-track AAC, null packets and interlaced MPEG-2.
