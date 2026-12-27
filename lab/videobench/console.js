@@ -1832,7 +1832,7 @@ function halfRateAAC(entry,codec,hz,scale) {
 // Inspect only local box headers and a bounded movie index. A track's full
 // encoded sample payload includes priming, even when an edit hides it on play.
 // Decline the whole measurement if any track cannot be accounted for.
-export async function trackBitrates(file,signal,details=false) {
+export async function trackBitrates(file,signal,details=false,history=false,onAudio) {
     function check(ok) { if (!ok) throw new RangeError('Unsupported movie index'); }
     async function read(start,length) {
         signal?.throwIfAborted();
@@ -1869,30 +1869,37 @@ export async function trackBitrates(file,signal,details=false) {
         check(!v.getUint32(0) && n && n<=limit && v.byteLength===8+n*stride);
         return n;
     }
+    // Exactly one normal-speed edit, optionally preceded by an empty edit.
+    // Start and duration use movie ticks. Media uses the track's own ticks.
+    function editClock(trak,strict=true) {
+        if (!trak.some(b=>b.type==='edts')) return;
+        const list=one(boxes(one(trak,'edts')),'elst');
+        const v=list.getUint8(0), n=list.getUint32(4), stride=v?20:12;
+        if (strict && (list.getUint32(0)&0xffffff)) return null;
+        if (v>1 || ![1,2].includes(n) || list.byteLength!==8+n*stride) return null;
+        let start=0;
+        for (let i=0;i<n;i++) {
+            const p=8+i*stride, duration=v?wide(list,p):list.getUint32(p);
+            const media=v?Number(list.getBigInt64(p+8)):list.getInt32(p+4);
+            if (!duration || list.getUint32(p+stride-4)!==65536) return null;
+            if (i===n-1) return media<0?null:{start,duration,media};
+            if (media!==-1) return null;
+            start=duration;
+        }
+    }
     // Export checks use the movie timeline. A track's raw media duration
-    // includes priming and can hide a leading gap. Only follow one normal
-    // speed edit, optionally preceded by one empty edit. Keep the underlying
-    // bitrate available even when the presentation clock is more complex.
+    // includes priming and can hide a leading gap.
     function presentation(trak,table,movieHz,hz,ticks,kind,times,count) {
         if (table.some(b=>b.type==='ctts')) return;
+        const edit=editClock(trak,false);
+        if (edit===null) return;
         let start=0, span=ticks/hz;
-        if (trak.some(b=>b.type==='edts')) {
-            const list=one(boxes(one(trak,'edts')),'elst');
-            const v=list.getUint8(0), n=list.getUint32(4), stride=v?20:12;
-            if (v>1 || ![1,2].includes(n) || list.byteLength!==8+n*stride) return;
-            for (let i=0;i<n;i++) {
-                const p=8+i*stride, duration=v?wide(list,p):list.getUint32(p);
-                const media=v?Number(list.getBigInt64(p+8)):list.getInt32(p+4);
-                if (!duration || list.getUint32(p+stride-4)!==65536) return;
-                if (i<n-1) {
-                    if (media!==-1) return;
-                    start=duration/movieHz;
-                } else {
-                    if (media<0 || media>=ticks || duration-1>(ticks-media)/hz*movieHz) return;
-                    if (kind==='text' && (media || Math.abs(duration-ticks/hz*movieHz)>1)) return;
-                    span=duration/movieHz;
-                }
-            }
+        if (edit) {
+            const {media,duration}=edit;
+            if (media>=ticks || duration-1>(ticks-media)/hz*movieHz) return;
+            if (kind==='text' && (media || Math.abs(duration-ticks/hz*movieHz)>1)) return;
+            start=edit.start/movieHz;
+            span=duration/movieHz;
         }
         const us=t=>Math.round(t*1e6);
         if (!Number.isSafeInteger(us(start+span))) return;
@@ -1912,11 +1919,90 @@ export async function trackBitrates(file,signal,details=false) {
         }
         return clock;
     }
+    // Walk the intersections of decoding and composition runs. Even hours
+    // of fixed-size PCM need no per-sample timestamp or byte arrays.
+    function* spans(times,ctts,count) {
+        let dts=0,first=0,left=ctts?0:count,offset=0,at=8;
+        for (let i=8;i<times.byteLength;i+=8) {
+            const delta=times.getUint32(i+4);
+            for (let remaining=times.getUint32(i);remaining;) {
+                if (!left) {
+                    left=ctts.getUint32(at);
+                    check(left && left<=count-first);
+                    offset=ctts.getUint8(0)?ctts.getInt32(at+4):ctts.getUint32(at+4);
+                    at+=8;
+                }
+                const n=Math.min(remaining,left);
+                yield {first,n,delta,pts:dts+offset};
+                remaining-=n;
+                left-=n;
+                first+=n;
+                dts+=n*delta;
+            }
+        }
+        check(!left && (!ctts || at===ctts.byteLength));
+    }
+    // The existing sample and index limits bound variable-size work.
+    // Bound the entire file's retained history, including leading gaps.
+    let binBudget=262144,workBudget=1000000;
+    function payloadHistory(trak,table,movieHz,hz,ticks,times,sizes,fixed,count) {
+        const edit=editClock(trak);
+        check(edit!==null && !table.some(b=>b.type==='cslg'));
+        let ctts,lo=0,hi=ticks;
+        if (table.some(b=>b.type==='ctts')) {
+            ctts=one(table,'ctts');
+            const runs=ctts.getUint32(4);
+            check([0,0x1000000].includes(ctts.getUint32(0)) && runs && runs<=Math.min(count,500000) &&
+                ctts.byteLength===8+8*runs);
+            lo=Infinity;
+            hi=-Infinity;
+            for (const {pts,n,delta} of spans(times,ctts,count)) {
+                lo=Math.min(lo,pts);
+                hi=Math.max(hi,pts+n*delta);
+            }
+            // A shifted composition origin is normal for reordered video.
+            // Withhold the chart if its total span cannot be verified.
+            check(Number.isSafeInteger(hi) && hi-lo===ticks);
+        }
+        const base=edit?movieHz:hz;
+        const {start,media,duration}=edit??{start:lo,media:lo,duration:ticks};
+        check(start>=0 && Number.isSafeInteger(media) && media>=lo && media<hi &&
+            duration-1<=(hi-media)/hz*base);
+        const startUs=Math.round(start*1e6/base),endUs=Math.round((start+duration)*1e6/base);
+        const stepUs=250000,length=Math.ceil(endUs/stepUs);
+        check(endUs>startUs && length<=binBudget);
+        binBudget-=length;
+        const bytes=Array(length).fill(0);
+        // Keep fractional movie edits exact at quarter-second boundaries.
+        // floor((4*t + phase)/hz) needs only the integer part of phase.
+        const phase=Number(BigInt(start)*BigInt(4*hz)/BigInt(base));
+        const limit=Number((BigInt(duration)*BigInt(hz)+BigInt(base-1))/BigInt(base));
+        let measured=false;
+        for (const {first,n,delta,pts} of spans(times,ctts,count)) {
+            const t=pts-media;
+            // Clip by sample start. Priming remains in the full-track average.
+            if (t>=limit || t+(n-1)*delta<0) continue;
+            let j=t<0?Math.ceil(-t/delta):0;
+            const stop=delta?Math.min(n,Math.ceil((limit-t)/delta)):n;
+            while (j<stop) {
+                check(--workBudget>=0);
+                const clock=4*(t+j*delta)+phase,bin=Math.floor(clock/hz);
+                check(bin>=0 && bin<length);
+                const take=delta?Math.min(stop-j,Math.ceil(((bin+1)*hz-clock)/(4*delta))):stop-j;
+                if (fixed) bytes[bin]+=fixed*take;
+                else for (let k=first+j;k<first+j+take;k++) bytes[bin]+=sizes.getUint32(12+4*k);
+                measured=true;
+                j+=take;
+            }
+        }
+        check(measured);
+        return {startUs,endUs,stepUs,bytes};
+    }
     try {
         signal?.throwIfAborted();
         check(file instanceof Blob && Number.isSafeInteger(file.size));
         let index,container="MP4 / MOV";
-        const payloads=[],chunks=[],ids=new Set(),results=[];
+        const payloads=[],chunks=[],ids=new Set(),results=[],audio=[],histories=[];
         for (let i=0,n=0;i<file.size;n++) {
             check(n<96 && file.size-i>=8);
             const head=await read(i,8), size=head.getUint32(0), type=code(head,4);
@@ -2031,6 +2117,12 @@ export async function trackBitrates(file,signal,details=false) {
                         hz,ticks,kind,times,count);
                 } catch { /* Unreadable edit list. Leave timing unverified. */ }
             }
+            if (history) histories.push(()=>{
+                row.history=payloadHistory(trak,table,mvhd.getUint32(mvhd.getUint8(0)?20:12),
+                    hz,ticks,times,sizes,fixed,count);
+            });
+            if (onAudio && kind==='audio') audio.push({row,entry:formats[0].data,sizes,fixed,count,hz,ticks,
+                times,trak,table,mvhd,chunks:chunks.slice(-total),getEdit:()=>editClock(trak)});
             results.push(row);
         }
         let region=0,last=0;
@@ -2039,6 +2131,12 @@ export async function trackBitrates(file,signal,details=false) {
             check(start>=last && region<payloads.length && start>=payloads[region].start && end<=payloads[region].end);
             last=end;
         }
+        for (const measure of histories) {
+            signal?.throwIfAborted();
+            try { measure(); } catch { /* Keep the average without an unverified timeline. */ }
+        }
+        // Only expose audio sample tables once every chunk is accounted for.
+        for (const sampleTable of audio) onAudio(sampleTable);
         return results;
     } catch {
         signal?.throwIfAborted();
