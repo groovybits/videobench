@@ -21,7 +21,11 @@ Check picture timing, color, audio tracks, captions and metadata for each suppor
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
 
-### Next · Sources and variations on one tape
+### In development · Sources and variations on one tape
+
+[Station and creator workflows](TAPE-WORKFLOWS.md) · [Media engine and delivery tests](MEDIA-ENGINE.md)
+
+The browser prototype keeps active programs, source recordings and completed encodes on the same local tape. The operator can also keep a complete direct download after confirmation. Continuous tuner and playlist recording still need a separate capture path.
 
 Keep each completed camera or stream recording as a source. Choose any source or earlier encode on either deck, then encode from that selection. Save the set with its active decks. Removing a variation from the working list leaves the original and past saves intact. Live transmission and scoring of a finished recording are separate operations.
 
