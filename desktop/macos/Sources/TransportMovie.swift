@@ -17,7 +17,25 @@ final class TransportMovie {
         }
     }
 
+    // The program and stream views are one FFprobe snapshot of a source tag.
+    // Agreement here cannot establish continuity across PMT changes.
+    // FFprobe can report a comma-separated list for a multilingual descriptor.
+    static func audioLanguage(programTags: [String?], streamTags: [String?]) -> String? {
+        func code(_ value: String?) -> String? {
+            guard let value, value.utf8.count == 3,
+                  value.utf8.allSatisfy({ (65...90).contains($0) || (97...122).contains($0) })
+            else { return nil }
+            let language = value.lowercased()
+            return ["und", "mul", "mis", "zxx"].contains(language) ? nil : language
+        }
+        guard programTags.count == 1, streamTags.count == 1,
+              let language = code(programTags[0]), language == code(streamTags[0]) else { return nil }
+        return language
+    }
+
     private struct Track: Decodable {
+        struct Tags: Decodable { let language: String? }
+        let tags: Tags?
         let id, avg_frame_rate, time_base: String?
         let width, height: Int?
         var pid: Int? {
@@ -39,14 +57,31 @@ final class TransportMovie {
         struct Program: Decodable { let program_id: Int; let streams: [Track]? }
         let programs: [Program]
         let streams: [Track]
+
+        // Index once, since a program may offer many video/audio combinations.
+        var audioLanguages: [Int: String] {
+            let members = Dictionary(grouping: programs.flatMap { $0.streams ?? [] }, by: \.pid)
+            let tracks = Dictionary(grouping: streams, by: \.pid)
+            var labels = [Int: String]()
+            for (id, rows) in members {
+                guard let pid = id, rows.first?.codec_type == "audio",
+                      let global = tracks[pid], global.first?.codec_type == "audio" else { continue }
+                labels[pid] = TransportMovie.audioLanguage(programTags: rows.map { $0.tags?.language },
+                                                           streamTags: global.map { $0.tags?.language })
+            }
+            return labels
+        }
     }
     private struct Media {
         let video: Track
         let audio: Track?
         let program: Int
+        let language: String?
         var title: String {
             let picture = video.codec_name == "h264" ? "H.264" : "HEVC"
-            let sound = audio.map { ($0.codec_name ?? "").uppercased() + " PID " + String($0.pid!) } ?? "Video only"
+            let sound = audio.map {
+                "\(($0.codec_name ?? "").uppercased()) PID \($0.pid!) · Source tag \(language ?? "unknown")"
+            } ?? "Video only"
             return "Program \(program) · \(picture) PID \(video.pid!) · \(video.width!)×\(video.height!)\(video.fps) · \(sound)"
         }
     }
@@ -103,7 +138,7 @@ final class TransportMovie {
             let name = UUID().uuidString + ".json"
             let args = [probe.path, "-v", "error", "-protocol_whitelist", "file", "-f", format] + probeSize
             try task.invoke(args + ["-count_packets", "-show_entries",
-                "program=program_id:stream=id,codec_type,codec_name,width,height,avg_frame_rate,nb_read_packets,start_time,time_base",
+                "program=program_id:stream=id,codec_type,codec_name,width,height,avg_frame_rate,nb_read_packets,start_time,time_base:stream_tags=language:program_stream_tags=language",
                 "-of", "json", "-o", name, "-i", url.path], env, folder)
             let report = try FileHandle(forReadingFrom: folder.appendingPathComponent(name))
             defer { try? report.close() }
@@ -113,6 +148,7 @@ final class TransportMovie {
         }
 
         let input = try inspect(source.url, format: "mpegts")
+        let languages = input.audioLanguages
         var choices = [Media]()
         var ask = input.programs.count != 1
         for program in input.programs {
@@ -126,10 +162,11 @@ final class TransportMovie {
                       video.start != nil, video.count > 0, ["h264","hevc"].contains(video.codec_name)
                 else { continue }
                 if supported.isEmpty {
-                    choices.append(Media(video: video, audio: nil, program: program.program_id))
+                    choices.append(Media(video: video, audio: nil, program: program.program_id, language: nil))
                 }
                 for track in supported {
-                    choices.append(Media(video: video, audio: track, program: program.program_id))
+                    choices.append(Media(video: video, audio: track, program: program.program_id,
+                                         language: languages[track.pid!]))
                 }
             }
         }
@@ -147,10 +184,12 @@ final class TransportMovie {
                        "-copyts", "-start_at_zero", "-f", "mpegts"] + probeSize
         command += ["-i", source.url.path, "-map", "0:i:\(before.video.pid!)"]
         if let audio = before.audio { command += ["-map", "0:i:\(audio.pid!)"] }
+        // Strip all source metadata, restoring only the checked label of the mapped audio.
+        let metadata = ["-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1"] +
+            (before.language.map { ["-metadata:s:a:0", "language=\($0)"] } ?? [])
         // An open GOP can deliver B pictures from the previous GOP after
         // the first keyframe. Apply just the drop predicate, with no noise.
-        command += ["-map_metadata", "-1", "-map_chapters", "-1", "-c", "copy",
-                    "-bsf:v", "noise=drop=lt(pts\\,startpts)"]
+        command += metadata + ["-c", "copy", "-bsf:v", "noise=drop=lt(pts\\,startpts)"]
         if before.video.codec_name == "hevc" { command += ["-tag:v", "hvc1"] }
         command += ["-movie_timescale", "90000", "-video_track_timescale", "90000",
                     "-avoid_negative_ts", "disabled", "-movflags", "+faststart",
@@ -160,6 +199,7 @@ final class TransportMovie {
         let audio = streams.first { $0.codec_type == "audio" }
         guard source.current, let video = streams.first(where: { $0.codec_type == "video" }),
               streams.count == (before.audio == nil ? 1 : 2), video.codec_name == before.video.codec_name,
+              (audio?.tags?.language ?? "und") == (before.language ?? "und"),
               video.count > 0, audio?.codec_name == before.audio?.codec_name, audio?.count == before.audio?.count,
               let start = video.start, var first = before.video.start else { throw Failure.remux }
         let skipped = before.video.count - video.count
@@ -236,8 +276,8 @@ final class TransportMovie {
             let room = min(Self.limit, (free?.intValue ?? 0) - 64 * 1024 * 1024)
             guard room > 0, video.count <= 300_000, (audio?.count ?? 0) <= 300_000 else { throw Failure.preview }
             try task.invoke([ffmpeg.path, "-nostdin", "-n", "-v", "error", "-protocol_whitelist", "file",
-                "-copyts", "-threads", "2", "-f", "mov", "-i", output.path, "-map", "0:v:0", "-map", "0:a:0?",
-                "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "libx264", "-threads:v", "2",
+                "-copyts", "-threads", "2", "-f", "mov", "-i", output.path, "-map", "0:v:0", "-map", "0:a:0?"] +
+                metadata + ["-c:v", "libx264", "-threads:v", "2",
                 "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p", "-bf", "0",
                 "-fps_mode", "passthrough", "-enc_time_base", "1:90000", "-c:a", "copy",
                 "-movie_timescale", "90000", "-video_track_timescale", "90000", "-avoid_negative_ts", "disabled",
@@ -245,8 +285,10 @@ final class TransportMovie {
             guard let preview = Pick(proxy, retaining: self, recording: recording), preview.size <= room, preview.isPreviewProxy,
                   source.current, pick.current else { throw Failure.preview }
             let copied = try inspect(proxy, format: "mov").streams
+            let previewAudio = copied.first { $0.codec_type == "audio" }
             guard copied.count == streams.count, copied.first?.codec_name == "h264",
-                  copied.first(where: { $0.codec_type == "audio" })?.codec_name == audio?.codec_name
+                  (previewAudio?.tags?.language ?? "und") == (before.language ?? "und"),
+                  previewAudio?.codec_name == audio?.codec_name
             else { throw Failure.preview }
 
             // A changed cadence or lost gap would make even a preview misleading.

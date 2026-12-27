@@ -38,6 +38,11 @@ let limited = try DeliveryEncode.Capabilities(listing: sample, formats: formats)
 precondition(limited.encoders == ["libx264", "mp2"] && limited.pixelFormats == ["libx264":["yuv420p"]])
 let silent = try recipe(["audio":"none"])
 let defaultRecipe = try recipe([:])
+precondition(DeliveryEncode.languageCode("SpA") == "spa")
+precondition(DeliveryEncode.languageCode(nil) == nil)
+for invalid in ["", "und", "MUL", "mis", "zxx", "en", "eng,spa", "eng\n", "fr1", "KOR", "EN-GB"] {
+    precondition(DeliveryEncode.languageCode(invalid) == nil)
+}
 let unsupportedPixels = try recipe(["audio":"none", "pixel":"yuv420p10le"])
 let missingVideo = try recipe(["audio":"none", "codec":"hevc"])
 precondition(limited.supports(silent) && !limited.supports(defaultRecipe) &&
@@ -60,6 +65,7 @@ print("PASS local delivery probe", report.encoders, report.pixelFormats)
 
 // Neither untrusted settings nor an unmarked source can supply executable text.
 for bad: Any in [["codec":"h264", "argv":"-y"], ["size":"320x180;throw Error()"],
+                 ["container":"ts", "language":"spa"], ["container":"hls", "audioLanguage":"eng"],
                  ["container":"../missing"], ["audio":"file:/tmp/no"], ["bitrate":"-1"],
                  ["codec":1], ["input":"input.mov"], ["__proto__":"x"]] {
     precondition((try? DeliveryEncode(settings:bad, player:player)) == nil)
@@ -167,10 +173,13 @@ for options in [["container":"mp4"], ["container":"ts","scan":"tff","fps":"25"],
     } catch DeliveryEncode.Failure.deckFormat {}
 }
 
-func checkReview(kind: String, codec: String, pixel: String, audio: String) throws -> URL {
-    let plan = try recipe(["container":kind,"codec":codec,"pixel":pixel,"audio":audio])
+func checkReview(kind: String, codec: String, pixel: String, audio: String,
+                 master: Pick = master, variant: String = "") throws -> URL {
+    let index = audio == "aac" && (codec == "hevc" || variant == "second-") ? "1" : "0"
+    let plan = try recipe(["container":kind,"codec":codec,"pixel":pixel,"audio":audio,"audioIndex":index])
     precondition(plan.reviewKind == kind && !plan.supportsDeckB)
-    let label = "\(kind)-\(codec)-\(pixel)-\(audio)"
+    let expected = variant == "optional-" ? "none" : audio
+    let label = "\(kind)-\(codec)-\(pixel)-\(variant)\(expected)"
     let parent = temp.appendingPathComponent(label, isDirectory:true)
     try FileManager.default.createDirectory(at:parent, withIntermediateDirectories:false)
     var selected: Pick?
@@ -191,6 +200,16 @@ func checkReview(kind: String, codec: String, pixel: String, audio: String) thro
                 fatalError("Unexpected codec accepted for \(label)")
             } catch DeliveryEncode.Failure.deckFormat {}
             precondition(!FileManager.default.fileExists(atPath:wrong.path))
+            if codec == "h264" && (variant.isEmpty || variant == "unknown-") {
+                let incorrect: DeliveryEncode.AudioTrack? = variant == "unknown-" ? nil :
+                    DeliveryEncode.AudioTrack(audio == "none" ? nil : "spa")
+                do {
+                    try DeliveryEncode.remuxReview(parts:[folder.appendingPathComponent("output.ts")],
+                        codec:.h264, fragmented:false, selectedAudio:incorrect, destination:wrong, task:VMAFJob())
+                    fatalError("A different audio selection was allowed to become B")
+                } catch DeliveryEncode.Failure.deliveryAudio {}
+                precondition(!FileManager.default.fileExists(atPath:wrong.path))
+            }
         } else {
             try checkVOD(delivered, parent:parent, hevc:codec == "hevc")
         }
@@ -222,7 +241,7 @@ func checkReview(kind: String, codec: String, pixel: String, audio: String) thro
     while let frame = try reader.next() { times.append(frame.timeUs) }
     reader.cancel()
     // AAC priming can put the first picture about 21 ms into the movie.
-    precondition(times.count == 72 && times[0] <= (audio == "aac" ? 22_000 : 0))
+    precondition(times.count == 72 && times[0] <= (expected == "aac" ? 22_000 : 0))
     for (index, pts) in times.enumerated() {
         let expected = Int((Double(index) * 1_000_000 / 24).rounded())
         precondition(abs(pts - times[0] - expected) <= 1)
@@ -239,6 +258,46 @@ for (kind,codec,pixel) in [("ts","h264","yuv420p"), ("hls","h264","yuv420p"), ("
         precondition(!FileManager.default.fileExists(atPath:movie.path))
         print("PASS delivery folder, B grant, 72 frames and private cleanup",kind,codec,pixel,audio)
     }
+}
+
+let reversed = Pick(temp.appendingPathComponent("reversed.mp4"))!
+let untagged = Pick(temp.appendingPathComponent("untagged.mp4"))!
+let videoOnly = Pick(temp.appendingPathComponent("video-only.mp4"))!
+_ = try checkReview(kind:"ts", codec:"h264", pixel:"yuv420p", audio:"aac", variant:"second-")
+_ = try checkReview(kind:"hls", codec:"h264", pixel:"yuv420p", audio:"aac", master:reversed, variant:"reversed-")
+_ = try checkReview(kind:"ts", codec:"h264", pixel:"yuv420p", audio:"aac", master:untagged, variant:"unknown-")
+_ = try checkReview(kind:"ts", codec:"h264", pixel:"yuv420p", audio:"aac", master:videoOnly, variant:"optional-")
+let absent = try recipe(["container":"ts", "audioIndex":"1"])
+do {
+    _ = try absent.run(master:untagged, parent:temp, task:VMAFJob())
+    fatalError("Missing requested track fell back to the first audio stream")
+} catch DeliveryEncode.Failure.output {}
+precondition(master.current && reversed.current && untagged.current && videoOnly.current)
+print("PASS absent requested audio refused, optional silence kept, untagged and silent packages distinguished")
+
+// Simulate two faulty mux recipes in memory using generated files. Both the
+// folder and review paths must reject a bad package before returning a receipt.
+do {
+    let script = String(decoding: player, as: UTF8.self)
+    let marker = #"args.push("-f",allowed.muxer,"#
+    precondition(script.components(separatedBy:marker).count == 2)
+    for (kind, fault) in [("ts", #"args.push("-metadata:s:a:0","language=spa");"#),
+                          ("hls", #"args.push("-map","-0:a");"#)] {
+        let broken = script.replacingOccurrences(of:marker, with:fault + marker)
+        let settings = common.merging(["container":kind]) { _, new in new }
+        let plan = try DeliveryEncode(settings:settings, player:Data(broken.utf8))
+        let initial = try entries()
+        for toB in [false, true] {
+            do {
+                if toB { _ = try plan.prepareReview(master:untagged, parent:temp, task:VMAFJob()) }
+                else { _ = try plan.run(master:untagged, parent:temp, task:VMAFJob()) }
+                fatalError("Bad \(kind) package returned a publishable stage")
+            } catch DeliveryEncode.Failure.deliveryAudio {}
+            let final = try entries()
+            precondition(final == initial && untagged.current)
+        }
+    }
+    print("PASS wrong language and dropped untagged track blocked both folder and review publication")
 }
 
 func checkDeck(_ options: [String:String], ext: String, copy: Bool = false) throws -> URL {

@@ -6,6 +6,17 @@ trap 'rm -rf "$tmp"' EXIT
 ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=1 \
     -f lavfi -i sine=frequency=1000:duration=1:sample_rate=48000 -c:v libx264 -threads 2 \
     -pix_fmt yuv420p -c:a aac -f mpegts "$tmp/deck.ts"
+# Keep the tones paired with the language while reversing the PID order.
+ffmpeg -nostdin -v error -i "$tmp/deck.ts" \
+    -f lavfi -i sine=frequency=440:duration=1:sample_rate=48000 \
+    -f lavfi -i sine=frequency=880:duration=1:sample_rate=48000 \
+    -map 0:v -map 1:a -map 2:a -c:v copy -c:a aac -metadata:s:a:0 language=ENG -metadata:s:a:1 language=spa \
+    -program title=PrivateFixture:program_num=101:st=0:st=1:st=2 -f mpegts "$tmp/forward.ts"
+ffmpeg -nostdin -v error -i "$tmp/forward.ts" -map 0:v -map 0:a:1 -map 0:a:0 -c copy \
+    -program title=PrivateFixture:program_num=101:st=0:st=1:st=2 -f mpegts "$tmp/reverse.ts"
+ffmpeg -nostdin -v error -i "$tmp/forward.ts" -map 0:v -map 0:a -c copy \
+    -metadata:s:a:0 language=eng,spa -metadata:s:a:1 language=mis \
+    -program title=PrivateFixture:program_num=101:st=0:st=1:st=2 -f mpegts "$tmp/ambiguous.ts"
 ffmpeg -nostdin -v error -i "$tmp/deck.ts" -map 0:v -c:v mpeg2video -threads 2 -f mpegts "$tmp/unsupported.ts"
 ffmpeg -nostdin -v error -i "$tmp/deck.ts" -map 0:v -c copy "$tmp/other.mp4"
 ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=3 \
@@ -29,3 +40,33 @@ xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_M
     Sources/SelectedFile.swift Sources/MovieReader.swift Sources/VMAFJob.swift Sources/TransportMovie.swift \
     tests/transport/main.swift -o "$tmp/check"
 "$tmp/check" "$tmp"
+python3 -IB - "$tmp" <<'PY'
+from pathlib import Path
+import array, json, subprocess, sys
+
+for name, codes, tones in [('forward', ('eng', 'spa'), (440, 880)),
+                           ('reverse', ('spa', 'eng'), (880, 440)),
+                           ('ambiguous', ('und', 'und'), (440, 880))]:
+    source = json.loads(subprocess.check_output([
+        'ffprobe', '-v', 'error', '-show_entries', 'program_tags=service_name:stream_tags=language',
+        '-of', 'json', str(Path(sys.argv[1]) / f'{name}.ts')]))
+    assert source['programs'][0]['tags']['service_name'] == 'PrivateFixture'
+    tags = tuple(track['tags']['language'].lower() for track in source['streams'][1:])
+    assert tags == (('eng,spa', 'mis') if name == 'ambiguous' else codes), tags
+    for pid, (code, tone) in enumerate(zip(codes, tones), 257):
+        path = Path(sys.argv[1]) / f'{name}-{pid}.mp4'
+        report = json.loads(subprocess.check_output([
+            'ffprobe', '-v', 'error', '-show_entries', 'stream=codec_name:stream_tags:format_tags',
+            '-of', 'json', str(path)]))
+        assert [track['codec_name'] for track in report['streams']] == ['h264', 'aac']
+        assert report['streams'][1]['tags']['language'] == code, report
+        assert 'PrivateFixture' not in json.dumps(report)
+        pcm = array.array('h', subprocess.check_output([
+            'ffmpeg', '-nostdin', '-v', 'error', '-i', str(path), '-map', '0:a:0',
+            '-ac', '1', '-ar', '48000', '-f', 's16le', '-']))
+        # Ignore encoder priming and padding. Count rising crossings in the middle half-second.
+        assert len(pcm) >= 36000
+        hz = 2 * sum(a <= 0 < b for a, b in zip(pcm[12000:36000], pcm[12001:36001]))
+        assert abs(hz - tone) <= 4, (name, pid, code, hz)
+        print('PASS', name, 'PID', pid, code, hz, 'Hz')
+PY

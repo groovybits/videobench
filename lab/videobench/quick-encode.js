@@ -1020,6 +1020,25 @@ function startAACAtPicture(audio,delay) {
     audio.runs=last===1024?[sizes.length,1024]:[sizes.length-1,1024,1,last];
 }
 
+// Only carry a packed ISO language from this exact audio track. QuickTime
+// numeric IDs, extended language boxes and reserved values are ambiguous.
+function audioLanguage(media,mdhd) {
+    const version=mdhd.getUint8(0);
+    if (version>1 || mdhd.byteLength<(version?36:24) || boxes(media,'elng').length) return null;
+    const word=mdhd.getUint16(version?32:20);
+    if (word & 0x8000) return null;
+    const tag=String.fromCharCode(...[10,5,0].map(n=>96+((word>>n)&31)));
+    return /^[a-z]{3}$/.test(tag) && !['und','mul','mis','zxx'].includes(tag)?tag:null;
+}
+// The terminal recipe uses zero-based audio ordinals, including tracks
+// without labels. Never shift a later label into an empty slot.
+export async function movieAudioLanguages(file,signal) {
+    const {moov,ranges}=await movieIndex(file,signal,false,true);
+    const tracks=boxes(moov,'trak');
+    check(ranges.length && !boxes(moov,'mvex').length && tracks.length<=16,badClock);
+    return tracks.map(t=>single(t,'mdia')).filter(m=>single(m,'hdlr').getUint32(8)===0x736f756e)
+        .map(m=>audioLanguage(m,single(m,'mdhd')));
+}
 async function audioTrack(file,signal,clock,excerpt=false) {
     const {moov,ranges}=await movieIndex(file,signal,false,true);
     const tracks=boxes(moov,'trak');
@@ -1076,7 +1095,8 @@ async function audioTrack(file,signal,clock,excerpt=false) {
         const stsz=single(table,'stsz'), fixed=stsz.getUint32(4);
         const sizes=Array.from({length:count},(_,i)=>fixed||stsz.getUint32(12+i*4));
         check(sizes.every(n=>n>=2 && n<=768*channels),badClock);
-        audio={movieHz,hz,duration,edit,span,channels,config,sizes,runs,parts:chunks.slice(start)};
+        audio={movieHz,hz,duration,edit,span,channels,config,sizes,runs,parts:chunks.slice(start),
+            language:audioLanguage(media,mdhd)};
     }
     check(audio && videoSpan,badClock);
     if(clock.videoDelay) startAACAtPicture(audio,clock.videoDelay);
