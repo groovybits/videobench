@@ -3,7 +3,8 @@
 ## VideoBench 1.8.8 · Choose the soundtrack and inspect receiver rates
 
 - Monitor a compatible AAC track in a local MPEG-TS program. Under **ENC → Audio to keep**, choose the track to save separately. Check the PID when two tracks have the same language.
-- See which tracks a terminal command omits even after closing Advanced settings. If a program advertised sound and its final map no longer lists it, the browser holds the destination until you resolve the audio choice.
+- For MP4 and MOV inputs, see which audio tracks a terminal command omits even after closing Advanced settings. For original MPEG-TS inputs, even a single program, VideoBench withholds the terminal command because track numbers can select the wrong picture or sound. Open a verified MP4 or MOV of the intended program on A to use **Copy command** or **Save command**.
+- Browser copies still use the selected TS program. If a program advertised sound and its final map no longer lists it, the browser holds the destination until you resolve the audio choice.
 - Open a timed receiver report under **MPEG-TS → Network timing · IAT**. Reports captured with `--pid` show multiplex, PID packet and payload rates for each complete 250 ms window. A partial window has no measured rate.
 - The offline HLS test checks caption timing and AAC packet spacing through TS and fragmented MP4 segments. Continuous playlist playback and automatic language switching remain outside this test.
 
