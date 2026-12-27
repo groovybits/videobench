@@ -252,7 +252,13 @@ const streamTypes=new Map([
     [0x87,['audio','E-AC-3']], [0x15,['data','Metadata']]
 ]);
 
-function readPMT(a,end,carriers) {
+function audioLanguage(value) {
+    if (typeof value!=='string' || !/^[a-zA-Z]{3}$/.test(value)) return null;
+    const code=value.toLowerCase();
+    return ['und','mul','mis','zxx'].includes(code)?null:code;
+}
+
+function readPMT(a,end,carriers,audio) {
     // Both descriptor loops must be well formed before publishing any tracks.
     if (end<12 || a[6] || a[7]) return null;
     const streams=[], seen=new Set(), clock=word(a,8)&8191;
@@ -262,13 +268,26 @@ function readPMT(a,end,carriers) {
         const stop=i+2+(word(a,i)&4095);
         if (stop>end) return null;
         i+=2;
-        let description=streamTypes.get(type), cue=registered;
+        let description=streamTypes.get(type), cue=registered, language;
         while (i<stop) {
             if (i+2>stop || i+2+a[i+1]>stop) return null;
+            // ISO 639 entries describe this elementary stream. Never infer a
+            // single language from malformed or conflicting descriptors.
+            if (audio && type!==null && a[i]===0x0a) {
+                const length=a[i+1];
+                if (!length || length%4) language=null;
+                for (let j=i+2;j<i+2+length && language!==null;j+=4) {
+                    const code=audioLanguage(String.fromCharCode(a[j],a[j+1],a[j+2]));
+                    language=language===undefined || language===code ? code : null;
+                }
+            }
             // Type 0x86 alone is ambiguous. Require the CUEI registration
             // on this program or on this specific elementary stream.
             if (a[i]===5 && a[i+1]>=4 && word(a,i+2)===0x4355 && word(a,i+4)===0x4549) cue=true;
             if (type===6) {
+                // The Opus registration applies to this elementary stream only.
+                if (a[i]===5 && a[i+1]>=4 && word(a,i+2)===0x4f70 && word(a,i+4)===0x7573)
+                    description=['audio','Opus'];
                 if (a[i]===0x6a) description=['audio','AC-3'];
                 if (a[i]===0x7a) description=['audio','E-AC-3'];
                 if (a[i]===0x59) description=['data','DVB subtitles'];
@@ -292,6 +311,11 @@ function readPMT(a,end,carriers) {
             return true;
         }
         if (type===0x86 && cue) return ['cue','SCTE-35'];
+        if (audio && description?.[0]==='audio') audio.push({pid,codec:description[1],language:language??null});
+        // Unidentified private PES and user-defined stream types can carry audio. Include it in the
+        // omission warning without claiming it is sound or inferring a language.
+        if (audio && !description && (type===6 || type>=0x80))
+            audio.push({pid,codec:'Unknown private stream',language:null});
         return description || ['data','Type 0x'+type.toString(16).padStart(2,'0')];
     }
     if (!descriptors(null)) return null;
@@ -362,6 +386,7 @@ export function createPacketMeter(size,textMaps=null) {
     // A per-packet PID index lets a new program select its own PCR window
     // without keeping payloads or doing work proportional to programs × packets.
     const order=new Uint16Array(packets), windows=new Map(), versions=new WeakMap();
+    const audioMaps=new WeakMap(), programsWithAudio=new Set();
     let barrier=0;
     let services=new Map(), tables=new Set(), transportId, pat;
     let received=0,index=0,bin=0,done=false,tracks=0,readable=false;
@@ -387,8 +412,10 @@ export function createPacketMeter(size,textMaps=null) {
             const service=services.get(id);
             if (!service || service.pmt!==pid) return;
             const carriers=textMaps && {teletext:[],videos:[]};
-            const info=readPMT(a,end,carriers);
+            const audio=[], info=readPMT(a,end,carriers,audio);
             if (!info) return fault();
+            audioMaps.set(service,audio);
+            if (audio.length) programsWithAudio.add(id);
             // The transient view of caption carriers never enters a saved
             // packet snapshot. Do not merge different uses of the same PID.
             if (textMaps) {
@@ -563,12 +590,21 @@ export function createPacketMeter(size,textMaps=null) {
                 const run=states.get(service.pcr)?.run;
                 if (run && run.first>=barrier && run.samples>=3) windows.set(service.program,run);
             }
-            // Only packet IDs and window bounds are needed for later selection.
+            // Retain the program lookup for audio selection, but release the
+            // transient packet and section assembly state.
             states.clear();
             tables.clear();
-            services.clear();
             pat=null;
             return result;
+        },
+        // The last valid PMT is a picker hint only. The copy reader below
+        // rechecks the original file and requires stable tables throughout.
+        audioTracks(program) {
+            const tracks=audioMaps.get(services.get(program))??[];
+            // An empty picker bypasses AAC selection. Only treat the program
+            // as video only if no earlier valid PMT advertised possible audio.
+            if (!tracks.length && services.has(program) && programsWithAudio.has(program)) return undefined;
+            return tracks.map(track=>({...track}));
         },
         rates(program) {
             const run=windows.get(program);
@@ -772,7 +808,7 @@ export async function selectTransportVideo(file, program, pid, signal) {
 // Read the original recording, never the video-only file made for the
 // decoder. Fail the entire optional copy on an ambiguous service or clock.
 // No packet, PES header, descriptor or ADTS header enters the MP4 payload.
-export async function readTransportAAC(file,program,videoPID,signal) {
+export async function readTransportAAC(file,program,videoPID,signal,choice) {
     signal?.throwIfAborted();
     function check(ok,message) {
         if (!ok) {
@@ -788,6 +824,12 @@ export async function readTransportAAC(file,program,videoPID,signal) {
     const validPID=n=>Number.isInteger(n) && n>=16 && n<=8190;
     check(file instanceof File && file.size>=4*packet && file.size<=256*mib && !(file.size%packet),damage);
     check(Number.isInteger(program) && program>=1 && program<=65535 && validPID(videoPID),tables);
+    const select='Choose an AAC PID in the selected program. The audio choice is missing or ambiguous.';
+    const pid=choice?.pid, language=audioLanguage(choice?.language);
+    if (choice!==undefined) {
+        check((validPID(pid) || pid===undefined && language) &&
+            (choice?.language===undefined || language),select);
+    }
     const pat={pid:0,n:0}, video={pid:videoPID};
     const seen=new Uint8Array(8192), tablePIDs=new Set();
     let pmt,audio;
@@ -814,13 +856,21 @@ export async function readTransportAAC(file,program,videoPID,signal) {
             check(pmt && !seen[pmt.pid],tables);
             return;
         }
-        const map=readPMT(a,end);
+        const tracks=[], map=readPMT(a,end,null,tracks);
         check(map && word(a,3)===program && validPID(map.pcr) && !tablePIDs.has(map.pcr) &&
             map.streams.every(s=>!tablePIDs.has(s.pid)) &&
             map.streams.some(s=>s.pid===videoPID && s.kind==='video'),tables);
-        const tracks=map.streams.filter(s=>s.kind==='audio');
-        check(tracks.length===1 && tracks[0].codec==='AAC' && !seen[tracks[0].pid],tables);
-        audio={pid:tracks[0].pid};
+        let candidates=tracks;
+        if (choice!==undefined) {
+            // A PID disambiguates duplicate or missing language tags. For
+            // language alone, count *all* audio before checking the codec.
+            if (pid===undefined) check(tracks.every(t=>t.language),select);
+            candidates=tracks.filter(t=>(pid===undefined || t.pid===pid) &&
+                (!language || t.language===language));
+        }
+        check(candidates.length===1 && candidates[0].codec==='AAC',choice===undefined?tables:select);
+        check(!seen[candidates[0].pid],tables);
+        audio={pid:candidates[0].pid,language:candidates[0].language};
     }
 
     // Require complete access units in each length-delimited audio PES.
@@ -913,5 +963,7 @@ export async function readTransportAAC(file,program,videoPID,signal) {
         bytes.set(part,pos);
         pos+=part.length;
     }
-    return {pid:audio.pid,hz,channels,config,sizes,bytes,pts};
+    // Only the stable, CRC-checked stream descriptor can label a copy.
+    // The requested language is a selection constraint, never evidence.
+    return {pid:audio.pid,...(audio.language?{language:audio.language}:{}),hz,channels,config,sizes,bytes,pts};
 }

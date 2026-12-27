@@ -6,14 +6,14 @@ import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio110';
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
-import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio187';
+import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio188';
 import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js?v=studio187';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio187';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio187';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio188';
 import { mountTapeText } from './tape-text.js?v=studio185';
-import { createPacketMeter } from './transport-picture.js?v=studio074';
+import { createPacketMeter } from './transport-picture.js?v=studio188';
 import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio187';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio188';
 import { mountVmaf } from './quality.js?v=studio187';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
@@ -299,10 +299,12 @@ const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
 // exports, ratings, saved evidence and the analyzer graphs.
 let review=null, gapStep=null, hiddenGap=null;
 const levels=deckSignals();
-const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
+const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged,
+    transportProgram:side=>recordings[side]?.video===files[side] ? recordings[side]?.selection : null,
+    monitorTrack:side=>recordings[side]?.monitorTrack});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio184');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio188');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -544,6 +546,7 @@ function sync() {
     for (const side of sides) {
         $(side).disabled = locked;
         $('ts-video-'+side).disabled=locked || !recordings[side]?.options?.length;
+        $('ts-listen-'+side).disabled=locked || !recordings[side]?.selection;
         if (desktop) $('scan-'+side).disabled = !!task || !files[side] || fromURL[side] || isTransportPreview(files[side]);
         $('eject-'+side).disabled=locked||!$('pick-'+side).classList.contains('picked');
         feedState[side].input.disabled=feedState[side].button.disabled=locked;
@@ -4087,7 +4090,32 @@ function showTransportSummary() {
 if (desktop) $('ts-deck-guide').textContent='Choose a .ts on either deck for playback and graphs. Scan below for packets only, including unsupported video codecs.';
 // The graph can inspect any PID without changing a picture already under
 // review. The deck alone owns the decoder selection and its cache identity.
+function monitorOptions(side,tracks=[]) {
+    const box=$('ts-listen-'+side), showChoice=tracks.length>1 && tracks.some(t=>t.codec==='AAC');
+    box.replaceChildren();
+    box.hidden=box.labels[0].hidden=$('ts-listen-note-'+side).hidden=!showChoice;
+    if (!showChoice) return;
+    box.add(new Option('Choose audio…',''));
+    for (const t of tracks) {
+        const entry=new Option(programAudioLabel(t),String(t.pid));
+        entry.disabled=t.codec!=='AAC';
+        box.add(entry);
+    }
+}
+function programAudioLabel(t) {
+    return (t.language || 'Untagged')+' · '+t.codec+' · PID '+t.pid;
+}
+for (const side of sides) $('ts-listen-'+side).onchange=event=>{
+    const r=recordings[side];
+    if (!r?.selection || r.video!==files[side]) return;
+    const id=event.target.value;
+    const track=r.encodeAudio?.find(t=>t.codec==='AAC' && String(t.pid)===id);
+    // Never transfer a monitoring preference into a recipe or a different source.
+    r.monitorTrack=track?{pid:track.pid,...(track.language?{language:track.language}:{})}:undefined;
+    player.changeMonitor(side);
+};
 function forgetVideo(side) {
+    monitorOptions(side);
     recordings[side]?.controller?.abort();
     $('ts-video-'+side).replaceChildren();
     show('ts-select-'+side,false);
@@ -4152,6 +4180,8 @@ async function loadProgram(side,cue='0',explicit=false) {
     const active=()=>!signal.aborted && recordings[side]===r;
     tapeText.select(side,'');
     r.video=r.selection=null;
+    r.monitorTrack=r.encodeAudio=undefined;
+    monitorOptions(side);
     files[side]=null;
     scoredScan=null;
     r.loading=!!track;
@@ -4173,6 +4203,8 @@ async function loadProgram(side,cue='0',explicit=false) {
         if (!active()) return;
         r.video=files[side]=file;
         r.selection={file:r.file,program:track.program,pid:track.pid};
+        r.encodeAudio=meter.audioTracks(side,r.file,track.program);
+        monitorOptions(side,r.encodeAudio);
         if (side==='a') referenceSelection={file};
         selectLocal(side,file);
         const title='Program '+track.program+' · Video PID '+track.pid;
@@ -4181,7 +4213,7 @@ async function loadProgram(side,cue='0',explicit=false) {
         const trim=file.transportTrim;
         tapeText.select(side,control.value,trim?.skippedPackets);
         const limits=trim ? [
-            'Video-only preview',
+            'Selected video preview',
             trim.skippedPackets ? trim.skippedPackets+' leading video packets before first access point skipped' : '',
             trim.head+trim.tail ? (trim.head+trim.tail)+' boundary bytes excluded' : '',
             trim.omittedSEI ? trim.omittedSEI+' empty bar-data messages replaced with filler' : '',
@@ -4577,7 +4609,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio184');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio188');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -6527,7 +6559,7 @@ function mountReviewCopy() {
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value,includeScores));
-            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio184');
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio188');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,sound:selected,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
@@ -8839,7 +8871,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!file) return;
         const control=new AbortController();
         const state=soundCheck={file,control,status:'checking'};
-        import('./quick-encode.js?v=studio184').then(({recordingAudioStatus})=>
+        import('./quick-encode.js?v=studio188').then(({recordingAudioStatus})=>
             recordingAudioStatus(file,control.signal)).catch(()=>'unverified').then(status=>{
             if (state!==soundCheck || file!==localFiles.a) return;
             state.status=status;
@@ -9369,6 +9401,16 @@ function mountEncoderEditor(selectDeckFiles) {
     const second=number(pairFields,'Second target (kb/s)',1,20000,'','Optional');
     second.id='second-bitrate';
     const copyAudio=Object.assign(node('input'),{type:'checkbox',id:'encoder-copy-audio',checked:true});
+    const audioBox=node('div','program-sound');
+    audioBox.hidden=true;
+    const tsAudio=select(audioBox,'Audio to keep',[]);
+    tsAudio.id='encoder-ts-audio';
+    const tsNotice=node('p');
+    tsNotice.id='encoder-ts-notice';
+    tsNotice.setAttribute('role','status');
+    tsAudio.setAttribute('aria-describedby',tsNotice.id);
+    audioBox.append(tsNotice);
+    let audioSource;
     const keepSound=node('label','direct-plan');
     keepSound.append(copyAudio,document.createTextNode('Keep original audio when compatible (AAC)'));
     advanced.append(keepSound,extra,pairFields,download);
@@ -9642,7 +9684,7 @@ function mountEncoderEditor(selectDeckFiles) {
             throw Error('Recording finished. '+error.message+' Save the completed '+(completed.length>1?'copies':'copy')+' below before closing.');
         }
     }
-    editor.append(intro,demoMaster,quickBox,preflight,recover,options,limits,meter.panel,output,savedCopies,done,actions);
+    editor.append(intro,demoMaster,quickBox,audioBox,preflight,recover,options,limits,meter.panel,output,savedCopies,done,actions);
     for (const box of [options,output]) {
         for(const type of ['input','change'])box.addEventListener(type,event=>event.stopPropagation());
     }
@@ -9705,7 +9747,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
                         (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio184');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio188');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
@@ -9905,6 +9947,51 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     restoreQuick.onclick=resetQuick;
     const selectedTS=()=>!!localFiles[from.value] && recordings[from.value]?.video===localFiles[from.value];
+    // An explicit PID belongs to one program selection on one immutable source.
+    // A deck change or program switch invalidates it even when PID numbers repeat.
+    function chooseProgramAudio(active) {
+        const rec=active && !desktop && selectedTS() && recordings[from.value];
+        const tracks=rec?.encodeAudio;
+        const available=tracks?.some(t=>t.codec==='AAC');
+        const single=available && tracks.length===1;
+        const source=rec && tracks?.length!==0 ? rec.selection : null;
+        audioBox.hidden=!source;
+        direct.setAttribute('aria-describedby',source?preflight.id+' '+tsNotice.id:preflight.id);
+        const describe=programAudioLabel;
+        if (audioSource!==source) {
+            audioSource=source;
+            tsAudio.replaceChildren();
+            if (source && available && !single) {
+                tsAudio.add(new Option('Choose one audio track…',''));
+                for (const t of tracks) {
+                    const option=new Option(describe(t),String(t.pid));
+                    option.disabled=t.codec!=='AAC';
+                    tsAudio.add(option);
+                }
+            }
+        }
+        if (!source) return {};
+        const keep=!replay && copyAudio.checked;
+        tsAudio.parentElement.hidden=!available || single;
+        tsAudio.disabled=!!job || !keep || !available || single;
+        const prefix='Program '+source.program+' · ';
+        if (!tracks) {
+            tsNotice.textContent=prefix+'Audio map changed or unavailable. '+(keep?
+                'Choose a stable recording or turn off “Keep original audio” for video only.':'Video only. The source file stays intact.');
+            return {blocked:keep};
+        }
+        const selected=keep && (single?tracks[0]:tracks.find(t=>t.codec==='AAC' && String(t.pid)===tsAudio.value));
+        const omitted=tracks.filter(t=>t!==selected).map(describe).join(', ');
+        if (keep && !selected) {
+            tsNotice.textContent=prefix+(available?'Choose one AAC track to keep. Other tracks will be omitted. ':
+                'This browser copy needs AAC. None of these tracks can be copied. ')+
+                'Detected '+omitted+'. For video only, open the size and audio settings and turn off “Keep original audio”.';
+            return {blocked:true};
+        }
+        tsNotice.textContent=prefix+(selected?'Keep '+describe(selected):'Video only')+
+            (omitted?'. Omit '+omitted:'')+'. The source file stays intact.';
+        return selected ? {choice:{pid:selected.pid,...(selected.language?{language:selected.language}:{})}} : {};
+    }
     // Check only the open Encode panel. Cache metadata for the current
     // immutable File and discard late replies after a source or plan change.
     let inspected,probe;
@@ -9918,7 +10005,12 @@ function mountEncoderEditor(selectDeckFiles) {
         inspected?.control.abort();
         inspected=null;
     }
-    dialog.addEventListener('close',()=>{if (!dialog.open) { clearInput(); browserFailure=null; }});
+    dialog.addEventListener('close',()=>{
+        if (dialog.open) return;
+        clearInput();
+        chooseProgramAudio(false);
+        browserFailure=null;
+    });
     async function readInput(file,transport,grant,signal) {
         if (desktop && !await grant) return false;
         const deviceTake=deviceTakes.has(file);
@@ -9932,7 +10024,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 throw new RangeError('AVI input. Convert it to an H.264 MP4 or MOV with FFmpeg to record a copy.');
         }
         if (desktop) return true;
-        const module=await import('./quick-encode.js?v=studio184');
+        const module=await import('./quick-encode.js?v=studio188');
         const input=await module.inspectRecordingInput(file,{transport,deviceTake},signal);
         return {input,module};
     }
@@ -10028,6 +10120,7 @@ function mountEncoderEditor(selectDeckFiles) {
         source.lastChild.textContent=local() ? file.name : 'Choose source video';
         source.title=local() ? 'Replace '+file.name : 'Load deck '+origin;
         const pro=!proposal && (!!planLabel || options.open);
+        const soundPlan=chooseProgramAudio(!!proposal || (!pro && !appleSettings() && !plan.checked && !workerRecipe()));
         const multiple=web()?!!second.value:variants.length>1;
         const apple=appleSettings();
         engine.parentElement.hidden=!appleAvailable || !!proposal || pro || plan.checked;
@@ -10081,7 +10174,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     'This recipe needs FFmpeg. Export these settings for the Mac or command line. The browser cannot reproduce every setting.')+
                     (available?' A successful run replaces B. Save your current comparison first.':'');
                 direct.hidden=!available || !!job || !done.hidden;
-                direct.disabled=blocked || !available || !local() || !!task;
+                direct.disabled=!!soundPlan.blocked || blocked || !available || !local() || !!task;
                 direct.textContent=desktop?'Encode again → Replace B':'Encode in browser → Replace B';
                 return;
             }
@@ -10093,7 +10186,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     ' Exported settings use x264 fast at source size, video only.')+
                 ' This replaces B after both copies finish. Save your current tape first to keep the original comparison.';
             direct.hidden=!runnable() || !!job || !done.hidden;
-            direct.disabled=blocked || !local() || !!task || !runnable();
+            direct.disabled=!!soundPlan.blocked || blocked || !local() || !!task || !runnable();
             direct.textContent='Encode both → Replace B';
             return;
         }
@@ -10166,7 +10259,7 @@ function mountEncoderEditor(selectDeckFiles) {
             (twoRates?[rate,Number(second.value)]:[rate]).map(bitrate_kbps=>({bitrate_kbps,
                 width:v.width.valueAsNumber || undefined,height:v.height.valueAsNumber || undefined}));
         const check=pro?null:checkPlan(plans);
-        direct.disabled=pro || worker || check.stop || !local() || !!task || isTransportPreview(file) || (!normal && multiple);
+        direct.disabled=!!soundPlan.blocked || pro || worker || check.stop || !local() || !!task || isTransportPreview(file) || (!normal && multiple);
         if (check?.stop) guide.textContent=check.state==='checking'?'Checking whether this copy can go to '+target+'…':
             'Encoding to '+target+' is unavailable with this setup. Both decks are unchanged.';
         if (check?.state==='unknown') guide.textContent='Support is unconfirmed. You can retry the check before recording.';
@@ -10208,7 +10301,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 'WebM takes support playback and analysis here. Choose an H.264 MP4 take to encode.':
                 'Camera and screen takes · H.264 MP4 up to 2 min and 3,600 frames. Compatible AAC is copied when enabled. Otherwise the quick copy is video only.'):
             web() && selectedTS()?(pro?'Selected program → H.264 MP4 or MOV. ':'Selected program → H.264 MP4. ')+
-                'Audio copy requires one continuous AAC-LC track in sync with this video. '+(pro?'':'Otherwise you get a video-only copy. ')+
+                'Audio requires continuous mono or stereo AAC-LC at 44.1 or 48 kHz in sync with the video. '+
                 'Progressive video up to 2 min, 3,600 frames and 256 MiB. Each copy can use up to 64 MiB.':
             web()?(twoRates?'B1 uses the lower rate. Save both copies in TapeDeck. ':'')+
                 'MOV or MP4 · H.264, HEVC base layer or ProRes 422. Auto rotates phone video and can step down to 720p. Long movies record from the start, up to 2 min or 3,600 frames, whichever comes first. Input up to 256 MiB. Each copy can use up to 64 MiB.':
@@ -10381,7 +10474,9 @@ function mountEncoderEditor(selectDeckFiles) {
         const input=from.value, output=to.value, target=destination();
         const ref=localFiles[input], control=new AbortController(), signal=control.signal;
         const previous={...deckId}, originals={...files};
-        const transport=selectedTS() && recordings[input].selection;
+        const soundPlan=chooseProgramAudio(true);
+        if (soundPlan.blocked) { tsAudio.focus(); return; }
+        const transport=selectedTS() && {...recordings[input].selection,audioChoice:soundPlan.choice};
         if(replay && (ref!==replay.a||localFiles.b!==replay.b)) {
             meter.reset('The decks changed. Reopen the saved pair before encoding.');
             return;
@@ -10488,7 +10583,7 @@ function mountEncoderEditor(selectDeckFiles) {
                         observed:m.hasAudio?m.samples+' samples per channel · ends at '+(m.audioEndUs/1e6).toFixed(6)+' s':'No audio track'}
                 ],target+' · Apple'));
             } else {
-                const module=await import('./quick-encode.js?v=studio184');
+                const module=await import('./quick-encode.js?v=studio188');
                 if(!currentRun())return;
                 outputs=[];
                 const copies=config.variants.map(v=>!proposal && input!==output ?

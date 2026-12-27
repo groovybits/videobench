@@ -37,9 +37,9 @@
 <link rel="stylesheet" href="./bench.css?v=studio187">
 <link rel="stylesheet" href="./panels.css">
 <link rel="stylesheet" href="./preview.css?v=edit143">
-<link rel="stylesheet" href="./console.css?v=studio186">
+<link rel="stylesheet" href="./console.css?v=studio188">
 <link rel="stylesheet" href="./cadence.css?v=studio079">
-<script type="module" src="./bench.js?v=studio187"></script>
+<script type="module" src="./bench.js?v=studio188"></script>
 </head>
 <body data-playback-limit-seconds="0" data-player-build="1.8.7">
 <a class="skip" href="#main">Skip to comparison</a>
@@ -252,6 +252,9 @@
           <div id="ts-select-a" class="ts-select" hidden>
             <label for="ts-video-a">Video A</label>
             <select id="ts-video-a" aria-describedby="ts-ready-a" autocomplete="off"></select>
+            <label for="ts-listen-a" hidden>Listen A</label>
+            <select id="ts-listen-a" aria-describedby="ts-listen-note-a" autocomplete="off" hidden></select>
+            <small id="ts-listen-note-a" hidden>Speaker only. Choose the saved track separately in ENC.</small>
             <small id="ts-ready-a" role="status"></small>
             <button type="button" id="compare-programs" class="console-key" hidden>Compare another program on B</button>
           </div>
@@ -315,6 +318,9 @@
           <div id="ts-select-b" class="ts-select" hidden>
             <label for="ts-video-b">Video B</label>
             <select id="ts-video-b" aria-describedby="ts-ready-b" autocomplete="off"></select>
+            <label for="ts-listen-b" hidden>Listen B</label>
+            <select id="ts-listen-b" aria-describedby="ts-listen-note-b" autocomplete="off" hidden></select>
+            <small id="ts-listen-note-b" hidden>Speaker only. Choose the saved track separately in ENC.</small>
             <small id="ts-ready-b" role="status"></small>
           </div>
           <div class="cue" id="cue-b" hidden>
