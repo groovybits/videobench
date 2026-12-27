@@ -42,7 +42,9 @@ final class LiveInput: ObservableObject {
     @Published private(set) var running = false
     @Published var alarmLimitMS = 50
     private(set) var alarms = ArrivalAlarms(limitMS: 50)
-    @Published private(set) var report: ArrivalReport?
+    @Published private(set) var arrivalDisplay = ArrivalDisplay()
+    var report: ArrivalReport? { arrivalDisplay.latest }
+    func toggleFreeze() { arrivalDisplay.toggleFreeze() }
     @Published private(set) var runID = UUID()
     @Published private(set) var duration = 5
     @Published private(set) var message = "Ready. Start only on a feed you have permission to receive."
@@ -199,7 +201,7 @@ final class LiveInput: ObservableObject {
     private func setReport(_ data: ArrivalReport?) {
         if let data { alarms.observe(data) }
         else { alarms = ArrivalAlarms(limitMS: alarmLimitMS) }
-        report = data
+        arrivalDisplay.update(data)
     }
 
     private func update(_ data: ArrivalReport) {
@@ -774,7 +776,8 @@ private struct LivePanel: View {
                     DeliveryReadout(live: live)
                 } else {
                     if live.report != nil { ArrivalAlarmLog(alarms: live.alarms) }
-                    ArrivalGraphs(report: live.report, seconds: live.report == nil && !live.running ?
+                    ArrivalGraphs(display: live.arrivalDisplay, toggleFreeze: live.toggleFreeze,
+                                  seconds: live.report == nil && !live.running ?
                                   (live.continuous ? 30 : live.seconds) : live.duration,
                                   isRTP: live.mode == "rtp").id(live.runID)
                     Text(diagnostic).font(.system(size: 12, design: .monospaced)).foregroundStyle(quiet)

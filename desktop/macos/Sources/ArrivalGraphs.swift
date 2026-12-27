@@ -3,7 +3,9 @@ import SwiftUI
 
 /// One selected flow. Receive-time windows share an axis, never a scale.
 struct ArrivalGraphs: View {
-    let report: ArrivalReport?
+    let display: ArrivalDisplay
+    let toggleFreeze: () -> Void
+    private var report: ArrivalReport? { display.visible }
     let seconds: Int
     let isRTP: Bool
 
@@ -91,7 +93,8 @@ struct ArrivalGraphs: View {
                         .disabled(index <= 0).accessibilityLabel("Previous window")
                     Button { step(1) } label: { Image(systemName: "chevron.right") }
                         .disabled(index >= bins.count - 1).accessibilityLabel("Next window")
-                    Button("Latest") { hover = nil; pinned = nil }.disabled(pinned == nil && hover == nil)
+                    Button(display.frozen ? "End" : "Latest") { hover = nil; pinned = nil }
+                        .disabled(pinned == nil && hover == nil)
                 }.controlSize(.small)
             }
         }.monospacedDigit().minimumScaleFactor(0.85)
@@ -192,15 +195,15 @@ struct ArrivalGraphs: View {
         VStack(alignment: .leading, spacing: 8) {
             header.frame(height: 23)
             HStack(spacing: 8) {
-                counter("Datagrams", report?.accepted)
-                counter("TS packets", report?.ts_packets)
-                counter("Continuity errors", report?.continuity_errors, event: true)
-                counter("TEI flags", report?.transport_errors, event: true)
+                counter("Datagrams", display.latest?.accepted)
+                counter("TS packets", display.latest?.ts_packets)
+                counter("Continuity errors", display.latest?.continuity_errors, event: true)
+                counter("TEI flags", display.latest?.transport_errors, event: true)
                     .help("Transport error indicator set on a TS packet")
                 if rtp {
-                    counter("RTP skips", report?.rtp?.gap_slots, event: true)
+                    counter("RTP skips", display.latest?.rtp?.gap_slots, event: true)
                         .help("Skipped sequence numbers can arrive later. These are not confirmed packet losses.")
-                    counter("Late / repeat", report?.rtp?.late_or_duplicate, event: true)
+                    counter("Late / repeat", display.latest?.rtp?.late_or_duplicate, event: true)
                 }
             }.frame(height: 41)
             Group {
@@ -213,16 +216,27 @@ struct ArrivalGraphs: View {
             }
             .font(.system(size: 12, design: .monospaced)).frame(height: 36)
             .minimumScaleFactor(0.8)
-            if !histogram, let pid = report?.timeline.pid {
-                Text(rateReadout(pid)).monospacedDigit().foregroundStyle(mint)
-                    .minimumScaleFactor(0.8).frame(height: 17)
-                    .help("Accepted traffic in this \(window) ms window. TS payload excludes packet headers and adaptation fields. Receive times include socket buffering.")
-            } else {
-                Text((histogram ? "Whole session" : report?.continuous == true ?
-                        "Rolling 30 s · \(window) ms windows · Session counters" : "\(window) ms windows") +
-                     " · Receive times include socket buffering.")
-                    .foregroundStyle(faint).frame(height: 17)
-            }
+            HStack {
+                if display.canFreeze {
+                    Button(display.frozen ? "Resume" : "Freeze") {
+                        if display.frozen { hover = nil; pinned = nil; bucket = nil }
+                        toggleFreeze()
+                    }.controlSize(.small).fixedSize()
+                    .help("Hold a snapshot of the graphs. Reception, alarms and session counters continue.")
+                }
+                if display.frozen {
+                    Text("Graphs frozen · Counters live").foregroundStyle(peach).fixedSize()
+                }
+                if !histogram, let pid = report?.timeline.pid {
+                    Text(rateReadout(pid)).monospacedDigit().foregroundStyle(mint)
+                        .help("Accepted traffic in this \(window) ms window. TS payload excludes packet headers and adaptation fields. Receive times include socket buffering.")
+                } else if !display.frozen {
+                    Text((histogram ? "Whole session" : report?.continuous == true ?
+                            "Rolling 30 s · \(window) ms windows · Session counters" : "\(window) ms windows") +
+                         " · Receive times include socket buffering.")
+                        .foregroundStyle(faint)
+                }
+            }.minimumScaleFactor(0.8).frame(height: 19)
         }
         .lineLimit(1)
         .font(.system(size: 12, weight: .medium))

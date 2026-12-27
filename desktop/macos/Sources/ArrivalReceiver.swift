@@ -87,6 +87,25 @@ struct ArrivalReport: Decodable, Sendable {
     }
 }
 
+// Hold at most one receiver snapshot (120 windows). The current report
+// continues to feed alarms, counters and recording controls.
+struct ArrivalDisplay {
+    private(set) var latest: ArrivalReport?
+    private var held: ArrivalReport?
+    var visible: ArrivalReport? { held ?? latest }
+    var frozen: Bool { held != nil }
+    var canFreeze: Bool { latest?.continuous == true && latest?.stop == "progress" }
+
+    mutating func update(_ report: ArrivalReport?) {
+        latest = report
+        if !canFreeze { held = nil }
+    }
+
+    mutating func toggleFreeze() {
+        held = canFreeze && !frozen ? latest : nil
+    }
+}
+
 private struct ArrivalFailure: LocalizedError {
     let errorDescription: String?
     init(_ message: String) { errorDescription = message }

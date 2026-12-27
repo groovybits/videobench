@@ -39,6 +39,35 @@ print("PID selection, packet and payload rates, missing and partial windows pass
 
 let quiet = window(empty: true), normal = window(50_000_000), high = window(56_200_000)
 for mode in ["udp", "rtp"] {
+    var display = ArrivalDisplay()
+    display.toggleFreeze()
+    precondition(!display.frozen && display.visible == nil)
+    let first = snapshot([measured] + Array(repeating: quiet, count: 119), mode: mode, pid: 32)
+    display.update(first)
+    display.toggleFreeze()
+    var liveAlarms = ArrivalAlarms(limitMS: 50)
+    for minute in 1...60 {
+        let next = snapshot(Array(repeating: high, count: 120), start: minute * 60_000, mode: mode, pid: 32)
+        display.update(next)
+        liveAlarms.observe(display.latest!)
+        precondition(display.frozen && display.visible?.graphOrigin == 0)
+        precondition(display.visible?.rates(at: 0)?.pid_bps == 6016)
+        precondition(display.latest?.graphOrigin == minute * 60_000 && display.latest?.accepted == 120)
+    }
+    precondition(liveAlarms.events.last?.kind == .peak)
+    display.toggleFreeze()
+    precondition(!display.frozen && display.visible?.graphOrigin == 3_600_000)
+    display.toggleFreeze()
+    display.update(snapshot([normal], start: 3_630_000, mode: mode, final: true))
+    precondition(!display.frozen && !display.canFreeze && display.visible?.stop == "stopped")
+    display.update(first)
+    display.toggleFreeze()
+    display.update(nil)
+    precondition(!display.frozen && display.visible == nil)
+    display.update(snapshot([normal], mode: mode))
+    precondition(display.visible?.timeline.pid == nil)
+    print("\(mode) · Frozen rates, live counters and alarms, resume, stop and reset passed")
+
     var alarms = ArrivalAlarms(limitMS: 50)
     let bins = [quiet, quiet, quiet, quiet, window(), normal, high, high,
                 quiet, quiet, quiet, quiet, quiet, window(1_400_000_000), normal]
