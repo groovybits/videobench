@@ -18,6 +18,7 @@ on:
     paths: *native_paths
 permissions:
   contents: read
+  actions: read
 jobs:
   native:
     if: >-
@@ -41,11 +42,12 @@ jobs:
       - name: Verify identical native inputs against the prior successful release
         id: inputs
         if: startsWith(github.ref, 'refs/tags/native-v') == false
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          curl --fail --silent --show-error --retry 3 --max-time 30 \
-            https://api.github.com/repos/groovybits/videobench/actions/runs/51897358531 \
-            | python3 -IB tools/native_receipt.py >> "$GITHUB_OUTPUT"
+          set -eu
+          gh api repos/groovybits/videobench/actions/runs/51897358531 > "$RUNNER_TEMP/receipt.json"
+          python3 -IB tools/native_receipt.py < "$RUNNER_TEMP/receipt.json" >> "$GITHUB_OUTPUT"
       - name: Test native recovery and color timing against the vendored core
         if: steps.inputs.outputs.verified != 'true'
         run: |
