@@ -61,6 +61,35 @@ def ms(stamp):
     return ((h*60+m)*60+s)*1000+sub
 
 
+def aac_clock(name, expected=()):
+    probe = json.loads(command("ffprobe", "-v", "error", "-protocol_whitelist", "file",
+        "-select_streams", "a:0", "-show_entries",
+        "stream=codec_name,time_base,sample_rate:packet=pts,duration", "-of", "json", name))
+    stream, = probe["streams"]
+    packets = probe["packets"]
+    assert (stream["codec_name"], stream["sample_rate"], len(packets)) == ("aac", "48000", 142)
+    scale = Fraction(stream["time_base"]) * int(stream["sample_rate"])
+    # This fixture uses 1024-sample AAC frames. A muxer can stretch a duration
+    # across a gap, so test start-to-start spacing independently of duration.
+    steps = [(b["pts"] - a["pts"]) * scale for a, b in zip(packets, packets[1:])]
+    errors = tuple((i, step - 1024) for i, step in enumerate(steps, 1) if step != 1024)
+    assert errors == expected, (name, errors)
+    assert all(p["duration"] * scale == 1024 for p in packets[:-1]), name
+    return dict(timeBase=stream["time_base"], firstPts=packets[0]["pts"], intervals=len(steps),
+                minStepSamples=int(min(steps)), maxStepSamples=int(max(steps)),
+                finalDurationTicks=packets[-1]["duration"],
+                offsetsSamples=[[i, int(delta)] for i, delta in errors])
+
+
+def gap_control(source):
+    # Delay the second half by 1/3000 s. Flush each PES so the jump is observable.
+    ff("-n", "-i", "fixture.mp4", "-map", "0:a:0", "-c:a", "copy", "-bsf:a",
+       r"setts=ts=TS+gte(N\,71)*round(1/(3000*TB))", "-muxdelay", "0", "gap.ts")
+    pcm_hash = digest(ff("-i", "gap.ts", "-map", "0:a:0", "-f", "s16le", "-"))
+    assert pcm_hash == source["decodedS16leSha256"]
+    return dict(aac_clock("gap.ts", expected=((71, 16),)), decodedS16leSha256=pcm_hash)
+
+
 def examine(name, *, audio=True):
     streams = json.loads(command('ffprobe', '-v', 'error', '-show_entries',
         'stream=codec_name,start_pts,time_base,sample_rate,channels,avg_frame_rate,width,height',
@@ -86,6 +115,7 @@ def examine(name, *, audio=True):
                   decodedYuv420pSha256=digest(yuv), flashFrames=flashes, cc1=plain,
                   cueAbsoluteMs=boundaries, cueRelativeToVideoMs=relative)
     if audio:
+        result["aacClock"] = aac_clock(name)
         assert (streams[1]['sample_rate'], streams[1]['channels']) == ('48000', 1)
         lead = (starts[0]-starts[1])*48000
         assert lead == 1024, (name, lead)
@@ -152,6 +182,7 @@ def round_trip(mode, segment, source):
     lengths = [float(value) for value in re.findall(r"#EXTINF:([0-9.]+),", playlist)]
     assert lengths == [1.0, 1.0, 1.0] and "#EXT-X-ENDLIST" in playlist
     assert ("#EXT-X-MAP:" in playlist) == (segment == "fmp4")
+    playlist_clock = aac_clock("play.m3u8")
     ff("-n", "-protocol_whitelist", "file", "-i", "play.m3u8", *TRACKS, "-c", "copy",
        *IDS, *SERVICE, "reopened.ts")
     transport = read_program()
@@ -162,7 +193,7 @@ def round_trip(mode, segment, source):
     segments = sorted(Path(".").glob("play*.ts"))
     assert len(segments) == (3 if segment == "mpegts" else 0)
     programs = {str(f): service(f) for f in ["pre.ts", "reopened.ts", *segments]}
-    return dict(videoOptions=video_options, playlist=playlist, transport=transport,
+    return dict(videoOptions=video_options, playlist=playlist, playlistAacClock=playlist_clock, transport=transport,
                 before=before, annexB=elementary, after=after, selected=selected, programs=programs)
 
 
@@ -173,7 +204,8 @@ def main():
         generate()
         source = examine("fixture.mp4")
         source["annexB"] = video_hash("fixture.mp4")
-        report = dict(source=source, ffmpeg=command("ffmpeg", "-version").decode().splitlines()[0],
+        report = dict(source=source, gapControl=gap_control(source),
+                      ffmpeg=command("ffmpeg", "-version").decode().splitlines()[0],
                       node=command("node", "--version").decode().strip(), routes={})
         for mode in ("copy", "encode"):
             for segment in ("mpegts", "fmp4"):
