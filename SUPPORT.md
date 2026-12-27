@@ -6,7 +6,7 @@
 
 ## Choose the right app
 
-The [public web player](https://ensomnia.net/lab/videobench/) is **1.8.0**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. While stability checks continue, **1.4.0 (56)** is available through internal TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-140-56).
+The [public web player](https://ensomnia.net/lab/videobench/) is **1.8.0**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. The standalone 1.8.0 Mac app is undergoing stability checks. Existing internal testers can install **1.8.0 (60)** via TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-180-60).
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
@@ -16,7 +16,7 @@ The [public web player](https://ensomnia.net/lab/videobench/) is **1.8.0**. The 
 
 ## Where is the question box on iPhone?
 
-On the web, **Apple Intelligence · Writing Tools** selects text for the system menu. Tap **Ask a question with Measurements** to see the question field. Measurements uses the report directly. For a written explanation from Apple Intelligence, open the native app on a supported device and check **LLM AI → Models → Check this device**. In TestFlight 1.4.0 (56), choose **Report → Enable auto-summary** to turn on automatic writing for files.
+In the web player, open **LLM AI**. If **Apple Intelligence · Writing Tools** is selected, tap **Ask a question with Measurements** to see the question field. Measurements uses the report directly. For a written summary on supported devices, choose **Select report text**, tap the selection and choose **Writing Tools → Summarize**. The website cannot call Apple Intelligence directly.
 
 ## Find a saved preset
 
@@ -44,9 +44,9 @@ The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape 
 | What happened | What to try |
 | --- | --- |
 | Record dismissed the keyboard | On iPhone or iPad build 51, finish editing the bitrate and dismiss the keyboard first. If the progress bar has not started, tap **Record A → B** or **Replace B**. The hosted player includes the first-tap fix. |
-| REC stops at “Checking frame times” | Keep the original. On the web, follow the timing message. For gaps, speed changes or a delay over 250 ms, export a continuous MOV or MP4 and try again. If only AAC fails, turn off **Keep original audio when compatible (AAC)** for a silent copy. TestFlight 1.4.0 (56) still uses the earlier checks. |
+| REC stops at “Checking frame times” | Keep the original. On the web, follow the timing message. For gaps, speed changes or a delay over 250 ms, export a continuous MOV or MP4 and try again. If only AAC fails, turn off **Keep original audio when compatible (AAC)** for a silent copy. |
 | Recording reached 99% | Wait for the first picture check. When the copy is ready, close **Record** and choose **Play B**. The new copy starts paused. |
-| Scoring stays idle after replacing B | For a new recording on B, check **Analyze on load** and **VMAF after analysis** in Analyzers. Open **Analysis → VMAF** for eligibility details or a manual run. TestFlight 1.4.0 (56) may still need a manual run after replacement. |
+| Scoring stays idle after replacing B | For a new recording on B, check **Analyze on load** and **VMAF after analysis** in Analyzers. Open **Analysis → VMAF** for eligibility details or a manual run. |
 | The recording finished but B did not change | If the player offers **Save MP4**, save the completed file **before closing Record**. Try playing that file separately. The previous B stays in place if the picture check fails. Try a smaller picture size or a shorter clip. |
 | B is shorter than A | Check the notice in **Record**. For supported ordinary MOV and MP4 files the web player and mobile app copy the first 120 seconds or 3,600 frames, whichever comes first. At 60 fps that is one minute. A retains the full original. [Check recording limits](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser). |
 | B has no sound or the colors look different | Read the completion message. A quick copy can omit incompatible audio. Device-rendered SDR can differ from A. Keep the original and check both decks before sharing. |
@@ -58,7 +58,7 @@ With **Analyzers → Analyze on load** enabled, look in **Report** for the pair 
 
 **Where are the links behind a summary?** In the web player, open **Report → Results at a glance** and look for **Check against measurements**. The buttons depend on the readings available in the current report. Wait for an active scan to finish, then [open the measurement](ANALYZERS.md#check-the-report-summary). You can leave **Auto-summary** off.
 
-**Why did my report open without a written summary?** In the web player or TestFlight **1.4.0 (56)**, select a supported local writer and choose **Report → Enable auto-summary**. In the web player, you can also switch **Auto-summary** on beside the model controls in **LLM AI 🧠**. [Automatic Apple summaries](PLAYER.md#read-the-report-and-ask-a-question) are for the next native build. You can review the measurements while a writer is unavailable.
+**Why did my report open without a written summary?** In TestFlight **1.8.0 (60)**, [automatic Apple summaries](PLAYER.md#read-the-report-and-ask-a-question) run on eligible file reports when Apple Intelligence is ready and selected. Check **LLM AI → Models → Check this device**. Turn **Auto-summary** off in **Report** to stop for this session. Live inputs require a manual request. In the web player, select a supported local writer and choose **Report → Enable auto-summary**. Measurements remain available without a writer.
 
 ## Exporting a graph range
 

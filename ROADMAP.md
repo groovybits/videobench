@@ -7,8 +7,16 @@
 - **Public web player 1.8.0** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
 - **Suite 1.8.0** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Internal TestFlight 1.8.0 (60)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-180-60).
 
 ## In progress and next
+
+The signed and notarized standalone Mac 1.8.0 app is undergoing stability checks. The public disk image stays at 1.1.0 until those checks pass and the new download is published.
+
+### 1.8.x · Planned fixes
+
+- **Analysis length.** Enter decimal seconds or broadcast timecode (`HH:MM:SS:FF`). Show the frame rate and flag invalid frame numbers and skipped drop-frame labels.
+- **Questions in the iPhone browser.** When no browser writer is available and no model has been chosen, open **LLM AI** with the **Measurements** question box in view. Keep **Writing Tools** available for selected text and preserve existing drafts and model choices.
 
 ### 1.8.0 · Reuse delivery settings
 
@@ -16,7 +24,7 @@ Save a named setup under **Record → Advanced settings → My presets** on the 
 
 ### 1.7.0 · Follow an event across decks
 
-In **Graphs**, select an audio sample on A, inspect B and return to A. Check each [stream rate](ANALYZERS.md#compare-bitrates) and read the scope of the caption service check. The [Mac source build](desktop/macos/README.md#monitor-a-live-transport-stream) also logs peak interarrival times, quiet periods and recovery. The public Mac installer and current TestFlight build predate the new controls.
+In **Graphs**, select an audio sample on A, inspect B and return to A. Check each [stream rate](ANALYZERS.md#compare-bitrates) and read the scope of the caption service check. The [Mac source build](desktop/macos/README.md#monitor-a-live-transport-stream) also logs peak interarrival times, quiet periods and recovery. The public 1.1.0 Mac installer predates these controls. Live network tuners require the standalone app.
 
 ### 1.6.0 · Explain readings and plan a test
 
@@ -26,13 +34,13 @@ In the web player, check [what changed](ANALYZERS.md#ask-about-a-measurement) on
 
 The web player and source package include the four updates below. Browser and local Ollama summaries remain optional. With a supported writer selected, use **LLM AI 🧠 → Auto-summary**. You can inspect the [report measurements](ANALYZERS.md#check-the-report-summary) with the writer off.
 
-The next Apple build is still in preparation. Check that Apple Intelligence summarizes file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
+In TestFlight **1.8.0 (60)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
 
 ### 1.4.0 · One combined release
 
-Invited testers can install **1.4.0 (56)** through internal TestFlight on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). This candidate combines recording, reports and encoding in one release. [Read the changes and known issues](CHANGELOG.md#perception-studio-140--internal-testflight).
+The earlier internal TestFlight build **1.4.0 (56)** combined recording, reports and encoding in one release. [Read the changes and known issues](CHANGELOG.md#perception-studio-140--internal-testflight).
 
-Stability checks are in progress. Each affected platform needs at least two sessions, including a cold launch near the end of the [48-hour minimum](RELEASE-CHECKLIST.md#stable-app-updates). A changed binary restarts its checks. Verify [public availability](STORE-READINESS.md) separately for each channel.
+Each affected platform needs at least two sessions, including a cold launch near the end of the [48-hour minimum](RELEASE-CHECKLIST.md#stable-app-updates). A changed binary restarts its checks. Verify [public availability](STORE-READINESS.md) separately for each channel.
 
 | Area | What to try | What to verify |
 | --- | --- | --- |
