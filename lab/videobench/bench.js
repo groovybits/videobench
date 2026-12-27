@@ -19,6 +19,13 @@ import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
 const sides = ['a', 'b'];
+$('studio-about').onclick=()=>{
+    $('studio-version').textContent=$('player-version').textContent;
+    $('studio-view').showModal();
+};
+$('studio-close').onclick=()=>$('studio-view').close();
+$('studio-view').onclose=()=>$('studio-about').focus({preventScroll:true});
+
 // A tap can end before a pressed state has painted, especially on touch screens.
 document.addEventListener('click',event=>{
     const key=event.target.closest?.('button:enabled,summary');

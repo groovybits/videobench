@@ -47,10 +47,22 @@
 <header>
   <a class="brand" href="../" aria-label="Ensomnia Labs"><img src="../assets/mark.svg" width="34" height="34" alt=""><span>Ensomnia <em>Labs</em><small class="lab-motto">The lab that never sleeps.</small></span></a>
   <div class="intro">
+    <button id="studio-about" type="button" aria-haspopup="dialog" aria-controls="studio-view" aria-label="About Perception Studio and VideoBench">
+      <img src="./studio.webp" width="48" height="27" alt="">About
+    </button>
     <div><div class="eyebrow"><a id="player-version" href="https://github.com/groovybits/videobench/releases/tag/suite-v1.8.2" title="View the 1.8.2 suite download">1.8.2</a></div><div class="bench-name"><h1 class="gvb">Video<span>Bench</span></h1><small class="bench-motto">Perception Studio</small></div></div>
   </div>
   <nav aria-label="Navigation"><a href="../#framealign">FrameAlign</a><a class="tools-link" href="./tools.html" target="_blank" rel="noopener" aria-label="Tools and setup">Tools<span> &amp; setup</span> ↗</a><a href="../">Back to Labs ↗</a></nav>
 </header>
+<dialog id="studio-view" aria-labelledby="studio-title" aria-describedby="studio-product studio-description">
+  <div class="row">
+    <h2 id="studio-title">About Perception Studio</h2>
+    <button type="button" id="studio-close" class="console-key" autofocus>Close</button>
+  </div>
+  <img src="./studio.webp" width="1600" height="900" alt="Perception Studio mosaic of two tape decks, color bars and video scopes">
+  <h3 id="studio-product">VideoBench <span id="studio-version"></span></h3>
+  <p id="studio-description">VideoBench is the two-deck workspace in Perception Studio. Load the original on A and a copy on B to compare picture quality, check audio sync and inspect stream timing.</p>
+</dialog>
 <main id="main">
   <dialog id="format-view" aria-labelledby="format-title">
     <div class="row"><h2 id="format-title">Stream info</h2><button type="button" class="console-key" id="format-close">Done</button></div>

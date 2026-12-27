@@ -1175,6 +1175,32 @@ header nav a{white-space:nowrap}
 }
 @media screen and (max-width:820px){header .tools-link span{display:none}}
 
+/* Product details stay local in the browser and packaged player. */
+header .intro{flex-direction:row;gap:clamp(5px,.65vw,10px)}
+#studio-about{
+ display:grid;justify-items:center;align-content:center;gap:1px;min-width:48px;
+ font:620 .75rem/1.1 system-ui;border-radius:5px
+}
+#studio-about:is(:hover,:focus-visible){background:#19312f}
+#studio-view{
+ width:min(92vw,470px);max-width:92vw;max-height:90dvh;overflow:auto;overscroll-behavior:contain;
+ padding:clamp(14px,4vw,24px);border:1px solid #52616b;border-radius:12px;
+ background:var(--panel);color:var(--ink);box-shadow:0 20px 60px #0008
+}
+#studio-view::backdrop{background:#02090dd9}
+#studio-view .row{gap:12px}
+#studio-title{font-size:clamp(1.15rem,4.8vw,1.4rem);text-wrap:balance}
+#studio-close{min-height:44px}
+#studio-view img{display:block;width:100%;height:auto;max-height:36dvh;object-fit:contain;margin:16px auto}
+#studio-view h3{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;font-size:1.25rem}
+#studio-version{color:var(--aqua);font:550 .9rem/1.4 var(--mono);letter-spacing:0}
+#studio-description{color:#cedade;line-height:1.5;text-wrap:pretty}
+@media screen and (max-height:490px) and (min-width:568px){
+ #studio-view{width:min(92vw,690px);padding:14px}
+ #studio-view img{float:left;width:42%;margin:8px 16px 0 0}
+ #studio-view h3{margin-top:8px}
+}
+
 /* The experiment lives inside the existing Report disclosure. */
 #bay-report #gi-trial{display:block;padding:0;margin:10px 0 0;border:0;border-top:1px solid #42616a;overflow-wrap:anywhere}
 #bay-report #gi-trial [hidden],#bay-report #gi-trial[hidden]{display:none}
