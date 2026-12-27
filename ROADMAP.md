@@ -43,6 +43,21 @@ Scope and timing may change as testing progresses.
 - **1.8 · Advanced encoding.** Compare encoding settings and check the resulting file or stream against the requested codec, size, timing and audio settings.
 - **1.9 · Portable reviews.** Let a reviewer reopen an exported report with its selected ranges, notes and settings on another device. Make clear which media the reviewer needs.
 
+### How we’ll check each goal
+
+These are acceptance targets. A release is available when its downloads and platform checks are verified.
+
+| Version | What a reviewer can verify |
+| --- | --- |
+| 1.5.0 | Switch off automatic summaries and reopen the report. The recorded measurements stay available and no new automatic request starts. |
+| 1.6.0 | For each analyzer, check a measured example and a missing value. Every number in a summary leads back to a reading. Missing readings stay unknown. |
+| 1.7.0 | Select three times across expanded charts. The cursor stays within one sample interval. A simulated disconnect and recovery appear once each. |
+| 1.8.0 | Inspect all three renditions of a sample HLS export and resume an interrupted job without duplicate files. |
+| 1.9.0 | Reopen a review with and without included media. Confirm that expired and revoked links deny access. |
+| 2.0.0 | Repeat capture, encoding, playback, report and restore checks twice, including a cold launch. Fix reproducible release blockers on each affected platform before publishing. Document unresolved issues. |
+
+We keep a failing example for each reproduced bug, then run it again after the fix. When progress stalls, record what would resolve the question and move to the next independent check. A blocked check stays open.
+
 ### Longer term
 
 Explore a **station workflow** for scheduling programs and rehearsing playout privately. A future **on-demand service** could let viewers browse and play authorized recordings from the same library. Both remain proposals.
