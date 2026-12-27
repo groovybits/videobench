@@ -9582,8 +9582,8 @@ function mountEncoderEditor(selectDeckFiles) {
             keepAudio:copyAudio.checked};
     }
     const appleLimits='One local H.264 or HEVC movie · progressive 8-bit BT.709 SDR · up to HD, 120 s, 3,600 frames and 256 MiB. '+
-        'Upright or 90° clockwise. Continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. '+
-        'Mono or stereo AAC at 48 kHz or video only. Extra tracks are unsupported. Each copy can use up to 64 MiB.';
+        'Square pixels · 0°, 90°, 180° or 270°. Continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. '+
+        '48 kHz mono or stereo AAC can end up to 250 ms before video. Extra tracks are unsupported. The copy may omit title, language and other tags. Keep your original. Each copy can use up to 64 MiB.';
     // Offer a local retry without transferring a byte or changing the codec
     // behind the user's back. Single-copy browser presets map exactly.
     function offerDeviceEncoder() {
