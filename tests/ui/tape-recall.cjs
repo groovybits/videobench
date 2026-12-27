@@ -99,5 +99,5 @@ require('./local-player.cjs')(async(page,file)=>{
     await review.getByText('Saved personal ratings · 1').click();
     assert.match(await review.locator('.ratings-history').innerText(),/Overall · 4\/5 · View pair 2/);
     assert.equal(await q('count').textContent(),'');
-    console.log('PASS tape save, retry, failed list refresh, recent tapes, Test Signals, cues and saved rating');
+    console.log('PASS tape save, retry, failed list refresh, recent tapes, Test Tapes, cues and saved rating');
 },'video');

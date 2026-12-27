@@ -76,7 +76,7 @@ require('./local-player.cjs')(async player=>{
     assert(expectedLabels.includes('Matched preview pairs'));
     const expectedMeta=metadata(await chart());
     const examplePost=await q('post').inputValue();
-    assert.match(examplePost,/Quick test card.*#signals/);
+    assert.match(examplePost,/Quick test card.*#test-tapes/);
     const checkWidth=async width=>{
         await p.setViewportSize({width,height:900});
         assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

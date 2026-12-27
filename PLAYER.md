@@ -1,10 +1,10 @@
 # Using VideoBench
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install](INSTALL.md) · [Test signals](#run-a-demo-without-bringing-a-clip) · [Camera](#compare-a-camera-recording) · [Playback](#get-started) · [Quality](#full-resolution-quality) · [Help](SUPPORT.md)
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install](INSTALL.md) · [Test tapes](#run-a-demo-without-bringing-a-clip) · [Camera](#compare-a-camera-recording) · [Playback](#get-started) · [Quality](#full-resolution-quality) · [Help](SUPPORT.md)
 
 ## What can I do on this device?
 
-Start with **Test Signals → Quick test card → Run reel**. Check for **23 matched pairs**, turn on **Gaps** to find the extra A picture, then open **Report → Save CSV**. The file has one row per matched pair. A missing score is different from a score of zero.
+Start with **Test Tapes → Quick test card → Run reel**. Check for **23 matched pairs**, turn on **Gaps** to find the extra A picture, then open **Report → Save CSV**. The file has one row per matched pair. A missing score is different from a score of zero.
 
 | Task | Web app, including Windows and Android | iPhone and iPad app | Full Mac app |
 | --- | --- | --- | --- |
@@ -38,7 +38,7 @@ With the recording on A, [make a copy on B](#record-a-copy-on-a-phone-or-in-a-br
 | Check | Evidence | Limit |
 | --- | --- | --- |
 | First comparison | The [keyboard walkthrough test](tests/ui/first-run.cjs) checks pair 10, the gap and all 23 CSV rows. | The short card exercises preview matching. Use **Heavy compression** for a full-file quality test. |
-| Test signals | [Six signal pairs](tests/ui/check-diagnostic-reels.py) passed local decoding and timing checks. In [Pulse](DEMO.md), A and B have the same 120 pictures with the stereo channels reversed. | This verifies the test files. To check playback, watch the channel meters and listen at low volume. |
+| Test tapes | [Six signal pairs](tests/ui/check-diagnostic-reels.py) passed local decoding and timing checks. In [Pulse](DEMO.md), A and B have the same 120 pictures with the stereo channels reversed. | This verifies the test files. To check playback, watch the channel meters and listen at low volume. |
 | Camera and sound | [Capture tests](tests/camera-input.mjs) passed with simulated inputs, including permission denial, microphone opt-in, switching cameras and cleanup. [Audio checks](tests/quality/sync.mjs) cover delay, gaps and silence. | Real cameras, OS permission prompts and shared audio need a check on your device. |
 | QuickTime camera files | [Generated MOV tests](tests/camera-record-clock.mjs) verified picture timestamps and compatible AAC timing, including variable frame intervals. The [portrait test](tests/ui/camera-quicktime.cjs) checks orientation and audio with **Balanced** and **Smaller file**. | These tests use generated files. A physical phone and its camera still need a separate check. |
 | Picture quality | [Native FFmpeg checks](tests/quality/check.mjs) passed all 16 metric combinations on a generated 11-pair comparison. [Graph checks](tests/quality/graphs.mjs) cover distinct clocks and gaps. | Results describe those samples. Check the pair count and the actual pictures in your clip. |
@@ -88,21 +88,21 @@ On Mac, **Encode A → B** or **Replace B** uses FFmpeg for supported MP4 and MO
 
 ## Run a demo without bringing a clip
 
-Open **Test Signals → Heavy compression → Run reel**. Deck A loads a 720p MP4 master with sound. B uses heavy compression. Drag the wipe to compare detail, then open **Audio** and **VMAF**. Both checks run on the actual files after picture matching. Turn either off in **Analyzers** to skip it. The demo files load on demand.
+Open **Test Tapes → Heavy compression → Run reel**. Deck A loads a 720p MP4 master with sound. B uses heavy compression. Drag the wipe to compare detail, then open **Audio** and **VMAF**. Both checks run on the actual files after picture matching. Turn either off in **Analyzers** to skip it. The demo files load on demand.
 
-In **Test Signals**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
+In **Test Tapes**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
 
-Use **Encode master** or **Encode copy** in Test Signals to load either source into A without first comparing. You can also start on an empty bench with **Encode → Load demo master**. Set a bitrate, create a new B and compare it. For a reusable FFmpeg plan, open the recipe settings and export the configuration.
+Use **Encode master** or **Encode copy** in Test Tapes to load either source into A without first comparing. You can also start on an empty bench with **Encode → Load demo master**. Set a bitrate, create a new B and compare it. For a reusable FFmpeg plan, open the recipe settings and export the configuration.
 
 ## Try a missing frame
 
-Choose **Quick test card** in **Test Signals**, then **Run reel**. This short preview uses generated samples and does not run full-file VMAF. The test card includes moving targets. A has 24 samples from a three-second, 24 fps clock. The burned-in timecode advances three frames per sample. B skips sample 10 at `00:00:01:03`. Choose **Loop** and **Play** to repeat the 23 matched pairs. The graphs and report count each pair once.
+Choose **Quick test card** in **Test Tapes**, then **Run reel**. This short preview uses generated samples and does not run full-file VMAF. The test card includes moving targets. A has 24 samples from a three-second, 24 fps clock. The burned-in timecode advances three frames per sample. B skips sample 10 at `00:00:01:03`. Choose **Loop** and **Play** to repeat the 23 matched pairs. The graphs and report count each pair once.
 
 **Try it from the keyboard**
 
 If Tab skips buttons on your Mac, try Option+Tab. Use Shift with the same keys to move back.
 
-1. Tab to **Test Signals** and press Enter. Tab to the thumbnails. Arrow keys move between visible tests. Home and End go to the first and last. Press Enter on **Quick test card** to focus **Run reel**, then Enter again to run it.
+1. Tab to **Test Tapes** and press Enter. Tab to the thumbnails. Arrow keys move between visible tests. Home and End go to the first and last. Press Enter on **Quick test card** to focus **Run reel**, then Enter again to run it.
 2. Tab to **Report** in the Analysis tabs. Press → three times for **Scopes**. Pair 10 shows A at 1.250 seconds and B at 1.125 seconds. Home returns to **Report**.
 3. Use Shift+Tab to move back to **Gaps**. Press Space, then Tab and ←. The monitor shows **Unpaired · A only**.
 4. Tab to **Save CSV** and press Enter. The file keeps the 23 matched pairs even with gaps visible.
@@ -144,7 +144,7 @@ For an entry ending in frames, choose the timecode rate from the menu that appea
 
 The browser captures presented pictures and adjusts preview resolution to fit memory. For long selections, **Overview** samples across the interval, up to 16,000 pictures per deck. Match and timing reports describe the captured samples. Use native decode to check exact frame numbers.
 
-* **Inspect deck A** or **Inspect deck B** opens a single source. With two loaded, **Inspect separately** skips matching. Select A or B to play, step, scrub or loop that deck. Each keeps its own position. Sound starts muted. Choosing a speaker also selects that deck in independent mode. **Save signals** exports each loaded timeline to `videobench-signals.csv`.
+* **Inspect deck A** or **Inspect deck B** opens a single source. With two loaded, **Inspect separately** skips matching. Select A or B to play, step, scrub or loop that deck. Each keeps its own position. Sound starts muted. Choosing a speaker also selects that deck in independent mode. **Save readings** exports each loaded timeline to `videobench-signals.csv`.
 * **Analyze** looks for the same pictures in both excerpts. For example, if B has a five-second introduction, try A at `0` and B at `5`. The paired CSV retains each source clock in `a_time_us` and `b_time_us`. The difference `b_minus_a_us` includes the chosen offset. The page, printout and CSV (`a_truncated`, `b_truncated`) flag excerpts separately from capture problems.
 * **Zero pairs** means the matcher found no reliable correspondence in these excerpts. Both decks remain playable independently. A dash means matching was skipped, including for incompatible display aspect ratios or too few samples. In analysis mode, wipe, difference, pair scores and pair CSV require accepted pairs.
 
@@ -215,11 +215,11 @@ Follow an individual track in **Streams**. Open a local MP4 or MOV, choose **Inp
 
 The bench opens with empty decks. On wide screens the decks, monitor and report sit side by side. The selected instrument expands to show its readings. Longer reports scroll with the page. On phones, both decks sit above the monitor. Tap **Edit decks** to restore the start times and analysis length during playback or after matching. The report and graphs follow the controls. Switching instruments preserves playback position. Click **Report** to export or print the alignment map. The report describes captured samples. For decoded frame counts, use the native commands with the matching release.
 
-* **Streams** shows display size, file duration, browser presentation statistics and sample intervals. [Compare bitrates](ANALYZERS.md#compare-bitrates) for the loaded files and individual MP4 or MOV tracks. For packet rates, use **MPEG-TS → Mux bitrate**.
+* **Streams** shows display size, file duration, browser presentation statistics and sample intervals. [Compare bitrates](ANALYZERS.md#compare-bitrates) for the loaded files and individual MP4 or MOV tracks. For packet rates, use **MPEG-TS → Multiplex bitrate**.
 * **Picture** switches between overview and level graphs. The [activity traces](SIGNALS.md#perceptual-activity) retain each deck’s clock, including when clips share no pairs.
 * **Cadence** shows the rate ratio and gaps per deck. Select an unpaired picture to see it between its actual neighbors. Export the map as CSV.
 * **Audio** measures the selected interval on each deck. Choose **Measure A**, then **Measure B**. Open **A/V sync** for video offset and, where there is sufficient evidence, relative drift.
-* On the separate [tools page](lab/videobench/tools.html), **Quality** and **Signals** import native measurements. **Filters** offers 34 local commands and a searchable inventory from an installed build. See the [instrument guide and reproducible checks](SIGNALS.md).
+* On the separate [tools page](lab/videobench/tools.html), **Quality** and **Media analysis** import native measurements. **Filters** offers 34 local commands and a searchable inventory from an installed build. See the [instrument guide and reproducible checks](SIGNALS.md).
 
 
 ## Follow a picture across graphs
@@ -232,7 +232,7 @@ From **Scopes**, press Shift+Tab and Enter to open **Graphs**. On the Quick test
 
 A missing picture shifts the numbering on one deck. Use the two time readouts to see which pictures are paired. If either clock disagrees with a timed VMAF record, the missing score stays blank. Packet arrival time needs a receiver clock and stays separate.
 
-**Where did the picture change?** Open **Picture → Preview signals → Intervals** for near-black and still runs. Check both decks and unpaired sections. [Inspect levels, precision, blockiness and motion in the CLI report](PICTURE-QUALITY.md#locate-picture-defects).
+**Where did the picture change?** Open **Picture → Preview measurements → Intervals** for near-black and still runs. Check both decks and unpaired sections. [Inspect levels, precision, blockiness and motion in the CLI report](PICTURE-QUALITY.md#locate-picture-defects).
 
 ### Export graph readings
 
@@ -272,14 +272,14 @@ When playback misses pictures, the browser can recheck both compatible local MP4
 
 ## Try a broadcast recording
 
-Choose **TapeDeck** to browse recordings with local thumbnails. For an example, open **Test Signals** above the tapes, select SPTS or MPTS and load it into A or B. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
+Choose **TapeDeck** to browse recordings with local thumbnails. For an example, open **Test Tapes** above the tapes, select SPTS or MPTS and load it into A or B. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
 
 | Tape | Programs | Video and audio PIDs |
 | --- | --- | --- |
 | SPTS | One service, 101 | 256 and 257 |
 | MPTS | Choose 101 or 202 | 256 and 257 for 101, 512 and 513 for 202 |
 
-Choose **Test Signals → Closed captions & teletext** to [try both caption readers](ANALYZERS.md#closed-captions-and-teletext). Start with **Clean A + B**. Then try a delayed caption, an interruption or a two-program multiplex with missing teletext on B. Choose **MPEG-TS → Captions → On picture → A + B** to monitor both services on a linked picture. On the standalone Mac, packet-only examples show both text panels. Use the deck file pickers for linked playback.
+Choose **Test Tapes → Closed captions & teletext** to [try both caption readers](ANALYZERS.md#closed-captions-and-teletext). Start with **Clean A + B**. Then try a delayed caption, an interruption or a two-program multiplex with missing teletext on B. Choose **MPEG-TS → Captions → On picture → A + B** to monitor both services on a linked picture. On the standalone Mac, packet-only examples show both text panels. Use the deck file pickers for linked playback.
 
 These are local recordings. A transport clock can show PCR spacing. Measuring packet arrival intervals requires a capture with arrival timestamps.
 
@@ -307,7 +307,7 @@ Choose **TapeDeck** to open the VideoBench archive. The web player can save and 
 
 Open **TapeDeck** to check the list before saving. **Remove** takes an inactive item out of both menus. It leaves the original file and previous saves intact. For a selected local broadcast program the tape keeps the full source, including other services. Older saves labeled **Selected video only** can replay only the stream they kept.
 
-**Find it again.** In the same browser profile at the same address, choose **Recent ↓** from TapeDeck or Test Signals. The shortcut appears when the player finds saved tapes. The newest tapes appear first. Check the title and save time, then choose **Load** to restore the clips, start times and analysis length. For a comparison with ratings, expand **Saved personal ratings** in **Report**. [Troubleshoot a missing tape](SUPPORT.md#finding-a-saved-tape).
+**Find it again.** In the same browser profile at the same address, choose **Recent ↓** from TapeDeck or Test Tapes. The shortcut appears when the player finds saved tapes. The newest tapes appear first. Check the title and save time, then choose **Load** to restore the clips, start times and analysis length. For a comparison with ratings, expand **Saved personal ratings** in **Report**. [Troubleshoot a missing tape](SUPPORT.md#finding-a-saved-tape).
 
 **Reopen a graph.** In **Graphs**, choose a Picture metric on A or B. Save the comparison from **TapeDeck** and open it again. In **Report**, expand **Saved picture**. Move the sample slider to inspect the selected deck. A match also moves the preview pair. A sample without a partner shows its own time and keeps the previous pair selected.
 

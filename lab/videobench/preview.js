@@ -735,7 +735,7 @@ function activityPlots(panel, columns, seek, settings, save, inspect) {
         };
     }
     if (save) {
-        const button = add(switches,'button','pa-save','Save signals ↓');
+        const button = add(switches,'button','pa-save','Save readings ↓');
         button.type = 'button';
         button.onclick = save;
     }
@@ -983,7 +983,7 @@ export function mountPreview(panel, save, saveRows) {
         markerPanel(panel,columns,result,seek,saveRows);
         const activity = activityPlots(panel, columns, seek, settings, single ? null : save, inspect);
         const top = add(panel, 'div', 'pv-head');
-        add(top, 'h2', '', single ? 'Deck '+name+' signals' : 'Preview signals');
+        add(top, 'h2', '', single ? 'Deck '+name+' measurements' : 'Preview measurements');
         const modes = add(top, 'div', 'pa-controls pv-modes');
         modes.setAttribute('role', 'group');
         modes.setAttribute('aria-label', 'Preview graphs');
@@ -1052,7 +1052,7 @@ export function mountPreview(panel, save, saveRows) {
         if (runs.length) intervalPanel(panel, actions, columns, runs, seek, single);
         if (scenes.length) intervalPanel(panel, actions, columns, scenes, seek, single, true);
         const notes = add(actions, 'details');
-        add(notes, 'summary', '', runs.length || scenes.length ? 'Signal help' : 'How to read these signals');
+        add(notes, 'summary', '', runs.length || scenes.length ? 'Measurement help' : 'How to read these measurements');
         add(notes,'p','','Source time · Mint shows the full frame, dashed orange the busiest region. Detail caps the plot at 8 bits.');
         add(notes,'p','', (scenes.length ? '' : 'No scene cues in the sampled previews. ')+
             'Cut cues need a sudden RGB change and a large fingerprint change across at least five regions between stable previews. A flash cue brightens by at least 40 luma codes and returns to a similar picture. Gaps interrupt review. These are preview clues only.');

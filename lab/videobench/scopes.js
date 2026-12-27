@@ -132,7 +132,7 @@ const tools=[
 export function rack(parent) {
     const header=make('div',null,'rackheading');
     const ref=make('span','A  Reference','texta'), enc=make('span','B  Encode','textb');
-    header.append(make('h2','Signal monitors'),ref,enc);
+    header.append(make('h2','Picture and audio meters'),ref,enc);
     const slots=make('div',null,'slotgrid');
     parent.setAttribute('aria-label','Preview signal monitors');
     parent.append(header,slots);

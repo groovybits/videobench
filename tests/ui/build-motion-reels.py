@@ -1,4 +1,4 @@
-"""Build two four-second Test Signals pairs from local sources and generated frames."""
+"""Build two four-second Test Tapes pairs from local sources and generated frames."""
 import argparse
 from base64 import b64decode, b64encode
 from math import sin

@@ -1,4 +1,4 @@
-"""Rebuild the three synthetic Test Signals pairs and their thumbnails.
+"""Rebuild the three synthetic Test Tapes pairs and their thumbnails.
 
 Run python3 -IB tests/ui/build-practice-reels.py NEW_DIR. Compare the six
 demo-*.js files with lab/videobench/ before replacing any assets. The printed

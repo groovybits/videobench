@@ -2,7 +2,7 @@ import {nativeCadence} from './cadence.js?v=studio079';
 // Keep the command independent of filenames, URLs and imported reports.
 const controls = [
   ['VMAF', 'NEG · v1 · legacy'],
-  ['PSNR', 'Signal error', 'name=psnr'],
+  ['PSNR', 'Pixel error', 'name=psnr'],
   ['SSIM', 'Structure', 'name=float_ssim'],
   ['CAMBI', 'Added banding', 'name=cambi\\\\:full_ref=true'],
 ];
@@ -546,7 +546,7 @@ function mountSignals(panel) {
   if (!panel) return;
   panel.replaceChildren();
   add(panel, 'div', 'eyebrow', 'Local FFmpeg · Individual streams');
-  add(panel, 'h2', '', 'Signal analysis');
+  add(panel, 'h2', '', 'Media analysis');
   add(panel, 'p', 'q-guide', 'Inspect macroblocking, perceptual activity, black frames, freezes, color, cadence and precision. In the VideoBench checkout, use Python 3 with FFmpeg and ffprobe to inspect two trusted local MP4s. Each deck reports up to 2,048 frames.');
   const box = add(panel, 'div', 'q-console');
   add(box, 'pre', '', 'python3 tools/inspect_video.py reference.mp4 encode.mp4 > signals.json');
@@ -567,7 +567,7 @@ export function mountQuality(panel) {
   keys.setAttribute('role', 'group');
   keys.setAttribute('aria-label', 'Include in FFmpeg command');
   add(panel, 'p', 'q-guide', 'Choose metrics, then run the command in a fresh folder with two trusted, self-contained MP4 files named reference.mp4 and encode.mp4. The custom ffmpeg-phalign build scores 8-bit YUV420P locally without automatic pixel format conversion. Open its JSON report here. CAMBI measures banding on the decoded video. Scaling and RGB conversion change gradients, so the browser preview leaves CAMBI to FFmpeg.');
-  const guide = add(panel, 'p', 'q-guide', 'For VMAF use libvmaf 3.2.1, Python 3 and ffprobe. Use 1–64 progressive, limited-range BT.709 SDR frames at 1920×1080 and up to 30 fps. For smaller SDR clips, switch VMAF off. For HDR or unknown color tags, use Signal analysis. Save this Netflix model beside both clips as ');
+  const guide = add(panel, 'p', 'q-guide', 'For VMAF use libvmaf 3.2.1, Python 3 and ffprobe. Use 1–64 progressive, limited-range BT.709 SDR frames at 1920×1080 and up to 30 fps. For smaller SDR clips, switch VMAF off. For HDR or unknown color tags, use Media analysis. Save this Netflix model beside both clips as ');
   const modelLink = add(guide, 'a', '', modelFile);
   modelLink.href = 'https://raw.githubusercontent.com/Netflix/vmaf/v3.2.1/model/vmaf_v1.0.16/' + modelFile;
   modelLink.target = '_blank';
@@ -586,7 +586,7 @@ export function mountQuality(panel) {
   home.href = 'https://github.com/groovybits/videobench/blob/main/HOME.md#offline-analysis';
   const quality = importer(panel, info, 'quality.json', parseQualityReport, showReport);
   const {status} = quality;
-  const signalReport = mountSignals(document.getElementById('signals-panel'));
+  const signalReport = mountSignals(document.getElementById('measurements-panel'));
   const selected = new Set(controls.map(c => c[0]));
   for (const [name, hint] of controls) {
     const key = add(keys, 'button');

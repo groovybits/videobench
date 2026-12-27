@@ -66,5 +66,5 @@ require('./local-player.cjs')(async page=>{
     }
     await el('results').waitFor({timeout:50000});
     assert(+await text('count')>0,await text('status'));
-    console.log('PASS Test Signals groups, sources, seven pairs, measured audio, VMAF and re-encode');
+    console.log('PASS Test Tapes groups, sources, seven pairs, measured audio, VMAF and re-encode');
 },'empty');

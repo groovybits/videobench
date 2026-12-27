@@ -84,6 +84,7 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
+          .replace(/^((?:bench|console|transport|quality|tools|preview|scopes|ratings|sync)\.js|(?:bench|quality)\.css)\?v=studio187$/, '$1')
           .replace(/^((?:bench|result-store)\.js|console\.css)\?v=studio186$/, "$1")
           .replace(/^((?:bench|console|transport|tape-text)\.js|console\.css)\?v=studio185$/, '$1')
           .replace(/^((?:bench|tools|scopes|quick-encode|console)\.js|console\.css)\?v=studio184$/, '$1')
@@ -188,7 +189,7 @@ async function run(test, options = {}) {
     assert.equal(await text('count'), '');
     assert.equal(await p.locator('.bay:visible').count(), 1);
     assert.equal(await p.locator('.selector [aria-selected=true]').getAttribute('id'),'tab-report');
-    assert.equal(await p.locator('#quality-panel,#signals-panel,#filters-panel,#setup').count(),0);
+    assert.equal(await p.locator('#quality-panel,#measurements-panel,#filters-panel,#setup').count(),0);
     assert(await p.locator('a[href*="tools.html"]').count() > 0,'Player links to the companion tools');
     // Existing clock, playback and graph checks use the 23-pair test card.
     // The reel suite starts from the empty bench and opens TapeDeck.

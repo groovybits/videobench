@@ -2,9 +2,9 @@
 
 [Install the suite](INSTALL.md) · [Update a container and check saved work](INSTALL.md#upgrade-the-player-and-reopen-an-experiment)
 
-**Suite 1.8.6.** The [manifest](suite.json) pins FrameAlign 1.1.0, FFmpeg PHAlign 1.1.0 and [native TapeDeck 1.1.0](https://github.com/groovybits/tapedeck/tree/b595cff11278b29c318427f9d753b1d0e817e211). The [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.6) and the [hosted player](https://ensomnia.net/lab/videobench/) can carry different player versions. Keep the previous working image and Compose file for rollback.
+**Suite 1.8.7.** The [manifest](suite.json) pins FrameAlign 1.1.0, FFmpeg PHAlign 1.1.0 and [native TapeDeck 1.1.0](https://github.com/groovybits/tapedeck/tree/b595cff11278b29c318427f9d753b1d0e817e211). The [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.7) and the [hosted player](https://ensomnia.net/lab/videobench/) can carry different player versions. Keep the previous working image and Compose file for rollback.
 
-Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and choose **Test Signals → Quick test card → Run reel** and check that the moving test card yields **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Analyze** for shared footage. See [the playback guide](PLAYER.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local media stays on the device. If you save tapes or results, the browser keeps them in this profile for this address.
+Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and choose **Test Tapes → Quick test card → Run reel** and check that the moving test card yields **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Analyze** for shared footage. See [the playback guide](PLAYER.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local media stays on the device. If you save tapes or results, the browser keeps them in this profile for this address.
 
 ## Choose one way to start
 
@@ -16,21 +16,21 @@ Use the deck file picker to [open a local AV1 MP4](desktop/macos/README.md#open-
 
 ### Docker or Podman
 
-Use the [1.8.6 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. To try later development changes, substitute the moving tag `edge` for `1.8.6` and pull that image first. You can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [1.8.7 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. To try later development changes, substitute the moving tag `edge` for `1.8.7` and pull that image first. You can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.8.6
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.8.7
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.8.6
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.8.7
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The image is prepared when the suite manifest changes. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v1.8.6/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v1.8.7/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -46,7 +46,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.8.6/VideoBench-1.8.6.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.8.7/VideoBench-1.8.7.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
@@ -138,7 +138,7 @@ sh tools/native/analyze.sh podman signals
 Either engine accepts either mode. The helper streams two files to temporary storage with networking disabled. No shared folder is required. Each run writes a fresh `samples/reports.*` directory. Open [Tools & setup → Quality reports](https://ensomnia.net/lab/videobench/tools.html#quality-panel) in the public or local player.
 
 * [Open quality.json](lab/videobench/tools.html#quality-panel) shows matched VMAF, PSNR, SSIM and CAMBI. The offline wrapper uses **NEG** (`vmaf_v0.6.1neg`) as its primary `vmaf` value to limit enhancement gain. The browser plots `neg`, `v1` (standard `vmaf_v1.0.16_3d0h` with CAMBI encoding dimensions 1920×1080 and depth 8) and `legacy` (`vmaf_v0.6.1` for historical comparisons) separately for the same pairs. Compare like models across runs. Older single-score reports keep their VMAF trace. See `alignment.log` for the original A and B frame numbers.
-* [Open signals.json](lab/videobench/tools.html#signals-panel) shows each original timeline. Check for black frames, freezes, blocking, color shifts, bit depth and irregular frame intervals. If scoring fails after signal analysis succeeds, this report is still available. See the [instrument guide](SIGNALS.md) for limits and interpretation.
+* [Open signals.json](lab/videobench/tools.html#measurements-panel) shows each original timeline. Check for black frames, freezes, blocking, color shifts, bit depth and irregular frame intervals. If scoring fails after signal analysis succeeds, this report is still available. See the [instrument guide](SIGNALS.md) for limits and interpretation.
 
 ### Run the copied command outside Docker
 

@@ -172,7 +172,7 @@ struct ExperimentJob: Sendable {
                 throw ExperimentError("The run did not produce the saved comparison.")
             }
             let comparable = changes.filter { $0.status == "SAME_POPULATION" }.count
-            comparison = "\n\nSignal changes available for \(comparable) of \(changes.count) encodes. See comparison.csv."
+            comparison = "\n\nLuma and chroma changes available for \(comparable) of \(changes.count) encodes. See comparison.csv."
         }
         let warnings = report.results.filter { !$0.warnings.isEmpty }.count
         let pairs = report.results.reduce(0) { $0 + $1.matched_count }

@@ -74,7 +74,7 @@ Use the report only on success. The CLI validates the last FFmpeg progress block
 | Reading | Interpretation |
 | --- | --- |
 | VMAF NEG, v1 3H and legacy | Three model estimates over matched pairs. NEG limits credit for enhancement. 3H assumes a viewing distance of three picture heights. Compare like models. |
-| PSNR Y, Cb and Cr | Signal error in each plane, expressed as a ratio in dB. Higher is closer. |
+| PSNR Y, Cb and Cr | Pixel error in each plane, expressed as a ratio in dB. Higher is closer. |
 | Float SSIM | Structural similarity. Higher is closer. |
 | CAMBI source, encode and added | Compare banding in the two pictures and the full-reference estimate of added banding. Lower is better. |
 | ADM, AIM, VIF and motion | Model inputs when available. Inspect these alongside the picture and the quality trace. |

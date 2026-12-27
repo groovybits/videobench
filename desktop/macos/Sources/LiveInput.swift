@@ -177,7 +177,7 @@ final class LiveInput: ObservableObject {
             duration = window
             setReport(nil)
             running = true
-            message = test ? "Opening receiver before sending the test signal…" :
+            message = test ? "Opening receiver before sending the test tape…" :
                 isClient ? "Receiving and checking the stream…" : "Opening receiver…"
             warning = false
         } catch {
@@ -310,7 +310,7 @@ final class LiveInput: ObservableObject {
                 let exact = sampleURL.flatMap { try? Data(contentsOf: $0) } == test.bytes
                 warning = warning || !exact
                 let name = test.reel.rawValue
-                message = exact ? "\(name) test complete. All \(data.ts_packets) packets match the bundled signal." :
+                message = exact ? "\(name) test complete. All \(data.ts_packets) packets match the bundled test tape." :
                     "\(name) test differs from the original. Inspect the recording for missing or reordered packets."
             } else {
                 let size = String(format: "%.2f MiB", Double(data.sample_bytes) / 1_048_576)
@@ -578,7 +578,7 @@ struct TunerPanel: View {
                     Button("Test A and B") { a.startPairTest(with: b) }
                         .foregroundStyle(Color.black)
                         .disabled(issue != nil)
-                        .help("Send and record the selected signal on each deck for five seconds on this Mac only.")
+                        .help("Send and record each deck’s selected test tape for five seconds on this Mac only.")
                     Text(issue ?? "Send and record for 5 s on this Mac only · A \(a.reel.rawValue) / B \(b.reel.rawValue)")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
@@ -678,7 +678,7 @@ private struct LivePanel: View {
                         .foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(spacing: 12) {
-                    Picker("Test signal", selection: $live.reel) {
+                    Picker("Test Tapes", selection: $live.reel) {
                         ForEach(SignalReel.allCases, id: \.self) { reel in
                             Text(reel.rawValue).tag(reel)
                         }
@@ -694,8 +694,8 @@ private struct LivePanel: View {
                     } label: {
                         Label(live.testOnLAN ? "Test on LAN…" : "Send & capture", systemImage: "waveform")
                     }
-                    .help("Send a bundled 5-second signal to the address above. The test sets its own sender and a 6-second capture.")
-                    .alert("Send a test signal on the local network?", isPresented: $confirmLAN) {
+                    .help("Stream a bundled 5-second test tape to the address above. The test sets its own sender and a 6-second capture.")
+                    .alert("Stream this test tape on the local network?", isPresented: $confirmLAN) {
                         Button("Cancel", role: .cancel) {}
                         Button("Send & capture") { live.start(test: true, allowLAN: true) }
                     } message: {
@@ -754,7 +754,7 @@ private struct LivePanel: View {
                     Label(receiveLabel,
                           systemImage: live.continuous ? "antenna.radiowaves.left.and.right" : "record.circle")
                 }.buttonStyle(.bordered).controlSize(.large)
-                    .help("Receive an existing feed. This does not generate a test signal.")
+                    .help("Receive an existing feed without sending a test tape.")
             }
         }
         .padding(.horizontal, 2).frame(minHeight: 45)

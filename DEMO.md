@@ -4,13 +4,13 @@
 
 ## Try three checks without a recording
 
-1. **Test Signals → Quick test card → Run reel** should produce 23 pairs. Select **Gaps** and step back from pair 10 to see an extra picture on A.
+1. **Test Tapes → Quick test card → Run reel** should produce 23 pairs. Select **Gaps** and step back from pair 10 to see an extra picture on A.
 2. Try **Pulse** at low volume. The pictures match. Watch the left and right meters switch sides between decks.
 3. Run **Heavy compression**. Drag the wipe over moving detail and check the **VMAF** graph when scoring finishes. Repeat with [your own camera recording](PLAYER.md#compare-a-camera-recording).
 
 ## Make your own copy
 
-Select **Test Signals**. To try your own bitrate or frame size, start with **Encode master**. Keep A fixed and switch between encodes. **Encode copy** lets you see how a second round of compression affects a previously processed picture.
+Select **Test Tapes**. To try your own bitrate or frame size, start with **Encode master**. Keep A fixed and switch between encodes. **Encode copy** lets you see how a second round of compression affects a previously processed picture.
 
 Use **Picture**, **Timing** or **MPEG-TS** to narrow the shelf. Open **Source and experiment** for a suggested check and the source of the selected signal. For captions, use **MPEG-TS** and the caption reel. Check CC1 and 708 service 1 against the flashes, then compare the 500 ms delay and the separate interrupted signal.
 
@@ -27,7 +27,7 @@ Rebuild offline with `python3 -IB tests/ui/build-motion-reels.py NEW_DIRECTORY`.
 
 ## Four diagnostic tapes
 
-Each pair lasts four seconds. Open **Test Signals**, choose a tape and press **Run reel**. Use **Encode master** for a clean starting point.
+Each pair lasts four seconds. Open **Test Tapes**, choose a tape and press **Run reel**. Use **Encode master** for a clean starting point.
 
 | Tape | What changed on B | How to check |
 | --- | --- | --- |

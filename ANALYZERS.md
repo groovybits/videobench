@@ -87,7 +87,7 @@ Select the bitrate line in **Report** to open **Streams**. **B vs A** shows the 
 | **Streams** bars | Both decks share one scale. Each colored section shows a track’s share of the file bytes. Gray covers remaining bytes. |
 | **Streams** track table | For supported MP4 and MOV files, each row divides encoded sample bits by that track’s own media duration, including any priming samples. Different track lengths can make the sum differ from the file rate. Match tracks by type and order, then check the codec and track ID. |
 | **WebM and Matroska tracks** | Each row counts encoded packet bytes for one track over the complete segment duration. A shorter audio track contributes nothing during the rest of the clip. When comparing with MP4 or MOV, both columns use each file’s full playback time. |
-| **MPEG-TS → Mux bitrate** | Full 188-byte packets for the entire multiplex over the displayed program clock reference (PCR) interval on each deck. **B − A** is the difference in bits per second. |
+| **MPEG-TS → Multiplex bitrate** | Full 188-byte packets for the entire multiplex over the displayed program clock reference (PCR) interval on each deck. **B − A** is the difference in bits per second. |
 
 For MP4 and MOV the player reads local sample tables. For WebM and Matroska it reads blocks from complete local files up to 64 MiB with a declared duration. Files with multiple packets per block (lacing), unknown element lengths or encoded track headers can show a file average only. A bitrate tag cannot substitute for a packet count.
 
@@ -245,13 +245,13 @@ These checks never turn unpaired samples into matches or change VMAF. The [image
 
 1. Choose **MPEG-TS**. Select a program and inspect the PAT, PMT, PCR and elementary PIDs. Select a PID to graph its share of packets. Continuity counter errors (CC) and transport error indicators (TEI) cover the recording. The displayed bitrate uses the identified uninterrupted PCR interval. Missing timestamps mean no measured rate.
 2. In the Mac app, use **Choose file** to decode a compatible TS and inspect the pictures. A browser packet scan by itself has no decoded pictures. On decoded recordings go to **Picture → Filmstrip**. Each 10-second window uses a retained sample with its actual time. Empty windows are skipped. Only six thumbnails per deck are drawn at once.
-3. Check the pictures surrounding a scene cue. Sampled changes can suggest a cut or a flash. A missing match alone cannot establish an edit or a commercial. The signals CSV includes the cue. These observations never change the accepted pairs.
+3. Check the pictures surrounding a scene cue. Sampled changes can suggest a cut or a flash. A missing match alone cannot establish an edit or a commercial. The measurements CSV includes the cue. These observations never change the accepted pairs.
 
 ## Review markers
 
 In **Picture**, open **Review markers** after Inspect or Compare. Choose a type, then **Previous** or **Next**. Use **Show start** and **Show end** to check the flagged pictures. **Earlier shot** jumps back to the first occurrence of a possible repeat. With no partner, a picture appears inside the review panel and the comparison monitor stays on its last pair. If there are no markers the panel stays out of the way.
 
-**Save all markers** downloads a CSV for the current view. It includes all types even when filtered. Times are the first and last sampled timestamps, in microseconds. The other deck’s endpoint is blank when unmatched. Times between endpoints may include further gaps. Inspecting one deck exports only that deck. The separate Signals CSV keeps the existing stricter, continuous paired cut and flash cues.
+**Save all markers** downloads a CSV for the current view. It includes all types even when filtered. Times are the first and last sampled timestamps, in microseconds. The other deck’s endpoint is blank when unmatched. Times between endpoints may include further gaps. Inspecting one deck exports only that deck. The separate measurements CSV keeps the existing stricter, continuous paired cut and flash cues.
 
 | Marker | Evidence to check |
 | --- | --- |
@@ -304,7 +304,7 @@ Open **Service check** below the transcript to compare all readable services acr
 
 A **Service check** covers the selected programs only. Check the playlist, other renditions and actual player rendering separately. The [command-line report](transport/CAPTION-DELIVERY.md) includes service counts and lists the checks outside its scope.
 
-Open **Test Signals → Closed captions & teletext** and choose a case.
+Open **Test Tapes → Closed captions & teletext** and choose a case.
 
 | Test | What to expect |
 | --- | --- |

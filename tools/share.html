@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-UznFMeYIbQojsHC0n/Xce8nQXYlPtKudCUmMrcEDEow='; style-src 'sha256-lD1frOGUPqF93pr1bz4noIcQ6DFxvAYM7DmQrxB4X7g='">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; script-src 'sha256-61WvxwR1a/x2RhGmDKSgmE02lxrchQdPuIlCXrjXqXM='; style-src 'sha256-lD1frOGUPqF93pr1bz4noIcQ6DFxvAYM7DmQrxB4X7g='">
 <title>Share a comparison · VideoBench · Ensomnia Labs</title>
 <meta name="description" content="Turn a VideoBench CSV into a picture timing chart, a PNG and a post you can share. Try the built-in example. Your video stays on your device.">
 <link rel="canonical" href="https://ensomnia.net/lab/share/">
@@ -452,7 +452,7 @@ function draftLinks() {
     const links = [];
     if ($('includeResult').checked) links.push('View the result ' + resultLink(active));
     if ($('recreate').checked) links.push(active === example ?
-        'Try it in Test Signals → Quick test card → Run reel at ' + player + '#signals' :
+        'Try it in Test Tapes → Quick test card → Run reel at ' + player + '#test-tapes' :
         'Load the same clips in A and B with the same starts, length and settings at ' + player);
     const link = validateMedia();
     if (link) links.push('View media ' + link);

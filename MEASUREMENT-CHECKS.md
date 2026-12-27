@@ -10,7 +10,7 @@ Run a local comparison on two trusted clips in a new output directory. Use the a
 tools/framealign-lab --compare --picture reference --out check reference.mp4 encode.mp4
 ```
 
-Open **Tools → Signal analysis → Open signals.json or results.json** and choose `check/results.json` (up to 4 MiB).
+Open **Tools → Media analysis → Open signals.json or results.json** and choose `check/results.json` (up to 4 MiB).
 
 * Each deck follows its **original** zero-based pictures, including unpaired material. Read the minimum and maximum codes on Y, Cb and Cr. The two counts beside each plane are individual samples outside the nominal range.
 * For 10-bit sources, the percentage estimates how many samples change in an 8-bit round trip. A flat plane leaves a gap in the grid trace. Grid patterns alone cannot establish the history of an encode.

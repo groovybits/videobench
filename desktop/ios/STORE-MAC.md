@@ -6,7 +6,7 @@ The **StoreMac** scheme builds the sandboxed Mac Catalyst app for macOS 15 and l
 
 ## What to verify
 
-- Open **Test Signals → Quick test card** with networking disconnected. Inspect the comparison, wipe, report and scopes. Test prompts with the on-device model both available and unavailable.
+- Open **Test Tapes → Quick test card** with networking disconnected. Inspect the comparison, wipe, report and scopes. Test prompts with the on-device model both available and unavailable.
 - Use the system picker to select two local clips. Open each tape’s format panel. Try REC from either source, replace the opposite tape, then decline a same-deck replacement. Check audio and frame counts. Originals must be unchanged.
 - Test the camera and microphone with permission granted and denied on real hardware. Check the actual capture routes shown by this build before promising camera support.
 - Save a local tape. Quit, relaunch, reopen, compare and export the pairs CSV. Cancel the system save panel once and retry. Repeat with a minimized window and monitor memory and CPU when idle. Test an update with a copy of an existing library.

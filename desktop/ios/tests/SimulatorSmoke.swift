@@ -54,7 +54,7 @@ extension BenchController {
                 await waitFor(() => el('show-tapes')?.onclick && !el('show-tapes').disabled);
                 if (phase === 'card') {
                     // Follow the first-run walkthrough on an empty library.
-                    step('run the bundled Quick test card');
+                    step('open Test Tapes and run the bundled Quick test card');
                     el('show-signals').click();
                     await waitFor(() => el('tape-window').open && !el('demo-kind').disabled);
                     el('demo-kind').value = 'card';

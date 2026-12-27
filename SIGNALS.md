@@ -1,18 +1,18 @@
 # Read the instruments
 
-Open [VideoBench](https://ensomnia.net/lab/videobench/). Choose **Quality** to import `quality.json`. The three CAMBI plots separate source banding, encode banding and the full-reference added-banding measurement. Select **Worst** to inspect the largest added-banding value. Open **Signals** for individual stream clocks, macroblocking and other defects from `signals.json`. Imported reports have their own timelines.
+Open [VideoBench](https://ensomnia.net/lab/videobench/). Choose **Quality** to import `quality.json`. The three CAMBI plots separate source banding, encode banding and the full-reference added-banding measurement. Select **Worst** to inspect the largest added-banding value. Open **Media analysis** for individual stream clocks, macroblocking and other defects from `signals.json`. Imported reports have their own timelines.
 
 ## Frame rates and gaps
 
 **Cadence** gives each paired picture a shared column. A short horizontal line marks the missing partner of an unpaired sample. Choose **Gap ›** to stop playback and inspect that picture between its neighbors on the same deck. Select **Before** or **After** to see a verified pair. Scrub inside a multi-picture gap to inspect the other unpaired samples. The CSV uses one-based sample numbers, original timestamps in microseconds and blank fields for missing partners.
 
-A conversion is a candidate when the clocks are regular, enough pictures match across similar durations and their sample counts change. Timing warnings suppress the verdict. The browser can miss presentations, and a matching failure can also leave a gap. Neither proves a source frame was lost. Full-resolution **Signals** compares decoded rates without assigning partners.
+A conversion is a candidate when the clocks are regular, enough pictures match across similar durations and their sample counts change. Timing warnings suppress the verdict. The browser can miss presentations, and a matching failure can also leave a gap. Neither proves a source frame was lost. Full-resolution **Media analysis** compares decoded rates without assigning partners.
 
 In the [24 to 30 fps test](tests/ui/conversion.cjs), 48 input pictures became 60. The browser accepted 36 pairs in either direction. All 36 agreed with hashes of the decoded frames before the second encode. There were 12 gap ranges, each containing one unpaired picture on the 24 fps side and two on the 30 fps side. The test demonstrates 75% coverage of the 48 distinct original pictures. It is a generated two-second example. The missing pairs remain open for alignment research.
 
 ## Relative audio timing
 
-**Test Signals → Quick test card → Run reel** generates two mono test tones at 400 Hz and 600 Hz with the same changing level pattern. The speaker and the meter use the same samples. **Audio** graphs both channels automatically and **A/V sync** shows the measured change. B skips a picture at 8 fps and keeps its sound continuous, so its sound falls 125 ms behind its pictures. Gaps in the graph identify windows where the timing test abstains.
+**Test Tapes → Quick test card → Run reel** generates two mono test tones at 400 Hz and 600 Hz with the same changing level pattern. The speaker and the meter use the same samples. **Audio** graphs both channels automatically and **A/V sync** shows the measured change. B skips a picture at 8 fps and keeps its sound continuous, so its sound falls 125 ms behind its pictures. Gaps in the graph identify windows where the timing test abstains.
 
 For your own videos, inspect or compare clips and select **Measure A** or **Measure B** under **Audio**. The browser renders the selected interval silently in real time. Leave **Analysis length** empty to scan each local file from its start point to the end. Read the first two rendered channels, sample peak, RMS, quiet time, full-scale sample count and normalized L/R correlation. The render rate can differ from the encoded rate. Peak and RMS have different meanings from true peak and integrated loudness. Use the FFmpeg loudness command for those measures.
 
@@ -39,7 +39,7 @@ node tests/ui/console.cjs
 
 ## Independent decks
 
-Choose **Inspect separately** for unrelated footage. A comparison that finds no pairs also opens this view. Select **A** or **B** to change the picture, clock, waveform, vectorscope and preview traces. Choose **Picture** to switch to mean luma, RMS contrast, luma change, RGB spread, near-white and limit percentages. Mean RGB, near-black percentage, still duration and sample intervals describe the active deck. **Save signals** writes one row per captured sample of each loaded deck. Filter by `deck` and use `time_us` for the position in that source. Sample numbers restart at 1 per deck. Equal sample numbers on different decks imply no correspondence.
+Choose **Inspect separately** for unrelated footage. A comparison that finds no pairs also opens this view. Select **A** or **B** to change the picture, clock, waveform, vectorscope and preview traces. Choose **Picture** to switch to mean luma, RMS contrast, luma change, RGB spread, near-white and limit percentages. Mean RGB, near-black percentage, still duration and sample intervals describe the active deck. **Save readings** writes one row per captured sample of each loaded deck. Filter by `deck` and use `time_us` for the position in that source. Sample numbers restart at 1 per deck. Equal sample numbers on different decks imply no correspondence.
 
 **Start A**, **Start B** and **Analysis length** select the local browser interval. In **Overview**, sampled pictures can skip brief events. Imported FFmpeg reports have their own time bases and do not follow those controls. A saved preview CSV is separate from the native `signals.json` import.
 
@@ -59,7 +59,7 @@ Native `signals.json` v2 adds two traces to each deck, for 18 per source. Open a
 
 | Instrument | Time base | What to do |
 |---|---|---|
-| Preview signals | Browser samples, starting at 1 | Scrub a paired column to move the monitor. Shaded columns preserve unpaired samples. A is solid and B is dashed. |
+| Preview measurements | Browser samples, starting at 1 | Scrub a paired column to move the monitor. Shaded columns preserve unpaired samples. A is solid and B is dashed. |
 | Quality tests | Verified FFmpeg pairs in report order, starting at 0 | Open `quality.json`. Compare VMAF, Y/Cb/Cr PSNR, float SSIM and CAMBI where present. Use `alignment.log` to recover the original frame numbers. |
 | Individual streams | Each file’s own decoded frames, starting at 0 | Open `signals.json`. Scrub A and B independently. Inspect the original presentation timestamp and elapsed milliseconds. |
 

@@ -15,7 +15,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
 | iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
-| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.6 suite locally](INSTALL.md#run-from-source). |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.7 suite locally](INSTALL.md#run-from-source). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
 
@@ -27,7 +27,7 @@ Choose **Settings → Console finish** to use Classic Dark, Light Silver or Macr
 
 ## Try your first comparison
 
-1. Open **Test Signals → Quick test card → Run reel**. The example comes with the player.
+1. Open **Test Tapes → Quick test card → Run reel**. The example comes with the player.
 2. Open **Scopes**. You should see **23 matched pairs**. On pair 10, deck A shows 1.250 seconds and B shows 1.125 seconds. B skipped one sample.
 3. Turn on **Gaps** if needed and step back one picture on the timeline. You can see the unmatched picture on A. It has no quality score.
 4. Choose **Report → Save CSV**. Open `videobench-pairs.csv` and check the 23 data rows. Between pairs 9 and 10, `a_sample` jumps from 9 to 11 while `b_sample` advances from 9 to 10.
@@ -36,7 +36,7 @@ Choose **Settings → Console finish** to use Classic Dark, Light Silver or Macr
 
 Load your original in A and a copy in B. To make your own copy, load A and choose **ENC** (Encode), then **Balanced → Encode A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Analyze**.
 
-In **TestFlight 1.8.3 (61)** the button still reads **REC**. In **web player 1.8.6**, choose **From** and **To** for one H.264 recording. You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
+In **TestFlight 1.8.3 (61)** the button still reads **REC**. In **web player 1.8.7**, choose **From** and **To** for one H.264 recording. You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
 
 **Keep your variations together.** On the web, choose **+ Source** or make a local encode. Pick an earlier version on either deck to encode again. Open **TapeDeck → My tapes** to review the list and save it before closing the page. [How to reopen a tape](PLAYER.md#keep-and-compare-your-work).
 
@@ -91,7 +91,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 | --- | --- |
 | Where did the pictures diverge? | [Find the same scene](PLAYER.md#find-the-same-scene-in-two-recordings) after a break. Move the wipe and step through a gap. |
 | Did compression cost detail? | Run offline **VMAF** on compatible files. Open [Graphs](PLAYER.md#follow-a-picture-across-graphs) and compare the score with picture activity. |
-| Did the sound shift? | Try **Test Signals → Audio 200 ms late**. Inspect the waveforms and [A/V sync](SIGNALS.md). |
+| Did the sound shift? | Try **Test Tapes → Audio 200 ms late**. Inspect the waveforms and [A/V sync](SIGNALS.md). |
 | What is in a broadcast feed? | [Choose a program and inspect PIDs](PLAYER.md#try-a-broadcast-recording). To measure packet arrivals, use a [Mac tuner](desktop/macos/README.md#compare-two-captures) or [local container](HOME.md#capture-a-feed). |
 | Which version should I keep? | [Compare two saved reviews](tools/QUEUE-TAPE.md#compare-two-saved-reviews) or [rate two encodes blind](EXPERIMENTS.md#compare-blind), inspect the report and save the experiment in [TapeDeck](https://github.com/groovybits/tapedeck). |
 | How can I share a comparison? | [Create a post](https://ensomnia.net/lab/share/) or [send a report and collect ratings](SHARING.md) using local files or a link from your own storage. |
@@ -104,7 +104,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.6](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.7](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>
@@ -127,4 +127,4 @@ We welcome test cases built from the included signals, clearer first-run instruc
 
 Copyright © 2026 Christi Kennedy. The Rust matcher and its WebAssembly adapter are LGPL-2.1-or-later. See the [license and notices](lab/videobench/engine/NOTICE.txt) and [Rust third-party notices](matcher/rust-notices/). This release preserves the existing terms. No additional license is granted here for the separate site interface, branding or artwork.
 
-[Community forum](https://ensomnia.net/) · [Lab News](https://ensomnia.net/signal/lab-news/) · [Development history](https://ensomnia.net/signal/lab-news/history/)
+[Community forum](https://ensomnia.net/bbs/) · [Lab News](https://ensomnia.net/bbs/lab-news/) · [Development history](https://ensomnia.net/bbs/lab-news/history/)
