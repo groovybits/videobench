@@ -1,5 +1,14 @@
 # Perception Studio changes
 
+## VideoBench 1.8.4 · Encoding and the Analysis report
+
+- Use **ENC** to encode a copy from either deck. Opening the picker gives immediate feedback. If a manual scan is underway, you can finish it or stop it to open the encoder.
+- Supported H.264 High 10, High 4:2:2 and High 4:4:4 MP4 inputs now use the local decoder. Check the conversion notice before making an 8-bit 4:2:0 copy. Keep the source for its original bit depth and chroma.
+- The **Analysis report** groups source details, preview coverage, full-file quality and timing. The print view uses the same organization.
+- Leaving fullscreen after rotation brings the monitor back into view and redraws paused previews.
+
+**Apple availability.** The internal TestFlight build remains **1.8.3 (61)** on iPhone, iPad and Mac Catalyst and uses **REC**. The direct Mac download remains **1.1.0 (27.0)**. The iOS source now expands the monitor in place. Verification on a physical device remains open.
+
 ## VideoBench 1.8.3 · Choose a console finish
 
 The new console artwork opens **About Perception Studio** from the player header. The same artwork appears on the web shortcut and in new Apple builds.

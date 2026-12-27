@@ -6,7 +6,7 @@
 
 ## Choose the right app
 
-The [public web player](https://ensomnia.net/lab/videobench/) shows its current build beside VideoBench. If you only see file averages, check the [track requirements](ANALYZERS.md#compare-bitrates). The new file charts require 1.8.2 or later. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. The standalone 1.8.0 Mac app is undergoing stability checks. Existing internal testers can install **1.8.0 (60)** via TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-180-60).
+The [public web player](https://ensomnia.net/lab/videobench/) shows its current build beside VideoBench. If you only see file averages, check the [track requirements](ANALYZERS.md#compare-bitrates). The new file charts require 1.8.2 or later. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. The standalone 1.8.0 Mac app is undergoing stability checks. Existing internal testers can install **1.8.3 (61)** via TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-183-61).
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
@@ -51,10 +51,12 @@ The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape 
 
 | What happened | What to try |
 | --- | --- |
+| New copy sounds silent | Choose **Speaker** for the output deck and raise the monitor volume. Check the saved copy in another player and look for an audio track in **Streams**. The copy may be video-only if its source audio was incompatible. |
+| Which button encodes? | Use **ENC** in the web player or **REC** in TestFlight 1.8.3 (61). Choose the source and destination before starting. If a manual analysis is running, finish it first or confirm that you want to stop it. |
 | Record dismissed the keyboard | On iPhone or iPad build 51, finish editing the bitrate and dismiss the keyboard first. If the progress bar has not started, tap **Record A → B** or **Replace B**. The hosted player includes the first-tap fix. |
 | The browser cannot use my recording settings | If offered, choose **Use automatic size** to clear both dimensions or **Try 1.5 Mb/s** to lower the target. **Check again** retries an inconclusive check. Review the settings, then start recording when ready. |
-| REC reports missing video samples | Wait for the camera to finish saving or the file transfer to finish. Select the complete original MOV again. |
-| REC stops at “Checking frame times” | Keep the original. On the web, follow the timing message. For gaps, speed changes or a delay over 250 ms, export a continuous MOV or MP4 and try again. If only AAC fails, turn off **Keep original audio when compatible (AAC)** for a silent copy. |
+| ENC or REC reports missing video samples | Wait for the camera to finish saving or the file transfer to finish. Select the complete original MOV again. |
+| ENC or REC stops at “Checking frame times” | Keep the original. On the web, follow the timing message. For gaps, speed changes or a delay over 250 ms, export a continuous MOV or MP4 and try again. If only AAC fails, turn off **Keep original audio when compatible (AAC)** for a silent copy. |
 | Recording reached 99% | Wait for the first picture check. When the copy is ready, close **Record** and choose **Play B**. The new copy starts paused. |
 | Scoring stays idle after replacing B | For a new recording on B, check **Analyze on load** and **VMAF after analysis** in Analyzers. Open **Analysis → VMAF** for eligibility details or a manual run. |
 | The recording finished but B did not change | If the player offers **Save MP4**, save the completed file **before closing Record**. Try playing that file separately. The previous B stays in place if the picture check fails. Try a smaller picture size or a shorter clip. |
@@ -68,7 +70,7 @@ With **Analyzers → Analyze on load** enabled, look in **Report** for the pair 
 
 **Where are the links behind a summary?** In the web player, open **Report → Results at a glance** and look for **Check against measurements**. The buttons depend on the readings available in the current report. Wait for an active scan to finish, then [open the measurement](ANALYZERS.md#check-the-report-summary). You can leave **Auto-summary** off.
 
-**Why did my report open without a written summary?** In TestFlight **1.8.0 (60)**, [automatic Apple summaries](PLAYER.md#read-the-report-and-ask-a-question) run on eligible file reports when Apple Intelligence is ready and selected. Check **LLM AI → Models → Check this device**. Turn **Auto-summary** off in **Report** to stop for this session. Live inputs require a manual request. In the web player, select a supported local writer and choose **Report → Enable auto-summary**. Measurements remain available without a writer.
+**Why did my report open without a written summary?** In TestFlight **1.8.3 (61)**, [automatic Apple summaries](PLAYER.md#read-the-report-and-ask-a-question) run on eligible file reports when Apple Intelligence is ready and selected. Check **LLM AI → Models → Check this device**. Turn **Auto-summary** off in **Report** to stop for this session. Live inputs require a manual request. In the web player, select a supported local writer and choose **Report → Enable auto-summary**. Measurements remain available without a writer.
 
 ## Exporting a graph range
 

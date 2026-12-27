@@ -70,7 +70,7 @@ For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bi
 
 **H.264 profiles.** For High 10, High 4:2:2 and High 4:4:4 MP4 sources, Encode uses the local decoder. The browser copy is 8-bit 4:2:0. Keep the original if you need its full bit depth or chroma resolution.
 
-**QuickTime camera files.** Use a completed MOV. ENC reads additional Apple timing information for pictures stored out of display order and can keep compatible AAC audio. REC accepts a delay of up to 250 ms before the first picture of a continuous recording at normal speed. The copy starts at the first picture and keeps the intervals between pictures, even when they vary. Copied audio keeps its timing relative to that picture.
+**QuickTime camera files.** Use a completed MOV. ENC reads additional Apple timing information for pictures stored out of display order and can keep compatible AAC audio. ENC accepts a delay of up to 250 ms before the first picture of a continuous recording at normal speed. The copy starts at the first picture and keeps the intervals between pictures, even when they vary. Copied audio keeps its timing relative to that picture.
 
 Check the orientation of a portrait copy. If the message says the device rendered the colors, compare the copy with the original before sharing. For incomplete files or timing errors, keep the original and [check the recovery steps](SUPPORT.md#recording-and-playback).
 
@@ -188,7 +188,7 @@ In the web player, choose a button under **Check against measurements**. For exa
 
 Open **LLM AI 🧠** to ask about this comparison. The Mac, iPhone and iPad apps select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**.
 
-**Automatic summaries.** In TestFlight **1.8.0 (60)**, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
+**Automatic summaries.** In TestFlight **1.8.3 (61)**, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
 
 * **Ask on iPhone or iPad in a browser.** After analysis, tap **LLM AI**. If your browser has no built-in writer and you haven’t chosen another model, **Measurements** brings **Ask about your results** into view. Tap the field to open the keyboard. You can ask about the readings without installing a model.
 * **Summarize selected text.** On a supported Apple device, choose **Model → Apple Intelligence · Writing Tools → Select report text**. Tap the selection and choose **Writing Tools → Summarize**. Tap **Ask a question with Measurements** to return to your draft.

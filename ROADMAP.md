@@ -6,8 +6,8 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.3** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
-- **Internal TestFlight 1.8.0 (60)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-180-60).
+- **Suite 1.8.4** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Internal TestFlight 1.8.3 (61)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-183-61).
 
 ## In progress and next
 
@@ -15,11 +15,15 @@ The signed and notarized standalone Mac 1.8.0 app is undergoing stability checks
 
 ### First priority · Offline encoding across devices
 
-Use **Record** on either deck and show what this device can encode, play or save before starting. The first target is local H.264 and HEVC in MP4 and MOV. Then expand the tested combinations for WebM, broadcast MPEG-TS, HLS, ProRes and MXF. Keep the original master available when playback needs a preview. Sending media to a paired computer or container will require explicit approval.
+Use **ENC** on either deck (**REC** in TestFlight 1.8.3) and show what this device can encode, play or save before starting. The first target is local H.264 and HEVC in MP4 and MOV. Then expand the tested combinations for WebM, broadcast MPEG-TS, HLS, ProRes and MXF. Keep the original master available when playback needs a preview. Sending media to a paired computer or container will require explicit approval.
 
 Check picture timing, color, audio tracks, captions and metadata for each supported output. Warn before a setting would discard or convert a track. Cancel a job and verify both tapes are intact. Publish results separately for each platform, including unsupported combinations.
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
+
+### 1.8.4 · Encoding and the Analysis report
+
+The web player uses **ENC** for making copies. Supported AVC High 10, High 4:2:2 and High 4:4:4 inputs take the local decoder path for 8-bit 4:2:0 output. The Analysis report separates preview coverage from full-file quality, source details and timing. Retest fullscreen return, picker latency and audio after repeat exports on each Apple platform.
 
 ### 1.8.3 · Console appearance and camera files
 
@@ -42,6 +46,10 @@ Use FFmpeg libraries to expose stream timing and metadata across inspection, con
 ### After 2.0 · Source to receiver
 
 The [3.0 plan](https://ensomnia.net/lab/roadmap/#studio-3) covers quality checks at each stage, graphics, editing and reviewable processing recipes. Model-assisted placement and adaptive encoding remain experimental. See the [current roadmap](https://ensomnia.net/lab/roadmap/) for what has shipped.
+
+### Future concepts · Live production and distribution
+
+[4.0](https://ensomnia.net/lab/roadmap/#studio-4) explores playing one deck to air while recording the other, with private cueing and live meters. Score recordings offline. [5.0](https://ensomnia.net/lab/roadmap/#studio-5) explores creator channels, approved clips and scheduled delivery to stations and platforms. Both are plans.
 
 ### 1.8.1 · Web recording and analysis controls
 
@@ -67,7 +75,7 @@ In the web player, check [what changed](ANALYZERS.md#ask-about-a-measurement) on
 
 The web player and source package include the four updates below. Browser and local Ollama summaries remain optional. With a supported writer selected, use **LLM AI 🧠 → Auto-summary**. You can inspect the [report measurements](ANALYZERS.md#check-the-report-summary) with the writer off.
 
-In TestFlight **1.8.0 (60)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
+In TestFlight **1.8.3 (61)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
 
 ### 1.4.0 · One combined release
 
