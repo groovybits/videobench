@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 1.8.10 · Recover a missing picture and read quiet tracks
+
+- When the browser reports no picture dimensions, the player explains what’s missing. With an eligible local MP4 or MOV and an empty second deck, open **ENC** to check whether you can make an H.264 copy there. Nothing converts automatically. A measured size limit still has its own message.
+- In **Streams**, **Audio** and **Picture**, a held cursor identifies the deck and time. **Measured silence** means the measured samples were zero. **No audio here** marks a time outside the track. **Unavailable** means the player lacks a reliable reading.
+
 ## VideoBench 1.8.9 · Inspect a moment while playback continues
 
 - In **Streams**, **Audio** or **Picture**, choose **Hold cursor** on A or B. Inspect a bitrate spike or sound level with the chart or arrow keys while the video keeps playing. Switch panels to see the same instant. **Follow playback** returns to the playhead.
