@@ -6,7 +6,7 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.2** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.3** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.0 (60)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-180-60).
 
 ## In progress and next
@@ -21,6 +21,10 @@ Check picture timing, color, audio tracks, captions and metadata for each suppor
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
 
+### 1.8.3 · Console appearance and camera files
+
+Choose the finish under Settings. The console artwork opens version information. [Camera exports in Apple development builds](desktop/ios/README.md) handle four standard rotations, square pixels and short audio tails. More audio rates, metadata and additional tracks remain open.
+
 ### 1.8.2 · Follow stream bitrates and audio levels
 
 In [Streams](ANALYZERS.md#compare-bitrates), compare track rates on both tapes, follow playback and read channel levels in Audio. MP4 and MOV file charts show encoded payload over time. Available waveforms and levels depend on the audio layout and decoder.
@@ -34,6 +38,10 @@ Bring the [Streams view](https://ensomnia.net/lab/roadmap/#streams) to transport
 ### Toward 2.0 · Media inspection and delivery
 
 Use FFmpeg libraries to expose stream timing and metadata across inspection, conversion and delivery. Check supported formats and channels on each device. Compare measured fields with independent readers, label unavailable values and keep network transfer opt-in. Portable reviews and recovery tests follow the first encoding and Streams work.
+
+### After 2.0 · Source to receiver
+
+The [3.0 plan](https://ensomnia.net/lab/roadmap/#studio-3) covers quality checks at each stage, graphics, editing and reviewable processing recipes. Model-assisted placement and adaptive encoding remain experimental. See the [current roadmap](https://ensomnia.net/lab/roadmap/) for what has shipped.
 
 ### 1.8.1 · Web recording and analysis controls
 

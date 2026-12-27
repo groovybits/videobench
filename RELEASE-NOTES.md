@@ -1,12 +1,12 @@
 # Ensomnia Labs Perception Studio 1.8.3
 
-VideoBench 1.8.3 · Follow stream bitrates and audio levels
+VideoBench 1.8.3 · Choose a console finish
 
-- **Open Streams** with one or two supported MP4 or MOV files. Follow how much data each track uses over time. Compare the payload with the file average, including container overhead.
-- **Listen and measure.** See individual waveforms, sample peaks and RMS levels in dBFS for supported mono and stereo tracks. A dash means no reading. Silence reads −∞.
-- **Keep your place.** Select a time, switch to Audio or Picture and follow the same deck. Each deck has its own clock. Longer files show a moving 30-second window.
+The new console artwork opens **About Perception Studio** from the player header. The same artwork appears on the web shortcut and in new Apple builds.
 
-Independent channel readings depend on the decoder and file size. See [measurement limits](https://github.com/groovybits/videobench/blob/suite-v1.8.2/ANALYZERS.md#compare-bitrates). Live transport monitoring remains separate.
+- Choose **Settings → Console finish** for Classic Dark, Light Silver or Macroblock. Your preference saves on this device when storage is available. The video and scopes keep their original colors.
+- See current [desktop](https://github.com/groovybits/videobench/blob/suite-v1.8.3/docs/quick-card.png) and [phone browser](https://github.com/groovybits/videobench/blob/suite-v1.8.3/docs/quick-card-phone.png) views.
+- Apple development builds handle all four standard camera rotations and explicit square pixels. The optional local encoder preserves continuous 48 kHz mono or stereo AAC that ends up to 250 ms before the video. Physical iPhone verification remains open.
 
 **Apple availability.** Internal TestFlight remains at **1.8.0 (60)** on iPhone, iPad and Mac Catalyst. The direct Mac download remains **1.1.0 (27.0)**. Only development builds include the new optional Apple encoder. The browser continues to record H.264 MP4.
 
@@ -18,4 +18,4 @@ Download [VideoBench-1.8.3.zip](https://github.com/groovybits/videobench/release
 
 [Run from source](https://github.com/groovybits/videobench/blob/suite-v1.8.3/INSTALL.md#run-from-source) or use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v1.8.3/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:1.8.3`. The three companion projects keep their 1.1.0 versions and source revisions. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v1.8.3/suite.json) for the exact pins.
 
-Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. The previous [1.8.1 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.1) remains available for rollback.
+Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. The previous [1.8.2 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.2) remains available for rollback.

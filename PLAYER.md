@@ -49,6 +49,10 @@ For the input formats, measured counts and expected errors, see [measurement che
 
 ## Start at the decks
 
+[See the phone layout](docs/quick-card-phone.png) or [see both decks on a computer](docs/quick-card.png). The console artwork in the header opens **About Perception Studio** with your current build.
+
+Choose **Settings → Console finish** to change the casing. Classic Dark is the default. Light Silver and Macroblock use the same picture, scopes and meters. The choice stays on this device when local storage is available.
+
 * Load a master in A, open **Record** and choose **Balanced**. Choose **Record A → B** for an H.264 MP4. If B already holds a clip, save any comparison you want to keep before choosing **Replace B**. A stays unchanged.
 * In the Mac app choose **Tuner** beside A or B to watch two network feeds. The live meters keep running when you return to the decks. Stop and keep a sample to compare pictures. Timed captures also support datagram timing export.
 * In a browser choose a reference program on A from a local multiplex, then **Compare another program on B**. For supported public HLS masters, use **Load a URL** and pick the two renditions. The highest advertised bitrate is a suggestion. VideoBench checks for overlapping fragments before replacing the decks.
