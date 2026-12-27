@@ -29,6 +29,7 @@ require('./local-player.cjs')(async page=>{
         await page.reload();
         await page.waitForFunction(()=>document.getElementById('gi-model').value==='local');
         await done();
+        assert(await q('gi-auto-write').isChecked());
         await calls(1);
         await page.evaluate(()=>{
             const field=document.getElementById('gsi-question');
@@ -44,6 +45,7 @@ require('./local-player.cjs')(async page=>{
         assert.match(await q('apple-model-status').textContent(),/Apple Intelligence is off/);
         assert.match(await q('gi-model').locator('option[value="local"]').textContent(),/Check setup/);
         assert.equal(await q('gi-model').inputValue(),'local');
+        assert(!await q('gi-auto-write').isChecked());
         await calls(2);
         await page.evaluate(()=>{
             probe.state='available';
@@ -53,6 +55,7 @@ require('./local-player.cjs')(async page=>{
         assert.equal(await q('gi-model').locator('option[value="local"]').textContent(),'Apple Intelligence');
         assert.equal(await q('gsi-question').inputValue(),'Keep my question');
         assert.equal(await page.evaluate(()=>probe.changes),0);
+        assert(await q('gi-auto-write').isChecked());
         await calls(3);
         await page.evaluate(()=>{
             const menu=document.getElementById('gi-model');
@@ -64,6 +67,7 @@ require('./local-player.cjs')(async page=>{
         await done();
         assert.equal(await q('gi-model').inputValue(),'standard');
         assert.equal(await q('gsi-question').inputValue(),'Keep my question');
+        assert(!await q('gi-auto-write').isChecked());
         await calls(4);
         // Return before a previous check finishes. A stale reply must not
         // obscure the new state or choose another model.
@@ -78,6 +82,7 @@ require('./local-player.cjs')(async page=>{
         });
         await done();
         await page.evaluate(()=>probe.finish('available'));
+        assert(!await q('gi-auto-write').isChecked());
         await calls(6);
         assert.match(await q('apple-model-status').textContent(),/preparing the on-device model/);
         assert.equal(await q('gi-model').inputValue(),'standard');
