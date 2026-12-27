@@ -35,6 +35,20 @@ export function packetScan(d) {
     return {errors,check,tail};
 }
 
+// The meter stores the measured interval, not the exact peak sample time.
+function audioPeak(track) {
+    const silent=track?.peakDb===-Infinity && track.rmsDb===-Infinity &&
+        Number.isSafeInteger(track.frames) && track.frames>0;
+    if (!silent && !Number.isFinite(track?.peakDb)) return null;
+    const {start,duration}=track;
+    let interval='';
+    if (Number.isFinite(start) && start>=0 && Number.isFinite(duration) && duration>0) {
+        const from=Math.round(start*1e6),to=Math.round((start+duration)*1e6);
+        if (Number.isSafeInteger(to) && to>from) interval=' over '+from/1e6+'–'+to/1e6+' s';
+    }
+    return {samplePeakDb:silent?null:Number(track.peakDb.toFixed(2)),interval};
+}
+
 // A request for the whole report has no single most relevant finding.
 // Read the current numeric measurements locally, bypassing the ranker.
 // Keep topic-specific questions and the default review on the usual path.
@@ -76,6 +90,14 @@ export function measuredSummary(question,{result,quality:q,mux={}}) {
     if (result) {
         const measured=['A','B'].filter((_,i)=>result.audioTracks?.[i]);
         lines.push(measured.length?'Audio measured on '+measured.join(' and ')+'.':'No audio readings.');
+        for (const [i,deck] of ['A','B'].entries()) {
+            const track=result.audioTracks?.[i];
+            if (!track) continue;
+            const peak=audioPeak(track);
+            if (!peak) lines.push('Sample peak '+deck+' unavailable.');
+            else if (peak.samplePeakDb===null) lines.push('Audio '+deck+' · Digital silence'+peak.interval+'.');
+            else lines.push('Sample peak '+deck+' '+peak.samplePeakDb+' dBFS'+peak.interval+'.');
+        }
     }
     let inspectPids=false;
     for (const side of ['a','b']) {
@@ -523,9 +545,13 @@ export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,c
         if (count(m?.width) && count(m.height) && m.width && m.height)
             add('format.'+side,'Picture '+name,m.width+' × '+m.height,'px',r.proxy?'Playback copy':'Loaded video',
                 'Compare dimensions before judging lost detail. Scaling changes the pictures used for comparison.',{tab:'streams',anchor:'streams-panel'});
-        if (Number.isFinite(track?.peakDb)) {
-            const samplePeakDb=Number(track.peakDb.toFixed(2));
-            add('audio.'+side,'Sample peak '+name,samplePeakDb,'dBFS','Measured audio',
+        const peak=audioPeak(track);
+        if (peak?.samplePeakDb===null) {
+            add('audio.'+side,'Audio '+name,'Digital silence','','Measured audio'+peak.interval,
+                'All measured samples were zero.',{tab:'audio',anchor:'audio-panel',side});
+        } else if (peak) {
+            const {samplePeakDb,interval}=peak;
+            add('audio.'+side,'Sample peak '+name,samplePeakDb,'dBFS','Measured audio'+interval,
                 'This is a sample peak. It does not measure true peak or integrated loudness.',
                 {tab:'audio',anchor:'audio-panel',side,samplePeakDb});
         }
