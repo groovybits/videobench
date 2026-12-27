@@ -15,15 +15,20 @@ const packets=file=>probe(file,'-select_streams','a:0','-show_data_hash','sha256
     '-show_entries','packet=pts_time,duration_time,size,data_hash:packet_side_data=skip_samples,discard_padding').packets;
 const pcm=file=>ff('-i',file,'-map','0:a:0','-f','s16le','pipe:1');
 
+// Set VIDEOBENCH_HEVC_HD=1 for a second encode of a 44.1 kHz clip.
+const hd=process.env.VIDEOBENCH_HEVC_HD==='1';
+const {w,h,fps,seconds,hz}=hd ? {w:1280,h:720,fps:30,seconds:4,hz:44100} :
+    {w:320,h:192,fps:24,seconds:1,hz:48000};
+
 function verify(source,copy) {
     const {streams,format}=probe(copy,'-show_streams','-show_format');
     assert.match(format.format_name,/\bmp4\b/);
     assert.deepEqual(streams.map(s=>s.codec_name),['hevc','aac']);
     const [video,audio]=streams;
-    assert.deepEqual([video.width,video.height,video.pix_fmt,video.profile],[320,192,'yuv420p','Main']);
+    assert.deepEqual([video.width,video.height,video.pix_fmt,video.profile],[w,h,'yuv420p','Main']);
     assert.deepEqual([video.codec_tag_string,video.color_range,video.color_primaries,video.color_transfer,video.color_space],
         ['hvc1','tv','bt709','bt709','bt709']);
-    assert.deepEqual([audio.sample_rate,audio.channels,audio.tags?.language],['48000',2,'spa']);
+    assert.deepEqual([audio.sample_rate,audio.channels,audio.tags?.language],[String(hz),2,'spa']);
     ff('-i',copy,'-map','0:v:0','-map','0:a:0','-f','null','-');
     const elementary=copy+'.hevc';
     ff('-i',copy,'-map','0:v:0','-c:v','copy','-bsf:v','hevc_mp4toannexb','-f','hevc',elementary);
@@ -33,24 +38,24 @@ function verify(source,copy) {
     for (const tag of ['color_transfer','color_primaries','color_space'])
         assert(!raw[tag] || raw[tag]==='bt709','Elementary '+tag+' contradicts BT.709');
     const {frames}=probe(copy,'-select_streams','v:0','-show_entries','frame=pts_time');
-    assert.equal(frames.length,24);
-    frames.forEach(({pts_time},i)=>assert(Math.abs(Number(pts_time)-i/24)<1e-6,'Unexpected PTS at picture '+i));
-    assert.equal(Number(video.duration),1);
+    assert.equal(frames.length,fps*seconds);
+    frames.forEach(({pts_time},i)=>assert(Math.abs(Number(pts_time)-i/fps)<1e-6,'Unexpected PTS at picture '+i));
+    assert.equal(Number(video.duration),seconds);
     const original=packets(source);
     assert(original.length>1 && original.every(p=>/^SHA256:[a-f0-9]{64}$/.test(p.data_hash)));
     assert.deepEqual(packets(copy),original,'AAC payloads, clock or trim changed');
     const sound=pcm(source);
-    assert(sound.length>=48000*2*2 && sound.some(byte=>byte!==0));
+    assert(sound.length>=hz*seconds*2*2 && sound.some(byte=>byte!==0));
     assert(pcm(copy).equals(sound),'Decoded stereo audio changed');
-    console.log('PASS saved B',video.codec_tag_string,video.profile,'24 pictures, 320×192 BT.709, 24 fps,',
+    console.log('PASS saved B',video.codec_tag_string,video.profile,frames.length,'pictures,',w+'×'+h,'BT.709,',fps,'fps,',
         original.length,'original AAC packets, timestamps, trims, spa and stereo PCM');
 }
 
 async function exercise(page,folder) {
     const source=join(folder,'master.mp4'), old=join(folder,'previous.mp4');
-    ff('-f','lavfi','-i','testsrc2=size=320x192:rate=24:duration=1,'+
+    ff('-f','lavfi','-i','testsrc2=size='+w+'x'+h+':rate='+fps+':duration='+seconds+','+
         'setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
-        '-f','lavfi','-i','aevalsrc=0.1*sin(2*PI*440*t)|0.1*sin(2*PI*880*t):s=48000:d=1',
+        '-f','lavfi','-i','aevalsrc=0.1*sin(2*PI*440*t)|0.1*sin(2*PI*880*t):s='+hz+':d='+seconds,
         '-c:v','libx264','-threads:v','2','-bf','0','-pix_fmt','yuv420p','-color_range','tv',
         '-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
         '-c:a','aac','-metadata:s:a:0','language=spa',source);
@@ -176,6 +181,27 @@ async function exercise(page,folder) {
     assert(readFileSync(source).equals(master));
     await manual();
     verify(source,copy);
+    let latest=download.suggestedFilename();
+    if (hd) {
+        assert.equal(await q('out-bitrate').inputValue(),'4000');
+        await q('out-bitrate').fill('1530');
+        await q('out-bitrate').press('Tab');
+        assert.equal(await preflight(),'');
+        await run.click();
+        await feedback.filter({hasText:/Ready in B/}).waitFor({timeout:40000});
+        const [repeat]=await Promise.all([page.waitForEvent('download'),save.click()]);
+        const copy2=join(folder,'second.mp4');
+        await repeat.saveAs(copy2);
+        assert.notEqual(repeat.suggestedFilename(),download.suggestedFilename());
+        assert.equal(await q('name-b').textContent(),repeat.suggestedFilename());
+        assert.equal(await q('name-a').textContent(),'master.mp4');
+        assert(readFileSync(source).equals(master));
+        assert(!readFileSync(copy).equals(readFileSync(copy2)));
+        verify(source,copy2);
+        await manual();
+        latest=repeat.suggestedFilename();
+        console.log('PASS second HEVC encode with changed bitrate, saved audio and original preserved.');
+    }
 
     // A ready capability from the tagged master cannot authorize an untagged replacement.
     const untagged=join(folder,'untagged.mp4');
@@ -189,7 +215,7 @@ async function exercise(page,folder) {
     await preset.selectOption('16');
     assert.match(await preflight(),/limited-range BT.709/);
     assert.equal(await q('name-a').textContent(),'untagged.mp4');
-    assert.equal(await q('name-b').textContent(),download.suggestedFilename());
+    assert.equal(await q('name-b').textContent(),latest);
     assert(await save.isHidden());
     await manual();
     console.log('PASS untagged source blocked after replacement, saved B preserved');
