@@ -27,6 +27,10 @@ async function check(browser,width) {
         return route.abort();
     });
     await page.goto('https://window.invalid/');
+    // Exercise the same Blob download and line endings as the player, without
+    // loading its media pipeline, a server, or unrelated application state.
+    const download=file('bench.js').match(/function requestDownload\([\s\S]*?\nfunction saveRows\([\s\S]*?\n}/)[0];
+    await page.addScriptTag({content:'function feedback() {}\n'+download});
     await page.evaluate(async()=>{
         const {mountGraphViewer,streamRates}=await import('./console.js');
         for (const tab of document.querySelectorAll('.selector button'))
@@ -34,7 +38,7 @@ async function check(browser,width) {
         const t=2500000, result={sequences:[[{timeUs:t}],[]],pairs:[],metadata:[{bytes:1250000,duration:5}]};
         streamRates(document.getElementById('rates'),result,{},new AbortController().signal);
         const points=(n,step,f)=>Array.from({length:n},(_,i)=>({timeUs:i*step,value:f(i)}));
-        const viewer=mountGraphViewer({read:()=>result,stop(){},seekTime(){throw Error('Unexpected seek');},
+        const viewer=mountGraphViewer({read:()=>result,stop(){},seekTime(){return false;},saveRows,
             traces:()=>[
                 {name:'VMAF NEG',unit:'points',quality:true,side:0,points:points(21,250000,i=>i>=8 && i<=12?null:80+i)},
                 {name:'Audio · Mono · RMS',unit:'dBFS',side:0,points:points(41,125000,i=>-40+i/2)},
@@ -85,9 +89,51 @@ async function check(browser,width) {
     const range=await stats();
     assert.match(range,/Window · 0\/5 readings/);
     assert.match(range,/Range · 8\/11/);
+    assert.match(range,/1\.875000 s – 3\.125000 s/);
+    assert.match(await el('review').innerText(),/Selected · 2\.500000 s – 5\.000000 s/);
+    assert.equal(await el('min-label').innerText(),'Minimum (points)');
+    assert.equal(await el('max-label').innerText(),'Maximum (points)');
+    await el('end').click();
+    assert(await el('export').isDisabled());
+    assert.match(await el('csv-range').innerText(),/at least one measured value/);
+    await el('position').fill('17');
+    await el('end').click();
+    await el('position').fill('10');
+    await el('low').fill('94');
+    await el('high').fill('92');
+    assert(await el('export').isDisabled());
+    await el('high').fill('96');
+    await el('second').selectOption('A · Audio · Mono · RMS');
+    const scope=await el('csv-range').innerText();
+    assert.match(scope,/CSV · A · VMAF NEG \(points\) · Readings 11–18 · 8 rows · 5 measured · 3 blank/);
+    assert.match(scope,/microseconds.*Zoom only changes the view/);
+    assert.match(await el('review').innerText(),/Selected · 2\.500000 s – 4\.250000 s/);
+    assert.match(await el('summary').innerText(),/5\/8 A readings · 2 outside/);
+    assert(await el('view').evaluate(dialog=>dialog.scrollWidth<=dialog.clientWidth+1));
+    if (process.env.GRAPH_WINDOW_SHOTS)
+        await el('range').screenshot({path:join(process.env.GRAPH_WINDOW_SHOTS,'range-'+width+'.png')});
+    async function saveRange(){
+        const [file]=await Promise.all([page.waitForEvent('download'),el('export').click()]);
+        assert.equal(file.suggestedFilename(),'VideoBench-A-vmaf-neg-range.csv');
+        return readFileSync(await file.path(),'utf8');
+    }
+    const exported=await saveRange();
+    assert.deepEqual(exported.split('\r\n'),[
+        'deck,reading,time_us,value,bin_min,break_before,minimum_limit,maximum_limit,outside',
+        'A,11,2500000,,,0,94,96,','A,12,2750000,,,1,94,96,','A,13,3000000,,,1,94,96,',
+        'A,14,3250000,93,,1,94,96,1','A,15,3500000,94,,0,94,96,0','A,16,3750000,95,,0,94,96,0',
+        'A,17,4000000,96,,0,94,96,0','A,18,4250000,97,,0,94,96,1',''
+    ]);
+    await el('out').click();
+    assert.equal(await el('csv-range').innerText(),scope);
+    assert.equal(await saveRange(),exported,'Zoom must leave the selected CSV byte-identical');
+    await el('second').selectOption('');
+    await el('in').click();
     await el('reset').click();
     await el('range').locator('summary').click();
     await open('audio');
+    assert.equal(await el('min-label').textContent(),'Minimum (dBFS)');
+    assert.match(await el('csv-range').textContent(),/41 rows · 41 measured · 0 blank/);
     assert.match(await stats(),/Window · 11\/11 readings/);
     assert.match(await el('position').getAttribute('aria-valuetext'),/2\.500000 s.*-30 dBFS/);
     await open('streams');
@@ -109,6 +155,6 @@ async function check(browser,width) {
         args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']});
     try {
         console.log('Chrome',browser.version());
-        for (const width of [1200,390]) await check(browser,width);
+        for (const width of [1200,390,320]) await check(browser,width);
     } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

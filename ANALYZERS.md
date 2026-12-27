@@ -280,4 +280,12 @@ Topic notes use a fixed short prompt and the readings for that topic. The main s
 
 Open **Graphs → Range & limits**, choose a metric, set the scene or in and out points, then enter one or both limits. Select a duration bar to jump to the start of a crossing. The five longest appear first. **Inspect** lists every crossing, including isolated readings. Only consecutive readings outside the same limit contribute time. Gaps break a run.
 
-**Plots only** gives both traces more space while keeping the time display and scrub controls. Use **Controls** to return to the same limits and position. **Save range CSV** exports the primary metric's selected rows, including gaps, source time in microseconds, one-based reading number, lower waveform sample, limits and out-of-range flag. An empty value means no reading. A measured zero stays zero.
+**Plots only** gives both traces more space while keeping the time display and scrub controls. Use **Controls** to return to the same limits and position.
+
+**Window** shows the visible time span as you zoom. **Set in** and **Set out** choose the readings for analysis and export. Check **Selected** for the two endpoint times in seconds. Zoom and **Fit** leave those endpoints in place.
+
+**Save range CSV** exports the primary measurement only. The line above the button names its deck, metric and unit, then shows the reading numbers, total rows and how many values are missing. Both endpoints are included. A selection needs at least one measured value and valid limits.
+
+The file keeps the original one-based reading numbers. For example, readings 11 through 18 produce eight rows even if three values are blank. Divide `time_us` by 1,000,000 to compare a row with the displayed time in seconds. The waveform's lower sample appears in `bin_min`. The values and limits use the graph's unit. A blank limit leaves that side unrestricted.
+
+Read `outside` as 1 for a value beyond a limit or 0 for one within the limits, including equality. Missing readings leave both `value` and `outside` blank. A measured zero stays zero.

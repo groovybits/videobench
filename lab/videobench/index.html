@@ -1004,14 +1004,15 @@
       <label>Analysis range<select id="graphs-scenes"></select></label>
       <button id="graphs-start" type="button" title="Start the range on this reading">Set in</button>
       <button id="graphs-end" type="button" title="End the range on this reading">Set out</button>
-      <label>Minimum<input id="graphs-low" type="number" step="any" inputmode="decimal" placeholder="Any"></label>
-      <label>Maximum<input id="graphs-high" type="number" step="any" inputmode="decimal" placeholder="Any"></label>
+      <label><span id="graphs-min-label">Minimum</span><input id="graphs-low" type="number" step="any" inputmode="decimal" placeholder="Any"></label>
+      <label><span id="graphs-max-label">Maximum</span><input id="graphs-high" type="number" step="any" inputmode="decimal" placeholder="Any"></label>
       <button id="graphs-reset" type="button">Reset</button>
     </div>
     <p id="graphs-review" role="status"></p>
+    <p id="graphs-csv-range"></p>
     <div class="gx-actions">
       <button id="graphs-longest" type="button" hidden>Longest excursion</button>
-      <button id="graphs-export" type="button">Save range CSV ↓</button>
+      <button id="graphs-export" type="button" aria-describedby="graphs-csv-range graphs-review">Save range CSV ↓</button>
     </div>
     <div id="graphs-events" aria-label="Excursions by duration" role="group" hidden></div>
     <p>Limits include both endpoints. Time outside counts only consecutive readings beyond the same limit. Gaps and isolated readings add no duration. Percentiles use the nearest rank, with absolute peaks for waveform bins. Cut and flash cues come from the preview.</p>
