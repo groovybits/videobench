@@ -53,10 +53,13 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await d.getByRole('button',{name:'Measure audio tracks'}).click();
     await track('a',29).locator('.sm-wave').waitFor();
     const slider=d.locator('input'), peak=n=>track('a',n).locator('.sm-meters span').first().innerText();
+    const status=(side,n)=>track(side,n).locator('.sm-reading').first().innerText();
     await slider.fill('500000');
     assert.equal(await peak(29),'—');
+    assert.equal(await status('a',29),'No audio here');
     await slider.fill('1000000');
     assert.equal(await peak(17),readPeak(0,1000));
+    assert.equal(await status('a',17),'Audio present');
     assert.equal(await peak(29),readPeak(1,1000));
     assert.equal(await track('a','all').locator('.sm-now').innerText(),(8*payload/1e6).toFixed(2)+' Mb/s');
     // Even a one-millisecond keyboard step can leave a track's coverage.
@@ -65,10 +68,13 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await slider.press('ArrowRight');
     assert.equal(await slider.inputValue(),'4000000');
     assert.equal(await peak(17),'—');
+    assert.equal(await status('a',17),'No audio here');
     assert.equal(await track('a',17).locator('.sm-now').innerText(),'—');
     await slider.fill('1750000');
     assert.equal(await peak(17),'−∞ dBFS');
     assert.equal(await peak(29),readPeak(1,1800));
+    assert.equal(await status('a',17),'Measured silence');
+    assert.equal(await status('a',29),'Audio present');
     await slider.press('ArrowRight');
     assert.equal(await slider.inputValue(),'1751000');
     await tab('picture');
@@ -108,6 +114,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await hold.click();
     assert.equal(await hold.innerText(),'Follow playback');
     const held=await reading();
+    assert.equal(await other.getAttribute('aria-valuetext'),'Deck B, Held '+await deck('b').locator('.sm-clock').innerText());
     assert.match(held.rate,/b\/s/);
     assert(held.levels.length>=2);
     assert(held.levels.every(level=>level.includes('dBFS')));
@@ -143,6 +150,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.equal(await hold.innerText(),'Follow playback');
     await tab('audio');
     assert.deepEqual(await reading(),inspected);
+    assert.equal(await other.getAttribute('aria-valuetext'),'Deck B, Held 1.00 s');
+    assert.equal(await other.getAttribute('aria-describedby'),await deck('b').locator('.sm-at').getAttribute('id'));
     await page.setViewportSize({width:320,height:900});
     assert(await host.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     if (process.env.MONITOR_SHOTS)
@@ -152,6 +161,9 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.equal(await other.inputValue(),'4500000');
     assert.equal(await timeline.inputValue(),'4500');
     assert.deepEqual((await reading()).levels,held.levels.map(()=>'—'));
+    assert.equal(await status('b',2),'No audio here');
+    assert.equal(await other.getAttribute('aria-valuetext'),'Deck B, Following 4.50 s');
+    assert.equal(await host.locator('[aria-live], [role="status"], [role="alert"]').count(),0);
     await tab('streams');
     assert.equal(await other.inputValue(),'4500000');
     console.log('PASS held readings, independent inspection across tabs and follow after a paused seek');
