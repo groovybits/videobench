@@ -50,6 +50,11 @@ require('./local-player.cjs')(async page=>{
         await page.setViewportSize({width,height:850});
         await page.reload();
         await scan(side,137,1);
+        // Finish the default Apple summary before exercising explicit answers.
+        await q('gi-written').filter({hasText:'Inspect the recording boundary'}).waitFor({state:'attached'});
+        const automatic=await page.evaluate(()=>window.sent.length);
+        assert.equal(automatic,1);
+        await q('gi-auto-write').uncheck();
         await q('gi-model').selectOption(mode);
         console.log(width,side,mode);
         await ask();
@@ -70,7 +75,7 @@ require('./local-player.cjs')(async page=>{
         await q('gi-pick').selectOption({label:'Deck '+side.toUpperCase()+' · Transport clock'});
         assert.match(await q('gi-measured').innerText(),/No mux errors counted/);
         const sent=await page.evaluate(()=>window.sent.length);
-        assert.equal(sent,mode==='local'?1:0);
+        assert.equal(sent-automatic,mode==='local'?1:0);
         await ask('What is the VMAF score?');
         assert.match(await q('gi-advice').innerText(),/No VMAF/);
         assert(await q('gi-plan-toggle').isHidden());

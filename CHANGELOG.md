@@ -1,5 +1,13 @@
 # Perception Studio changes
 
+## VideoBench 1.5.0 · Reliability and on-device reports
+
+**Web player, source and Linux container.** In **LLM AI 🧠**, select a supported local writer to see **Auto-summary** beside the model controls. Browser models and local Ollama still start with summaries off. Open **Report → Results at a glance** to inspect measurements even if the writer is unavailable or you stop it.
+
+**Next Apple build.** The source includes automatic summaries for file reports in the next native apps. When Apple Intelligence is ready and selected, it will summarize the measurements on the device. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. Automatic requests omit your draft question and media. Live inputs and paired services require manual requests.
+
+**Apple availability.** The new native build is not distributed yet. Internal TestFlight remains at **1.4.0 (56)** for iPhone, iPad and Mac Catalyst, with summaries off until you choose **Report → Enable auto-summary**. The direct Mac download remains **1.1.0 (27.0)**.
+
 ## VideoBench 1.4.4 · Check graph exports and open measurements from the report
 
 - **Graph exports.** In **Graphs → Range & limits**, choose **Set in** and **Set out**. Zoom changes the visible **Window**. The times under **Selected** stay fixed. Check the deck, measurement, unit and row count before choosing **Save range CSV**. The file includes both endpoints and leaves missing values blank.

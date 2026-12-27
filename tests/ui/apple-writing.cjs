@@ -23,6 +23,8 @@ require('./local-player.cjs')(async p=>{
     await packets(137);
     assert(await q('apple-tools').isVisible());
     assert.equal(await q('gi-model').inputValue(),'writing-tools');
+    assert(!await q('gi-auto-write').isChecked());
+    assert(!await q('report-auto-apple').isChecked());
     assert.deepEqual(await q('gi-model').locator('option').allTextContents(),
         ['Measurements','Apple Intelligence · Writing Tools']);
     assert(await q('gi-chat').isHidden());
@@ -103,9 +105,21 @@ require('./local-player.cjs')(async p=>{
     // neither change this choice nor discard an in-progress question.
     await p.addInitScript(()=>{
         window.nativeCalls=[];
+        // Only the search installation handoff matters here, not model weights.
+        const Original=window.Worker;
+        window.Worker=class {
+            constructor(url,settings) {
+                if (!String(url).includes('/gsi-worker.js')) return new Original(url,settings);
+            }
+            postMessage({action}) {
+                if (action!=='install') throw Error('Unexpected search request');
+                this.onmessage({data:{ready:true,stored:false,backend:'Test'}});
+            }
+            terminate() {}
+        };
         Object.defineProperty(window,'webkit',{configurable:true,value:{messageHandlers:{
             videoBenchNotes:{async postMessage(request){
-                window.nativeCalls.push(request.op);
+                window.nativeCalls.push(request);
                 if (request.op==='modelAvailability')return 'available';
                 if (request.op==='answerReport')return 'Check the transport timing.';
             }}
@@ -117,21 +131,31 @@ require('./local-player.cjs')(async p=>{
     assert.equal(await q('gi-model').locator('option[value=writing-tools]').count(),0);
     assert.equal(await q('gi-model').inputValue(),'local');
     assert.equal(await q('gi-model').locator('option:checked').textContent(),'Apple Intelligence');
+    const answers=()=>p.evaluate(()=>nativeCalls.filter(request=>request.op==='answerReport'));
+    await q('gi-written').filter({hasText:'Check the transport timing.'}).waitFor({state:'attached'});
+    const automatic=await answers();
+    assert.equal(automatic.length,1);
+    assert.equal(automatic[0].question,'');
+    assert.match(automatic[0].evidence,/137 packets/);
+    assert.doesNotMatch(JSON.stringify(automatic),/private-program/);
+    assert(await q('gi-auto-write').isVisible() && await q('gi-auto-write').isChecked());
+    await q('gi-auto-write').uncheck();
     await q('gsi-question').fill('What should I check first?');
     await q('options-open').click();
     await q('gsi-writer').click();
     assert(await q('model-setup').evaluate(panel=>panel.open));
-    assert(!(await p.evaluate(()=>nativeCalls.includes('answerReport'))));
+    assert.deepEqual(await answers(),automatic);
     await q('gsi-install').click();
     await q('gsi-download').filter({hasText:/Saved in this browser|This tab only/}).waitFor({state:'attached',timeout:20000});
     await q('options-close').click();
     assert.equal(await q('gi-model').inputValue(),'local');
     assert.equal(await q('gsi-question').inputValue(),'What should I check first?');
-    assert(!(await p.evaluate(()=>nativeCalls.includes('answerReport'))));
+    assert.deepEqual(await answers(),automatic);
     await q('gi-read').click();
     await q('gi-status').filter({hasText:/Apple Intelligence · Verify in Report/}).waitFor();
-    assert.equal(await p.evaluate(()=>nativeCalls.filter(op=>op==='answerReport').length),1);
-    assert(await q('gi-style').isHidden() && await q('gi-auto-write').isHidden());
+    assert.deepEqual((await answers()).map(request=>request.question),['','What should I check first?']);
+    assert(await q('gi-style').isHidden() && await q('gi-auto-write').isVisible());
+    assert(!await q('gi-auto-write').isChecked());
     const answer=await q('gi-advice').innerText();
     await q('gsi-question').fill('A second unsent question');
     for (const mode of ['standard','local','local']) {
@@ -140,7 +164,7 @@ require('./local-player.cjs')(async p=>{
         assert.equal(await q('gi-advice').innerText(),answer);
         assert(await q('gi-answer').isVisible());
     }
-    assert.equal(await p.evaluate(()=>nativeCalls.filter(op=>op==='answerReport').length),1);
+    assert.deepEqual((await answers()).map(request=>request.question),['','What should I check first?']);
     console.log('PASS simulated native Apple Intelligence, preserved draft and explicit answer');
     console.log('PASS iPhone web selection, scoped report copy, draft isolation, source reset and offline controls');
 },'empty');

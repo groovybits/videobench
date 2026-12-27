@@ -3,6 +3,12 @@
 const assert=require('node:assert/strict');
 require('./local-player.cjs')(async page=>{
     const q=id=>page.locator('#'+id);
+    const scan=async()=>{
+        const buffer=Buffer.alloc(137*188,255);
+        for(let i=0;i<buffer.length;i+=188)buffer.set([0x47,0x1f,0xff,0x10],i);
+        await q('ts-scan-a').setInputFiles({name:'setup.ts',mimeType:'video/mp2t',buffer});
+        await q('report-mux-a').filter({hasText:'137 packets'}).waitFor({state:'attached'});
+    };
     const status=pattern=>q('model-status').filter({hasText:pattern}).waitFor();
     const calls=()=>page.evaluate(()=>window.setupTest.calls);
     const text={type:'text',languages:['en']};
@@ -46,8 +52,7 @@ require('./local-player.cjs')(async page=>{
     // A browser model can finish checking while the operator drafts a question.
     await page.evaluate(()=>{window.name='writer-pending';});
     await reload();
-    await require('./test-card.cjs')(page);
-    await q('results').waitFor({timeout:30000});
+    await scan();
     await q('tab-gsi').click();
     assert.equal(await q('gi-model').inputValue(),'standard');
     await q('gsi-question').fill('Keep this question');
@@ -62,8 +67,7 @@ require('./local-player.cjs')(async page=>{
     assert.deepEqual(await calls(),[{check:note}]);
     assert.equal(await q('gi-model').locator('option[value="local"]').count(),0);
     await q('options-close').click();
-    await require('./test-card.cjs')(page);
-    await q('results').waitFor({timeout:30000});
+    await scan();
     await q('tab-gsi').click();
     await page.locator('#gi-review[open] #gi-model').waitFor();
     assert.deepEqual(await calls(),[{check:note}]);
@@ -144,6 +148,8 @@ require('./local-player.cjs')(async page=>{
     assert.equal(await q('model-use').textContent(),'Use Apple Intelligence');
     assert.equal(await q('gi-model').locator('option[value="local"]').textContent(),'Apple Intelligence');
     assert.equal(await q('gi-model').inputValue(),'local','Ready after a recheck on an untouched device');
+    assert(await q('gi-auto-write').isChecked());
+    assert.equal(await page.evaluate(()=>nativeTest.input),undefined,'No summary before measurements');
     await page.evaluate(()=>{
         nativeTest.changes=0;
         document.getElementById('gi-model').addEventListener('change',()=>++nativeTest.changes);
@@ -154,13 +160,13 @@ require('./local-player.cjs')(async page=>{
     assert(await install.isHidden());
     const indices=await page.evaluate(async()=>{
         const {rankNativeNotes}=await import('./experiment.js');
-        const lines=['23 preview pairs · 1 unpaired range.', 'Deck B · 120 packets. 3 mux errors.'];
+        const lines=['Deck A · 137 packets. No mux errors counted.', 'Deck B · 120 packets. 3 mux errors.'];
         const good=await rankNativeNotes(lines);
         nativeTest.choice=2;
         return [good,await rankNativeNotes(lines),await rankNativeNotes(['unknown',lines[0]])];
     });
     assert.deepEqual(indices,[1,null,null]);
-    const capability={op:'modelAvailability'}, rank={op:'rankNotes',keys:['gap','muxError']};
+    const capability={op:'modelAvailability'}, rank={op:'rankNotes',keys:['muxClear','muxError']};
     assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability,capability,capability,rank,rank]);
     assert.deepEqual(await calls(),[]);
     await q('options-close').click();
@@ -194,11 +200,12 @@ require('./local-player.cjs')(async page=>{
     await reload();
     assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
     assert.equal(await q('gi-model').inputValue(),'local');
-    assert(!await q('gi-auto-write').isChecked());
+    assert(await q('gi-auto-write').isChecked());
     assert.deepEqual(await calls(),[]);
     await page.evaluate(()=>window.finishRestore());
     await q('gsi-download').filter({hasText:/Saved in this browser/}).waitFor({state:'attached'});
     assert.equal(await q('gi-model').inputValue(),'local','Cache restore must not switch to note search');
+    assert(await q('gi-auto-write').isChecked());
 
     // Simulate a slow system reply. A question already in progress is private
     // and must survive the late reply.
@@ -214,10 +221,11 @@ require('./local-player.cjs')(async page=>{
     assert.equal(await q('gsi-question').inputValue(),'Keep my question');
     assert.equal(await q('gi-model').inputValue(),'standard');
     assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
+    assert(!await q('gi-auto-write').isChecked());
+    assert.equal(await page.evaluate(()=>nativeTest.input),undefined);
     // Summarize has no input event. Its answer must survive a late readiness reply.
     await reload();
-    await require('./test-card.cjs')(page);
-    await q('results').waitFor({timeout:30000});
+    await scan();
     await q('tab-gsi').click();
     await q('gi-read').click();
     await q('gi-advice').waitFor();
@@ -228,6 +236,8 @@ require('./local-player.cjs')(async page=>{
     assert(await q('gi-advice').isVisible());
     assert.equal(await q('gi-advice').innerText(),measured);
     assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
+    assert(!await q('gi-auto-write').isChecked());
+    assert.equal(await page.evaluate(()=>nativeTest.input),undefined);
     // Reverse the order. Explicit use of TinyBERT must survive Apple readiness.
     await reload();
     await page.evaluate(()=>window.finishRestore());
@@ -238,6 +248,7 @@ require('./local-player.cjs')(async page=>{
     await page.evaluate(()=>nativeTest.finish('available'));
     await page.waitForFunction(()=>!document.getElementById('model-check').disabled);
     assert.equal(await q('gi-model').inputValue(),'tinybert');
+    assert(!await q('gi-auto-write').isChecked());
     assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
     console.log('PASS text-only startup, browser and Apple defaults, explicit setup, cached search, draft and reply races');
-});
+},'empty');
