@@ -31,8 +31,7 @@ We test independent fixes in parallel. Each verified patch can ship to the web, 
 | 1.4.1 · Web and packages | Refresh automatic VMAF after replacing B | Replace the encode twice. Look for one new run per eligible replacement and no stale score. Check that disabling automatic scoring still works. |
 | 1.4.2 · Web and packages | Handle camera recording timestamps and explain failed imports | Open a new take and a saved original. Keep both decks intact when the input cannot be encoded. |
 | 1.4.3 · Web and packages | Confirm browser saves and find recent tapes | Save a rated comparison, reopen TapeDeck and choose **Recent ↓**. Load the tape and check the start times, analysis length and saved ratings in Report. |
-| 1.4.4 · Web and packages | Show the selected graph range, units and CSV row count | Set both endpoints, zoom in and choose **Fit**. Check that the selected times stay fixed and the CSV includes both endpoints. |
-| 1.4.5 · In testing | Link the report summary to recorded evidence | Open the underlying measurement from the summary. Read the same evidence without a writer. |
+| 1.4.4 · Web and packages | Check the [selected CSV range](PLAYER.md#export-graph-readings) and [open measurements from the report](ANALYZERS.md#check-the-report-summary) | Zoom and choose **Fit**. Check that the CSV still includes both selected endpoints. With **Auto-summary** off, open a packet finding from **Results at a glance**. Scan another file and check that the link opens the new reading. |
 
 ### Goals for later releases
 

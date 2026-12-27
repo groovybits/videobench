@@ -2085,8 +2085,14 @@ const findingPlan=mountFindingPlan($,goal=>{
 let autoWrite=null, reportRevision=0;
 // Links only open measurements belonging to this report.
 // Keep destinations local and separate from the model's plain text.
-function linkSources(after,data) {
+function bindSource(button,ref) {
     const revision=reportRevision;
+    button.setAttribute('aria-controls','bay-'+ref.tab);
+    button.onclick=()=>{
+        if (revision===reportRevision && button.isConnected) openFinding(ref);
+    };
+}
+function linkSources(after,refs) {
     const row=document.createElement('div');
     row.className='gi-sources';
     row.setAttribute('role','group');
@@ -2094,14 +2100,11 @@ function linkSources(after,data) {
     const heading=document.createElement('span');
     heading.textContent='Check against measurements';
     row.append(heading);
-    for (const ref of reportSources(data)) {
+    for (const ref of refs) {
         const button=document.createElement('button');
         button.type='button';
         button.textContent=ref.label;
-        button.setAttribute('aria-controls','bay-'+ref.tab);
-        button.onclick=()=>{
-            if (revision===reportRevision && button.isConnected) openFinding(ref);
-        };
+        bindSource(button,ref);
         row.append(button);
     }
     if (row.childElementCount>1) after.after(row);
@@ -2118,7 +2121,6 @@ function stopWriting() {
     $('reading-list').querySelectorAll('.reading-note').forEach(node=>node.remove());
     $('gi-written').hidden=true;
     $('gi-written').textContent='';
-    $('gi-overview').querySelector('.gi-sources')?.remove();
     refreshWriterButton();
 }
 function writerName() {
@@ -2601,8 +2603,7 @@ function renderReadings(data) {
         const button=node.firstElementChild;
         const label=row.label+' · '+describeReading(row)+' ↗';
         if (button.textContent!==label) button.textContent=label;
-        button.setAttribute('aria-controls','bay-'+row.source.tab);
-        button.onclick=()=>openFinding(row.source);
+        bindSource(button,row.source);
         const text=row.scope+' · '+row.explanation;
         if (node.children[1].textContent!==text) node.children[1].textContent=text;
     }
@@ -2677,28 +2678,36 @@ $('reading-details').addEventListener('toggle',()=>{
     if ($('reading-details').open) explainSections(autoWrite);
     else pauseSections();
 });
+// The measured summary owns one set of links, even while a writer is
+// stopped or unavailable. Keep keyboard focus when the readings repaint.
+let overviewLinks;
+function linkOverview(overview,data) {
+    const refs=[];
+    for (const ref of data?reportSources(data):[]) {
+        if (ref.tab==='ts') {
+            const scan=focusRows.get('transport.'+ref.side);
+            // A partial final packet is separate from an error in a complete packet.
+            if (ref.kind==='mux' && scan?.source.kind==='tail') continue;
+            if (ref.kind==='tail' || scan?.value)
+                ref.label='Deck '+ref.side.toUpperCase()+(ref.kind==='tail'?' · Inspect recording end':' · Inspect peak section');
+        }
+        refs.push(ref);
+    }
+    const signature=JSON.stringify([reportRevision,refs]);
+    if (signature===overviewLinks) return;
+    overviewLinks=signature;
+    $('gi-overview').querySelector('.gi-sources')?.remove();
+    if (refs.length) linkSources(overview,refs);
+}
 function updateOverview() {
     updatePromptPreview();
     const data=readings();
     const text=$('gi-review').hidden?'':reportOverview(data);
     $('gi-overview').hidden=!text;
-    const overview=$('gi-facts'),revision=reportRevision;
+    const overview=$('gi-facts');
     overview.textContent=text;
     renderReadings(text?data:null);
-    // Keep each scan's next action beside the measurements, even without a writer.
-    for (const row of focusRows.values()) {
-        const {side,kind}=row.source;
-        if (!row.id.startsWith('transport.') || (!row.value && kind!=='tail')) continue;
-        const button=document.createElement('button');
-        button.type='button';
-        button.className='console-key';
-        button.textContent='Deck '+side.toUpperCase()+(kind==='tail'?' · Inspect recording end':' · Inspect peak section')+' ↗';
-        button.setAttribute('aria-controls','bay-ts');
-        button.onclick=()=>{
-            if (revision===reportRevision && button.isConnected) openFinding(row.source);
-        };
-        overview.append(' ',button);
-    }
+    linkOverview(overview,text?data:null);
     refreshWriterButton();
     if (!text || appleBlocked() || !['ollama','local'].includes($('gi-model').value) ||
         !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();
@@ -2729,7 +2738,6 @@ function updateOverview() {
             'No usable summary from '+name+'. '+(modelIssue() || 'Check Models.')+' The measured results are above.';
         if (answer) {
             job.summary=note.textContent;
-            linkSources(note,data);
             explainSections(job);
         }
     },500);
@@ -3072,7 +3080,7 @@ async function explainReadings(event,rev,signal,question) {
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
     $('gi-advice').hidden=false;
-    if ((written || joint) && !signal.aborted) linkSources($('gi-reference-label'),evidence);
+    if ((written || joint) && !signal.aborted) linkSources($('gi-reference-label'),reportSources(evidence));
     $('gi-evidence').hidden=!items.length && !$('gi-references').querySelector('.gi-sources');
     $('gi-references').open=portable || remote;
     $('gi-reference-label').textContent=portable || remote ? 'Matching notes · '+items.length : 'Sources';

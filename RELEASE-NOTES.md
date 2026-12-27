@@ -1,8 +1,9 @@
 # Ensomnia Labs Perception Studio 1.4.4
 
-VideoBench 1.4.4 · Check the graph range before saving a CSV
+VideoBench 1.4.4 · Check graph exports and open measurements from the report
 
-In **Graphs → Range & limits**, use **Set in** and **Set out** to choose readings. **Selected** shows the times you chose. Zoom changes the **Window** while the selection stays in place. Before choosing **Save range CSV**, check the deck, measurement, unit and row count above the button. The file includes both endpoints and leaves missing values blank.
+- **Graph exports.** In **Graphs → Range & limits**, choose **Set in** and **Set out**. Zoom changes the visible **Window**. The times under **Selected** stay fixed. Check the deck, measurement, unit and row count before choosing **Save range CSV**. The file includes both endpoints and leaves missing values blank.
+- **Report links.** In **Report → Results at a glance**, use **Check against measurements** to open a VMAF score or inspect a packet error. The links work with **Auto-summary** off and stay available if you stop the writer. A new report replaces the old links.
 
 [Open the player](https://ensomnia.net/lab/videobench/) or see [Downloads](https://ensomnia.net/lab/downloads/) for each platform. This update covers the web player, source and container. Apple apps follow their own release schedule.
 

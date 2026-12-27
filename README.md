@@ -42,6 +42,7 @@ Open **Advanced settings · Broadcast & streaming** under **Record** for [more p
 
 ## Explore the results
 
+- **Report → Results at a glance** links to [the readings behind the summary](PLAYER.md#read-the-report-and-ask-a-question). You can follow these links with **Auto-summary** off.
 - **Auto-summary** adds an optional local interpretation for measured topics when the report breakdown is open. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
 - **Plots only** enlarges the traces. [Find the longest excursion and export the range](ANALYZERS.md#inspect-a-limit-crossing).
 - **Report → What changed?** separates whole-file savings, unmatched preview pictures and scores from the matched frames. [Ask about a reading](ANALYZERS.md#ask-about-a-measurement) to keep a question focused on one measurement or program.

@@ -48,6 +48,8 @@ The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape 
 
 With **Analyzers → Analyze on load** enabled, look in **Report** for the pair count before playback. Otherwise choose **Analyze**. If the count is low, check that both decks show the same scene and adjust the [start times](PLAYER.md#choose-a-start-for-each-deck). A gap can mean the matcher could not identify a corresponding picture. Review the neighboring pictures before calling it a dropped frame. A [quality score](NATIVE-VMAF.md#what-the-numbers-mean) covers only the pairs that were scored.
 
+**Where are the links behind a summary?** In the web player, open **Report → Results at a glance** and look for **Check against measurements**. The buttons depend on the readings available in the current report. Wait for an active scan to finish, then [open the measurement](ANALYZERS.md#check-the-report-summary). You can leave **Auto-summary** off.
+
 ## Exporting a graph range
 
 **Why does my CSV include readings outside the zoomed view?** The web player exports the range shown beside **Selected**. Zoom changes the visible **Window**. Use [**Set in** and **Set out**](PLAYER.md#export-graph-readings) to change the exported range.
