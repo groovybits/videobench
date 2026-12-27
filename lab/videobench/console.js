@@ -1077,6 +1077,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     const metric=ui('metric'), second=ui('second'), clock=ui('clock'), help=ui('help');
     const hint=help.textContent;
     let moment=[null,null],matched=false,series=[],plots=[],zoom=1,selected=null;
+    let hiddenTime=null;
     let lastMetric='',lastSecond='',lastTab='',drag=null,pictureChoice;
     const scenes=ui('scenes'),jump=ui('jump'),floor=ui('low'),ceiling=ui('high');
     const ranges=new Map(),thumbs=[ui('a'),ui('b')];
@@ -1259,7 +1260,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             if (gap.side===side && (gap.timeUs<lo || gap.timeUs>hi)) continue;
             if (gap.side!==side && !all) continue;
             mark('Unpaired '+gap.label+' · '+stamp(gap.timeUs),null,()=>{
-                selected=null;
+                selected=hiddenTime=null;
                 if (!seekTime(gap.side,gap.timeUs)) return;
                 if (moment[side]==null) {
                     const other=series.find(s=>s.side===gap.side && s.pictureMetric==='luma');
@@ -1315,6 +1316,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     };
     function inspect(line,index) {
         const point=line.points[index];
+        hiddenTime=null;
         selected={line,index,side:line.side,timeUs:point.timeUs,otherUs:point.otherUs};
         const found=seekTime(line.side,point.timeUs);
         const exact=found && Math.abs(moment[line.side]-point.timeUs)<=1;
@@ -1552,8 +1554,14 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     function refresh() {
         drag=null;
         if (selected?.line && selected.line!==primary() && selected.line!==secondary()) releaseTrace();
-        if (selected && !selected.line && ![primary(),secondary()].some(line=>independent(line) && line.side===selected.side))
-            selected=null;
+        // Looking at the other deck must neither move the cursor nor display
+        // the hidden deck's time there. Keep only its clock until a new seek.
+        const time=selected || hiddenTime;
+        if (time && !time.line) {
+            const visible=[primary(),secondary()].filter(independent);
+            selected=visible.some(line=>line.side===time.side)?time:null;
+            hiddenTime=!selected && visible.length?time:null;
+        }
         help.textContent=guide();
         host.replaceChildren();
         plots=[makePlot(primary())];
@@ -1568,6 +1576,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         const picture=primary().pictureMetric ? primary() : secondary();
         if (picture?.pictureMetric) pictureChoice={side:picture.side,metric:picture.pictureMetric};
         const last=primary().points.length-1;
+        // A shorter chart cannot inherit a zoom its own controls disallow.
+        while (zoom>1 && zoom>last) zoom/=2;
         bounds=ranges.get(metric.value);
         if (!bounds || bounds.length!==last+1) {
             bounds={first:0,last,length:last+1,low:'',high:''};
@@ -1662,11 +1672,11 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         openAt,
         pictureChoice:()=>pictureChoice,
         track(a,b,paired=true){
-            if (!dialog.open) selected=null;
+            if (!dialog.open) selected=hiddenTime=null;
             moment=[a,b];matched=paired;open.disabled=false;
         },
         clear(){
-            selected=null;
+            selected=hiddenTime=null;
             if(dialog.open)dialog.close();
             open.disabled=true;moment=[null,null];matched=false;
             lastMetric=lastSecond=lastTab='';pictureChoice=null;zoom=1;
