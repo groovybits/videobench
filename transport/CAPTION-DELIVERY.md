@@ -11,6 +11,8 @@ For HLS, list the continuous MPEG-TS segments of one rendition in playback order
 
 The JSON report shows visible updates and clears by CEA-608 channel, CEA-708 service and Level 1 teletext page. It omits filenames and text. A positive delay means the export is late relative to the first picture on each side. The checker reports timing differences only when the full sequence matches. Service identifiers can survive a PID change. A change in wording, layout, teletext descriptor or decoder status warrants a closer look.
 
+The JSON `coverage` field records whether you supplied one file or continuous segments, how many files were checked on the delivery side and how many services the reader found on each side. A pass covers the decoded screens, clears and relative timing in those inputs. Check the playlist, other renditions and player rendering separately.
+
 Exit code 0 means the decoded services agree, the final relative video timestamps match and the reader reported no errors or warnings. Code 1 means a difference or insufficient evidence, including a source without readable captions. Code 2 means invalid input. Check picture alignment and player support separately.
 
 ## Generated regression
