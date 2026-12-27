@@ -1,6 +1,6 @@
 // Local H.264 export and opt-in HEVC Main MP4 from eligible AVC files. No URL
 // or server. Keep the presentation clock even when frames vary.
-import {readTrack,paint} from './engine/avc-clock.js?v=beta10';
+import {readTrack,paint} from './engine/avc-clock.js?v=studio1811';
 
 const MiB = 1024 * 1024;
 const cap = 64 * MiB;

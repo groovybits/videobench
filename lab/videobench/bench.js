@@ -304,7 +304,7 @@ const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,
     monitorTrack:side=>recordings[side]?.monitorTrack});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio188');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio1811');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -4634,7 +4634,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio188');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio1811');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -6591,7 +6591,7 @@ function mountReviewCopy() {
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value,includeScores));
-            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio188');
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio1811');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,sound:selected,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
@@ -8279,7 +8279,7 @@ async function decodeCopyStart(file,signal,track) {
     const timer=setTimeout(cancel,6000);
     signal.addEventListener('abort',cancel,{once:true});
     try {
-        const {readTrack,decodeWindow}=await import('./engine/avc-clock.js?v=beta10');
+        const {readTrack,decodeWindow}=await import('./engine/avc-clock.js?v=studio1811');
         const index=await readTrack(file,controller.signal);
         if (index.turn || index.config.codedWidth!==track.width || index.config.codedHeight!==track.height ||
             index.config.codec!==track.codec || index.rows.length!==track.frames ||
@@ -8614,7 +8614,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             if (file) {
                 const control=new AbortController();
                 const read=languageRead={file,control};
-                import('./quick-encode.js?v=studio188').then(({movieAudioLanguages})=>
+                import('./quick-encode.js?v=studio1811').then(({movieAudioLanguages})=>
                     movieAudioLanguages(file,control.signal)).catch(()=>null).then(tags=>{
                     if (read!==languageRead || file!==localFiles.a) return;
                     read.tags=tags;
@@ -9006,7 +9006,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!file) return;
         const control=new AbortController();
         const state=soundCheck={file,control,status:'checking'};
-        import('./quick-encode.js?v=studio188').then(({recordingAudioStatus})=>
+        import('./quick-encode.js?v=studio1811').then(({recordingAudioStatus})=>
             recordingAudioStatus(file,control.signal)).catch(()=>'unverified').then(status=>{
             if (state!==soundCheck || file!==localFiles.a) return;
             state.status=status;
@@ -9934,7 +9934,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
                         (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio188');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio1811');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
@@ -10227,7 +10227,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 throw new RangeError('AVI input. Convert it to an H.264 MP4 or MOV with FFmpeg to record a copy.');
         }
         if (desktop) return true;
-        const module=await import('./quick-encode.js?v=studio188');
+        const module=await import('./quick-encode.js?v=studio1811');
         const input=await module.inspectRecordingInput(file,{transport,deviceTake},signal);
         return {input,module};
     }
@@ -10293,7 +10293,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 refresh();
             };
             const unknown=()=>!desktop && plans.some(p=>p.codec==='hevc')?
-                finish('blocked','Could not verify HEVC support. Try again or choose H.264 MP4.'):
+                finish('blocked','Could not verify HEVC support. Try again or choose H.264 MP4.',checkingOutput):
                 finish('unknown','Could not verify recording support. Try again or use FFmpeg.');
             current.timer=setTimeout(()=>{unknown();control.abort();},8000);
             let checkingOutput=false;
@@ -10793,7 +10793,7 @@ function mountEncoderEditor(selectDeckFiles) {
                         observed:m.hasAudio?m.samples+' samples per channel · ends at '+(m.audioEndUs/1e6).toFixed(6)+' s':'No audio track'}
                 ],target+' · Apple'));
             } else {
-                const module=await import('./quick-encode.js?v=studio188');
+                const module=await import('./quick-encode.js?v=studio1811');
                 if(!currentRun())return;
                 outputs=[];
                 const copies=config.variants.map(v=>!proposal && input!==output ?

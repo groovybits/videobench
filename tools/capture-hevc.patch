@@ -1,0 +1,41 @@
+diff --git a/lab/videobench/engine/avc-clock.js b/lab/videobench/engine/avc-clock.js
+index e777c82..faf9a61 100644
+--- a/lab/videobench/engine/avc-clock.js
++++ b/lab/videobench/engine/avc-clock.js
+@@ -170 +170,2 @@ function operation(signal,label) {
+-export async function readTrack(file,signal) {
++// Only the recording verifier opts in to hvc1. Source decoding remains AVC-only.
++export async function readTrack(file,signal,verifyHEVC=false) {
+@@ -173 +174 @@ export async function readTrack(file,signal) {
+-        const track=await indexTrack(file,job);
++        const track=await indexTrack(file,job,verifyHEVC);
+@@ -179 +180 @@ export async function readTrack(file,signal) {
+-async function indexTrack(file,job) {
++async function indexTrack(file,job,verifyHEVC) {
+@@ -225 +226 @@ async function indexTrack(file,job) {
+-    const entry=one(children(stsd,8),'avc1');
++    const entry=one(children(stsd,8),verifyHEVC?'hvc1':'avc1');
+@@ -228,4 +229,6 @@ async function indexTrack(file,job) {
+-    const avcc=one(children(entry,78),'avcC');
+-    requireValue(avcc.byteLength>=7 && avcc.byteLength<=65536 && avcc.getUint8(0)===1,'AVC config');
+-    const description=new Uint8Array(avcc.buffer,avcc.byteOffset,avcc.byteLength).slice();
+-    const codec='avc1.'+Array.from(description.slice(1,4),x=>x.toString(16).padStart(2,'0')).join('');
++    const record=one(children(entry,78),verifyHEVC?'hvcC':'avcC');
++    requireValue(record.byteLength>=(verifyHEVC?23:7) && record.byteLength<=65536 &&
++        record.getUint8(0)===1,verifyHEVC?'HEVC config':'AVC config');
++    const description=new Uint8Array(record.buffer,record.byteOffset,record.byteLength).slice();
++    const codec=verifyHEVC ? hevcMainCodec(description) :
++        'avc1.'+Array.from(description.slice(1,4),x=>x.toString(16).padStart(2,'0')).join('');
+@@ -248,0 +252,12 @@ async function indexTrack(file,job) {
++// Derive the receipt from the HEVCDecoderConfigurationRecord in the saved MP4.
++function hevcMainCodec(d) {
++    requireValue((d[1]&0xdf)===1 && (d[16]&3)===1 && !(d[17]&7) && !(d[18]&7) &&
++        (d[21]&3)===3,'Expected HEVC Main 8-bit 4:2:0 with four-byte sample lengths.');
++    let flags=0;
++    for(let i=0;i<32;i++) if(d[2+(i>>3)]&(128>>(i%8))) flags+=2**i;
++    const constraints=Array.from(d.subarray(6,12));
++    while (constraints.at(-1)===0) constraints.pop();
++    return ['hvc1','1',flags.toString(16).toUpperCase(),(d[1]&32?'H':'L')+d[12],
++        ...constraints.map(b=>b.toString(16).toUpperCase().padStart(2,'0'))].join('.');
++}
++
