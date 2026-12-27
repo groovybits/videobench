@@ -284,6 +284,17 @@ enum AppleInput {
         return pixel
     }
 
+    // MOV may spell out a square pixel shape. Never reinterpret anamorphic
+    // material as square or round a near-equal spacing ratio to unity.
+    private static func squarePixels(_ value: Any?) -> Bool {
+        guard let value else { return true }
+        guard let spacing = value as? [String: Any],
+              let x = spacing[kCVImageBufferPixelAspectRatioHorizontalSpacingKey as String] as? UInt32,
+              let y = spacing[kCVImageBufferPixelAspectRatioVerticalSpacingKey as String] as? UInt32
+        else { return false }
+        return x > 0 && x == y
+    }
+
     private static func checkVideo(_ d: CMVideoFormatDescription) throws {
         guard let fields = CMFormatDescriptionGetExtensions(d) as? [String: Any],
               (fields[kCMFormatDescriptionExtension_FullRangeVideo as String] as? NSNumber)?.boolValue == false,
@@ -292,9 +303,9 @@ enum AppleInput {
               fields[kCMFormatDescriptionExtension_YCbCrMatrix as String] as? String == AVVideoYCbCrMatrix_ITU_R_709_2,
               (fields[kCMFormatDescriptionExtension_FieldCount as String] as? NSNumber)?.intValue == 1,
               fields[kCMFormatDescriptionExtension_CleanAperture as String] == nil,
-              fields[kCMFormatDescriptionExtension_PixelAspectRatio as String] == nil,
+              squarePixels(fields[kCMFormatDescriptionExtension_PixelAspectRatio as String]),
               let atoms = fields[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms as String] as? [String: Data]
-        else { throw Failure("Use progressive, limited-range BT.709 with no crop or pixel-aspect override.") }
+        else { throw Failure("Use progressive, limited-range BT.709 with square pixels and no crop.") }
         switch CMFormatDescriptionGetMediaSubType(d) {
         case kCMVideoCodecType_H264:
             guard let avc = atoms["avcC"], avc.count >= 7, avc[0] == 1,

@@ -82,8 +82,10 @@ struct CameraTimeline: Sendable {
               ticks.value / step <= maximumFrames else {
             throw Failure("Choose a clip with up to 3,600 complete pictures.")
         }
-        guard audioCount == 0 || CMTime(value: Int64(audioCount), timescale: AppleMovie.sampleRate) == end else {
-            throw Failure("Audio and video end at different times. Choose a continuous clip or turn off audio.")
+        let audioEnd = CMTime(value: Int64(audioCount), timescale: AppleMovie.sampleRate)
+        guard audioCount == 0 || (audioEnd > .zero && audioEnd <= end &&
+                end - audioEnd <= CMTime(value: 1, timescale: 4)) else {
+            throw Failure("Keep continuous audio ending with the picture or up to 250 ms earlier, or turn off audio.")
         }
         let starts = (0..<(ticks.value / step)).map { CMTime(value: $0 * step, timescale: scale) }
         return Self(starts: starts, end: ticks, audioCount: audioCount,

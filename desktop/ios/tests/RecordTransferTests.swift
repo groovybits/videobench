@@ -31,7 +31,16 @@ import Foundation
             // One more picture can put the movie endpoint between audio samples.
             let silent = try CameraTimeline.continuous(rate: rate, end: end + step, audioCount: 0)
             precondition(CMTimeConvertScale(silent.end, timescale: silent.movieScale, method: .default) == end + step)
-            try reject(rate, end, audio: 48_047)
+            // Camera tracks may stop between adjacent AAC sample times.
+            for count in [48_047, 36_048] {
+                let audio = try CameraTimeline.continuous(rate: rate, end: end, audioCount: count)
+                precondition(audio.audioCount == count && audio.end == end)
+            }
+            let floor = CMTimeConvertScale(end + step, timescale: 48_000, method: .roundTowardZero)
+            let short = try CameraTimeline.continuous(rate: rate, end: end + step, audioCount: Int(floor.value))
+            precondition(short.audioCount == floor.value && short.starts == silent.starts)
+            try reject(rate, end, audio: 36_047)
+            try reject(rate, end, audio: 48_049)
             try reject(rate, end + CMTime(value: 1, timescale: scale))
             try reject(rate, end + CMTime(value: 1, timescale: 240_000))
             try reject(rate.nextUp.nextUp, end)
