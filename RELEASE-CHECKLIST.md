@@ -4,16 +4,18 @@ Start here to plan, resume or verify an update. [Development](CONTRIBUTING.md) Â
 
 One owner coordinates a release across repositories. A contributor or an AI assistant can prepare the evidence. Only an authorized publisher changes a distribution channel. Keep a private copy of the [handoff](#handoff) and update it as each channel changes.
 
-## Pick the scope
+## Every version change
 
-| Change | Publish and verify | Keep unchanged |
-| --- | --- | --- |
-| Documentation | Review links, examples and affected pages on narrow and wide screens. Check for parallel edits to manuals. | Binaries, packages and release tags |
-| Web player or visible site update | Group related changes, advance the displayed web patch once, include the eight-character source revision and verify the deployed pages. | Suite pins, released apps and package versions unless rebuilt |
-| Native update | Record the embedded player revision and increment the platform build number. Verify each target independently. | Other channels until tested and intentionally promoted |
-| Coordinated beta, release candidate or stable suite | Check every row below. Record the reason for each unchanged channel. | Prior releases, their tags and existing user storage |
+Open a [handoff](#handoff) for every version, including patches. Use one release owner and distribute independent checks in parallel. A point release ships as soon as its own checks pass. The Apple review schedule applies to the apps.
 
-The web player, signed desktop app, TestFlight build and public store listing can have different versions. Always show the version a user will receive. A passing build alone establishes no public availability.
+1. For a stable patch, run `python3 -IB tools/bump_player.py` in a clean checkout. For a minor release, set the intended suite and player version together. Review the diff, write the actual changes in RELEASE-NOTES.md and update the guides.
+2. Run `python3 -IB tools/bump_player.py --check` and the [package checks](#check-the-candidate). A stale player, source link, package, image or release note blocks that package. Retain historical links and working rollback downloads.
+3. [Publish the suite](#coordinate-the-suite). Read back the tagged ZIP, manifest, Compose file, checksums and both container architectures. Update the Homebrew snapshot on every version. Verify each Cargo archive against its source pin. Publish a new crate when the crate changes. Verify unchanged dependencies at their own immutable tags.
+4. [Verify the web release](#publish-the-site), including the player, TapeDeck, Tools, home, Downloads, roadmap, Features, support, manuals links and platform guides. Test Windows and Android browser routes. Keep links to the last verified download until a replacement is available, then switch the links and recheck them.
+5. [Review each app](#check-each-app). Record the direct Mac installer, each TestFlight platform and each store separately. Carry tested changes into the next Apple candidate. Keep publishing independent packages while a store decision is pending.
+6. Record each channelâ€™s actual version, evidence and next action. An unchanged component needs a verified pin and reason. A pending channel needs an owner and a retry condition. Never report the full rollout complete with missing or pending rows.
+
+Documentation corrections alone require link, layout and support checks. Avoid rebuilding identical binaries for a prose correction.
 
 ## Stable app updates
 
@@ -60,6 +62,8 @@ Quick checks from the VideoBench root
 git diff --check
 python3 -B tools/verify.py
 python3 -B tools/test_deploy_zip.py
+python3 -IB tools/bump_player.py --check
+python3 -B tools/test_bump_player.py
 (cd tools && python3 -B -m unittest test_suite_members test_release_sync test_suite_assets)
 node tests/privacy.mjs
 node tests/ui/presentation-race.cjs
@@ -70,8 +74,8 @@ With the [UI dependencies](CONTRIBUTING.md#verify-the-release), also run [`node 
 ## Coordinate the suite
 
 1. Prepare the component revisions first. Use the project guides for [FrameAlign](https://github.com/groovybits/framealign/blob/main/RELEASING.md), [FFmpeg PHAlign](https://github.com/groovybits/ffmpeg-phalign/blob/main/RELEASING.md) and [TapeDeck](https://github.com/groovybits/tapedeck/blob/main/RELEASING.md). Rebuild matching WebAssembly and notices from those pins. Verify in VideoBench before tagging. Work on a possible upstream filter has its own review process.
-2. Create or confirm the maintenance line `release/X.Y` at the reviewed point in each source project. For example, suite 1.1.0 uses `release/1.1` and `suite-v1.1.0`. Check each tag resolves to the intended full commit. Never retarget a published tag. Select a new version for a replacement.
-3. Confirm all source and package checks, the player image for the exact VideoBench commit and the [suite workflow](.github/workflows/suite.yml) prerequisites. Publish the component tags before the VideoBench tag. The latter starts suite publication. Check `python3 -B tools/suite.py --remote`, the VideoBench GitHub release and its four [downloaded assets](tools/RELEASE-SYNC.md#check-the-source-downloads). For a stable release only, advance [the published marker](.github/published-suite) on each of the four default branches through review. The [release notes workflow](.github/workflows/release-notes.yml) checks existing tags and publishes component pages. Verify all four pages and their links. Skip the marker for prereleases.
+2. Confirm the maintenance line `release/X.Y` and reviewed commit in each changed source project. For stable suites starting with 1.4.0, [resolve each component tag](tools/suite_members.py) from its own version and check it against the manifest SHA. VideoBench uses the suite tag. Earlier suites and prereleases retain their coordinated tags. Never move a published tag.
+3. Confirm each new component release first. Wait for the VideoBench image built from the exact release commit. Push the VideoBench suite tag last to start [publication](.github/workflows/suite.yml). Verify `python3 -B tools/suite.py --remote`, the GitHub release and [all four files](tools/RELEASE-SYNC.md#check-the-source-downloads). For a stable release, advance [the publication marker](.github/published-suite) through review only for projects publishing new tags. Verify existing release links for unchanged components.
 4. Check the public GHCR manifest, Linux amd64 and arm64 digests, pinned Compose image, one and two workers, offline HLS and transport output, loopback SRT/UDP/RTP, Docker and Podman. Keep local-only images explicitly labeled. Record immutable digests alongside tags.
 5. Publish only the intended new Cargo versions after dry runs and package tests. Verify the registry index and downloaded archive against the reviewed checksum. Follow the [Homebrew guide](https://github.com/groovybits/homebrew-ensomnia/blob/main/RELEASING.md) to generate and test the tap from the published suite. Check the installed commands and a real sample in a clean environment. Preserve existing user installations.
 6. Run the [read-only release audit](tools/RELEASE-SYNC.md#read-back-the-result) for channels it covers. Document mixed revisions separately. The audit cannot establish App Store availability or verify a public DMG.
@@ -88,14 +92,14 @@ With the [UI dependencies](CONTRIBUTING.md#verify-the-release), also run [`node 
 
 ## Publish the site
 
-1. Stage from the latest live copy and the checked commit. [Build the static player](RELEASE.md#publishing-the-static-player) when applicable. Check the badge, release links, asset hashes, workers, WebAssembly, alias paths, security policy, metadata, sitemap, preview cards, download names and digest files. Keep the suite release separate from newer web patches.
+1. Stage from the latest live copy and the checked commit. [Build the static player](RELEASE.md#publishing-the-static-player) when applicable. Check the badge, release links, asset hashes, workers, WebAssembly, alias paths, security policy, metadata, sitemap, preview cards, download names and digest files. Verify each patch against its suite and confirm all advertised downloads before switching links.
 2. Compare staged and live inventories. Stop on unexpected drift. Prepare a scoped forward package and a matching rollback package. Preserve manuals, unrelated paths and old asset URLs. Publish dependencies before pages referencing them.
 3. Read the public files back, including directory aliases, compressed and uncompressed responses. Compare decoded bytes and SHA-256. Verify first run, install, REC and Report in a fresh browser. Revisit the usual URL in a browser that cached the previous release, without clearing storage, bypassing cache or adding a query string. Confirm the HTML, version badge, scripts and workers match the new release. Correct stale responses before announcing it. Check the live roadmap and distribution labels in a phone viewport.
 4. Record the outcome by channel. If the site fails, restore the previous verified entry points for affected paths only and repeat the checks. Do not erase data or rewrite published artifacts. For immutable failures, hold the affected link and prepare a corrected version. For a store issue, preserve the case and follow the publisher's release decision.
 
 ## Handoff
 
-Copy these tables into the private release log. For each planned minor version, record the engineering budget once per work area and track each platform separately. Count shared work once. Record testing and review in elapsed time.
+Copy these tables into the private release log. For each version, including patches, record the engineering budget once per work area and track each platform separately. Count shared work once. Record testing and review in elapsed time.
 
 | Version and platform | Owner and scope | Planned / actual work days | Frozen build and test dates (UTC) | Evidence and decision | Review wait |
 | --- | --- | --- | --- | --- | --- |

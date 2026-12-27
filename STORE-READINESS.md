@@ -2,7 +2,7 @@
 
 [Release checklist](RELEASE-CHECKLIST.md#check-each-app) · [Official download routes](https://ensomnia.net/lab/downloads/)
 
-The [public web player](https://ensomnia.net/lab/videobench/) is **1.1.2** and the [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0**. Stability checks for **1.4.0 (56)** are in progress. Apple received the separate iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available.
+The [public web player](https://ensomnia.net/lab/videobench/) is **1.4.0** and the [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0**. Stability checks for **1.4.0 (56)** are in progress. Apple received the separate iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available.
 
 ## How to tell when a version is available
 

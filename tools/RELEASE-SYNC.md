@@ -6,7 +6,7 @@ Run [release_sync.py](release_sync.py) before announcing a coordinated release. 
 
 ## When to synchronize
 
-At every new numbered suite beta, release candidate and stable release, update all affected distribution channels and verify the full set. Record the suite tag alongside each component version. Reuse a published package only for an unchanged source pin and verified digest. Refresh the tap manifest even when both recipes are unchanged. Use main between milestones. Check the affected feature and move on. Change suite.json once for the coordinated candidate, which triggers the image build. Publish one version of the suite at the milestone.
+At each version change, including a patch, follow the [distribution checklist](../RELEASE-CHECKLIST.md#every-version-change). Check the suite, registry and browser versions together. Refresh the Homebrew manifest even when both recipes are unchanged. Keep each unchanged component only after verifying its published tag, commit and archive. Advance each independent channel as soon as it passes. Record anything waiting for another service.
 
 * Read back four project tags, the GitHub release and attached manifest, GHCR version and architecture digests, Compose pin and Docker/Podman startup. Track separate local analysis images as local builds.
 * Verify both Cargo archives, Homebrew receipts and installed commands, the Mac app, demos, shared Labs player, TapeDeck, public roadmap, research and release notes. Check a Homebrew cask only if one is published.
@@ -16,7 +16,7 @@ At every new numbered suite beta, release candidate and stable release, update a
 
 Open [Downloads](https://ensomnia.net/lab/downloads/) from the homepage. Check the web player, installation steps, Apple availability and developer tools at phone and desktop widths. Include the Downloads link in announcements. The player, direct Mac installer and suite can advance separately.
 
-The audit checks both pages for the same versioned DMG link and a corresponding checksum link. Verify the downloaded bytes and signatures separately. On Downloads, check that the source ZIP, Compose file and four release pages use the published suite tag. The setup links follow the current installation guide on main. Check its section links and both crate and Homebrew destinations before publishing.
+The audit checks both pages for the same versioned DMG link and a corresponding checksum link. Verify the downloaded bytes and signatures separately. On Downloads, check that the source ZIP, Compose file and VideoBench release use the new suite tag. Check the three companion release links against their own [component tags](suite_members.py). The setup links follow the current installation guide on main. Check its section links and both crate and Homebrew destinations before publishing.
 
 * **Source only.** Keep the build instructions and the browser launch visible. Never publish a locally signed app. Label mobile availability accurately. The [1.0 pilot](../ROADMAP.md#iphone-and-ipad-pilot-at-100) is separate from store publication.
 * **Mac download.** Follow [Developer ID and DMG packaging](DEVELOPER-ID.md). Publish the signed and stapled DMG and SHA-256 file together. Verify both from the public links and check the app inside the mounted image. Keep the build ZIP, notary receipts and signing material private.

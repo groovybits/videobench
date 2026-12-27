@@ -4,7 +4,7 @@
 
 [Official downloads](https://ensomnia.net/lab/downloads/) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
 
-**Which version will I get?** The [web player](#install-the-web-app) is **1.1.2**. The [direct Mac installer](#install-videobench-on-a-mac) is **1.1.0**. The [source release](#run-the-140-source-release) and [container](#run-the-player-in-a-container) use **1.4.0**. Internal TestFlight offers **1.4.0 (56)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight) while [stability checks](ROADMAP.md#in-progress-and-next) continue.
+**Which version will I get?** The [web player](#install-the-web-app) is **1.4.0**. The [direct Mac installer](#install-videobench-on-a-mac) is **1.1.0**. The [source release](#run-the-140-source-release) and [container](#run-the-player-in-a-container) use **1.4.0**. Internal TestFlight offers **1.4.0 (56)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight) while [stability checks](ROADMAP.md#in-progress-and-next) continue.
 
 ## Install the web app
 

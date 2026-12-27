@@ -4,7 +4,7 @@
 
 The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 27.0** with player revision `96d8903f`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 
-Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. The [web player](https://ensomnia.net/lab/videobench/) is **1.1.2**. While stability checks continue, invited testers can install **1.4.0 (56)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
+Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. The [web player](https://ensomnia.net/lab/videobench/) is **1.4.0**. While stability checks continue, invited testers can install **1.4.0 (56)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
 
 **VideoBench 1.4.0 · Mac build 28.0** is the source candidate in this checkout. The signed download above stays on 1.1.0 until a new disk image is verified and published.
 
