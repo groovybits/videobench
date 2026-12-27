@@ -12,7 +12,7 @@ from zipfile import BadZipFile, ZipFile
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from suite import check_browser
-    from suite_members import release_stage, repositories
+    from suite_members import component_tags, release_stage, repositories
 finally:
     sys.path.pop(0)
 
@@ -31,6 +31,7 @@ def check_pins(spec):
             "wrong release URL")
     components = spec["components"]
     require(set(components) == set(repositories(version)), "release components differ from the coordinated set")
+    component_tags(spec)
     for key, repo in repositories(spec["version"]).items():
         c = components[key]
         require(c["source"] == "groovybits/" + repo, "unexpected source for " + key)

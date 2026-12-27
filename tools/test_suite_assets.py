@@ -114,6 +114,12 @@ class SourceRelease(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Compose image'):
             self.verify()
 
+    def test_unreleased_component_version(self):
+        self.spec['components']['gallery']['version'] = '999.0.0'
+        self.prepare()
+        with self.assertRaisesRegex(ValueError, 'newer than suite.*gallery'):
+            self.verify()
+
     def test_stale_filter_test_pin(self):
         self.spec['test_support']['ph']['revision'] = '0' * 40
         self.prepare()

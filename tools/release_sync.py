@@ -23,7 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 try:
     from suite import check_browser
     from suite_assets import check_assets, check_pins
-    from suite_members import repositories
+    from suite_members import component_tags, repositories
     from verify import player_version, stamp_player
 finally:
     sys.path.pop(0)
@@ -169,7 +169,9 @@ def check_downloads(spec, get, public_mac=False):
     required = {"/lab/videobench/", "/lab/videobench/#shelf", repo + "homebrew-ensomnia",
                 source + "compose.registry.yaml", guide,
                 release + "VideoBench-" + spec["version"] + ".zip"}
-    required.update(repo + name + "/releases/tag/" + tag for name in repositories(spec["version"]).values())
+    tags = component_tags(spec)
+    required.update(repo + name + "/releases/tag/" + tags[key]
+                    for key, name in repositories(spec["version"]).items())
     required.update("https://crates.io/crates/" + spec["components"][key]["crate"] for key in ("core", "filter"))
     required.update(guide + "#" + fragment for fragment in (
         "run-the-player-in-a-container", "add-command-line-analysis", "optional-offline-tapedeck-storage"))
@@ -383,9 +385,10 @@ def audit(args, get=read_public):
     if args.local_only:
         print("UNTESTED GitHub, Cargo and public site. Local checks only.")
     else:
+        tags = component_tags(spec)
         for key, repo in repositories(spec["version"]).items():
             revision = args.revision if key == "videobench" else components[key]["revision"]
-            check("GitHub " + repo, check_tag, repo, spec["tag"], revision, get)
+            check("GitHub " + repo, check_tag, repo, tags[key], revision, get)
         check("GitHub release", check_release, spec, raw, get, args.release_files, source_digests)
         if args.team_id:
             check("signed Mac app", check_signature, args.app, args.team_id)

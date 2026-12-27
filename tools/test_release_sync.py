@@ -183,6 +183,20 @@ class Checks(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.check_downloads(spec, get)
 
+        # The suite archive moves forward independently of the other projects.
+        targets.pop()
+        spec.update(version="1.4.0", tag="suite-v1.4.0")
+        spec["components"]["gallery"] = {}
+        for entry in spec["components"].values():
+            entry["version"] = "1.1.0"
+        targets[:] = [link.replace("1.0.0", "1.4.0" if link.startswith(repo) else "1.1.0")
+                      for link in targets]
+        self.assertIn("16 current", m.check_downloads(spec, get))
+        for name in ("tapedeck", "ffmpeg-phalign", "framealign"):
+            old = (name + "/releases/tag/suite-v1.1.0").encode()
+            with self.subTest(repo=name), self.assertRaisesRegex(ValueError, name):
+                m.check_downloads(spec, lambda u: get(u).replace(old, old.replace(b"1.1.0", b"1.4.0")))
+
     def test_source_download_digests(self):
         spec = {"release": "release", "tag": "suite-v1.2.3", "stage": "stable", "version": "1.2.3"}
         raw = enc(spec)
