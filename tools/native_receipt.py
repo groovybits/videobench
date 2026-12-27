@@ -5,10 +5,10 @@ import subprocess
 import sys
 
 # Immutable release and successful GitHub Actions run, reviewed together.
-# https://github.com/groovybits/videobench/actions/runs/51897358531
-BASE = '96d8903f9470e61cff7e9e6d1382e375b83a9dc2'
-TAG = 'suite-v1.1.0'
-RUN = 51897358531
+# https://github.com/groovybits/videobench/actions/runs/52152894623
+BASE = '0efbd4c48715a538e3df3c8feaab5c613d33009a'
+TAG = 'suite-v1.8.10'
+RUN = 52152894623
 WORKFLOW = '.github/workflows/native-quality.yml'
 INPUTS = ('matcher', 'tools/native', 'tools/inspect_video.py', 'tests/quality/native.sh', '.dockerignore')
 
@@ -31,13 +31,12 @@ def unchanged():
         raise SystemExit('Unexpected native baseline tag')
     if git('ls-tree', '-r', BASE, '--', *INPUTS) != git('ls-tree', '-r', 'HEAD', '--', *INPUTS):
         return False
-    # Compare the actual validation commands too, including the model and image build.
-    steps = git('show', BASE + ':' + WORKFLOW).split(b'      - name: Test native recovery', 1)
-    if len(steps) != 2:
-        raise SystemExit('Unknown baseline workflow')
-    current = Path(WORKFLOW).read_bytes()
-    condition = b"        if: steps.inputs.outputs.verified != 'true'\n"
-    if not current.replace(condition, b'').endswith(b'      - name: Test native recovery' + steps[1]):
+    # Both revisions have the same conditional checks. Require the entire
+    # workflow to match apart from the one updated receipt reference.
+    old = git('show', BASE + ':' + WORKFLOW)
+    marker = b'gh api repos/groovybits/videobench/actions/runs/51897358531 >'
+    expected = marker.replace(b'51897358531', str(RUN).encode())
+    if old.count(marker) != 1 or old.replace(marker, expected) != Path(WORKFLOW).read_bytes():
         return False
     return package_inputs(git('show', BASE + ':suite.json')) == package_inputs(Path('suite.json').read_bytes())
 

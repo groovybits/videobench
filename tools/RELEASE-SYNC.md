@@ -14,7 +14,7 @@ At each version change, including a patch, follow the [distribution checklist](.
 
 ## Reuse verified native inputs
 
-For a packaging release, the [native workflow](../.github/workflows/native-quality.yml) compares the native source trees, build scripts, test commands and dependency pins against the [successful native release run](https://github.com/groovybits/videobench/actions/runs/51897358531). It requires the original tag and exact commit. This records source equivalence to a previous run. It does not attest to a fresh build with current system packages. If the inputs or commands differ, the complete native checks apply. Explicit native releases always run those checks. A missing or invalid receipt fails verification.
+For a packaging release, the [native workflow](../.github/workflows/native-quality.yml) compares the native source trees, build scripts, test commands and dependency pins against the [successful native release run](https://github.com/groovybits/videobench/actions/runs/52152894623). It requires the original tag and exact commit. This records source equivalence to a previous run. It does not attest to a fresh build with current system packages. If the inputs or commands differ, the complete native checks apply. Explicit native releases always run those checks. A missing or invalid receipt fails verification.
 
 ## Keep one download destination
 

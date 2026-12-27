@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-for (const [page, entry] of [['index.html', 'bench.js?v=studio1810'], ['tools.html', 'tools.js?v=studio1810']]) {
+for (const [page, entry] of [['index.html', 'bench.js?v=studio1811'], ['tools.html', 'tools.js?v=studio1811']]) {
   const html = file(page);
   for (const rel of ['icon', 'apple-touch-icon']) {
     assert(html.split('\n').some(line => line.includes('rel="'+rel+'"') && line.includes('href="./studio-icon.png"')));

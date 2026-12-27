@@ -46,7 +46,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          gh api repos/groovybits/videobench/actions/runs/51897358531 > "$RUNNER_TEMP/receipt.json"
+          gh api repos/groovybits/videobench/actions/runs/52152894623 > "$RUNNER_TEMP/receipt.json"
           python3 -IB tools/native_receipt.py < "$RUNNER_TEMP/receipt.json" >> "$GITHUB_OUTPUT"
       - name: Test native recovery and color timing against the vendored core
         if: steps.inputs.outputs.verified != 'true'
