@@ -1,6 +1,6 @@
 {
   "name": "ensomnia-videobench",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "private": true,
   "type": "module",
   "description": "Browser workbench for comparing matched video samples with FrameAlign",

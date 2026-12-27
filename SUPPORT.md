@@ -6,7 +6,7 @@
 
 ## Choose the right app
 
-The [public web player](https://ensomnia.net/lab/videobench/) is **1.4.2**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. While stability checks continue, **1.4.0 (56)** is available through internal TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-140-56).
+The [public web player](https://ensomnia.net/lab/videobench/) is **1.4.3**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. While stability checks continue, **1.4.0 (56)** is available through internal TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-140-56).
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
@@ -52,7 +52,7 @@ With **Analyzers → Analyze on load** enabled, look in **Report** for the pair 
 
 Keep the originals. Avoid clearing site data or deleting the app while looking for saved work.
 
-* **Browser** — Open the same address in the same browser profile on the same device, then choose **TapeDeck → My tapes → Load**.
+* **Browser** — Open the same address in the same browser profile on the same device. Choose **TapeDeck → Recent ↓** and look for the title and save time. Choose **Load** to [reopen the tape](PLAYER.md#keep-and-compare-your-work). If the player says it saved the tape but could not confirm the listing, close and reopen TapeDeck before saving again to avoid a duplicate.
 * **iPhone or iPad app** — [Reopen the tape](desktop/ios/README.md#opening-a-saved-tape) inside Perception Studio. Its library is separate from the browser.
 * **Mac TestFlight app** — Open **Perception Studio → TapeDeck** and choose **Load**. If you saved a folder containing `Tape.json`, use the [desktop download](INSTALL.md#install-videobench-on-a-mac) to reopen it.
 * **Mac desktop download (.dmg)** — Choose **TapeDeck → Open local tape…** and select the entire [tape folder](desktop/macos/README.md#local-tapes-on-the-mac) containing `Tape.json` and the recordings.

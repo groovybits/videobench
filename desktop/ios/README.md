@@ -2,7 +2,7 @@
 
 **[Open the web player](https://ensomnia.net/lab/videobench/)** · [App Store status](https://ensomnia.net/lab/downloads/#apple-store) · [Compare features by device](../../PLAYER.md#what-can-i-do-on-this-device)
 
-While stability checks continue, the [public web player](https://ensomnia.net/lab/videobench/) is **1.4.0**. Public App Store release is pending. [Internal TestFlight](../../INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later.
+While stability checks continue, you can use the [public web player](https://ensomnia.net/lab/videobench/). Check the [installation guide](../../INSTALL.md) for current versions. Public App Store release is pending. [Internal TestFlight](../../INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later.
 
 The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.1.0](../macos/README.md).
 
