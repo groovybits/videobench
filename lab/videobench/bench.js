@@ -9929,6 +9929,7 @@ mountEncoderEditor(select);
 // One shelf for the main player and the public test gallery.
 function mountTapes() {
     const dialog = $('tape-window'), list = $('local-tapes'), info = $('tape-message');
+    const recent = $('recent-tapes');
     const title = $('tape-title'), save = $('save-tape'), open = $('show-tapes');
     const savePair = $('save-pair');
     const catalog = window.testTapes?.items || [];
@@ -10675,7 +10676,8 @@ function mountTapes() {
         const notes = reportNotes(card.report);
         if (recovered.length) notes.unshift('Original filename unavailable on '+recovered.join(' and ')+'.');
         status('Loaded '+card.title+'. '+deliveryNote+(card.vmaf?'Verified full-file VMAF is in Report. ':
-            measured?'Saved pair is in Report. ':'')+(notes.length ? 'Saved preview · '+notes.join(' ')+' ' : '')+
+            measured?'Saved pair is in Report. ':'')+(measured?.ratings?.length?'Expand “Saved personal ratings” in Report. ':'')+
+            (notes.length ? 'Saved preview · '+notes.join(' ')+' ' : '')+
             'Play or run a fresh analysis. Saved measurements stay on the shelf.');
         return true;
     }
@@ -10755,6 +10757,7 @@ function mountTapes() {
     dialog.addEventListener('close',()=>{
         visible.disconnect();
         stopThumb?.();
+        recent.hidden=true;
         list.replaceChildren();
         ratings.refreshCollection();
     });
@@ -10879,7 +10882,18 @@ function mountTapes() {
     }
     function localCard(card) {
         const row = el('article','');
-        row.append(tapeThumb(card),el('strong',card.title), el('small',card.summary));
+        row.append(tapeThumb(card),el('strong',card.title));
+        if (Number.isFinite(card.created)) {
+            const date=new Date(card.created);
+            if (Number.isFinite(date.getTime())) {
+                const time=el('time',date.toLocaleString());
+                time.dateTime=date.toISOString();
+                const saved=el('small','Saved ');
+                saved.append(time);
+                row.append(saved);
+            }
+        }
+        row.append(el('small',card.summary));
         for (const line of programLines(card)) row.append(el('small',line));
         if (card.delivery) row.append(el('small','Saved delivery settings · Open Record to review'));
         if (Array.isArray(card.localNotes) && card.localNotes.length && card.localNotes.length<=88 &&
@@ -10973,21 +10987,26 @@ function mountTapes() {
         row.append(bar);
         return row;
     }
-    async function refresh() {
+    async function refresh(savedId) {
         const stamp = ++generation;
         try {
             const rows = await tapeTransaction('readonly',cards=>cards.getAll());
-            if (stamp!==generation) return;
+            if (stamp!==generation || !dialog.open) return;
             rows.sort((a,b)=>b.created-a.created);
             clearSavedThumbs();
             list.replaceChildren(...rows.map(localCard));
+            recent.hidden=!rows.length;
             if (!rows.length) list.append(el('p','No tapes saved yet.'));
-            const key = location.hash.slice(1);
-            for(const [i,row] of rows.entries()) if (key==='saved-'+row.id) {
-                list.children[i].classList.add('selected');
-                list.children[i].querySelector('button').focus();
+            const key = savedId ? 'saved-'+savedId : location.hash.slice(1);
+            const index=rows.findIndex(row=>key==='saved-'+row.id);
+            if (index>=0) {
+                list.children[index].classList.add('selected');
+                if (!savedId) list.children[index].querySelector('button').focus();
             }
+            return index>=0;
         } catch {
+            if (stamp!==generation || !dialog.open) return;
+            recent.hidden=true;
             list.replaceChildren(el('p','Local storage is unavailable. You can still use public tapes.'));
             save.disabled = true;
         }
@@ -10996,6 +11015,7 @@ function mountTapes() {
     savePair.onclick = ()=>saveCurrent(true);
     const saveCurrent = both=>work(async()=>{
         if (!canSave() || (both && !canSavePair())) return;
+        dialog.scrollTop=0;
         const label = title.value.trim();
         if (!label) { message('Give this tape a name.'); title.focus(); return; }
         if (![...sides.map(k=>$('start-'+k)),$('span')].every(n=>n.checkValidity())) {
@@ -11094,11 +11114,13 @@ function mountTapes() {
         const inline=await saveTapeMedia(card,media);
         $('tape-notes').checked=false;
         title.value = '';
-        await refresh();
+        const listed=await refresh(id);
         const saved=both?' Both encodes and their settings saved.':
             (report?' Preview saved.':'')+(card.vmaf?' Full-file VMAF saved.':'')+
+            (card.ratings?.length?' Personal ratings saved.':'')+
             (card.delivery?' Delivery settings saved.':'')+(card.reviewCopy?' Annotated MP4 settings saved.':'');
-        message(['Saved “'+label+'” in this browser.'+saved+
+        const where=listed?' Find it under Recent tapes.':' Could not confirm the listing. Reopen TapeDeck before saving again.';
+        message(['Saved “'+label+'” in this browser.'+where+saved+
             (inline?' Private windows can lose this tape when closed. Keep the originals.':''),...reportNotes(report)].join(' '));
     });
     for (const item of catalog) {
@@ -11144,6 +11166,12 @@ function mountTapes() {
     }
     $('test-tapes-toggle').onclick=()=>shelfView(true);
     $('my-tapes-toggle').onclick=()=>shelfView(false);
+    recent.onclick=()=>{
+        if ($('my-library').hidden) shelfView(false);
+        const heading=$('recent-heading');
+        heading.focus({preventScroll:true});
+        heading.scrollIntoView({block:'start'});
+    };
     for(const side of sides) $('shelf-'+side).onclick=()=>{
         if (busy || task) return;
         dialog.close();
@@ -11166,7 +11194,7 @@ function mountTapes() {
         message(desktop?'Open a tape folder in a new window or save the active decks to a folder you choose.':
             canSave() ? 'Save copies of the active decks and start points.'+
                 (result || variants[activeVariant]?.outcome?' Includes the preview report.':'') :
-            'Choose a clip for either deck or reopen a saved tape.');
+            'Choose a clip, reopen a saved tape or try a built-in example in Test Signals.');
         if (canSavePair()) message('Save both encodes with their master, settings, cues, previews and personal ratings. '+
             variants.map((v,i)=>'B'+(i+1)+(trackMeasurement(i)?.vmaf?' includes full-file VMAF and graphs.':' has no saved VMAF.')).join(' '));
         else if (trial.snapshot() && comparisonSnapshot()) message(info.textContent+' Includes the bitrate test and its measured pair.');

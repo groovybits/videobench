@@ -266,6 +266,10 @@ Use **Cue last second**, play and select **Preview A** or **Preview B**. The spe
 
 Choose **TapeDeck** to open the VideoBench archive. The web player can save and reopen decks in the same browser profile. The [iPhone and iPad app](desktop/ios/README.md#opening-a-saved-tape) has its own library. Mac uses folders you choose. On Mac, **MPEG-TS** can open a local recording and select one program from a multiplex for playback. For aligned packet and caption evidence, open an optional [paired report](transport/README.md) under **Streams**.
 
+**Save a tape in the browser.** With a local clip on either deck, open **TapeDeck → My tapes**, enter a name and choose **Save tape**. Check the confirmation for what was saved. Keep your original files. Clearing site data can erase your tapes.
+
+**Find it again.** In the same browser profile at the same address, choose **Recent ↓** from TapeDeck or Test Signals. The shortcut appears when the player finds saved tapes. The newest tapes appear first. Check the title and save time, then choose **Load** to restore the clips, start times and analysis length. For a comparison with ratings, expand **Saved personal ratings** in **Report**. [Troubleshoot a missing tape](SUPPORT.md#finding-a-saved-tape).
+
 **Reopen a graph.** In **Graphs**, choose a Picture metric on A or B. Save the comparison from **TapeDeck** and open it again. In **Report**, expand **Saved picture**. Move the sample slider to inspect the selected deck. A match also moves the preview pair. A sample without a partner shows its own time and keeps the previous pair selected.
 
 **Revisit a program.** With the MPEG-TS analyzer enabled, let the scan finish before saving. The saved charts show that video PID’s share of the original multiplex and the spacing of its program clock references. The section slider follows packet order. It measures neither network arrival times nor wall-clock playback. [What stays with the tape](tools/QUEUE-TAPE.md#reopen-picture-and-transport-graphs).

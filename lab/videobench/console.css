@@ -2118,7 +2118,8 @@ header nav a{white-space:nowrap}
  #tape-window button:enabled:hover{filter:brightness(1.12)}
  #tape-window button:enabled:active{box-shadow:inset 0 2px 4px #02090c88}
  #tape-window :is(button,select,summary):focus-visible{outline:2px solid #ffe4a7;outline-offset:2px}
- .shelf-select{display:flex;gap:20px;border-bottom:1px solid #53616a;margin-bottom:12px}
+ .shelf-select{display:flex;flex-wrap:wrap;gap:0 12px;border-bottom:1px solid #53616a;margin-bottom:12px}
+ #tape-window #recent-tapes{margin-left:auto;color:#a1efdf}
  #tape-window .shelf-select button{padding:6px 2px 5px;min-height:44px;background:none;border:0;border-radius:0;
   color:#dae2e7;box-shadow:none;font:500 .95rem/1.2 system-ui}
  #tape-window .shelf-select button:enabled:active{box-shadow:none}

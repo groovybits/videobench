@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 1.4.3 · Find recently saved tapes
+
+Choose **Recent ↓** in TapeDeck or Test Signals to see tapes saved in this browser, newest first. Each new tape shows its save time. TapeDeck highlights the tape after confirming it appears in the list. If the save succeeds but the list cannot refresh, reopen TapeDeck before saving again. Choose **Load** to restore the clips, start times and analysis length. For a rated comparison, open **Report → Saved personal ratings**.
+
 ## VideoBench 1.4.2 · Keep camera audio in sync when video starts late
 
 REC now accepts supported MOV and MP4 recordings with a verified delay of up to 250 ms before the first picture. The copy starts at that picture, preserves the original frame intervals and keeps compatible AAC audio in sync. If a timing check fails, REC leaves both decks unchanged and explains what to try next.
