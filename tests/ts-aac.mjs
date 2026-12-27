@@ -40,7 +40,8 @@ function pes(id,t,body) {
 }
 
 function adts(s,raw) {
-    const length=7+raw.length, index=s.hz===48000?3:4;
+    const length=7+raw.length, index=({48000:3,44100:4,32000:5,24000:6})[s.hz];
+    assert(Number.isInteger(index));
     return [255,0xf1,0x40|(index<<2),s.channels<<6,length>>3,((length&7)<<5)|31,0xfc,...raw];
 }
 
@@ -120,6 +121,18 @@ for(const [pts,videoPTS] of [[1200,0],[900,wrap-300]]) {
 }
 assert.throws(()=>programAudioTrack({...audio,pts:1921},lateClock),RangeError,'late by more than one AAC block');
 assert.throws(()=>programAudioTrack({...audio,pts:1200},{...lateClock,ticks:80000}),RangeError,'missing AAC tail');
+// Keep the program, PID and channel count unchanged. Only the sampling
+// frequency index and the associated packet clock vary in this control.
+const low={...first,hz:32000};
+function atRate(hz) {
+    return [...recording().slice(0,2),...payload({...low,hz})];
+}
+const lowPackets=atRate(low.hz);
+const selected=pieces=>readTransportAAC(new File(pieces,'rate.ts'),low.program,low.video,undefined,{pid:low.audio});
+const lowTrack=await selected(lowPackets);
+assert.equal(lowTrack.hz,32000);
+assert.deepEqual(lowTrack.config,Uint8Array.of(0x12,0x90));
+assert.deepEqual(lowTrack.sizes,[2,3,4]);
 const unsafe={name:'TransportAudioError'};
 await assert.rejects(read(mux,{...first,video:second.video}),unsafe,'video belongs to another program');
 await assert.rejects(read(mux,{...first,program:8}),unsafe,'missing service');
@@ -132,6 +145,12 @@ for (const [name,audio] of [
 
 // Offsets from the ends of the short payloads, after adaptation stuffing.
 const pesStart=188-17, lastHeader=188-11;
+const changedRate=atRate(32000);
+assert.equal(changedRate[5][lastHeader+2],0x54);
+changedRate[5][lastHeader+2]=0x50;
+await assert.rejects(selected(changedRate),unsafe,'later 44.1 kHz header on a 32 kHz PID');
+await assert.rejects(selected(atRate(24000)),unsafe,'unsupported 24 kHz');
+assert.equal((await selected(lowPackets)).hz,32000);
 for (const [name,damage] of [
     ['bad PMT CRC',p=>p[1][187]^=1],
     ['audio packet loss',p=>p[4][3]++],

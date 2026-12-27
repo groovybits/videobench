@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=studio188';
+import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=studio1812';
 import { packetFinding } from './packet-finding.js?v=studio023';
 import { validPacketSnapshot } from './result-store.js?v=studio110';
 export { selectTransportVideo, validPacketSnapshot };
@@ -2638,18 +2638,58 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         }
         return validPacketSnapshot(value,value)?value:null;
     }
-    async function scan(side,file,selection,selectedCopy=false) {
-        unmark();
-        const job=jobs[side]={file,selectedCopy,textMaps:new Map(),note:'Reading transport packets…'};
-        arrivals.sync();
-        active=side;display();
-        onReading(side,{pending:true});
+    // A generated copy must pass the entire local scan before the caller
+    // replaces a deck. Its File and all meter state stay private until install.
+    async function prepareDelivery(side,file,withSound,signal) {
+        signal?.throwIfAborted();
+        check(!native && sides.includes(side) && file instanceof File && /[.]ts$/i.test(file.name) &&
+            int(file.size,188,48*mib) && !(file.size%188) && typeof withSound==='boolean',
+            'Expected a complete local MPEG-TS copy up to 48 MiB.');
+        const job=await scan(side,file,null,false,{signal});
+        signal?.throwIfAborted();
+        const d=job.data, [p]=d.programs, audio=job.audioByProgram.get(101);
+        const present=pid=>job.byPID.get(pid)?.packets>0;
+        check(d.packets*188===file.size && !d.tail_bytes && !d.cc && !d.tei && !d.invalid &&
+            !d.crc && !d.duplicates && !d.discontinuities && !d.errors.some(Boolean) &&
+            d.programs.length===1 && p.program===101 && p.pmt===4096 && p.pcr===256 &&
+            present(0) && present(4096) && present(256) &&
+            p.streams.length===(withSound?2:1) &&
+            p.streams.some(t=>t.kind==='video' && t.pid===256 && t.codec==='H.264') &&
+            audio?.length===(withSound?1:0) && (withSound ?
+                present(257) && audio[0].pid===257 && audio[0].codec==='AAC' &&
+                p.streams.some(t=>t.kind==='audio' && t.pid===257 && t.codec==='AAC') :
+                !present(257)), 'The generated TS failed its packet or program check.');
+        let installed=false;
+        return function install() {
+            if(installed)return;
+            signal?.throwIfAborted();
+            installed=true;
+            unmark();
+            jobs[side]=job;
+            active=side;
+            publishScan(side,job);
+        };
+    }
+    async function scan(side,file,selection,selectedCopy=false,delivery=null) {
+        const job={file,selectedCopy,textMaps:new Map(),note:'Reading transport packets…'};
+        if(!delivery) {
+            unmark();
+            jobs[side]=job;
+            arrivals.sync();
+            active=side;display();
+            onReading(side,{pending:true});
+        }
+        function current() {
+            if(!delivery)return jobs[side]===job;
+            delivery.signal?.throwIfAborted();
+            return true;
+        }
         try {
             const original=!!selection;
             let size=file.size, offset=0, grant, meter, captured;
             if(original && !await selection)throw Error('Choose the recording again from the source deck.');
             do {
-                if(jobs[side]!==job)return;
+                if(!current())return;
                 let bytes;
                 if(original) {
                     const chunk=await native.postMessage({op:'transportChunk',side,offset,...(grant?{grant}:{})});
@@ -2668,7 +2708,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 } else {
                     bytes=new Uint8Array(await file.slice(offset,offset+524288).arrayBuffer());
                 }
-                if(jobs[side]!==job)return;
+                if(!current())return;
                 const head=job.head??0;
                 job.sourceBytes=size;
                 meter??=createPacketMeter(size-head,job.textMaps);
@@ -2682,12 +2722,12 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 // starts inside a packet. Never realign later corruption.
                 meter.push(bytes.subarray(Math.max(0,head-offset)));offset+=bytes.length;
                 job.note='Reading packets · '+Math.floor(100*offset/size)+'%';
-                if(active===side)el('meter-note').textContent=side.toUpperCase()+' · '+job.note;
+                if(!delivery && active===side)el('meter-note').textContent=side.toUpperCase()+' · '+job.note;
             } while(offset<size);
             const data=meter.finish();
             if(captured && offset===size) {
                 const digest=await crypto.subtle.digest('SHA-256',captured).catch(()=>null);
-                if(jobs[side]!==job)return;
+                if(!current())return;
                 if(digest)job.hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
             }
             // Keep the live language descriptors out of saved packet reports.
@@ -2714,10 +2754,15 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             if(job.head)job.note+=' · '+job.head+' leading bytes excluded';
             job.data=data;
         } catch(e) {
+            if(delivery)throw e;
             job.note=e instanceof Error?e.message:'Cannot read the recording. Choose the original TS again.';
         }
+        if(delivery)return job;
         if(jobs[side]!==job)return;
-        const d=job.data;
+        publishScan(side,job);
+    }
+    function publishScan(side,job) {
+        const {data:d,selectedCopy}=job;
         arrivals.sync();
         onReading(side,d ? {packets:d.packets,programs:d.programs.length,pids:d.pids.length,cc:d.cc,
             // A single PID may belong to multiple programs. Only count it once
@@ -2734,7 +2779,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         if(active===side)display();
         else compareRates();
     }
-    return {scan,snapshot,update,finding,inspect,timing:side=>jobs[side]?.arrival,
+    return {scan,prepareDelivery,snapshot,update,finding,inspect,timing:side=>jobs[side]?.arrival,
     audioTracks(side,file,program) {
         const job=jobs[side];
         return job?.file===file ? job.audioByProgram?.get(program) : undefined;

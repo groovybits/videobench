@@ -6,7 +6,7 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.11** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.12** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.10 (62)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-1810-62).
 
 ## In progress and next
@@ -15,15 +15,19 @@ The signed and notarized standalone Mac 1.8.0 app is undergoing stability checks
 
 ### First priority · Offline encoding across devices
 
-Use **ENC** on either deck and show what this device can encode, play or save before starting. The first target is local H.264 and HEVC in MP4 and MOV. Then expand the tested combinations for WebM, broadcast MPEG-TS, HLS, ProRes and MXF. Keep the original master available when playback needs a preview. Sending media to a paired computer or container will require explicit approval.
+Use **ENC** on either deck and show what this device can encode, play or save before starting. Prioritize H.264 with AAC in MP4, MPEG-TS and HLS. Next come HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AC-3 or MP2, then AV1 in MP4. Verify each file and playback path before expanding to WebM, ProRes and MXF. Keep the original master available when playback needs a preview. Sending media to a paired computer or container will require explicit approval.
 
 Check picture timing, color, audio tracks, captions and metadata for each supported output. Warn before a setting would discard or convert a track. Cancel a job and verify both tapes are intact. Publish results separately for each platform, including unsupported combinations.
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
 
+### 1.8.12 · Transport stream and HLS files
+
+[Encode H.264 to B and download one local playlist](PLAYER.md#transport-delivery) in builds with the writer. Additional audio tracks, alternate renditions, live publication and full caption preservation remain future work.
+
 ### 1.8.11 · Browser HEVC MP4
 
-[Try an HEVC Main copy on B](PLAYER.md#browser-hevc) with a supported browser and an eligible local MP4. The browser checks a generated picture before processing the source. Wider input support, 10-bit HEVC in the browser and direct browser transport output remain separate work.
+[Try an HEVC Main copy on B](PLAYER.md#browser-hevc) with a supported browser and an eligible local MP4. The browser checks a generated picture before processing the source. Wider input support and 10-bit HEVC in the browser remain separate work.
 
 ### 1.8.10 · Recover a missing picture and read quiet tracks
 

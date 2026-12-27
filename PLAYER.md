@@ -68,6 +68,17 @@ In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad
 
 For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bitrate and audio. When you copy from A to B or B to A, the browser checks the same settings it will use to record. Some checks need the first decoded pictures. If the browser suggests [a different size or rate](SUPPORT.md#recording-and-playback), review the new settings before you start.
 
+<a id="transport-delivery"></a>
+
+**Encode to B and save an HLS download.** Use a 1.8.12 build with the transport writer. For a first try, load a short, complete H.264 MP4 with progressive BT.709 SDR pictures and stereo AAC on A.
+
+1. Choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. Keep the original timing, service and stream IDs. Review the track information. A compatible mono or stereo AAC track keeps its original 32, 44.1 or 48 kHz sample rate. Choosing **No audio** discards sound from the copy.
+2. Choose **Encode MPEG-TS → B**. If B is occupied, save it first and choose **Replace B with MPEG-TS**. The device encodes H.264 and the local FFmpeg writer packages program 101. Video uses PID 256 and the optional AAC track uses PID 257. A stays intact.
+3. Choose **Save TS** for the recording or **Save HLS ZIP** for a playlist and its parts. Unzip the package before using it. Keep the parts beside `index.m3u8`. The archive contains one on-demand rendition and may have just one segment. The player never publishes your files.
+4. Close ENC and inspect B in **MPEG-TS**. Later, choose **Scan B** to reopen the saved TS from disk.
+
+Keep the original for edit timing, audio trims, separate captions and metadata. The service name changes to VideoBench. The intermediate movie can use up to 32 MiB and the transport stream up to 48 MiB. Try a shorter recording if the output is too large. Some fragmented camera takes require preparation. If the playlist cannot safely include the last audio packets, keep the full TS instead. See [source and rebuild instructions](tools/transport-remux/README.md).
+
 <a id="browser-hevc"></a>
 
 **Browser HEVC.** Load a complete, upright H.264 MP4 in A. Open **ENC → Advanced settings · Broadcast & streaming → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. This route requires a progressive picture with limited-range BT.709 tags and a compatible WebCodecs decoder and encoder. Choose the target bitrate. Select **AAC** to copy compatible original audio, or **No audio** for a silent copy. Separate captions are omitted.

@@ -60,6 +60,18 @@ async function movieIndex(file, signal, generated = false, scanAudio = false) {
             check(box.type!=='moof','Use a complete, non-fragmented MOV or MP4.');
             if (box.type==='mdat') ranges.push({start:i+box.start,end:i+box.end});
         }
+        if (!generated && scanAudio && box.type==='ftyp') {
+            // Require a leading QuickTime major brand AND compatibility
+            // entry before interpreting numeric languages. A later ftyp
+            // invalidates that evidence. Bound this optional metadata read.
+            brand=undefined;
+            if (!n && box.start===8 && box.end>=20 && box.end<=1024 &&
+                !(box.end%4) && prefix.getUint32(8)===0x71742020) {
+                const compatible=await read(16,box.end);
+                for (let j=0;j+4<=compatible.byteLength;j+=4)
+                    if (compatible.getUint32(j)===0x71742020) brand='qt  ';
+            }
+        }
         if (generated) {
             check(n ? ['moov','free','mdat'].includes(box.type) : box.type==='ftyp',badClock);
             if (!n) {
@@ -452,17 +464,39 @@ async function recordedAVC(file,signal,copyAudio=true) {
         signal.throwIfAborted();
         if (!(error instanceof RangeError)) throw error;
     }
-    return {rows,config:{codec,description,codedWidth,codedHeight},recording};
+    return {rows,config:{codec,description,codedWidth,codedHeight},recording,table};
 }
 
-// Advanced recording promises to keep AAC. Check the take before enabling
-// that choice, using the same validation as the actual copy.
-export async function recordingAudioStatus(file,signal=new AbortController().signal) {
+// Report only facts from the current take. AAC that Quick MP4 can keep
+// need not have the regular presentation clock required by the TS reader.
+export async function inspectCameraRecording(file,signal=new AbortController().signal) {
     check(file.type==='video/mp4' && file.size>0 && file.size<=256*MiB,badTake);
     const {moov}=await movieIndex(file,signal);
-    if (!boxes(moov,'mvex').length) return 'movie';
-    const {recording}=await recordedAVC(file,signal);
-    return !recording.hasAudio?'absent':recording.audio?'compatible':'unsupported';
+    if (!boxes(moov,'mvex').length) return {status:'movie'};
+    const {recording,table}=await recordedAVC(file,signal);
+    const {audio,hz,ticks}=recording;
+    const result={status:!recording.hasAudio?'absent':audio?'compatible':'unsupported'};
+    try {
+        // A tag describes the source, not the decoded pixels or a future
+        // export. Do not infer missing tags or arbitrate conflicting ones.
+        const {tags,full}=avcColorInfo(table);
+        result.fullSrgb=full===1 && tags[0]===1 && tags[1]===13 && tags[2]===1;
+    } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+    }
+    if (audio) {
+        // span includes the recording's preroll adjustment. The final
+        // packet's hold describes a track end, not a following timestamp.
+        result.audioEndMs=Math.round(1000*(audio.span/audio.movieHz-ticks/hz));
+        const {runs}=audio;
+        result.variableAAC=runs.some((n,i)=>i%2 && n!==runs[1] &&
+            (i<runs.length-1 || runs[i-1]>1));
+    }
+    return result;
+}
+
+export async function recordingAudioStatus(file,signal) {
+    return (await inspectCameraRecording(file,signal)).status;
 }
 
 // Cut on the presentation clock. A variable-rate clip can hit either limit
@@ -743,8 +777,7 @@ const colorHelp='This recording uses conflicting or unsupported color tags. Expo
 // Validate the container and AVC signal together before making a temporary
 // decoder view. The raw YUV decoder does no range, matrix or transfer
 // conversion. Keep the original tags separately for the encoder and muxer.
-async function phoneSDR(file,count,signal,heartbeat) {
-    const {table,moov,moovOffset,ranges}=await videoInfo(file,signal,true);
+function avcColorInfo(table) {
     const {entry}=cameraEntry(single(single(table,'stsd'),'avc1',8));
     check(!['mdcv','clli','dvcC','dvvC','dvwC','sinf'].some(name=>boxes(entry,name,78).length),colorHelp);
     const colors=boxes(entry,'colr',78), c=colors[0];
@@ -767,6 +800,35 @@ async function phoneSDR(file,count,signal,heartbeat) {
         check(outer===2 || inner===2 || outer===inner,colorHelp);
         return outer===2 ? inner : outer;
     });
+    return {tags,full,range,sps,c,a};
+}
+
+const transportColorHelp='This transport preview supports BT.709 SDR. Choose an MP4 copy instead. B is unchanged.';
+const transportColorMissing='This H.264 file has no color description. Choose a BT.709 SDR source for MPEG-TS, or try an MP4 copy.';
+
+// Read headers only. The local transport route uses the planar decoder even
+// for files the simple MP4 route would hand to the browser's video decoder.
+export async function inspectTransportVideo(file,signal) {
+    const {codec,table}=await videoInfo(file,signal,true);
+    const source=codecs.get(codec)+' · Local decoder';
+    if (codec!=='avc1') return source;
+    let info;
+    try {
+        info=avcColorInfo(table);
+    } catch(error) {
+        if (error.message===colorHelp) throw error;
+        // The header reader only handles a subset of AVC profiles. The
+        // existing plane decoder still checks other profiles at encode time.
+        return source+' · Color checked during encoding';
+    }
+    check(info.tags.some(value=>value!==2),transportColorMissing);
+    check(info.tags.every(value=>value===1 || value===2),transportColorHelp);
+    return source;
+}
+
+async function phoneSDR(file,count,signal,heartbeat) {
+    const {table,moov,moovOffset,ranges}=await videoInfo(file,signal,true);
+    const {tags,full,range,sps,c,a}=avcColorInfo(table);
     const colorSpace={primaries:({1:'bt709',5:'bt470bg',6:'smpte170m',12:'smpte432'})[tags[0]],
         transfer:({1:'bt709',6:'smpte170m',13:'iec61966-2-1'})[tags[1]],
         matrix:({1:'bt709',5:'bt470bg',6:'smpte170m'})[tags[2]],fullRange:false};
@@ -1020,27 +1082,69 @@ function startAACAtPicture(audio,delay) {
     audio.runs=last===1024?[sizes.length,1024]:[sizes.length-1,1024,1,last];
 }
 
-// Only carry a packed ISO language from this exact audio track. QuickTime
-// numeric IDs, extended language boxes and reserved values are ambiguous.
-function audioLanguage(media,mdhd) {
+// Legacy QuickTime language IDs, Apple QuickTime File Format table 4-1.
+// Only convert supported declarations on a QuickTime audio media handler.
+// MP4's zero is not a declaration of English. No inference about track role.
+const qtAudioTags=new Map([
+    [0,'eng'],[1,'fra'],[2,'deu'],[3,'ita'],[4,'nld'],[5,'swe'],[6,'spa'],
+    [7,'dan'],[8,'por'],[9,'nor'],[10,'heb'],[11,'jpn'],[12,'ara'],[13,'fin']
+]);
+function audioLanguage(media,mdhd,brand) {
     const version=mdhd.getUint8(0);
     if (version>1 || mdhd.byteLength<(version?36:24) || boxes(media,'elng').length) return null;
     const word=mdhd.getUint16(version?32:20);
     if (word & 0x8000) return null;
+    if (brand==='qt  ' && qtAudioTags.has(word)) {
+        const handler=single(media,'hdlr');
+        if (handler.getUint32(4)===0x6d686c72 && handler.getUint32(8)===0x736f756e)
+            return qtAudioTags.get(word);
+    }
     const tag=String.fromCharCode(...[10,5,0].map(n=>96+((word>>n)&31)));
     return /^[a-z]{3}$/.test(tag) && !['und','mul','mis','zxx'].includes(tag)?tag:null;
 }
 // The terminal recipe uses zero-based audio ordinals, including tracks
 // without labels. Never shift a later label into an empty slot.
 export async function movieAudioLanguages(file,signal) {
-    const {moov,ranges}=await movieIndex(file,signal,false,true);
+    const {moov,ranges,brand}=await movieIndex(file,signal,false,true);
     const tracks=boxes(moov,'trak');
     check(ranges.length && !boxes(moov,'mvex').length && tracks.length<=16,badClock);
     return tracks.map(t=>single(t,'mdia')).filter(m=>single(m,'hdlr').getUint32(8)===0x736f756e)
-        .map(m=>audioLanguage(m,single(m,'mdhd')));
+        .map(m=>audioLanguage(m,single(m,'mdhd'),brand));
 }
+// A sample entry can rule out passthrough. The encoder must still verify
+// the AAC configuration, edits and packet timing before anything reaches B.
+export async function inspectTransportAudio(file,signal) {
+    const {moov,brand}=await movieIndex(file,signal,false,true);
+    const audio=boxes(moov,'trak').map(t=>single(t,'mdia'))
+        .filter(m=>single(m,'hdlr').getUint32(8)===0x736f756e);
+    if (!audio.length) return {issue:'A has no audio track.'};
+    if (audio.length!==1) return {issue:'A has multiple audio tracks. The local TS needs one AAC track.'};
+    const table=single(single(audio[0],'minf'),'stbl'), stsd=single(table,'stsd');
+    if (stsd.getUint32(4)!==1) return {issue:'The audio format could not be verified.'};
+    const entry=header(stsd,8,stsd.byteLength);
+    if (entry.type==='mp4a' && entry.end===stsd.byteLength) {
+        const mdhd=single(audio[0],'mdhd'), language=audioLanguage(audio[0],mdhd,brand);
+        // Only describe the source when its clock, sample entry and AAC
+        // configuration agree. The copy itself still checks every packet.
+        try {
+            const {hz}=sampleClock(mdhd,table,65536);
+            const {channels}=aacConfig(table,hz);
+            // B has to read back the TS copy. A valid movie rate alone
+            // does not imply support in the transport reader.
+            if (![32000,44100,48000].includes(hz))
+                return {issue:'A has '+hz/1000+' kHz AAC. The local TS needs 32, 44.1 or 48 kHz.'};
+            return {language,hz,channels};
+        } catch (error) {
+            if (!(error instanceof RangeError)) throw error;
+            return {language};
+        }
+    }
+    const label=['twos','sowt','lpcm','in24','in32','fl32','fl64','raw '].includes(entry.type)?'PCM':'non-AAC';
+    return {issue:'A contains '+label+' audio. The local TS can copy AAC only.'};
+}
+
 async function audioTrack(file,signal,clock,excerpt=false) {
-    const {moov,ranges}=await movieIndex(file,signal,false,true);
+    const {moov,ranges,brand}=await movieIndex(file,signal,false,true);
     const tracks=boxes(moov,'trak');
     check(!boxes(moov,'mvex').length && tracks.length<=16,badClock);
     if(!tracks.some(t=>single(single(t,'mdia'),'hdlr').getUint32(8)===0x736f756e)) return null;
@@ -1096,7 +1200,7 @@ async function audioTrack(file,signal,clock,excerpt=false) {
         const sizes=Array.from({length:count},(_,i)=>fixed||stsz.getUint32(12+i*4));
         check(sizes.every(n=>n>=2 && n<=768*channels),badClock);
         audio={movieHz,hz,duration,edit,span,channels,config,sizes,runs,parts:chunks.slice(start),
-            language:audioLanguage(media,mdhd)};
+            language:audioLanguage(media,mdhd,brand)};
     }
     check(audio && videoSpan,badClock);
     if(clock.videoDelay) startAACAtPicture(audio,clock.videoDelay);
@@ -1210,7 +1314,7 @@ async function selectedAudio({file,program,pid},{originUs,duration},signal,choic
     const ticks=Math.round(duration*1e6);
     if (!Number.isSafeInteger(originUs) || !Number.isSafeInteger(ticks) || ticks<1 || ticks>300000000) return null;
     const clock={hz:1000000,ticks,originUs};
-    const {readTransportAAC}=await import('./transport-picture.js?v=studio188');
+    const {readTransportAAC}=await import('./transport-picture.js?v=studio1812');
     try {
         const aac=await readTransportAAC(file,program,pid,signal,choice);
         return programAudioTrack(aac,clock);
@@ -1474,7 +1578,7 @@ export async function encodeBrowser(file, settings, signal, onProgress = () => {
         return await encodeAttempt(file,settings,signal,onProgress,onStage,false);
     } catch (error) {
         signal?.throwIfAborted();
-        if (error instanceof UnsupportedColor && settings.codec!=='hevc' && settings.displayFallback && !settings.transport && !settings.deviceTake) {
+        if (error instanceof UnsupportedColor && !settings.transportOutput && settings.codec!=='hevc' && settings.displayFallback && !settings.transport && !settings.deviceTake) {
             onStage('decoding','Checking camera colors for an SDR copy on this device…');
             return encodeAttempt(file,settings,signal,onProgress,onStage,false,null,true);
         }
@@ -1496,7 +1600,7 @@ async function reviewSound({file,selection,originUs,startUs},clock,signal) {
     let audio, firstSample, limit;
     if (selection) {
         check(selection.file===file && Number.isSafeInteger(originUs),hint);
-        const {readTransportAAC}=await import('./transport-picture.js?v=studio188');
+        const {readTransportAAC}=await import('./transport-picture.js?v=studio1812');
         audio=await readTransportAAC(file,selection.program,selection.pid,signal);
         const wrap=2**33;
         const delta=((Math.round(originUs*.09)-audio.pts)%wrap+wrap*1.5)%wrap-wrap/2;
@@ -1839,14 +1943,14 @@ function checkHEVCSample(data) {
 }
 
 async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,container='mp4',profile='auto',codec='h264',
-    onVerified,copyAudio=true,onAudio,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review, rendered=false) {
+    onVerified,copyAudio=true,onAudio,onTransportAudio,transportOutput=false,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review, rendered=false) {
     signal?.throwIfAborted();
     checkRecordingSource(file,deviceTake,review);
     checkRecordingBitrate(kbps);
     check(container==='mp4' || container==='mov','Choose MP4 or QuickTime MOV for browser recording.');
     const hevc=codec==='hevc';
     check(codec==='h264' || (hevc && container==='mp4' && ['main','auto'].includes(profile) &&
-        !review && !transport && !rendered),hevcSourceHelp);
+        !review && !transport && !transportOutput && !rendered),hevcSourceHelp);
     check(profile==='auto' || avcProfiles.has(profile),'Choose Automatic, Baseline, Main or High for H.264.');
     check(typeof sourceSize==='boolean' && (!sourceSize || (width==null && height==null)),
         'Choose either Source size or explicit dimensions.');
@@ -1885,7 +1989,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         if (rendered) onStage('decoding','Checking camera color and orientation');
         else onStage('timing');
         const auto=!sourceSize && width==null && height==null;
-        const track=rendered ? await wait(()=>cameraDisplay(file,job)) : review || transport || originalPlanes ? null :
+        const track=rendered ? await wait(()=>cameraDisplay(file,job)) : review || transport || transportOutput || originalPlanes ? null :
             (await recordingDecoder(file,deviceTake,copyAudio,job,wait)).track;
         if (hevc && !originalPlanes) check(track && !track.recording,hevcSourceHelp);
         const {rows,config}=track || {};
@@ -1897,7 +2001,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             }
         }
         else if (!track) {
-            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio074',import.meta.url),{type:'module'});
+            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio1812',import.meta.url),{type:'module'});
             if (transport) {
                 onStage('timing','Reading the selected TS video');
                 heartbeat(true);
@@ -1930,6 +2034,14 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             }
             heartbeat();
             check(!picture.end,'No complete video frames were found.');
+            // Transport playback requires known limited-range planes. Preserve
+            // partial AVC descriptions without filling in missing components.
+            if (transportOutput && picture.assumed && !sdr && clock.codec==='avc1') {
+                sdr=await wait(()=>phoneSDR(file,clock.trim?.sourceFrames??clock.count,job,heartbeat));
+                check(!sdr.toLimited,colorHelp);
+                clock.sdrTags=sdr.tags;
+            }
+            if (transportOutput && sdr) check(sdr.tags.every(n=>n===1 || n===2),transportColorHelp);
             if (transport) clock.originUs=picture.originUs;
             // The first retained picture supplies the program time origin.
             // Check the selected audio before feeding any frame to the encoder.
@@ -1937,7 +2049,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 const {file:original,program,pid,audioChoice}=transport;
                 heartbeat(true);
                 onStage('timing','Checking AAC for the selected TS program');
-                const {readTransportAAC}=await wait(()=>import('./transport-picture.js?v=studio188'));
+                const {readTransportAAC}=await wait(()=>import('./transport-picture.js?v=studio1812'));
                 try {
                     const aac=await wait(()=>readTransportAAC(original,program,pid,job,audioChoice));
                     audio=programAudioTrack(aac,clock);
@@ -2213,10 +2325,14 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         const videoBps=verify.rows.reduce((bytes,r)=>bytes+r.size,0)*8/info.videoSeconds;
         onVerified?.({codec:verify.config.codec,container,profile:actualProfile,width,height,targetKbps:settings.bitrate/1000,
             videoKbps:Math.round(videoBps/1000),videoBps,fps:verify.rows.length/info.videoSeconds,
+            ...(transportOutput?{videoSeconds:info.videoSeconds}:{}),
             ...(clock.trim?{trim:clock.trim}:{}),
             ...(info.hasAudio?{audioHz:info.audioHz,channels:info.channels,audioPackets:info.audioPackets,
                 audioStartMs:info.audioStartMs,audioEndMs:info.audioEndMs}:{}),
             frames:verify.rows.length,bytes:output.size,...(gop===undefined?{}:{maxGop})});
+        // The local TS path checks every copied access unit against this
+        // exact sequence, including any deliberate cut made by the encoder.
+        if (status==='copied') onTransportAudio?.(audio);
         onAudio?.({status,message:(rendered?'Camera colors rendered by this device. The copy may differ from the original. ':'')+
             (detail??audioNotes[status])});
         return output;

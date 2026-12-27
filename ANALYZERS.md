@@ -115,7 +115,7 @@ The browser retains the complete recording for analysis. For a multiplex or a pa
 
 **Save with audio in this browser build**
 
-1. Choose a local program on A or B and open **ENC**. Check the source and destination decks. The browser can copy one continuous mono or stereo AAC-LC track in ADTS at 44.1 or 48 kHz. The file needs complete 188-byte packets and a stable program map.
+1. Choose a local program on A or B and open **ENC**. Check the source and destination decks. The browser can copy one continuous mono or stereo AAC-LC track in ADTS at 32, 44.1 or 48 kHz. The file needs complete 188-byte packets and a stable program map.
 2. The browser selects AAC automatically only when it is the sole listed track. If several tracks are listed and at least one is AAC, choose a PID under **Audio to keep**, even if only one option is enabled. Check the language and omitted tracks. Two tracks can have the same language. Switching the source or program clears the choice.
 3. Leave **Keep original audio when compatible (AAC)** enabled to copy the selected packets without re-encoding. Audio starts relative to the first retained picture. The MP4 carries the selected three-letter language code when available. If the selected track fails the format or timing checks, both decks stay intact. Choose a different track or explicitly turn off audio under **Size, audio and two bitrates** to make a silent copy.
 

@@ -6,6 +6,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 plutil -lint PerceptionStudio.xcodeproj/project.pbxproj PrivacyInfo.xcprivacy
 /usr/bin/python3 -IB tests/archive.py --project-only
+/usr/bin/python3 -IB tests/transport_stage.py
 /usr/bin/python3 -IB tests/archive.py --mac --project-only
 xcrun --sdk macosx swiftc -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     PacketAudio.swift tests/PacketAudioTests.swift -o "$tmp/packet-audio-tests"

@@ -12,7 +12,41 @@ final class PlayerExport {
         return address.hasPrefix(prefix) && UUID(uuidString: String(address.dropFirst(prefix.count))) != nil
     }
 
-    static func accepts(_ name: String, mime: String?) -> Bool {
+    private static let engine = "lab/videobench/engine/"
+    private static let transportDocuments = [
+        "TRANSPORT-NOTICE.txt", "TRANSPORT-REBUILD.txt", "TRANSPORT-SHA256SUMS.txt",
+        "transport-source.zip", "transport-player.zip"
+    ]
+    private static let playerDocuments = [
+        "NOTICE.txt", "GSI-NOTICE.txt", "DECODER-NOTICE.txt", "VMAF-NOTICE.txt",
+        "source.zip", "decoder-source.zip", "vmaf-source.zip"
+    ]
+
+    // The build phase verifies every byte. Refuse a partial installation too.
+    static func hasTransport(base: URL, contains: (URL) -> Bool) -> Bool {
+        (["transport.wasm"] + transportDocuments).allSatisfy {
+            contains(base.appendingPathComponent(engine + $0))
+        }
+    }
+
+    // Keep source and notice saves separate from arbitrary player Blobs.
+    // Only a canonical URL inside this session can name a bundled document.
+    static func document(at url: URL, base: URL, contains: (URL) -> Bool) -> String? {
+        let name = url.lastPathComponent
+        guard playerDocuments.contains(name) || transportDocuments.contains(name),
+              url.absoluteString == base.appendingPathComponent(engine + name).absoluteString,
+              contains(url) else { return nil }
+        return name
+    }
+
+    // Only a same-session, unredirected player Blob may use the HLS name.
+    // Bundled source ZIPs keep their independent HTTP document allowlist.
+    static func allowsArchive(request: URL?, response: URL?, origin: String, marked: Bool) -> Bool {
+        guard marked, let request, request.absoluteString == response?.absoluteString else { return false }
+        return isPlayerBlob(request, origin: origin)
+    }
+
+    static func accepts(_ name: String, mime: String?, transport: Bool = false, localHLS: Bool = false) -> Bool {
         // Graph exports add a 13-byte deck prefix and "-range.csv" to a metric of up to 60 bytes.
         let rangeCSV = mime == "text/csv" && name.hasSuffix("-range.csv")
         let limit = rangeCSV ? 83 : 64
@@ -32,6 +66,12 @@ final class PlayerExport {
         case "video/mp4":
             return name == "VideoBench-review.mp4" || matches(#"VideoBench-B[12]-[0-9a-f]{12}\.mp4"#)
                 || matches(#"VideoBench-[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k\.mp4"#)
+        case "application/zip":
+            return transport && localHLS &&
+                matches(#"VideoBench-[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k-HLS\.zip"#)
+        case "video/mp2t":
+            // Only the complete optional package enables the H.264 TS naming pattern.
+            return transport && matches(#"VideoBench-[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k\.ts"#)
         case "video/quicktime":
             // MOV is a single recording, never a review or a B1/B2 export.
             return matches(#"VideoBench-[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k\.mov"#)
@@ -40,8 +80,20 @@ final class PlayerExport {
         }
     }
 
-    init?(_ name: String, mime: String?) throws {
-        guard Self.accepts(name, mime: mime) else { return nil }
+    convenience init?(_ name: String, mime: String?, transport: Bool = false, localHLS: Bool = false) throws {
+        guard Self.accepts(name, mime: mime, transport: transport, localHLS: localHLS) else { return nil }
+        try self.init(validated: name)
+    }
+
+    convenience init?(document url: URL, response: URL?, base: URL, mime: String?,
+                      contains: (URL) -> Bool) throws {
+        guard let name = Self.document(at: url, base: base, contains: contains),
+              response?.absoluteString == url.absoluteString,
+              mime == (name.hasSuffix(".zip") ? "application/zip" : "text/plain") else { return nil }
+        try self.init(validated: name)
+    }
+
+    private init(validated name: String) throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         url = folder.appendingPathComponent(name)

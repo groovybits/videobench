@@ -788,7 +788,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                     if (!program || !info) return failed();
                     hint.textContent='Opening audio · Program '+program.program;
                     const controller=pendingAudio=new AbortController();
-                    const {transportAudioPreview}=await import('./quick-encode.js?v=studio188');
+                    const {transportAudioPreview}=await import('./quick-encode.js?v=studio1812');
                     controller.signal.throwIfAborted();
                     input=await transportAudioPreview(program,info,controller.signal,choice);
                     if (stamp!==token) return;
@@ -901,6 +901,9 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         if(audio && !audio.paused && !audio.ended && !audio.seeking && audio.readyState>=1) {
             const stamp=Math.round(audio.currentTime*1e6);
             if(audioStamp!==null && stamp>=audioStamp)advance=stamp-audioStamp;
+            // A solo audio seek may land just before the requested cue.
+            // Re-anchor without charging decoder startup time to the picture.
+            else if(solo!==null && audioStamp!==null)advance=0;
             audioStamp=stamp;
             if(audio.currentTime>=audioEnd)audio.pause();
         } else audioStamp=null;
