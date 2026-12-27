@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Null TS packets only. Hold native replies to inspect exactly what crossed the bridge.
+// Generated TS packets only. Hold native replies to inspect exactly what crossed the bridge.
 'use strict';
 const assert=require('node:assert/strict');
 require('./local-player.cjs')(async page=>{
@@ -23,7 +23,7 @@ require('./local-player.cjs')(async page=>{
     });
     const scan=async n=>{
         const buffer=Buffer.alloc(188*n,255);
-        for(let i=0;i<n;i++)buffer.set([0x47,0x1f,0xff,0x10],188*i);
+        for(let i=0;i<n;i++)buffer.set([0x47,1,0,16+((i+(i>=45?2:0))&15)],188*i);
         await q('ts-scan-a').setInputFiles({name:'private-source.ts',mimeType:'video/mp2t',buffer});
         await q('report-mux-a').filter({hasText:n+' packets'}).waitFor({state:'attached'});
         await q('tab-report').click();
@@ -55,6 +55,9 @@ require('./local-player.cjs')(async page=>{
         const message=await page.evaluate(i=>appleTest.jobs[i].message,index);
         assert.equal(message.question,'');
         assert.ok(message.evidence.includes(n+' packets'));
+        assert.match(await q('gi-facts').textContent(),/Check packet section/);
+        assert.match(message.evidence,/1 mux error/);
+        assert.doesNotMatch(message.evidence,/packet section/);
         assert.doesNotMatch(JSON.stringify(message),/private-source|unsent question|Draft a post/i);
     };
     const reply=(index,text)=>page.evaluate(([i,value])=>appleTest.jobs[i].resolve(value),[index,text]);

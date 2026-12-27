@@ -1702,7 +1702,13 @@ header nav a{white-space:nowrap}
 #gi-idle-source{color:var(--aqua)}
 #gi-overview #gi-written:not([hidden]){display:block;margin:8px 0}
 #gi-overview #report-ask{margin:6px 0 0;min-height:32px;padding:5px 9px;color:var(--aqua)}
-#gi-review #gi-local-controls #gi-auto-option[hidden]{display:none}
+#gi-review #gi-auto-option[hidden]{display:none}
+#gi-review #gi-auto-option:not([hidden]),#gi-overview #report-apple-option:not([hidden]){
+  display:flex;align-items:center;gap:9px;min-height:40px;cursor:pointer;
+  color:#e1f8f4;font:500 .85rem/1.35 system-ui}
+#gi-overview #report-apple-option{margin-top:5px;padding:3px 0;border-top:1px solid #48636d}
+#report-apple-option input{width:20px;height:20px;flex:none;accent-color:var(--aqua)}
+#report-apple-option small{display:inline-block;color:#b6cdd4;font-size:.78rem}
 #model-routes a{color:var(--aqua)}
 #ollama-library{padding:10px;border:1px solid #455e68;border-radius:6px;margin:10px 0 0;min-width:0}
 #ollama-library label:not([hidden]){display:block;margin:6px 0;color:var(--soft)}

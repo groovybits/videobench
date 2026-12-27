@@ -304,7 +304,7 @@ function fileRates(r) {
 
 // The report lead is computed from numeric readings only. A file's duration
 // and size include all tracks. Preview samples are a separate population.
-export function reportOverview({result:r,quality:q,mux,timing}={}) {
+export function reportOverview({result:r,quality:q,mux,timing}={}, {packetLinks=true}={}) {
     const count=n=>Number.isSafeInteger(n) && n>=0;
     const lines=[];
     const [a,b]=[0,1].map(i=>Array.isArray(r?.sequences?.[i]) ? r.sequences[i].length : 0);
@@ -352,7 +352,7 @@ export function reportOverview({result:r,quality:q,mux,timing}={}) {
         const {tail}=scan;
         lines.push('MPEG-TS '+side.toUpperCase()+' · '+stream.packets+' packets'+
             (scan.errors===null?'':', '+muxErrors(scan.errors))+transportCounts(stream)+
-            (tail?', '+trailingBytes(tail):'')+'.'+scan.check);
+            (tail?', '+trailingBytes(tail):'')+'.'+(packetLinks?scan.check:''));
     }
     return lines.join(' ');
 }
@@ -360,8 +360,8 @@ export function reportOverview({result:r,quality:q,mux,timing}={}) {
 
 // This is also the fallback on a phone without a generative model. Keep the
 // file-rate calculation independent of alignment and quality measurements.
-export function reportFacts(data) {
-    const facts=[reportOverview(data),measuredSummary('summary',{...data,mux:{}})];
+export function reportFacts(data,options) {
+    const facts=[reportOverview(data,options),measuredSummary('summary',{...data,mux:{}})];
     const r=data.result;
     if (r && !r.reason && r.gaps?.length) facts.push(r.gaps.length+' unpaired preview ranges.');
     const rates=fileRates(r);

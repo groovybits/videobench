@@ -43,7 +43,7 @@ Open **Advanced settings · Broadcast & streaming** under **Record** for [more p
 ## Explore the results
 
 - **Report → Results at a glance** links to [the readings behind the summary](PLAYER.md#read-the-report-and-ask-a-question). You can follow these links with **Auto-summary** off.
-- **Auto-summary** adds an optional local interpretation for measured topics when the report breakdown is open. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
+- **Auto-summary** is optional in the web player and TestFlight **1.4.0 (56)**. With a supported local writer, choose **Report → Enable auto-summary**. In the upcoming 1.5.0 Apple apps, Apple Intelligence will summarize file reports automatically when ready and selected. You can turn it off in **Report** for the session. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
 - **Plots only** enlarges the traces. [Find the longest excursion and export the range](ANALYZERS.md#inspect-a-limit-crossing).
 - **Report → What changed?** separates whole-file savings, unmatched preview pictures and scores from the matched frames. [Ask about a reading](ANALYZERS.md#ask-about-a-measurement) to keep a question focused on one measurement or program.
 - **Graphs → Range & limits** lets you inspect the two pictures at a spike, check a scene against a threshold or compare two encodes. [Choose the readings to export](PLAYER.md#export-graph-readings) and check the row count before saving. [See the measurement checks](MEASUREMENT-CHECKS.md) for units, test inputs and limits.

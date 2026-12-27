@@ -416,6 +416,11 @@
         <div id="reading-list"></div>
         <button type="button" class="console-key" id="save-readings">Save measurements ↓</button>
       </details>
+      <p id="report-apple-status" role="status" hidden></p>
+      <label id="report-apple-option" hidden>
+        <input id="report-auto-apple" type="checkbox" autocomplete="off" aria-controls="gi-written">
+        <span>Auto-summary · Apple Intelligence <small>On this device</small></span>
+      </label>
       <p id="gi-written" role="status" hidden></p>
       <button type="button" id="report-writer" class="console-key" hidden>Write summary</button>
       <button class="console-key" id="report-ask" type="button">Ask LLM AI 🧠 →</button>
@@ -551,6 +556,7 @@
         <span id="apple-model-status" role="status"></span>
         <button id="apple-retry" type="button" class="console-key">Check again</button>
       </div>
+      <label id="gi-auto-option" hidden title="Summarize each analysis and explain measured topics when What changed? is open"><input type="checkbox" id="gi-auto-write" autocomplete="off">Auto-summary</label>
       <p id="answer-route" hidden></p>
       <p id="paired-disclosure" hidden>Find notes sends only finding types to your paired computer. Your video stays here.</p>
       <p id="gi-disclosure" hidden></p>
@@ -623,7 +629,6 @@
                 <option value="playful">Playful</option>
               </select>
             </label>
-            <label id="gi-auto-option" title="Summarize each analysis and explain measured topics when What changed? is open"><input type="checkbox" id="gi-auto-write" autocomplete="off">Auto-summary</label>
           </div>
 
           <label>Start with a task

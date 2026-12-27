@@ -2040,6 +2040,15 @@ const browserModel=mountBrowserModel($,nativeNoteKey);
 $('model-routes').hidden=!!(pairedService || localService);
 const nativeWriter=!!(desktop || nativeNotes);
 let appleReady=false;
+// Only the native Apple writer may start automatically. Retain an explicit
+// off choice across new analyses, writer switches and device checks.
+let appleAuto=true;
+function syncAppleSummary() {
+    if ($('gi-model').value!=='local' || !nativeWriter) return;
+    $('gi-auto-write').checked=appleReady && appleAuto;
+    if (!appleReady) stopWriting();
+    else if (appleAuto && !$('gi-review').hidden) queueMicrotask(updateOverview);
+}
 function appleBlocked() {
     return nativeWriter && !appleReady && $('gi-model').value==='local';
 }
@@ -2173,7 +2182,18 @@ async function writeReport(question,evidence,event,signal,section=false) {
     if (mode==='paired-text') return event ? pairedService?.answer(question,facts,event,signal,style,instructions) : null;
     if (mode==='ollama') return localService?.answer(question,facts,event,signal,style,instructions,settings);
     if (mode!=='local' || appleBlocked()) return null;
-    return desktop || nativeNotes?appleAnswer(question,facts,signal,style,instructions):browserAnswer(question,facts,signal,style,instructions);
+    // Include the measured values in the native automatic summary.
+    // Manual questions and other providers keep their own prompt.
+    if (nativeWriter) {
+        let guidance=instructions;
+        if (!event && !section && !instructions) {
+            guidance=facts.startsWith('MPEG-TS ') ?
+                'This is a transport stream scan. Start with the deck and what the scan found. Suggest inspecting the program map or continuity counters in the MPEG-TS tab and explain why. Use two sentences. Stay within packet evidence.' :
+                'Write two short sentences. Give the main finding with its deck and one measured value and unit when available. Suggest one specific check. Avoid listing all counts, claiming to have watched the recording or inferring a cause.';
+        }
+        return appleAnswer(question,facts,signal,style,guidance);
+    }
+    return browserAnswer(question,facts,signal,style,instructions);
 }
 function playbackProxy(side) {
     return !!desktop && [localFiles[side],files[side]].some(f=>f?.name?.endsWith(' (AV1 playback).mp4'));
@@ -2613,6 +2633,15 @@ function refreshWriterButton() {
     const key=$('report-writer');
     key.hidden=$('gi-overview').hidden || appleBlocked() || !['local','ollama'].includes($('gi-model').value) ||
         $('prompt-task').value===draftPost || hasLiveInput();
+    const apple=nativeWriter && $('gi-model').value==='local';
+    const status=$('report-apple-status');
+    status.hidden=!nativeWriter || appleReady || $('gi-overview').hidden || hasLiveInput() ||
+        !['standard','local'].includes($('gi-model').value);
+    if (!status.hidden) status.textContent=$('apple-model-status').textContent+' Showing measurements only.';
+    $('report-apple-option').hidden=!apple || key.hidden;
+    $('report-auto-apple').checked=apple && $('gi-auto-write').checked;
+    // The switch is the only enable action on Apple. Keep refresh and stop.
+    if (apple && !$('gi-auto-write').checked) key.hidden=true;
     key.disabled=!!extraRun || !!guideJob;
     key.textContent=autoWrite?.queue?'Stop explanations':autoWrite && !autoWrite.done?'Stop summary':
         $('gi-auto-write').checked?'Refresh summary':'Enable auto-summary';
@@ -2716,6 +2745,9 @@ function updateOverview() {
     const signature=JSON.stringify(sections);
     if (autoWrite?.result===result && autoWrite?.facts===facts && autoWrite.signature===signature) return;
     stopWriting();
+    // Packet section positions are chart links. A writer can mistake their
+    // indices for packet counts. Keep them in the report and out of the brief.
+    const brief=nativeWriter && $('gi-model').value==='local' ? reportFacts(data,{packetLinks:false}) : facts;
     const job=autoWrite={controller:new AbortController(),facts,result,sections,signature,
         written:0,attempted:new Set(),name:writerName()};
     refreshWriterButton();
@@ -2727,7 +2759,7 @@ function updateOverview() {
         const name=writerName(), style=$('gi-style').selectedOptions[0].textContent;
         note.textContent='Writing a summary with '+name+'…';
         const answer=await withModelActivity(job.controller.signal,
-            ()=>writeReport('',facts,null,job.controller.signal)).catch(()=>null);
+            ()=>writeReport('',brief,null,job.controller.signal)).catch(()=>null);
         if (autoWrite!==job || job.result!==result || job.controller.signal.aborted) return;
         job.done=true;
         refreshWriterButton();
@@ -3271,7 +3303,7 @@ function guideMode() {
     $('gi-local-controls').hidden=$('prompt-settings').hidden=!writing || appleBlocked();
     $('gi-disclosure').hidden=!pairedText;
     updatePromptPreview();
-    $('gi-auto-option').hidden=$('gi-auto-write').disabled=pairedText;
+    $('gi-auto-option').hidden=$('gi-auto-write').disabled=!writing || pairedText || appleBlocked() || hasLiveInput();
     $('gi-style').disabled=!writing;
     $('gsi-focus').hidden=mode==='paired';
     $('gi-disclosure').textContent=pairedText?
@@ -3295,12 +3327,19 @@ $('gi-model').onchange=()=>{
     }
     stopWriting();
     $('gi-auto-write').checked=$('ollama-auto').checked=false;
+    if (mode==='local' && nativeWriter) syncAppleSummary();
     refreshWriterButton();
     $('ollama-auto-option').hidden=mode!=='ollama';
     guideMode();
     guideIdle();
 };
+$('report-auto-apple').onchange=()=>{
+    if (!nativeWriter || !appleReady || $('gi-model').value!=='local') return;
+    $('gi-auto-write').checked=$('report-auto-apple').checked;
+    $('gi-auto-write').dispatchEvent(new Event('change'));
+};
 $('gi-auto-write').onchange=()=>{
+    if (nativeWriter && $('gi-model').value==='local') appleAuto=$('gi-auto-write').checked;
     $('ollama-auto').checked=$('gi-model').value==='ollama' && $('gi-auto-write').checked;
     updateOverview();
 };
@@ -3503,6 +3542,7 @@ $('options-open').onclick=()=>{
 $('options-close').onclick=()=>extraOptions.close();
 mountModelSetup($,ready=>{
     appleReady=ready;
+    syncAppleSummary();
     guideMode();
     refreshWriterButton();
 });
