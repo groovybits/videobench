@@ -36,7 +36,7 @@ In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the quest
 
 When you make B with **Record A → B** or **Replace B**, **Analyze on load** starts the comparison as soon as the copy is ready. Keep the browser tab visible. Choose **Back to bench** to inspect **Report**. With automatic analysis off, choose **Analyze** in the recording window. Offline VMAF follows your analyzer settings.
 
-The browser previews a selected multiplex program without sound. **Record** can still copy its AAC into an MP4. Audio needs a playable track. On Mac use the deck pickers for playback, audio and quality. **Scan A** and **Scan B** read packets only. Choose **VMAF after program selection** before a second compatible TS recording in the browser, or **VMAF after analysis** on Mac. HLS samples skip offline audio and VMAF. A completed direct file download in the browser can use both checks. Native scoring needs the original files.
+The browser previews a selected multiplex program without sound. **ENC** can still copy its AAC into an MP4. Audio needs a playable track. On Mac use the deck pickers for playback, audio and quality. **Scan A** and **Scan B** read packets only. Choose **VMAF after program selection** before a second compatible TS recording in the browser, or **VMAF after analysis** on Mac. HLS samples skip offline audio and VMAF. A completed direct file download in the browser can use both checks. Native scoring needs the original files.
 
 | Switch | What it reads | When it works |
 | --- | --- | --- |
@@ -60,6 +60,10 @@ For compression, the AI overview compares whole-file average bitrates for comple
 An [installed browser text model](#other-model-options) or [local Ollama](#use-ollama) can write an explanation. TinyBERT searches existing findings. A model download starts only when you choose it. [Compare local selectors](tools/transport-ai/explain/README.md) on generated questions.
 
 ## Compare bitrates
+
+Start in **Report** to see how many audio tracks each source contains. When the source has individual audio entries, the summary lists up to two formats. Open **Stream info** for the full list. A channel count describes one track. For example, two stereo tracks each have two channels.
+
+For live UDP or RTP in the Mac development build, choose one PID before reception. Use the [same control in the CLI](tools/transport-iat/README.md#follow-one-pid) with `--pid 256` for PID 256. Each complete quarter second shows the whole multiplex rate, the selected PID’s full packet rate and its TS payload rate. A measured zero means no traffic for that reading. A blank means the interval is incomplete. The public Mac 1.1.0 download predates these controls.
 
 Open **Streams** as soon as a tape is loaded. If the panel has sections, choose **Inputs**. Play A or B to follow that deck, click a chart or use the slider and arrow keys while paused. Each tape keeps its own time. **Audio** shows the sound tracks and **Picture** shows the video tracks. Select the deck heading for file details.
 
@@ -103,7 +107,7 @@ Browser previews support compatible progressive SDR video, up to 256 MiB per inp
 
 The browser retains the complete recording for analysis. For a multiplex or a partial packet boundary it builds a local video-only decoder copy with a one-program map. The deck shows skipped leading video packets, excluded boundary bytes and substitutions of isolated empty AVC bar-data messages with equal-length filler. Never use this copy as a preserved transport recording. The source remains unchanged. An incomplete selected packet, damaged video continuity, unstable tables, scrambling or an unsupported decoder can stop the picture pass. Video-only previews have no soundtrack or A/V drift measurement. Digests and saved scores use the selected file, so reopen the same program on both decks. Keep the original capture separately.
 
-**Save with audio.** On deck A, choose a program and select **Record**. Under **Size, audio and two bitrates**, **Keep original audio when compatible (AAC)** is on by default. The browser reads that program from the original file, copies its AAC packets without re-encoding and aligns them to the first retained picture. Check the program and audio PID in the completion message. This requires complete 188-byte TS packets, a stable program map and one continuous mono or stereo AAC-LC track in ADTS at 44.1 or 48 kHz. If timing, format or size prevents a safe copy, the message explains why B has video only.
+**Save with audio.** On deck A, choose a program and select **ENC** (**REC** in TestFlight 1.8.3). Under **Size, audio and two bitrates**, **Keep original audio when compatible (AAC)** is on by default. The browser reads that program from the original file, copies its AAC packets without re-encoding and aligns them to the first retained picture. Check the program and audio PID in the completion message. This requires complete 188-byte TS packets, a stable program map and one continuous mono or stereo AAC-LC track in ADTS at 44.1 or 48 kHz. If timing, format or size prevents a safe copy, the message explains why B has video only.
 
 Run the [AAC selection check](tests/ts-aac.mjs) with `node tests/ts-aac.mjs`. Run the generated [selector and clock check](tests/ts-video.mjs) with `node tests/ts-video.mjs` and the [browser comparison](tests/ui/ts-video.cjs) with `node tests/ui/ts-video.cjs` and the UI test prerequisites.
 
