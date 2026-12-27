@@ -245,6 +245,10 @@
               <div class="signal-line" title="Average picture brightness from preview RGB, 0 to 100 percent"><b>Y′</b><span id="luma-a" role="meter" aria-label="Deck A average preview luma" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
             </div>
           </div>
+          <div id="takes-a" class="tape-takes" hidden>
+            <select id="tape-take-a" aria-label="Load source or encode on deck A" hidden></select>
+            <button type="button" id="keep-take-a" class="key" hidden>+ Source</button>
+          </div>
           <div id="ts-select-a" class="ts-select" hidden>
             <label for="ts-video-a">Video A</label>
             <select id="ts-video-a" aria-describedby="ts-ready-a" autocomplete="off"></select>
@@ -304,6 +308,10 @@
             <span id="variant-count">B</span>
             <select id="variant" aria-label="Active encode on B"></select>
           </label>
+          <div id="takes-b" class="tape-takes" hidden>
+            <select id="tape-take-b" aria-label="Load source or encode on deck B" hidden></select>
+            <button type="button" id="keep-take-b" class="key" hidden>+ Source</button>
+          </div>
           <div id="ts-select-b" class="ts-select" hidden>
             <label for="ts-video-b">Video B</label>
             <select id="ts-video-b" aria-describedby="ts-ready-b" autocomplete="off"></select>
@@ -1370,10 +1378,15 @@
       <button id="shelf-a" type="button"><b>A</b><span>Choose reference</span></button>
       <button id="shelf-b" type="button"><b>B</b><span>Choose encodes</span></button>
     </div>
+  <section id="tape-set" hidden>
+    <h3 id="tape-count">On this tape</h3>
+    <ul id="tape-members"></ul>
+    <small>Remove only changes this working list. Save a new tape to keep your changes.</small>
+  </section>
   <details id="storage-help">
     <summary>Where are my tapes? · Storage and backup</summary>
     <p><b>Local by default.</b> No account is needed. Use <b>Save both encodes</b> after a two-encode run to keep each score and its personal ratings together. Choose B1 or B2 on deck B, then open <b>Report</b> to check that copy. A missing score means no VMAF was saved for that encode.</p>
-    <p><b>Phone or browser.</b> Choose a local clip, name it here and tap <b>Save tape</b>. In this browser profile at this address, choose <b>Recent ↓</b>, check the save time and tap <b>Load</b>. Clearing site data can erase this shelf. Keep your originals and save each encoded movie separately. A CSV contains measurements only.</p>
+    <p><b>Phone or browser.</b> Choose a local clip, name it here and tap <b>Save tape</b>. In this browser profile at this address, choose <b>Recent ↓</b>, check the save time and tap <b>Load</b>. Clearing site data can erase this shelf. Keep a separate backup of your originals. The menu on either deck loads a saved source or encode. A CSV contains measurements only.</p>
     <p><b>Mac app.</b> Choose <b>Save local tape…</b>, pick a private folder and click <b>Save Copies</b>. Reopen the whole folder with <b>Open local tape…</b>.</p>
     <p><b>Optional MinIO or S3.</b> Browser saves and Mac folders stay separate from the <a href="https://github.com/groovybits/tapedeck/tree/main#start-a-library" target="_blank" rel="noopener noreferrer">Rust TapeDeck library ↗</a>. Add the original files or import a worker export there. Use the command line to <a href="https://github.com/groovybits/tapedeck/blob/main/docs/native-storage.md" target="_blank" rel="noopener noreferrer">back up and restore with MinIO or S3 ↗</a>. Keep credentials out of the player. Save the latest tape ID and prefix, restore into a new library and check the recordings and ratings before relying on the backup.</p>
   </details>

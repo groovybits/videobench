@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// The two decks share the built-in multiplex. Saving a selected video does
-// not preserve the source bytes, so check the saved chart against the reel.
+// Both decks share the built-in multiplex. Check each restored program
+// and its saved chart against the same original recording.
 const assert=require('node:assert/strict');
 require('./local-player.cjs')(async page=>{
     const q=id=>page.locator('#'+id);
@@ -58,7 +58,7 @@ require('./local-player.cjs')(async page=>{
             const graph=review.locator('.saved-packets[data-side='+side+']');
             assert((await graph.innerText()).includes('Saved original TS · Program '+program+' · Video PID '+pid));
             assert.match(await graph.innerText(),/2 programs/);
-            assert.match(await q('report-mux-'+side).textContent(),/Selected video copy · 1 program/);
+            assert.match(await q('report-mux-'+side).textContent(),/Original · 2 programs/);
             assert.equal(await graph.locator('canvas').count(),2);
             const cursor=graph.getByRole('slider');
             assert.equal(await cursor.getAttribute('max'),'96');

@@ -84,7 +84,8 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
-          .replace(/^((?:bench|transport|tape-text)\.js|console\.css)\?v=studio185$/, '$1')
+          .replace(/^(result-store\.js)\?v=studio186$/, "$1")
+          .replace(/^((?:bench|console|transport|tape-text)\.js|console\.css)\?v=studio185$/, '$1')
           .replace(/^((?:bench|tools|scopes|quick-encode|console)\.js|console\.css)\?v=studio184$/, '$1')
           .replace(/^((?:bench|tools|result-store)\.js|console\.css)\?v=studio183$/, '$1')
           .replace(/^((?:bench|tools|console|audio-meter)\.js|console\.css)\?v=studio182$/, '$1')

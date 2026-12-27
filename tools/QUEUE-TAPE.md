@@ -83,9 +83,9 @@ Keep the new ID. Repeat `open` with that ID and a new destination to include the
 
 ## Reopen a selected transport program in the browser
 
-Choose a local TS recording, select a program on the deck and use **TapeDeck → Save tape**. For a pair of generated encodes use **Save active only**. The private browser shelf records the deck’s program number and video PID. Changing the graph selection leaves this choice alone.
+Choose a local TS recording, select a program on the deck and use **TapeDeck → Save tape**. For two generated encodes, choose whether to keep the active report or both sets of measurements. The private browser shelf records the deck’s program number and video PID. Changing the graph selection leaves this choice alone.
 
-**Selected video only** keeps the isolated video stream. Save the original multiplex separately if you need other programs, audio or the original packet measurements. When you load the tape, VideoBench checks the saved bytes and program tables before replacing your decks. If automatic transport analysis is off, use **Scan** in **MPEG-TS**.
+A new browser tape keeps the original transport file and the selected program together. Older tapes labeled **Selected video only** keep the isolated video stream. Save the original multiplex separately if you need other programs, audio or the original packet measurements. When you load the tape, VideoBench checks the saved bytes and program tables before replacing your decks. If automatic transport analysis is off, use **Scan** in **MPEG-TS**.
 
 The preview download includes the program and video PID. Sample times refer to playback in the preview. The local shelf keeps separate source and playback fingerprints and cannot verify a discarded original. This feature does not add transport clocks, full-file VMAF or support for portable TS review folders.
 

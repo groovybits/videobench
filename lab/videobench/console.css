@@ -3142,3 +3142,17 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
   #results .summary>div+div{padding-left:5pt}
   #results .summary dd{font-size:13pt}
 }
+
+/* A common tape catalog on both decks. */
+.rack .tape-takes:not([hidden]){display:flex;gap:5px;align-items:center;min-width:0;margin:4px 0}
+.rack .tape-takes select,.rack .tape-takes button{font:600 .8rem/1.3 var(--mono);min-height:34px;max-width:100%}
+.rack .tape-takes select{flex:1 1 100%;min-width:0;border-radius:4px;padding:4px;color:#c7f2e8;background:#102229;border:1px solid #667d82;text-overflow:ellipsis}
+.rack .tape-takes button{padding:4px 8px;white-space:nowrap}
+.rack .tape-takes button:only-child,.rack .tape-takes select[hidden]+button{width:100%}
+@container (max-width:245px){.rack .tape-takes{flex-wrap:wrap}.rack .tape-takes button{width:100%}}
+#tape-set{margin:10px 0;padding:10px;border:1px solid #60737b;border-radius:5px}
+#tape-set h3{font-size:1rem;margin:0}
+#tape-members{margin:6px 0;padding:0;max-height:15rem;overflow:auto;list-style:none}
+#tape-members li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:5px 0;border-top:1px solid #677d875e}
+#tape-members span{min-width:0;overflow-wrap:anywhere;font:500 .85rem/1.45 var(--mono)}
+#tape-members button{padding:6px;min-height:36px;flex:none}
