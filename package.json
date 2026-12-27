@@ -1,10 +1,11 @@
 {
   "name": "ensomnia-videobench",
-  "version": "1.8.1",
+  "version": "1.8.2",
   "private": true,
   "type": "module",
   "description": "Browser workbench for comparing matched video samples with FrameAlign",
   "scripts": {
+    "test:streams": "node tests/ui/track-history.mjs && node tests/ui/track-levels.cjs && node tests/ui/stream-monitor.cjs",
     "test": "python3 tools/verify.py && node tests/privacy.mjs && node tests/ui/presentation-race.cjs && sh tests/feed/test-feed.sh",
     "test:tracks": "node tests/ui/quicktime-format.cjs && node tests/ui/track-bitrates.cjs && node tests/ui/matroska-rates.cjs && node tests/ui/ts-bitrate.cjs",
     "test:reels": "python3 tests/ui/check-diagnostic-reels.py && node tests/ui/motion-reels.cjs && node tests/ui/diagnostic-reels.cjs && node tests/ui/demo-reels.cjs && node tests/ui/practice-reels.cjs && node tests/ui/reel-meters.cjs && node tests/ui/panel-height.cjs && node tests/ui/ai-activity.cjs",

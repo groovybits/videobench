@@ -27,6 +27,7 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
     private let packets = AudioBridge()
     #endif
     private let notes = NoteBridge()
+    private let recorder = RecordBridge()
     private var reportDownload: WKDownload?
     private var pendingExport: PlayerExport?
     var reportURL: URL? { pendingExport?.url }
@@ -56,8 +57,11 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             configuration.preferences.isElementFullscreenEnabled = true
             configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
             configuration.userContentController.addScriptMessageHandler(notes, contentWorld: .page, name: "videoBenchNotes")
+            configuration.userContentController.addScriptMessageHandler(recorder, contentWorld: .page, name: "videoBenchRecord")
             let player = WKWebView(frame: .zero, configuration: configuration)
             self.player = player
+            recorder.server = server
+            recorder.player = player
             notes.server = server
             notes.player = player
             #if targetEnvironment(macCatalyst)
@@ -91,6 +95,10 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
         reportDownload?.delegate = nil
         reportDownload?.cancel(nil)
         clearReport()
+        recorder.player = nil
+        recorder.server = nil
+        recorder.transfer.cancel()
+        player?.configuration.userContentController.removeScriptMessageHandler(forName: "videoBenchRecord", contentWorld: .page)
         notes.cancel()
         #if targetEnvironment(macCatalyst)
         packets.player = nil
@@ -126,6 +134,10 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         if webView === player { recover("The session ended. Reopen the clips after restarting.") }
+    }
+
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        if webView === player { recorder.transfer.cancel() }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -259,6 +271,38 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
         dialog.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in completionHandler(false) })
         dialog.addAction(UIAlertAction(title: "Continue", style: .default) { _ in completionHandler(true) })
         present(dialog, animated: true)
+    }
+}
+
+// Restrict file handoff to the same local main frame as the bundled player.
+@MainActor
+private final class RecordBridge: NSObject, WKScriptMessageHandlerWithReply {
+    weak var player: WKWebView?
+    weak var server: StaticServer?
+    let transfer = RecordTransfer()
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler reply: @escaping (Any?, String?) -> Void) {
+        guard let player, let server, player === message.webView, message.frameInfo.isMainFrame,
+              let origin = message.frameInfo.request.url, let current = player.url,
+              server.localPath(origin) == "lab/videobench/index.html",
+              server.localPath(current) == "lab/videobench/index.html",
+              let request = message.body as? [String: Any] else { reply(nil, "Recording unavailable."); return }
+        Task { @MainActor [weak self, weak player] in
+            guard let self, let player, self.player === player, player.url == current else {
+                reply(nil, "The player closed."); return
+            }
+            do {
+                let result = try await self.transfer.receive(request)
+                guard self.player === player, player.url == current else { reply(nil, "The player closed."); return }
+                reply(result, nil)
+            } catch let error as AppleMovie.Failure {
+                reply(nil, error.message)
+            } catch {
+                // Framework errors can contain file paths and implementation details.
+                reply(nil, "Cannot finish this recording. Check local storage or try the browser encoder.")
+            }
+        }
     }
 }
 

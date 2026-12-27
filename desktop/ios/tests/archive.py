@@ -31,6 +31,11 @@ def project(scheme_name=SCHEME):
     require(target["productType"] == "com.apple.product-type.application" and target["name"] == scheme_name,
             "Shared scheme selects the wrong product")
     phases = [objects[ref] for ref in target["buildPhases"]]
+    sources = [objects[objects[ref]["fileRef"]]["path"] for phase in phases
+               if phase["isa"] == "PBXSourcesBuildPhase" for ref in phase["files"]]
+    require(all(sources.count(name + ".swift") == 1 for name in
+                ("PerceptionStudio", "AppleInput", "AppleMovie", "CameraTimeline", "RecordTransfer")),
+            "Both targets must contain the local recording bridge exactly once")
     resources = {objects[objects[ref]["fileRef"]]["path"] for phase in phases
                  if phase["isa"] == "PBXResourcesBuildPhase" for ref in phase["files"]}
     require({"Artwork.xcassets", "PrivacyInfo.xcprivacy"} <= resources, "Missing iOS resources")

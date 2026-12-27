@@ -6,7 +6,7 @@
 
 ## Choose the right app
 
-The [public web player](https://ensomnia.net/lab/videobench/) is **1.8.1**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. The standalone 1.8.0 Mac app is undergoing stability checks. Existing internal testers can install **1.8.0 (60)** via TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-180-60).
+The [public web player](https://ensomnia.net/lab/videobench/) shows its current build beside VideoBench. If you only see file averages, check the [track requirements](ANALYZERS.md#compare-bitrates). The new file charts require 1.8.2 or later. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. The standalone 1.8.0 Mac app is undergoing stability checks. Existing internal testers can install **1.8.0 (60)** via TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-180-60).
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.

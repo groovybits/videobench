@@ -13,10 +13,14 @@ xcrun --sdk macosx swiftc -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/ca
 xcrun --sdk macosx swiftc -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     PlayerExport.swift tests/PlayerExportTests.swift -o "$tmp/export-tests"
 "$tmp/export-tests"
+xcrun --sdk macosx swiftc -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
+    CameraTimeline.swift AppleMovie.swift AppleInput.swift RecordTransfer.swift tests/RecordTransferTests.swift \
+    -o "$tmp/record-tests"
+"$tmp/record-tests"
 /usr/bin/python3 -IB stage.py "$tmp/PerceptionStudio.app"
 /usr/bin/python3 -IB ../macos/scripts/stage-assets.py --check "$tmp/PerceptionStudio.app"
 set -- -parse-as-library -typecheck -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
-    PerceptionStudio.swift PhoneLibrary.swift PlayerExport.swift ../macos/Sources/StaticServer.swift ../macos/Sources/NativeNoteModel.swift
+    PerceptionStudio.swift CameraTimeline.swift AppleMovie.swift AppleInput.swift RecordTransfer.swift PhoneLibrary.swift PlayerExport.swift ../macos/Sources/StaticServer.swift ../macos/Sources/NativeNoteModel.swift
 if sdk=$(xcrun --sdk iphoneos --show-sdk-path 2>/dev/null); then
     xcrun --sdk iphoneos swiftc -sdk "$sdk" -target arm64-apple-ios18.0 "$@"
     echo "PASS iOS type check"

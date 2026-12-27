@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 1.8.2 · Follow stream bitrates and audio levels
+
+- **Open Streams** with one or two supported MP4 or MOV files. Follow how much data each track uses over time. Compare the payload with the file average, including container overhead.
+- **Listen and measure.** See individual waveforms, sample peaks and RMS levels in dBFS for supported mono and stereo tracks. A dash means no reading. Silence reads −∞.
+- **Keep your place.** Select a time, switch to Audio or Picture and follow the same deck. Each deck has its own clock. Longer files show a moving 30-second window.
+- **Apple development builds.** The optional on-device encoder writes H.264 or HEVC to MP4 or MOV, including continuous 23.976, 29.97 and 59.94 fps clips. Physical phone validation remains open.
+
 ## VideoBench 1.8.1 · Record from a camera MOV
 
 - **Record a phone clip.** Load a QuickTime MOV on A, choose **Record → Balanced** or **Smaller file** and save a copy to B. The web player now handles more portrait recordings, reordered frame times and compatible AAC audio. Check the recording status for any conversion before saving your copy.

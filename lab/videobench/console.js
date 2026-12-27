@@ -1,7 +1,7 @@
 // Instrument bay. No clip names, URLs or measurements leave the page.
 import {mountCadence,readout} from './cadence.js?v=studio079';
 export {readout};
-import {analyzeAudio,createMeter,measurePackets} from './audio-meter.js?v=studio074';
+import {analyzeAudio,createMeter,measurePackets,trackLevels} from './audio-meter.js?v=studio182';
 import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio181';
 
 const get = id => document.getElementById(id);
@@ -454,7 +454,7 @@ function streamRates(host, result, files, signal, report, av1Deliveries) {
 
 // Keep all charts mounted. A concealed trace still follows the cursor and
 // remains available in the expanded graph viewer and exports.
-function sections(host, name, labels, choices) {
+function sections(host, name, labels, choices, onSelect) {
     const row=add(host,'div','analysis-sections');
     host.prepend(row);
     row.setAttribute('role','group');
@@ -472,6 +472,7 @@ function sections(host, name, labels, choices) {
         current=label;
         choices.set(name,label);
         refresh();
+        onSelect?.(label);
     }
     function refresh() {
         buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(labels[i]===current)));
@@ -491,10 +492,343 @@ function sections(host, name, labels, choices) {
     return {row,refresh,select};
 }
 
-function streams(host,result,clocks,choices) {
+// A sample contributes its payload once, in its presentation-start bucket.
+// Use only covered time for a track, even across short first and last bins.
+export function rollingRates({startUs,endUs,stepUs,bytes}) {
+    const values=new Float64Array(bytes.length);
+    const windowBins=1000000/stepUs;
+    let sum=0;
+    for(let i=0;i<bytes.length;i++) {
+        sum+=bytes[i]-(i>=windowBins?bytes[i-windowBins]:0);
+        const start=Math.max(startUs,(i+1-windowBins)*stepUs), end=Math.min(endUs,(i+1)*stepUs);
+        values[i]=end>startUs && i*stepUs<endUs && end>start?sum*8e6/(end-start):NaN;
+    }
+    return values;
+}
+
+// Keep the tape clock separate from the playhead until source playback or
+// an indexed preview gives us an actual relationship between the two.
+function mountStreamMonitor(deckFormat,seek) {
+    const host=document.createElement('section');
+    host.id='stream-monitor';
+    host.setAttribute('aria-label','Stream histories');
+    const bays=['streams','audio','picture'].map(id=>get('bay-'+id));
+    const states=new Map();
+    const stamp=us=>(us/1e6).toFixed(2)+' s';
+    const rate=n=>!Number.isFinite(n)?'—':n>=1e6?(n/1e6).toFixed(2)+' Mb/s':(n/1000).toFixed(1)+' kb/s';
+    const kinds={audio:'Audio',video:'Video',text:'Text',other:'Data'};
+    const codecs={avc1:'H.264',avc3:'H.264',hvc1:'HEVC',hev1:'HEVC',av01:'AV1',
+        alac:'ALAC',mp4a:'MP4A',sowt:'PCM',twos:'PCM',lpcm:'PCM'};
+    let mode;
+    const cards=sides.map(side=>{
+        const card=add(host,'article','sm-card');
+        card.dataset.deck=side;
+        card.hidden=true;
+        return card;
+    });
+    const note=add(host,'p','sm-note');
+    const auto=get('auto-audio');
+    function prepare(t) {
+        const values=rollingRates(t.history);
+        return {...t,values,max:values.reduce((m,v)=>Number.isFinite(v)?Math.max(m,v):m,1)};
+    }
+    function allTracks(tracks,span) {
+        if (tracks.length<2 || !tracks.every(t=>t.history)) return;
+        const stepUs=tracks[0].history.stepUs;
+        const bytes=new Float64Array(Math.ceil(span/stepUs));
+        for (const {history} of tracks) history.bytes.forEach((n,i)=>{bytes[i]+=n;});
+        return prepare({kind:'total',track:'all',history:{startUs:0,endUs:span,stepUs,bytes}});
+    }
+    function trackLabel(t) {
+        return t.kind==='total'?'All tracks · Payload':(kinds[t.kind] || 'Track')+' '+t.track+' · '+(codecs[t.codec]||t.codec);
+    }
+    function info(s) {
+        const deck=s.deck;
+        const rows=new Map(deck.rows);
+        const description=[rows.get('Format'),rows.get('Display size'),deck.meters[1][1]].filter(Boolean);
+        s.facts.textContent=description.join(' · ');
+        s.overall.textContent=rows.get('File average')?'Avg '+rows.get('File average'):
+            rows.get('Multiplex')?'Mux '+rows.get('Multiplex'):rows.get('Size');
+        s.overall.title=rows.get('File average')?'File average including overhead':rows.get('Multiplex')?'Multiplex rate':'File size';
+    }
+    function plot(row,kind,label) {
+        const box=add(row,'div','sm-plot '+kind);
+        const canvas=add(box,'canvas');
+        canvas.width=960; canvas.height=72;
+        canvas.setAttribute('role','img');
+        canvas.setAttribute('aria-label',label);
+        return canvas.getContext('2d');
+    }
+    function draw(ctx,lo,hi,step,values,peak,minima) {
+        const {width,height}=ctx.canvas;
+        ctx.clearRect(0,0,width,height);
+        const x=width*step/(hi-lo);
+        const color=ctx.canvas.closest('.sm-card').dataset.deck==='a'?'#7ae2cb':'#ffb47d';
+        if (minima) ctx.fillStyle='#d3e6ef';
+        else {
+            const gradient=ctx.createLinearGradient(0,0,0,height);
+            gradient.addColorStop(0,color+'d0');
+            gradient.addColorStop(1,color+'36');
+            ctx.fillStyle=gradient;
+        }
+        const first=Math.max(0,Math.floor(lo/step)), end=Math.min(Math.ceil(hi/step),values.length);
+        for(let i=first;i<end;i++) {
+            const n=values[i];
+            if (!Number.isFinite(n)) continue;
+            const from=Math.round((i-lo/step)*x);
+            const to=Math.round((i+1-lo/step)*x);
+            if (minima) {
+                ctx.fillRect(from,36-34*n,Math.max(1,to-from),Math.max(1.5,34*(n-minima[i])));
+            } else {
+                const h=Math.max(2,64*n/peak);
+                ctx.fillRect(from,70-h,Math.max(1,to-from),h);
+                const fill=ctx.fillStyle;
+                ctx.fillStyle=color;
+                ctx.fillRect(from,70-h,Math.max(1,to-from),3);
+                ctx.fillStyle=fill;
+            }
+        }
+    }
+    function refresh(s,force=false) {
+        if (!s.slider || s.card.hidden || !s.card.isConnected || (!force && host.closest('[hidden]'))) return;
+        const t=Math.min(s.span,Math.max(0,s.time));
+        if (!force && t===s.drawn) return;
+        s.drawn=t;
+        // Page long files in overlapping 30-second views. A paused cursor
+        // can always inspect a specific bucket using the keyboard.
+        const width=Math.min(30e6,s.span);
+        const lo=Number.isFinite(s.lo) && t>=s.lo && t<s.lo+width ? s.lo :
+            Math.max(0,Math.min(Math.floor(t/15e6)*15e6,s.span-width));
+        const hi=lo+width;
+        const repaint=force || lo!==s.lo;
+        s.lo=lo;
+        if (repaint) {
+            s.begin.textContent=stamp(0);
+            s.end.textContent=stamp(s.span);
+            s.window.textContent=stamp(lo)+' – '+stamp(hi)+' · 30 s view';
+        }
+        s.slider.value=t;
+        s.slider.setAttribute('aria-valuetext',stamp(t));
+        s.clock.textContent=stamp(t);
+        s.card.style.setProperty('--sm-position',(t-lo)*100/width+'%');
+        for(const row of s.rows) {
+            const {history:h}=row;
+            const index=Math.floor(Math.max(h.startUs,Math.min(t-1,h.endUs-1))/h.stepUs);
+            const active=t>=h.startUs && (t<h.endUs || t===s.span && t===h.endUs);
+            row.now.textContent=active?rate(row.values[index]):'—';
+            if (repaint) draw(row.graph,lo,hi,h.stepUs,row.values,row.max);
+            for (const {ch,levels,peak,rms,wave,envelope} of row.audio) {
+                const j=Math.floor(Math.max(levels.startUs,Math.min(t-1,levels.endUs-1))/levels.stepUs);
+                const inRange=t>=levels.startUs && (t<levels.endUs || t===s.span && t===levels.endUs);
+                if (repaint) {
+                    const origin=envelope.stepUs*envelope.offset;
+                    draw(wave,lo-origin,hi-origin,envelope.stepUs,envelope.max,1,envelope.min);
+                }
+                for(const [meter,value] of [[peak,ch.peak[j]],[rms,ch.rms[j]]]) {
+                    meter.textContent=inRange && value!=null?db(value):'—';
+                    meter.style.setProperty('--sm-level',(inRange && Number.isFinite(value)?Math.min(100,Math.max(0,100+value*100/60)):0)+'%');
+                }
+            }
+        }
+    }
+    function setTime(i,us) {
+        const s=states.get(sides[i]);
+        if (!s || !Number.isFinite(us)) return;
+        s.time=us;
+        refresh(s);
+    }
+    function render(s) {
+        const {deck,card,side,index}=s;
+        const list=s.tracks.filter(t=>!mode || mode==='all' || t.kind===mode);
+        if (mode==='all' && s.total) list.unshift(s.total);
+        card.hidden=!!mode && mode!=='all' && !list.length && !s.pending;
+        if (card.hidden) return;
+        card.onclick=null;
+        card.replaceChildren();
+        const title=key(card,'',()=>deck.button.click());
+        title.classList.add('sm-title');
+        add(title,'b','',letter(index));
+        s.facts=add(title,'span');
+        s.overall=add(title,'strong');
+        add(title,'span','','↗');
+        info(s);
+        title.setAttribute('aria-label','Open deck '+letter(index)+' stream info');
+        if (deck.ts) {
+            const link=key(card,'Open MPEG-TS · Bitrates',()=>{
+                get('tab-ts').click();
+                const select=get('ts-side-'+side);
+                if (select && !select.disabled && !select.closest('[hidden]')) select.click();
+                get('ts-tab-rates').click();
+            });
+            link.classList.add('sm-transport');
+            return;
+        }
+        if (deck.button.classList.contains('av1-preview')) add(card,'p','sm-note','H.264 playback preview · Open stream info for the AV1 original.');
+        if (!list.length) {
+            add(card,'p','sm-note',s.pending?'Reading stream headers…':'No timed tracks. Open stream info for available file details.');
+            return;
+        }
+        s.rows=[];s.slider=null;
+        const timed=list.filter(t=>t.history);
+        if (timed.length) {
+            const scrub=add(card,'div','sm-scrub');
+            s.begin=add(scrub,'span');
+            s.slider=add(scrub,'input');
+            s.slider.type='range';
+            s.slider.min=0;
+            s.slider.max=s.span;
+            s.slider.step='1000';
+            s.slider.setAttribute('aria-label','Deck '+letter(index)+' stream time');
+            s.end=add(scrub,'span');
+            s.clock=add(scrub,'span','sm-clock');
+            s.window=add(card,'small','sm-window');
+            s.window.hidden=s.span<=30e6;
+            const jump=us=>{
+                setTime(index,us);
+                seek(index,us);
+            };
+            s.slider.addEventListener('input',()=>jump(Number(s.slider.value)));
+            card.onclick=e=>{
+                if (e.target.tagName!=='CANVAS') return;
+                const rect=e.target.getBoundingClientRect();
+                if (!rect.width) return;
+                jump(Math.round(s.lo+Math.min(30e6,s.span)*(e.clientX-rect.left)/rect.width));
+            };
+        }
+        for (const t of list) {
+            const row=add(card,'div','sm-track');
+            row.dataset.track=t.track;
+            row.dataset.kind=t.kind;
+            const head=add(row,'div','sm-name');
+            const name=trackLabel(t);
+            add(head,'b','',name);
+            if (Number.isFinite(t.bps)) add(head,'small','','Avg '+rate(t.bps));
+            if (!t.history) {
+                if (!Number.isFinite(t.bps)) add(head,'small','',t.taggedBps?'Tagged '+rate(t.taggedBps):'Rate unavailable');
+                continue;
+            }
+            const now=add(head,'span','sm-now');
+            const graph=plot(row,'sm-rate',name+' bitrate over time');
+            const audio=[], levels=t.kind==='audio' && s.levels?.find(l=>l.track===t.track);
+            if (levels) for (const [n,ch] of levels.channels.entries()) {
+                const label=levels.channels.length===1?'Mono':levels.channels.length===2?(n?'R':'L'):'Ch '+(n+1);
+                const strip=add(row,'div','sm-channel');
+                const wave=plot(strip,'sm-wave',name+' '+label+' waveform');
+                const meters=add(strip,'div','sm-meters');
+                add(meters,'small','',label);
+                const meter=title=>{
+                    const group=add(meters,'div');
+                    add(group,'small','',title);
+                    return add(group,'span');
+                };
+                audio.push({ch,levels,wave,envelope:levels.envelopes[n],peak:meter('PK'),rms:meter('RMS')});
+            }
+            s.rows.push({history:t.history,values:t.values,max:t.max,graph,now,audio});
+        }
+        if (list.some(t=>t.kind==='audio' && t.history)) {
+            if (s.measuring) add(card,'p','sm-note','Measuring audio tracks…');
+            else if (!s.levels) key(card,'Measure audio tracks',()=>measure(s));
+            else if (list.some(t=>t.kind==='audio' && t.history && !s.levels.some(l=>l.track===t.track)))
+                add(card,'p','sm-note','Some audio tracks can’t be measured separately here. Their bitrates are still shown.');
+        }
+        refresh(s,true);
+    }
+    async function measure(s) {
+        if (s.levels || s.measuring || s.deck.cancel.signal.aborted) return;
+        s.measuring=true;
+        render(s);
+        const controller=s.sound=new AbortController();
+        try {
+            const levels=await trackLevels(s.deck.source,controller.signal,trackBitrates);
+            if (!controller.signal.aborted) s.levels=levels;
+        } catch {
+            if (!controller.signal.aborted) s.levels=[];
+        } finally {
+            if (s.sound===controller && !s.deck.cancel.signal.aborted) {
+                s.measuring=false;
+                render(s);
+            }
+        }
+    }
+    function activate(s) {
+        if (!s.loaded && !s.deck.ts && !s.deck.pending) {
+            s.loaded=true;
+            const signal=s.deck.cancel.signal;
+            trackBitrates(s.deck.source,signal,false,true).catch(()=>[]).then(tracks=>{
+                if (signal.aborted) return;
+                s.tracks=tracks.length?tracks:s.deck.header?.tracks||[];
+                s.pending=false;
+                s.tracks=s.tracks.map(t=>t.history?prepare(t):t);
+                s.span=s.tracks.reduce((end,t)=>Math.max(end,t.history?.endUs||0),0);
+                s.total=allTracks(s.tracks,s.span);
+                activate(s);
+            });
+        }
+        if (auto.checked && mode && mode!=='video' && !host.closest('[hidden]') && !s.levels && !s.measuring &&
+            s.tracks.some(t=>t.kind==='audio' && t.history)) measure(s);
+        else render(s);
+    }
+    function series() {
+        const lines=[];
+        for(const s of states.values()) {
+            for(const t of (s.total?[s.total,...s.tracks]:s.tracks)) {
+                if (!t.history || t.values.length>16384) continue;
+                const {startUs,endUs,stepUs}=t.history;
+                const points=[];
+                t.values.forEach((value,i)=>{
+                    if (!Number.isFinite(value)) return;
+                    const lo=Math.max(startUs,i*stepUs),hi=Math.min(endUs,(i+1)*stepUs);
+                    points.push({timeUs:Math.round((lo+hi)/2),value:value/1000});
+                });
+                if (points.length) lines.push({name:'Bitrate · '+trackLabel(t),side:s.index,unit:'kb/s',points});
+            }
+        }
+        return lines;
+    }
+    function attach() {
+        const index=bays.findIndex(b=>!b.hidden);
+        mode=['all','audio','video'][index];
+        if (index<0) return;
+        const slot=index===0 && get('streams-panel').querySelector('.sm-slot');
+        if (slot) slot.append(host);
+        else bays[index].prepend(host);
+        for (const s of states.values()) activate(s);
+    }
+    for (const bay of bays) bay.addEventListener('benchactive',attach);
+    auto.addEventListener('change',()=>{
+        for(const s of states.values()) if (!auto.checked) s.sound?.abort();
+        else if (mode) activate(s);
+    });
+    deckFormat.watch((side,deck)=>{
+        const previous=states.get(side), index=sides.indexOf(side);
+        if (previous && previous.deck===deck && previous.wasPending===deck.pending) {
+            if (previous.facts && !previous.card.hidden) info(previous);
+            return;
+        }
+        if (previous && previous.deck!==deck) {
+            states.delete(side);
+            cards[index].replaceChildren();
+            cards[index].onclick=null;
+            cards[index].hidden=true;
+        }
+        if (deck) {
+            const s=states.get(side) || {deck,card:cards[index],side,index,time:0,tracks:[],pending:!deck.ts};
+            s.wasPending=deck.pending;
+            if (!states.has(side)) deck.cancel.signal.addEventListener('abort',()=>s.sound?.abort(),{once:true});
+            states.set(side,s);
+            if (bays.some(b=>!b.hidden)) activate(s);
+        }
+    });
+    note.textContent='File averages include overhead. Charts show up to 1 s of payload per reading, updated every 250 ms. Each has its own scale. Peak and RMS cover 100 ms. A dash means no reading.';
+    attach();
+    return {attach,setTime,series};
+}
+
+function streams(host,result,clocks,choices,monitor) {
     const rates=host.querySelector('.rate-monitor');
     const hasInputs=result.metadata?.some(Boolean);
     const labels=hasInputs?['Inputs','Capture','Intervals']:['Intervals','Capture'];
+    if (hasInputs) add(host,'div','sm-slot').dataset.analysisView='Inputs';
     const grid=add(host,'div','console-grid');
     if (rates) {
         grid.dataset.analysisView=labels.join(' ');
@@ -541,7 +875,9 @@ function streams(host,result,clocks,choices) {
         })),[0,peak*1.05],[sec(at(0)),'Max '+peak.toFixed(1)+' ms',sec(at(1))],at,clocks[i],'Sample intervals').dataset.analysisView='Intervals';
     }
     add(host,'p','caveat','Browser totals can include repeat displays. Callback gaps count missing presentation numbers. A final picture can go missing without a counter gap. Verify suspected losses with a native decode.').dataset.analysisView='Capture';
-    return sections(host,'Stream measurements',labels,choices);
+    return sections(host,'Stream measurements',labels,choices,label=>{
+        if (label==='Inputs') monitor.attach();
+    });
 }
 
 function soundCard(host, track, index, saveRows, source) {
@@ -614,13 +950,14 @@ function handoffCard(panel,result,points,sound,seek) {
     confirm.addEventListener('change',refresh);
 }
 
-export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,inspectGap,reviewRate,audioChanged,ratesChanged,transportProgram}) {
+export function mountConsole({files,av1Deliveries,deckFormat,seekStream,seek,seekTime,stop,saveRows,inspectGap,reviewRate,audioChanged,ratesChanged,transportProgram}) {
     const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap,reviewRate});
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
     // Ratings has its own eligibility check. The test card and solo clips
     // still need its empty-state guidance after the other instruments load.
     const idle=document.querySelectorAll('.bay:not(#bay-ratings) .idle');
+    const monitor=mountStreamMonitor(deckFormat,seekStream);
     const driftByTracks = new WeakMap();
     const choices=new Map();
     function notes(panel,label,id=label) {
@@ -671,6 +1008,7 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
         for (const el of idle) el.hidden=false;
         for (const el of [sources,sound,sync]) emptyPanel(el);
         cadence.clear();
+        monitor.attach();
     }
     function showSync() {
         emptyPanel(sync); timing=null;
@@ -764,7 +1102,8 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
         rateReader?.abort();
         rateReader=new AbortController();
         streamRates(sources,result,files,rateReader.signal,ratesChanged,av1Deliveries);
-        streamViews=streams(sources,result,clocks,choices);
+        streamViews=streams(sources,result,clocks,choices,monitor);
+        monitor.attach();
         const audioViews=sections(sound,'Audio measurements',['Waveform','RMS','Levels'],choices);
         audioViews.row.hidden=true;
         function showTrack(host,i) {
@@ -902,15 +1241,19 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
         for (const chart of bay.querySelectorAll('.trace canvas')) traces.get(chart)?.move();
     }
     for (const bay of traceBays) bay.addEventListener('benchactive',()=>moveTraces(bay));
-    return {show,clear,audioEvidence,traces(){
+    function followTracks() {
+        for (const clock of clocks) monitor.setTime(clock.side,clock.sequence[clock.index]?.timeUs);
+    }
+    return {show,clear,audioEvidence,sourceTime:monitor.setTime,traces(){
         const series=[];
         for (const panel of [sources,sound,sync]) for (const chart of panel.querySelectorAll('.trace canvas')) {
             const data=traces.get(chart)?.series();
             if (data?.points.length) series.push(data);
         }
-        return series;
+        return series.concat(monitor.series());
     },timingFinding:()=>timing,gap(side,n,all=false,indices){
         gapSample=[side,n,indices];
+        followTracks();
         if (all || !cadenceBay.hidden) cadence.gap(side,n);
         for (const bay of traceBays) if (all || !bay.hidden) moveTraces(bay);
     },prepareAudio,cancelAudio(){task?.abort();releaseAudio();},async measureAll(current,progress) {
@@ -945,6 +1288,7 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
         document.querySelector('.bay:not([hidden])')?.dispatchEvent(new Event('benchactive'));
     },update(i,all=false){
         position=i;gapSample=null;
+        followTracks();
         if (all || !cadenceBay.hidden) cadence.update(i);
         for (const bay of traceBays) if (all || !bay.hidden) moveTraces(bay);
     }};
@@ -1619,7 +1963,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         if(!series.length)return;
         const tab=document.querySelector('.selector [aria-selected=true]')?.id;
         const preferred={'tab-vmaf':'VMAF','tab-sync':'Relative A/V drift','tab-audio':'Audio',
-            'tab-streams':'Sample intervals','tab-picture':'Picture activity','tab-cadence':'Video offset'}[tab]||'Hash distance';
+            'tab-streams':series.some(s=>s.name.startsWith('Bitrate ·'))?'Bitrate ·':'Sample intervals','tab-picture':'Picture activity','tab-cadence':'Video offset'}[tab]||'Hash distance';
         metric.replaceChildren();
         for(const line of series) {
             metric.add(new Option(label(line),label(line)));
@@ -1832,7 +2176,7 @@ function halfRateAAC(entry,codec,hz,scale) {
 // Inspect only local box headers and a bounded movie index. A track's full
 // encoded sample payload includes priming, even when an edit hides it on play.
 // Decline the whole measurement if any track cannot be accounted for.
-export async function trackBitrates(file,signal,details=false) {
+export async function trackBitrates(file,signal,details=false,history=false,onAudio) {
     function check(ok) { if (!ok) throw new RangeError('Unsupported movie index'); }
     async function read(start,length) {
         signal?.throwIfAborted();
@@ -1869,30 +2213,37 @@ export async function trackBitrates(file,signal,details=false) {
         check(!v.getUint32(0) && n && n<=limit && v.byteLength===8+n*stride);
         return n;
     }
+    // Exactly one normal-speed edit, optionally preceded by an empty edit.
+    // Start and duration use movie ticks. Media uses the track's own ticks.
+    function editClock(trak,strict=true) {
+        if (!trak.some(b=>b.type==='edts')) return;
+        const list=one(boxes(one(trak,'edts')),'elst');
+        const v=list.getUint8(0), n=list.getUint32(4), stride=v?20:12;
+        if (strict && (list.getUint32(0)&0xffffff)) return null;
+        if (v>1 || ![1,2].includes(n) || list.byteLength!==8+n*stride) return null;
+        let start=0;
+        for (let i=0;i<n;i++) {
+            const p=8+i*stride, duration=v?wide(list,p):list.getUint32(p);
+            const media=v?Number(list.getBigInt64(p+8)):list.getInt32(p+4);
+            if (!duration || list.getUint32(p+stride-4)!==65536) return null;
+            if (i===n-1) return media<0?null:{start,duration,media};
+            if (media!==-1) return null;
+            start=duration;
+        }
+    }
     // Export checks use the movie timeline. A track's raw media duration
-    // includes priming and can hide a leading gap. Only follow one normal
-    // speed edit, optionally preceded by one empty edit. Keep the underlying
-    // bitrate available even when the presentation clock is more complex.
+    // includes priming and can hide a leading gap.
     function presentation(trak,table,movieHz,hz,ticks,kind,times,count) {
         if (table.some(b=>b.type==='ctts')) return;
+        const edit=editClock(trak,false);
+        if (edit===null) return;
         let start=0, span=ticks/hz;
-        if (trak.some(b=>b.type==='edts')) {
-            const list=one(boxes(one(trak,'edts')),'elst');
-            const v=list.getUint8(0), n=list.getUint32(4), stride=v?20:12;
-            if (v>1 || ![1,2].includes(n) || list.byteLength!==8+n*stride) return;
-            for (let i=0;i<n;i++) {
-                const p=8+i*stride, duration=v?wide(list,p):list.getUint32(p);
-                const media=v?Number(list.getBigInt64(p+8)):list.getInt32(p+4);
-                if (!duration || list.getUint32(p+stride-4)!==65536) return;
-                if (i<n-1) {
-                    if (media!==-1) return;
-                    start=duration/movieHz;
-                } else {
-                    if (media<0 || media>=ticks || duration-1>(ticks-media)/hz*movieHz) return;
-                    if (kind==='text' && (media || Math.abs(duration-ticks/hz*movieHz)>1)) return;
-                    span=duration/movieHz;
-                }
-            }
+        if (edit) {
+            const {media,duration}=edit;
+            if (media>=ticks || duration-1>(ticks-media)/hz*movieHz) return;
+            if (kind==='text' && (media || Math.abs(duration-ticks/hz*movieHz)>1)) return;
+            start=edit.start/movieHz;
+            span=duration/movieHz;
         }
         const us=t=>Math.round(t*1e6);
         if (!Number.isSafeInteger(us(start+span))) return;
@@ -1912,11 +2263,90 @@ export async function trackBitrates(file,signal,details=false) {
         }
         return clock;
     }
+    // Walk the intersections of decoding and composition runs. Even hours
+    // of fixed-size PCM need no per-sample timestamp or byte arrays.
+    function* spans(times,ctts,count) {
+        let dts=0,first=0,left=ctts?0:count,offset=0,at=8;
+        for (let i=8;i<times.byteLength;i+=8) {
+            const delta=times.getUint32(i+4);
+            for (let remaining=times.getUint32(i);remaining;) {
+                if (!left) {
+                    left=ctts.getUint32(at);
+                    check(left && left<=count-first);
+                    offset=ctts.getUint8(0)?ctts.getInt32(at+4):ctts.getUint32(at+4);
+                    at+=8;
+                }
+                const n=Math.min(remaining,left);
+                yield {first,n,delta,pts:dts+offset};
+                remaining-=n;
+                left-=n;
+                first+=n;
+                dts+=n*delta;
+            }
+        }
+        check(!left && (!ctts || at===ctts.byteLength));
+    }
+    // The existing sample and index limits bound variable-size work.
+    // Bound the entire file's retained history, including leading gaps.
+    let binBudget=262144,workBudget=1000000;
+    function payloadHistory(trak,table,movieHz,hz,ticks,times,sizes,fixed,count) {
+        const edit=editClock(trak);
+        check(edit!==null && !table.some(b=>b.type==='cslg'));
+        let ctts,lo=0,hi=ticks;
+        if (table.some(b=>b.type==='ctts')) {
+            ctts=one(table,'ctts');
+            const runs=ctts.getUint32(4);
+            check([0,0x1000000].includes(ctts.getUint32(0)) && runs && runs<=Math.min(count,500000) &&
+                ctts.byteLength===8+8*runs);
+            lo=Infinity;
+            hi=-Infinity;
+            for (const {pts,n,delta} of spans(times,ctts,count)) {
+                lo=Math.min(lo,pts);
+                hi=Math.max(hi,pts+n*delta);
+            }
+            // A shifted composition origin is normal for reordered video.
+            // Withhold the chart if its total span cannot be verified.
+            check(Number.isSafeInteger(hi) && hi-lo===ticks);
+        }
+        const base=edit?movieHz:hz;
+        const {start,media,duration}=edit??{start:lo,media:lo,duration:ticks};
+        check(start>=0 && Number.isSafeInteger(media) && media>=lo && media<hi &&
+            duration-1<=(hi-media)/hz*base);
+        const startUs=Math.round(start*1e6/base),endUs=Math.round((start+duration)*1e6/base);
+        const stepUs=250000,length=Math.ceil(endUs/stepUs);
+        check(endUs>startUs && length<=binBudget);
+        binBudget-=length;
+        const bytes=Array(length).fill(0);
+        // Keep fractional movie edits exact at quarter-second boundaries.
+        // floor((4*t + phase)/hz) needs only the integer part of phase.
+        const phase=Number(BigInt(start)*BigInt(4*hz)/BigInt(base));
+        const limit=Number((BigInt(duration)*BigInt(hz)+BigInt(base-1))/BigInt(base));
+        let measured=false;
+        for (const {first,n,delta,pts} of spans(times,ctts,count)) {
+            const t=pts-media;
+            // Clip by sample start. Priming remains in the full-track average.
+            if (t>=limit || t+(n-1)*delta<0) continue;
+            let j=t<0?Math.ceil(-t/delta):0;
+            const stop=delta?Math.min(n,Math.ceil((limit-t)/delta)):n;
+            while (j<stop) {
+                check(--workBudget>=0);
+                const clock=4*(t+j*delta)+phase,bin=Math.floor(clock/hz);
+                check(bin>=0 && bin<length);
+                const take=delta?Math.min(stop-j,Math.ceil(((bin+1)*hz-clock)/(4*delta))):stop-j;
+                if (fixed) bytes[bin]+=fixed*take;
+                else for (let k=first+j;k<first+j+take;k++) bytes[bin]+=sizes.getUint32(12+4*k);
+                measured=true;
+                j+=take;
+            }
+        }
+        check(measured);
+        return {startUs,endUs,stepUs,bytes};
+    }
     try {
         signal?.throwIfAborted();
         check(file instanceof Blob && Number.isSafeInteger(file.size));
         let index,container="MP4 / MOV";
-        const payloads=[],chunks=[],ids=new Set(),results=[];
+        const payloads=[],chunks=[],ids=new Set(),results=[],audio=[],histories=[];
         for (let i=0,n=0;i<file.size;n++) {
             check(n<96 && file.size-i>=8);
             const head=await read(i,8), size=head.getUint32(0), type=code(head,4);
@@ -2031,6 +2461,12 @@ export async function trackBitrates(file,signal,details=false) {
                         hz,ticks,kind,times,count);
                 } catch { /* Unreadable edit list. Leave timing unverified. */ }
             }
+            if (history) histories.push(()=>{
+                row.history=payloadHistory(trak,table,mvhd.getUint32(mvhd.getUint8(0)?20:12),
+                    hz,ticks,times,sizes,fixed,count);
+            });
+            if (onAudio && kind==='audio') audio.push({row,entry:formats[0].data,sizes,fixed,count,hz,ticks,
+                times,trak,table,mvhd,chunks:chunks.slice(-total),getEdit:()=>editClock(trak)});
             results.push(row);
         }
         let region=0,last=0;
@@ -2039,6 +2475,12 @@ export async function trackBitrates(file,signal,details=false) {
             check(start>=last && region<payloads.length && start>=payloads[region].start && end<=payloads[region].end);
             last=end;
         }
+        for (const measure of histories) {
+            signal?.throwIfAborted();
+            try { measure(); } catch { /* Keep the average without an unverified timeline. */ }
+        }
+        // Only expose audio sample tables once every chunk is accounted for.
+        for (const sampleTable of audio) onAudio(sampleTable);
         return results;
     } catch {
         signal?.throwIfAborted();
@@ -2553,6 +2995,7 @@ async function identifyDeckFile(file,signal) {
 export function mountTapeFormats(av1Deliveries,onHeader) {
     const dialog=get('format-view'), body=get('format-fields'), title=get('format-title');
     const states=new Map(), cache=new WeakMap();
+    let notify;
     let showing;
     const finite=n=>Number.isFinite(n)&&n>0;
     const rate=n=>finite(n)?n>=1e6?(n/1e6).toFixed(2)+' Mb/s':Math.round(n/1e3)+' kb/s':'';
@@ -2653,6 +3096,7 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
             button.children[i].hidden=!value;
         }
         if (showing===side && dialog.open) show(s);
+        notify?.(side,s);
     }
     async function probe(file,signal) {
         if (cache.has(file)) return cache.get(file);
@@ -2686,6 +3130,7 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
             s.cancel.abort();
             if (showing===side && dialog.open) dialog.close();
             states.delete(side);
+            notify?.(side,null);
             s=null;
         }
         const empty=!(source instanceof Blob);
@@ -2718,6 +3163,7 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         s.seq=seq;
         paint(s);
     };
+    update.watch=fn=>{notify=fn;};
     update.video=side=>{
         const header=states.get(side)?.header;
         return header?.displayOnly?undefined:header?.verifiedVideo??header?.video;

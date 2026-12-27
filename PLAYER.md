@@ -203,6 +203,8 @@ With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **An
 
 **Play** uses the original media on your device. After comparison, replay follows the accepted pairs and their timestamps. Slow displays catch up to the latest due pair. Use the arrows to check each one individually. The browser can miss frames or take fewer samples on long clips. Report opens first. The other six tabs show measurements from your loaded clips.
 
+Follow an individual track in **Streams**. Open a local MP4 or MOV, choose **Inputs** if shown and move the slider. Switch to **Audio** for channel levels or **Picture** for video rates. [Read the chart scales and measurement limits](ANALYZERS.md#compare-bitrates).
+
 ## Explore the instruments
 
 The bench opens with empty decks. On wide screens the decks, monitor and report sit side by side. The selected instrument expands to show its readings. Longer reports scroll with the page. On phones, both decks sit above the monitor. Tap **Edit decks** to restore the start times and analysis length during playback or after matching. The report and graphs follow the controls. Switching instruments preserves playback position. Click **Report** to export or print the alignment map. The report describes captured samples. For decoded frame counts, use the native commands with the matching release.

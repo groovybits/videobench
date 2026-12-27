@@ -14,6 +14,14 @@ Select a reading in the report and follow it across graphs. Zoom into a quiet se
 
 Start with **Test Signals → Quick test card**. Then choose a recording from Files or Photos. Open the readout under the tape for video and audio details. Use **REC → From → To** to make one H.264 copy. Try A to B and B to A. Verify the confirmation when replacing the source deck. Save a tape, quit and reopen it, compare again and check **Audio**, **Report** and **Save CSV**. Include the build number and steps in TestFlight feedback. Keep personal clips private.
 
+## Try the optional encoder in a development build
+
+This source change is separate from TestFlight 1.8.0 (60). The default remains **Browser · H.264 MP4**. If the local encoder is available, choose **Record → From → To → Encoder** and select an **On device** H.264 or HEVC output in MP4 or MOV. Choose a bitrate, check the audio choice, then record. If an eligible browser recording fails, **Try the on-device H.264 encoder** selects that option for the next attempt.
+
+Start with a short, progressive 8-bit BT.709 SDR H.264 or HEVC file up to HD, upright or rotated 90° clockwise. This path supports continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. Fractional rates require complete pictures at the exact 1001-based interval. When retaining audio on a continuous clip, the audio and video must end together. The input limits are 120 seconds, 3,600 pictures and 256 MiB. The copy can use up to 64 MiB. Keep one 48 kHz mono or stereo AAC track by re-encoding it, or choose video only. Extra tracks are unsupported. Use Browser for custom dimensions or two copies.
+
+With generated clips, try both deck directions. Check the orientation, picture times, channel order and exported size. Cancel once and verify that both tapes are unchanged. Checks on a Mac do not establish which profiles a physical phone will accept.
+
 ## Compare a recording
 
 1. In VideoBench, choose **Test Signals → Quick test card → Run reel**. Expect 23 pairs and one gap.
@@ -102,4 +110,4 @@ To try your own build on a device, sign in to **Xcode → Settings → Apple Acc
 
 ## Current boundary
 
-The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone uses the web media path without Mac file grants or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. The simulator checks cover CSV sharing through presentation of the share sheet. Physical-device persistence and delivery to a destination app still need separate checks.
+The shared [static server](../macos/Sources/StaticServer.swift) binds only to loopback and serves bundled resources under a new random path each launch. The [on-device Apple model bridge](../macos/Sources/NativeNoteModel.swift) is shared with the Mac. The phone defaults to the web media path. Development builds can also route local files to the optional Apple encoder. Neither path uses Mac file grants or Ollama discovery. Links to public documentation open separately on request. The WebKit profile and origin are stable across launches. The simulator checks cover CSV sharing through presentation of the share sheet. Physical-device persistence and delivery to a destination app still need separate checks.
