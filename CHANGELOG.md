@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 1.8.9 · Inspect a moment while playback continues
+
+- In **Streams**, **Audio** or **Picture**, choose **Hold cursor** on A or B. Inspect a bitrate spike or sound level with the chart or arrow keys while the video keeps playing. Switch panels to see the same instant. **Follow playback** returns to the playhead.
+- Choosing or dropping a local HLS playlist or media fragment on a deck leaves the current tapes, program selection and B variants in place. Open one standalone TS recording or a complete MP4 instead.
+
 ## VideoBench 1.8.8 · Choose the soundtrack and inspect receiver rates
 
 - Monitor a compatible AAC track in a local MPEG-TS program. Under **ENC → Audio to keep**, choose the track to save separately. Check the PID when two tracks have the same language.
