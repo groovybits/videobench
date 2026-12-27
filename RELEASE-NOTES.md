@@ -1,6 +1,6 @@
-# Ensomnia Labs Perception Studio 1.8.2
+# Ensomnia Labs Perception Studio 1.8.3
 
-VideoBench 1.8.2 · Follow stream bitrates and audio levels
+VideoBench 1.8.3 · Follow stream bitrates and audio levels
 
 - **Open Streams** with one or two supported MP4 or MOV files. Follow how much data each track uses over time. Compare the payload with the file average, including container overhead.
 - **Listen and measure.** See individual waveforms, sample peaks and RMS levels in dBFS for supported mono and stereo tracks. A dash means no reading. Silence reads −∞.
@@ -14,8 +14,8 @@ Independent channel readings depend on the decoder and file size. See [measureme
 
 ## Install or upgrade
 
-Download [VideoBench-1.8.2.zip](https://github.com/groovybits/videobench/releases/download/suite-v1.8.2/VideoBench-1.8.2.zip), `suite.json`, `compose.registry.yaml` and `SHA256SUMS` from this release. Keep the four files together and verify the three downloads with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` before unpacking.
+Download [VideoBench-1.8.3.zip](https://github.com/groovybits/videobench/releases/download/suite-v1.8.3/VideoBench-1.8.3.zip), `suite.json`, `compose.registry.yaml` and `SHA256SUMS` from this release. Keep the four files together and verify the three downloads with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` before unpacking.
 
-[Run from source](https://github.com/groovybits/videobench/blob/suite-v1.8.2/INSTALL.md#run-from-source) or use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v1.8.2/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:1.8.2`. The three companion projects keep their 1.1.0 versions and source revisions. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v1.8.2/suite.json) for the exact pins.
+[Run from source](https://github.com/groovybits/videobench/blob/suite-v1.8.3/INSTALL.md#run-from-source) or use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v1.8.3/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:1.8.3`. The three companion projects keep their 1.1.0 versions and source revisions. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v1.8.3/suite.json) for the exact pins.
 
 Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. The previous [1.8.1 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.1) remains available for rollback.
