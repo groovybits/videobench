@@ -1,5 +1,15 @@
 # Perception Studio changes
 
+## VideoBench 1.8.6 · One tape for sources and encodes
+
+- Choose **+ Source** to keep a local file. Finished camera takes and local encodes join the working tape automatically. Pick any earlier version on either deck to encode from it.
+- Open **TapeDeck → My tapes** to remove inactive copies or save up to 64 entries, subject to available storage. Reopen the set and its active report in the same browser profile. Save before leaving the page. Keep your original files.
+- A selected local MPEG-TS program keeps the full multiplex, including other services. Tapes saved with only the selected video keep that limitation.
+- After a complete direct download, **Record clip** asks before keeping the file locally. This does not record a live stream or playlist.
+- Developers can try a bounded libav remux prototype with generated MP4 and transport fixtures. It is separate from the web encoder.
+
+**Apple availability.** Existing internal testers have **1.8.3 (61)** for iPhone, iPad and Mac Catalyst. The direct Mac download is **1.1.0 (27.0)**. The new tape controls are in the web player.
+
 ## VideoBench 1.8.5 · Captions, audio and live rates
 
 - Select **A + B** in the caption controls to see both services on the picture. The report labels each deck separately. In **Test Signals**, try the two-program caption recording to see how a missing teletext page differs from an empty caption.

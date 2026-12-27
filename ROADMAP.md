@@ -6,7 +6,7 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.5** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.6** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.3 (61)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-183-61).
 
 ## In progress and next
@@ -21,13 +21,11 @@ Check picture timing, color, audio tracks, captions and metadata for each suppor
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
 
-### In development · Sources and variations on one tape
+### 1.8.6 · Sources and variations on one tape
 
-[Station and creator workflows](TAPE-WORKFLOWS.md) · [Media engine and delivery tests](MEDIA-ENGINE.md)
+The web player keeps camera takes, local sources and completed encodes together. Choose an earlier version on A or B to encode from it. [Save the set with the active decks](PLAYER.md#keep-and-compare-your-work) and reopen it in the same browser. Removing an inactive copy leaves the original and previous saves intact.
 
-The browser prototype keeps active programs, source recordings and completed encodes on the same local tape. The operator can also keep a complete direct download after confirmation. Continuous tuner and playlist recording still need a separate capture path.
-
-Keep each completed camera or stream recording as a source. Choose any source or earlier encode on either deck, then encode from that selection. Save the set with its active decks. Removing a variation from the working list leaves the original and past saves intact. Live transmission and scoring of a finished recording are separate operations.
+A complete direct download can become a local source after confirmation. Continuous tuner and playlist recording remain planned. [Station and creator workflows](TAPE-WORKFLOWS.md) and [media engine tests](MEDIA-ENGINE.md) describe those boundaries, including the experimental MP4 to MPEG-TS path.
 
 ### 1.8.5 · Captions, audio and live rates
 

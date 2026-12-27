@@ -2,6 +2,8 @@
 
 **Proposed workflow** — Give each program one labeled TapeDeck tape containing its source, every finished encode, cue points and reviews. Load any version on either deck. Ejecting a tape frees the deck and leaves the library intact.
 
+**Available on the web in 1.8.6.** [Keep versions on a tape](PLAYER.md#keep-and-compare-your-work) and save it with the active comparison. The working set belongs to the current tab. The saved copy belongs to this browser profile. A completed direct download can become a source with permission. Continuous recording and an archive shared across devices remain future work.
+
 ## Work a shift or make a clip
 
 | Task | Station operator | Creator |
@@ -33,3 +35,17 @@
 **First milestone** — Save a source and three encodes, including a second-generation copy. Reopen with two variations cued. Return either deck to the original. Recover a removed copy from an earlier save.
 
 **Future playout** — Play locally for review. The 4.0 concept adds private cueing and taking one deck to air while the other records. Rehearse source loss and standby privately. Scheduled or continuous transmission and 5.0 channel distribution need separate authorization, rights checks and recovery drills. Opening a tape must never start transmission.
+
+## Exercise the web controls
+
+Run the browser checks from the repository root with generated files. These checks disable automatic analysis before loading clips. Repeat the browser checks with the environment variable `VIDEOBENCH_WEBKIT=1` for the mobile WebKit layout.
+
+```sh
+node tests/ui/tape-set-store.mjs
+for check in tape-set tape-set-ts tape-set-url tape-set-legacy tape-set-capacity tape-set-layout
+do
+  node "tests/ui/$check.cjs" || exit 1
+done
+```
+
+Check parent labels and saved selections, program restoration, download consent, older tapes, full tape cancellation, keyboard navigation and small screens. Browser simulation cannot establish camera access on physical devices.
