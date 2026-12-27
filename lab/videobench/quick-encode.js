@@ -11,10 +11,18 @@ function check(ok, message) {
 // readTrack validates offsets, edits, sample order and zero origin. The
 // original media timescale and last sample duration aren't in its public API.
 // Read only metadata, then cross-check both clocks before starting WebCodecs.
-const badClock = 'Use an untrimmed MOV or MP4 with one continuous video track.';
+const clockHelp=' Export a continuous MOV or MP4 from the original and retry.';
+const badClock = 'The movie index or track layout could not be verified.'+clockHelp;
+const badTimes = 'Video frame times overlap or fall outside the track.'+clockHelp;
+const badIntervals = 'The sample duration table is incomplete or invalid.'+clockHelp;
+const badStart = 'The video start does not agree with the first picture.'+clockHelp;
+const badSpan = 'The video duration does not agree with the frame times.'+clockHelp;
+const badEdit = 'The track has an invalid edit, a gap or a speed change.'+clockHelp;
 function header(view, offset, limit) {
+    check(view.byteLength-offset>=8,badClock);
     const size = view.getUint32(offset);
     const prefix = size === 1 ? 16 : 8;
+    check(view.byteLength-offset>=prefix,badClock);
     const length = size === 1 ? Number(view.getBigUint64(offset + 8)) : size;
     check(length >= prefix && length <= limit - offset, badClock);
     const type = String.fromCharCode(...new Uint8Array(view.buffer, view.byteOffset + offset + 4, 4));
@@ -281,13 +289,14 @@ function recordedFragment(track,trafs,base,start,end) {
     check(wide<=1 && tfdt.byteLength===(wide?12:8) && tfdt.getUint32(0)===wide*0x1000000,badTake);
     const time=wide?Number(tfdt.getBigUint64(4)):tfdt.getUint32(4);
     track.origin??=time;
-    check(Number.isSafeInteger(time) && time-track.origin<0xffffffff,badTake);
+    const badTime='Cannot verify the take’s fragment start times. Save the original and try another take.';
+    check(Number.isSafeInteger(time) && time-track.origin<0xffffffff,badTime);
     if (rows.length) {
         // Chromium estimates the final hold of each fragment. Preserve
         // the next fragment's actual start on both clocks.
         const previous=track.ticks-deltas.at(-1);
         track.ticks=time-track.origin;
-        check(track.ticks>previous,badTake);
+        check(track.ticks>previous,badTime);
         deltas[deltas.length-1]=track.ticks-previous;
     }
     const runs=boxes(traf,'trun');
@@ -305,8 +314,9 @@ function recordedFragment(track,trafs,base,start,end) {
             const delta=mask&256?word():duration, bytes=mask&512?word():size;
             const sampleFlags=mask&1024?word():i?defaults:first;
             const key=!(sampleFlags&0x10000), us=Math.round(track.ticks*1e6/hz);
-            check(delta && bytes && bytes<=4*MiB && offset+bytes<=end &&
-                (rows.length?us>rows.at(-1).us:key) && track.ticks+delta<0xffffffff,badTake);
+            check(delta && track.ticks+delta<0xffffffff && (!rows.length || us>rows.at(-1).us),
+                'Cannot verify the take’s frame intervals. Save the original and try another take.');
+            check(bytes && bytes<=4*MiB && offset+bytes<=end && (rows.length || key),badTake);
             if (channels) check(key && bytes>=2 && bytes<=768*channels,badTake);
             rows.push({us,key,offset,size:bytes});
             deltas.push(delta);
@@ -446,7 +456,7 @@ export async function recordingAudioStatus(file,signal=new AbortController().sig
 // first. Keep a picture that starts before 120 s, ending its hold at the cut.
 function recordingPrefix(times,hz,duration) {
     check(times[0]===0 && times.every((t,i)=>Number.isSafeInteger(t) && t<duration &&
-        (!i || t>times[i-1])),badClock);
+        (!i || t>times[i-1])),badTimes);
     const ticks=Math.min(duration,120*hz,times[3600]??duration);
     let count=Math.min(3600,times.length);
     while(count && times[count-1]>=ticks) count--;
@@ -461,11 +471,11 @@ async function videoClock(file, rows, signal, rendered=false) {
     const wide = mdhd.getUint8(0) === 1;
     const hz = mdhd.getUint32(wide ? 20 : 12);
     const duration = wide ? Number(mdhd.getBigUint64(24)) : mdhd.getUint32(16);
-    check(hz && duration > 0 && Number.isSafeInteger(duration), badClock);
+    check(hz && duration > 0 && Number.isSafeInteger(duration), badSpan);
     const stts = boxes(table, 'stts')[0];
     let span = 0;
     for (let i = 8; i < stts.byteLength; i += 8) span += stts.getUint32(i) * stts.getUint32(i + 4);
-    check(span === duration, badClock);
+    check(span === duration, badSpan);
 
     // B pictures can be presented out of decode order. Derive each output
     // interval from adjacent presentation times, including any actual gap.
@@ -476,7 +486,7 @@ async function videoClock(file, rows, signal, rendered=false) {
     order.length=count;
     const deltas = order.map((row,i) => {
         const next = order[i + 1]?.pts ?? base + ticks;
-        check(next > row.pts && Math.round((row.pts - base) * 1e6 / hz) === row.us, badClock);
+        check(next > row.pts && Math.round((row.pts - base) * 1e6 / hz) === row.us, badTimes);
         return next - row.pts;
     });
     // A B picture inside the prefix can depend on a later-presented picture
@@ -492,20 +502,22 @@ async function videoClock(file, rows, signal, rendered=false) {
 // MOV composition offsets can include preroll. Start the output clock on
 // the first displayed picture and retain each actual interval in µs.
 function sampleClock(mdhd,table,maximum,subtitle=false) {
+    check(mdhd.byteLength>=20 && mdhd.getUint8(0)<=1 && (!mdhd.getUint8(0) || mdhd.byteLength>=32),badSpan);
     const hz=mdhd.getUint32(mdhd.getUint8(0)===1 ? 20 : 12);
     const stts=single(table,'stts'), size=single(table,'stsz');
+    check(size.byteLength>=12 && stts.byteLength>=8 && !stts.getUint32(0),badIntervals);
     const count=size.getUint32(8);
-    check(count>0 && count<=maximum,badClock);
+    check(count>0 && count<=maximum,'The track needs between 1 and '+maximum+' samples. Try a shorter copy.');
     const n=stts.getUint32(4);
-    check(hz && n && n<=count && stts.byteLength===8+n*8,badClock);
+    check(hz && n && n<=count && stts.byteLength===8+n*8,badIntervals);
     let frames=0, duration=0;
     for(let i=0;i<n;i++) {
         const run=stts.getUint32(8+8*i), delta=stts.getUint32(12+8*i);
-        check(run && (delta || (subtitle && i===n-1)) && frames+run<=count,badClock);
+        check(run && (delta || (subtitle && i===n-1)) && frames+run<=count,badIntervals);
         frames+=run;
         duration+=run*delta;
     }
-    check(frames===count && duration>0 && Number.isSafeInteger(duration),badClock);
+    check(frames===count && duration>0 && Number.isSafeInteger(duration),badIntervals);
     return {count,hz,duration};
 }
 
@@ -529,12 +541,24 @@ export async function hlgPreviewCount(file, signal) {
 
 async function phoneClock(file, signal) {
     const {mdhd,table,codec,track,moov}=await videoInfo(file,signal,true);
-    const {count,hz,duration}=sampleClock(mdhd,table,65536);
-    const times=count>3600 || duration>120*hz ? [] : null;
-    const display=checkVideoOrigin(track,table,movieRate(moov),duration,hz,65536,times);
-    const prefix=times ? recordingPrefix(times,hz,display) : {count,ticks:display};
-    return {codec,count:prefix.count,hz:1000000,ticks:Math.round(prefix.ticks/hz*1e6),
-        trim:prefix.trim,expectedUs:times?.slice(0,prefix.count).map(t=>Math.round(t/hz*1e6)),
+    const {hz,duration}=sampleClock(mdhd,table,65536);
+    const times=[], movieHz=movieRate(moov), edit=sourceEdit(track,hz,movieHz,true);
+    const display=checkVideoOrigin(track,table,movieHz,duration,hz,65536,times,edit);
+    const prefix=recordingPrefix(times,hz,display);
+    const ticks=Math.round(prefix.ticks/hz*1e6);
+    const expectedUs=times.slice(0,prefix.count).map(t=>Math.round(t/hz*1e6));
+    check(expectedUs.every((t,i)=>t<ticks && (!i || t>expectedUs[i-1])),badTimes);
+    // The MOV reader converts an empty edit to media ticks before decoding.
+    // Validate that start separately from the relative clock of the copy.
+    const videoDelay=edit?.delay??0;
+    const firstUs=Math.round(Math.round(videoDelay/movieHz*hz)/hz*1e6);
+    if(videoDelay) {
+        check(firstUs>0,badStart);
+        const declared=mdhd.getUint8(0)?Number(mdhd.getBigUint64(24)):mdhd.getUint32(16);
+        check(declared===duration || declared===display,badSpan);
+    }
+    return {codec,count:prefix.count,hz:1000000,ticks,videoDelay,firstUs,
+        trim:prefix.trim,expectedUs,
         order:[],deltas:[],range709:false};
 }
 
@@ -546,7 +570,7 @@ function checkLength(count,seconds) {
 
 function single(view,type,start=0) {
     const hits=boxes(view,type,start);
-    check(hits.length===1,badClock);
+    check(hits.length===1,'The movie index has a missing or duplicate '+type+' box.'+clockHelp);
     return hits[0];
 }
 
@@ -831,39 +855,48 @@ function aacConfig(table,hz,recording=false) {
     return {channels,config:new Uint8Array(config.buffer,config.byteOffset,config.byteLength).slice()};
 }
 
-function sourceEdit(track,hz=0,movieHz=0) {
+function sourceEdit(track,hz=0,movieHz=0,video=false) {
     if(!boxes(track,'edts').length) return null;
-    const edits=single(single(track,'edts'),'elst'), wide=edits.getUint8(0);
-    // Only AAC may start with a short empty edit. Keep both rates at 1,
-    // play from sample zero and reject gaps inside the track.
-    if(hz && movieHz && edits.getUint32(4)===2) {
-        check(edits.byteLength===32 && edits.getUint32(0)===0 &&
-            edits.getInt32(12)===-1 && edits.getUint32(16)===65536 &&
-            edits.getInt32(24)===0 && edits.getUint32(28)===65536,badClock);
-        const delay=edits.getUint32(8), span=edits.getUint32(20);
-        check(delay>0 && delay<=Math.round(1024*movieHz/hz) &&
-            Math.round(span*hz/movieHz)>=1024 && delay+span<0xffffffff,badClock);
-        return {delay,span,start:0};
-    }
-    check(wide<=1 && edits.getUint32(4)===1 && edits.byteLength===(wide?28:20) &&
-        edits.getUint32(wide?24:16)===65536,badClock);
-    const span=wide?Number(edits.getBigUint64(8)):edits.getUint32(8);
-    const start=wide?Number(edits.getBigInt64(16)):edits.getInt32(12);
-    check(span>0 && span<0xffffffff && start>=0 && start<0x7fffffff,badClock);
-    return {span,start};
+    const edits=single(single(track,'edts'),'elst');
+    check(edits.byteLength>=8,badEdit);
+    const wide=edits.getUint8(0), count=edits.getUint32(4), stride=wide?20:12;
+    check(wide<=1 && edits.getUint32(0)===wide*0x1000000 && (count===1 || count===2) &&
+        edits.byteLength===8+count*stride,badEdit);
+    const spanAt=i=>wide?Number(edits.getBigUint64(i)):edits.getUint32(i);
+    const startAt=i=>wide?Number(edits.getBigInt64(i+8)):edits.getInt32(i+4);
+    const last=8+(count-1)*stride, span=spanAt(last), start=startAt(last);
+    check(edits.getUint32(last+stride-4)===65536 && span>0 && span<0xffffffff &&
+        start>=0 && start<0x7fffffff,badEdit);
+    if(count===1) return {span,start};
+    // One empty edit, then one full-speed run. Only REC may rebase video.
+    // Keep the existing one-packet AAC delay limit and zero media start.
+    const delay=spanAt(8);
+    check(hz && movieHz && startAt(8)===-1 && edits.getUint32(8+stride-4)===65536 &&
+        delay>0 && delay+span<0xffffffff,badEdit);
+    if(video) {
+        check(delay<=movieHz/4,'Video starts more than 250 ms into the movie.'+clockHelp);
+        const tkhd=single(track,'tkhd');
+        check(tkhd.byteLength>=24 && tkhd.getUint8(0)<=1 && (tkhd.getUint8(0)?
+            tkhd.byteLength>=36 && Number(tkhd.getBigUint64(28))===delay+span:
+            tkhd.getUint32(20)===delay+span),badSpan);
+    } else check(!wide && !start && delay<=Math.round(1024*movieHz/hz) &&
+        Math.round(span*hz/movieHz)>=1024,badEdit);
+    return {delay,span,start};
 }
 
 function movieRate(moov) {
-    const movie=single(moov,'mvhd'), movieHz=movie.getUint32(movie.getUint8(0)===1?20:12);
-    check(movie.getUint8(0)<=1 && movieHz>0,badClock);
+    const movie=single(moov,'mvhd'), invalid='The movie time scale is invalid.'+clockHelp;
+    check(movie.byteLength>=16 && movie.getUint8(0)<=1 && (!movie.getUint8(0) || movie.byteLength>=24),invalid);
+    const movieHz=movie.getUint32(movie.getUint8(0)===1?20:12);
+    check(movieHz>0,invalid);
     return movieHz;
 }
 
-function checkVideoOrigin(track,table,movieHz,duration,hz,maximum=3600,presentation=null) {
-    const edit=sourceEdit(track);
+function checkVideoOrigin(track,table,movieHz,duration,hz,maximum=3600,presentation=null,edit=sourceEdit(track)) {
     const standard=!edit || Math.abs(edit.span-duration/hz*movieHz)<=1;
     if(!boxes(table,'ctts').length) {
-        check(standard && !edit?.start,badClock);
+        check(!edit?.start,badStart);
+        check(standard,badSpan);
         if(presentation) {
             const stts=single(table,'stts');
             let time=0;
@@ -876,17 +909,19 @@ function checkVideoOrigin(track,table,movieHz,duration,hz,maximum=3600,presentat
     }
     const times=standard && !presentation ? null : [];
     const c=single(table,'ctts'), t=single(table,'stts'), n=single(table,'stsz').getUint32(8);
-    check(n>0 && n<=maximum && c.getUint8(0)<=1 && c.byteLength===8+c.getUint32(4)*8,badClock);
+    const invalid='The picture offset table does not cover the video samples.'+clockHelp;
+    check(n>0 && n<=maximum && c.byteLength>=8 && c.getUint8(0)<=1 &&
+        !(c.getUint32(0)&0xffffff) && c.byteLength===8+c.getUint32(4)*8,invalid);
     let pts=Infinity, dts=0, j=8, left=0, delta=0, seen=0;
     for(let i=8;i<c.byteLength;i+=8) {
         const duration=c.getUint32(i), offset=c.getUint8(0)?c.getInt32(i+4):c.getUint32(i+4);
         seen+=duration;
-        check(duration && seen<=n,badClock);
+        check(duration && seen<=n,invalid);
         for(let k=0;k<duration;k++) {
             if(!left) {
                 left=t.getUint32(j);
                 delta=t.getUint32(j+4);
-                check(left && delta,badClock);
+                check(left && delta,invalid);
                 j+=8;
             }
             times?.push({pts:dts+offset,delta});
@@ -895,7 +930,8 @@ function checkVideoOrigin(track,table,movieHz,duration,hz,maximum=3600,presentat
             --left;
         }
     }
-    check(seen===n && !left && j===t.byteLength && pts===(edit?.start??0),badClock);
+    check(seen===n && !left && j===t.byteLength,invalid);
+    check(pts===(edit?.start??0),badStart);
     times?.sort((a,b)=>a.pts-b.pts);
     if(presentation) for(const frame of times) presentation.push(frame.pts-pts);
     if(standard) return duration;
@@ -904,8 +940,32 @@ function checkVideoOrigin(track,table,movieHz,duration,hz,maximum=3600,presentat
     const last=times.at(-1), display=last.pts+last.delta-pts;
     check(times.every((p,i)=>!i || p.pts>times[i-1].pts) &&
         last.pts-times.at(-2)?.pts===last.delta && display<duration && duration-display<=pts &&
-        Math.abs(edit.span-display/hz*movieHz)<=1,badClock);
+        Math.abs(edit.span-display/hz*movieHz)<=1,badSpan);
     return display;
+}
+
+// The output starts at the first picture. Advance the AAC edit by the same
+// amount, after accounting for priming or a late microphone. Keep one AAC
+// preroll packet and the exact in-packet skip, even before a prefix cut.
+function startAACAtPicture(audio,delay) {
+    const {edit,hz,movieHz,sizes,runs}=audio;
+    const early=delay-(edit?.delay??0);
+    check(audio.span>delay,badStart);
+    audio.span-=delay;
+    if(early<0) {
+        audio.edit={...edit,delay:-early};
+        return;
+    }
+    const skip=(edit?.start??0)+Math.round(early/movieHz*hz);
+    check(skip<audio.duration,badStart);
+    const discard=Math.max(0,Math.floor(skip/1024)-1);
+    audio.edit={start:skip-discard*1024,span:audio.span};
+    if(!discard) return;
+    audio.skipBytes=sizes.splice(0,discard).reduce((n,size)=>n+size,0);
+    audio.duration-=discard*1024;
+    // All packets except a possible short tail were validated as 1024.
+    const last=runs.at(-1);
+    audio.runs=last===1024?[sizes.length,1024]:[sizes.length-1,1024,1,last];
 }
 
 async function audioTrack(file,signal,clock,excerpt=false) {
@@ -929,7 +989,9 @@ async function audioTrack(file,signal,clock,excerpt=false) {
             // to microseconds. MOV movie clocks can run above 40 MHz.
             const maximum=clock.trim?65536:3600;
             const {duration,hz}=sampleClock(single(media,'mdhd'),table,maximum);
-            const display=checkVideoOrigin(track,table,movieHz,duration,hz,maximum);
+            const edit=sourceEdit(track,hz,movieHz,!!clock.videoDelay);
+            check((edit?.delay??0)===(clock.videoDelay??0),badStart);
+            const display=checkVideoOrigin(track,table,movieHz,duration,hz,maximum,null,edit);
             // A review excerpt uses the validated original picture span below.
             const original=clock.trim?.sourceSeconds??clock.ticks/clock.hz;
             check(!videoSpan && (excerpt || Math.abs(display/hz-original)<=0.000000501),badClock);
@@ -964,7 +1026,9 @@ async function audioTrack(file,signal,clock,excerpt=false) {
         check(sizes.every(n=>n>=2 && n<=768*channels),badClock);
         audio={movieHz,hz,duration,edit,span,channels,config,sizes,runs,parts:chunks.slice(start)};
     }
-    check(audio && videoSpan && (!audio.edit?.delay || audio.span===videoSpan),badClock);
+    check(audio && videoSpan,badClock);
+    if(clock.videoDelay) startAACAtPicture(audio,clock.videoDelay);
+    check(!audio.edit?.delay || audio.span===videoSpan,badClock);
     let last=0;
     for(const chunk of chunks.sort((a,b)=>a.start-b.start)) {
         check(chunk.start>=last && ranges.some(r=>chunk.start>=r.start && chunk.end<=r.end),badClock);
@@ -999,7 +1063,8 @@ async function audioTrack(file,signal,clock,excerpt=false) {
 }
 
 async function loadAAC(file,signal,audio,videoSpan) {
-    const packets=new Blob(audio.parts.map(({start,end})=>file.slice(start,end))).slice(0,audio.prefixBytes);
+    const packets=new Blob(audio.parts.map(({start,end})=>file.slice(start,end)))
+        .slice(audio.skipBytes??0).slice(0,audio.prefixBytes);
     const bytes=new Uint8Array(await packets.arrayBuffer());
     signal.throwIfAborted();
     let pos=0;
@@ -1388,6 +1453,9 @@ async function nativeRecording(file,deviceTake,copyAudio,signal,wait) {
     try { track=await wait(()=>readTrack(file,signal)); }
     catch (error) {
         signal.throwIfAborted();
+        if(error.message==='ambiguous time') throw new RangeError(badTimes);
+        if(['timing count','decode interval','missing timing'].includes(error.message))
+            throw new RangeError(badIntervals);
         if (error.message==='fragment' || error.message==='fragmented') {
             check(deviceTake,'Use a non-fragmented MOV or MP4.');
             track=await wait(()=>recordedAVC(file,signal,copyAudio));
@@ -1541,6 +1609,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             heartbeat();
             check(!picture.end,'No complete video frames were found.');
             if (transport) clock.originUs=picture.originUs;
+            if (clock.videoDelay) check(Math.abs(picture.originUs-clock.firstUs)<=1,badStart);
             if (originalPlanes) check(!picture.hlg && !picture.assumed,'The decoder could not verify the original BT.709 color range.');
             clock.hlg=picture.hlg;
             w=picture.width;
@@ -1640,11 +1709,17 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 {primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false});
             while (!picture.end) {
                 await encoderReady();
-                const {us,bytes}=picture;
+                const {bytes}=picture;
+                // Subtract timestamps before rounding. Rounding the two
+                // endpoints separately can move a delayed picture by 1 µs.
+                const us=clock.expectedUs?.[decoded]??picture.us;
                 if (transport) check(us===clock.times[decoded],'The TS picture times changed between reads. Reopen the program.');
-                if (clock.expectedUs) check(Math.abs(us-clock.expectedUs[decoded])<=1,badClock);
-                check(decoded<count && picture.width===w && picture.height===h && picture.hlg===clock.hlg &&
-                    Number.isSafeInteger(us) && us<clock.ticks && (decoded ? us>order.at(-1).us : us===0),badClock);
+                if (clock.expectedUs) check(Number.isSafeInteger(picture.us) && Math.abs(us-picture.us)<=1,
+                    'Decoded frame '+(decoded+1)+' disagrees with its timestamp.'+clockHelp);
+                check(picture.width===w && picture.height===h && picture.hlg===clock.hlg,
+                    'The picture size or color changed within the recording.'+clockHelp);
+                check(decoded<count && Number.isSafeInteger(us) && us<clock.ticks &&
+                    (decoded ? us>order.at(-1).us : us===0),badTimes);
                 // Leave unspecified SDR color tags unset in the copy too.
                 if(sdr) {
                     check(picture.assumed && !picture.hlg,colorHelp);
@@ -1732,6 +1807,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 job.throwIfAborted();
                 if (transport && error.name==='TransportAudioError') detail='Video only. '+error.message;
                 else if (!(error instanceof RangeError)) throw error;
+                else if (clock.videoDelay) throw new RangeError('Could not verify AAC with the delayed video start. '+
+                    'Turn off audio copying or export a continuous MOV or MP4 from the original.');
                 else if (transport) detail='Video only. AAC timing does not cover the selected picture range.';
                 status='unsupported';
             }
