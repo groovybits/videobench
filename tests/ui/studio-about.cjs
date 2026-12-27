@@ -10,6 +10,8 @@ require('./browser.cjs')(async ({p})=>{
     for (const [width,height] of [[320,568],[390,844],[844,390],[1440,900]]) {
         await p.setViewportSize({width,height});
         const button=await about.boundingBox();
+        const name=await p.locator('header .bench-name').boundingBox();
+        assert(button.x>=name.x+name.width-1 && button.x-name.x-name.width<14);
         assert(button.width>=44 && button.height>=44);
         assert(await p.locator('header').evaluate(h=>h.scrollWidth<=h.clientWidth+1));
         assert(await p.locator('header .tools-link').isVisible() && await version.isVisible());
