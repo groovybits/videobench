@@ -9,7 +9,7 @@ import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio188';
 import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js?v=studio187';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio187';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio188';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio189';
 import { mountTapeText } from './tape-text.js?v=studio185';
 import { createPacketMeter } from './transport-picture.js?v=studio188';
 import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
@@ -1128,9 +1128,21 @@ for (const side of sides) {
     // Keep the native picker in the original tap. Photos can take a moment to appear.
     chooser.addEventListener('click',()=>feedback(choosing));
     chooser.addEventListener('cancel',clearPickerNotice);
+    // Reject the entire local pick before it can interrupt a preview,
+    // discard the program selection or replace B's other encodes.
+    function loadFiles(files,dropped=false) {
+        const list=Array.from(files);
+        if (list.some(f=>/\.(?:m3u8?|m4s|cmfv|cmfa)$/i.test(f.name) ||
+            /^(?:application|audio)\/(?:vnd\.apple\.|x-)?mpegurl$/i.test(f.type))) {
+            if (!dropped) chooser.value='';
+            status('Both decks unchanged. Local HLS playlists and fragments can’t open alone. Choose one .ts recording or a complete MP4.',true);
+            return;
+        }
+        select(side,list,{dropped,automatic:true});
+    }
     chooser.addEventListener('change',e=>{
         clearPickerNotice();
-        select(side,Array.from(e.target.files),{automatic:true});
+        loadFiles(e.target.files);
     });
     zone.addEventListener('dragover', e => {
         e.preventDefault();
@@ -1140,7 +1152,7 @@ for (const side of sides) {
     zone.addEventListener('drop', e => {
         e.preventDefault();
         zone.classList.remove('over');
-        select(side, Array.from(e.dataTransfer.files),{dropped:true,automatic:true});
+        loadFiles(e.dataTransfer.files,true);
     });
 }
 // Prevent dropping a file outside a picker from navigating away.

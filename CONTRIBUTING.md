@@ -30,6 +30,8 @@ node tests/ui/presentation-race.cjs
 node tests/quality/vmaf-playhead.mjs
 ```
 
+For file inspection, run `node tests/ui/stream-monitor.cjs` and `node tests/ui/local-playlist.cjs`. Repeat each with `VIDEOBENCH_WEBKIT=1`. These checks cover independent chart cursors during playback and deck preservation on unsupported local HLS selections.
+
 For transport stream input, run `node tests/ui/ts-terminal-guard.cjs` and repeat with `VIDEOBENCH_WEBKIT=1`. The test checks terminal commands with generated recordings, reversed program order and a local movie.
 
 For browser presets, run `node tests/ui/delivery-presets.cjs` in Chromium and repeat with `VIDEOBENCH_WEBKIT=1` for WebKit. Both runs use temporary browser storage and skip encoding.

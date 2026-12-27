@@ -634,8 +634,13 @@ function mountStreamMonitor(deckFormat,seek) {
     function setTime(i,us) {
         const s=states.get(sides[i]);
         if (!s || !Number.isFinite(us)) return;
-        s.time=us;
-        refresh(s);
+        // Keep just the most recent source clock while the operator inspects
+        // an earlier reading. A chart gesture is not a playback tick.
+        s.sourceUs=us;
+        if (!s.held) {
+            s.time=us;
+            refresh(s);
+        }
     }
     function render(s) {
         const {deck,card,side,index}=s;
@@ -671,6 +676,27 @@ function mountStreamMonitor(deckFormat,seek) {
         s.rows=[];s.slider=null;
         const timed=list.filter(t=>t.history);
         if (timed.length) {
+            const controls=add(card,'div','sm-controls');
+            const clock=add(controls,'div','sm-at');
+            const state=add(clock,'span');
+            s.clock=add(clock,'span','sm-clock');
+            const hold=key(controls,'',()=>{
+                s.held=!s.held;
+                updateMode();
+                if (!s.held && Number.isFinite(s.sourceUs)) {
+                    s.time=s.sourceUs;
+                    refresh(s);
+                }
+            });
+            hold.classList.add('sm-hold');
+            function updateMode() {
+                controls.classList.toggle('sm-held',!!s.held);
+                state.textContent=s.held?'Held':'Cursor';
+                hold.textContent=s.held?'Follow playback':'Hold cursor';
+                hold.setAttribute('aria-label',hold.textContent+' for deck '+letter(index));
+                hold.title=s.held?'Return to the latest playback time':'Inspect this deck’s chart without moving playback';
+            }
+            updateMode();
             const scrub=add(card,'div','sm-scrub');
             s.begin=add(scrub,'span');
             s.slider=add(scrub,'input');
@@ -680,12 +706,12 @@ function mountStreamMonitor(deckFormat,seek) {
             s.slider.step='1000';
             s.slider.setAttribute('aria-label','Deck '+letter(index)+' stream time');
             s.end=add(scrub,'span');
-            s.clock=add(scrub,'span','sm-clock');
             s.window=add(card,'small','sm-window');
             s.window.hidden=s.span<=30e6;
             const jump=us=>{
-                setTime(index,us);
-                seek(index,us);
+                s.time=us;
+                refresh(s);
+                if (!s.held) seek(index,us);
             };
             s.slider.addEventListener('input',()=>jump(Number(s.slider.value)));
             card.onclick=e=>{
