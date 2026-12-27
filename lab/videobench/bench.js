@@ -1106,7 +1106,18 @@ for (const side of sides) {
         });
     }
     const zone = $('pick-' + side);
-    $(side).addEventListener('change', e => select(side, Array.from(e.target.files),{automatic:true}));
+    const chooser=$(side);
+    const choosing='Opening file picker for deck '+side.toUpperCase()+'…';
+    const clearPickerNotice=()=>{
+        if (receipt.textContent===choosing) receipt.hidden=true;
+    };
+    // Keep the native picker in the original tap. Photos can take a moment to appear.
+    chooser.addEventListener('click',()=>feedback(choosing));
+    chooser.addEventListener('cancel',clearPickerNotice);
+    chooser.addEventListener('change',e=>{
+        clearPickerNotice();
+        select(side,Array.from(e.target.files),{automatic:true});
+    });
     zone.addEventListener('dragover', e => {
         e.preventDefault();
         if (!task || task.automatic) zone.classList.add('over');
