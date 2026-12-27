@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print the six Test Signals preview tiles as a single base64 WebP.
+"""Print the six Test Tapes preview tiles as a single base64 WebP.
 
 From the repo root, run python3 tools/signal-thumbnails.py > signals.b64
 with FFmpeg and cwebp installed. The stdout line is the payload for bench.js.

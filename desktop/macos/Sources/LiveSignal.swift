@@ -23,7 +23,7 @@ enum SignalReel: String, CaseIterable, Sendable {
               let ts = Data(base64Encoded: module.dropFirst(prefix.count).dropLast(suffix.count)),
               !ts.isEmpty, ts.count.isMultiple(of: 188),
               stride(from: 0, to: ts.count, by: 188).allSatisfy({ ts[$0] == 0x47 })
-        else { throw SignalFailure("The bundled \(rawValue) test signal is missing or damaged.") }
+        else { throw SignalFailure("The bundled \(rawValue) test tape is missing or damaged.") }
         return ts
     }
 }
@@ -50,7 +50,7 @@ final class LiveSignal: Sendable {
         }
         let source = interface ?? "127.0.0.1"
         let local = source == "127.0.0.1"
-        guard local || allowLAN else { throw SignalFailure("Confirm before sending a test signal on the LAN.") }
+        guard local || allowLAN else { throw SignalFailure("Confirm before streaming a test tape on the LAN.") }
         self.reel = reel
         bytes = try reel.load()
         rtp = mode == "rtp"
@@ -105,7 +105,7 @@ final class LiveSignal: Sendable {
             try await clock.sleep(until: due, tolerance: .microseconds(200))
             try Task.checkCancellation()
             guard clock.now - due < .milliseconds(500) else {
-                throw SignalFailure("Test signal interrupted. Keep the Mac awake and retry.")
+                throw SignalFailure("Test stream interrupted. Keep the Mac awake and retry.")
             }
             var packet = Data()
             if rtp {
@@ -125,7 +125,7 @@ final class LiveSignal: Sendable {
                 }
             }
             guard count == packet.count else {
-                throw SignalFailure("Test signal stopped. Check the selected interface and Local Network permission.")
+                throw SignalFailure("Test stream stopped. Check the selected interface and Local Network permission.")
             }
         }
     }

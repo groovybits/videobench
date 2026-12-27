@@ -1,5 +1,6 @@
 """Exercise version checks and patch increments in disposable copies of the release files."""
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -59,7 +60,12 @@ class VersionChecks(unittest.TestCase):
             self.assertEqual(current[name].count(tool.IMAGE + new), 2 if name == tool.HOME else 1)
         for name in (tool.INDEX, tool.TOOLS, tool.NOTES, tool.HOME):
             self.assertIn('suite-v' + new, current[name])
-            self.assertEqual(current[name].replace(new, self.version), self.files[name])
+            # An SVG path can contain a release number as coordinates (e.g. 1.8.8).
+            # Compare all bytes, substituting only outside SVG artwork.
+            parts = re.split(r'(<svg\b.*?</svg>)', self.files[name], flags=re.DOTALL)
+            expected = ''.join(part if i % 2 else part.replace(self.version, new)
+                               for i, part in enumerate(parts))
+            self.assertEqual(current[name], expected)
         self.assertIn('data-player-build="' + new + '"', current[tool.INDEX])
         self.assertIn('VideoBench-' + new + '.zip', current[tool.NOTES])
         self.assertIn('VideoBench-' + new + '.zip', current[tool.HOME])

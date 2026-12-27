@@ -2,7 +2,7 @@
 import {mountCadence,readout} from './cadence.js?v=studio079';
 export {readout};
 import {analyzeAudio,createMeter,measurePackets,trackLevels} from './audio-meter.js?v=studio182';
-import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio181';
+import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio187';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -67,13 +67,13 @@ function selectBay() {
     }
     // Preserve existing deep links even when their panel starts collapsed.
     function reveal(hash) {
-        // The player opens Test Signals on startup. #signals-panel still opens Tools.
-        if (hash === '#signals') return;
+        // The player opens Test Tapes. Older bookmarks for reports go to Tools.
+        if (hash === '#test-tapes' || hash === '#signals') return;
         // Preserve bookmarked links from the earlier combined page.
-        const legacy = /^#(?:bay-|tab-)?(quality|signals|filters|setup|settings|limits-details|method)(?:-panel)?$/.exec(hash);
+        const legacy = /^#(?:bay-|tab-)?(quality|measurements|signals|filters|setup|settings|limits-details|method)(?:-panel)?$/.exec(hash);
         if (legacy) {
-            const key=legacy[1];
-            const id=['quality','signals','filters'].includes(key)?key+'-panel':key==='settings'?'setup':key;
+            const key=legacy[1]==='signals'?'measurements':legacy[1];
+            const id=['quality','measurements','filters'].includes(key)?key+'-panel':key==='settings'?'setup':key;
             location.replace('./tools.html#'+id);
             return;
         }
@@ -548,7 +548,7 @@ function mountStreamMonitor(deckFormat,seek) {
         const description=[rows.get('Format'),rows.get('Display size'),deck.meters[1][1]].filter(Boolean);
         s.facts.textContent=description.join(' · ');
         s.overall.textContent=rows.get('File average')?'Avg '+rows.get('File average'):
-            rows.get('Multiplex')?'Mux '+rows.get('Multiplex'):rows.get('Size');
+            rows.get('Multiplex')?'Multiplex '+rows.get('Multiplex'):rows.get('Size');
         s.overall.title=rows.get('File average')?'File average including overhead':rows.get('Multiplex')?'Multiplex rate':'File size';
     }
     function plot(row,kind,label) {

@@ -21,7 +21,7 @@ The full FFmpeg recipe supports these controls.
 | Coding | Profile, quality or bitrate, GOP, B-frames, references, lookahead, scene cuts, tuning, speed, peak bitrate and VBV buffer where applicable |
 | Audio | Select track, AAC, AC-3, MP2, PCM, Opus or mute. Choose sample rate and channels. The first audio track is optional by default. |
 | Separate captions | For an untrimmed MP4 or MOV, choose **Require first text track** to convert the first subtitle stream to timed text. A missing track or an image subtitle stops the job. The browser quick recorder omits separate captions. |
-| MPEG-TS or HLS | Set the service, transport stream and original network IDs, table version, PMT, video and audio PIDs, repeat intervals and TS mux rate. For HLS, choose segment duration. AVC creates TS segments and HEVC creates fragmented MP4. |
+| MPEG-TS or HLS | Set the service, transport stream and original network IDs, table version, PMT, video and audio PIDs, repeat intervals and TS multiplex rate. For HLS, choose segment duration. AVC creates TS segments and HEVC creates fragmented MP4. |
 
 **MPEG-TS timing** · In **Transport & segments**, use PMT PID 0 to pick a free PID automatically, or choose 32–8186 distinct from the video and active audio PIDs. The program clock travels on the video PID. Set the PCR interval in milliseconds up to 1,000 and the PAT/PMT and SDT intervals up to 10,000. Zero leaves the interval to FFmpeg. Shorter intervals take more space. Leave room in the mux rate and check the actual tables and timing in `output.ts`. The review MP4 omits them. For a revised service, the tables version can range from 0 to 31.
 

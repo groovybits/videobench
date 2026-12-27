@@ -1,4 +1,4 @@
-// TapeDeck opens on the library. Reuse Test Signals while browsing several reels.
+// TapeDeck opens on the library. Reuse Test Tapes while browsing several reels.
 async function selectReel(page, kind) {
   if (!(await page.locator('#tape-window').isVisible()))
     await page.locator('#show-signals:visible').first().click();

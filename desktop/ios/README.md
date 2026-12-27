@@ -14,7 +14,7 @@ Existing internal testers can open **TestFlight → Perception Studio → Instal
 
 Select a reading in the report and follow it across graphs. Zoom into a quiet section and check whether the displayed coverage refers to that window. Ask about a transport error in LLM AI and open the proposed experiment. The selected deck and packet section should agree with the report. Measurements remain available if the writer is unavailable.
 
-Start with **Test Signals → Quick test card**. Then choose a recording from Files or Photos. Open the readout under the tape for video and audio details. Use **REC → From → To** to make one H.264 copy. Try A to B and B to A. Verify the confirmation when replacing the source deck. Save a tape, quit and reopen it, compare again and check **Audio**, **Report** and **Save CSV**. Include the build number and steps in TestFlight feedback. Keep personal clips private.
+Start with **Test Tapes → Quick test card**. Then choose a recording from Files or Photos. Open the readout under the tape for video and audio details. Use **REC → From → To** to make one H.264 copy. Try A to B and B to A. Verify the confirmation when replacing the source deck. Save a tape, quit and reopen it, compare again and check **Audio**, **Report** and **Save CSV**. Include the build number and steps in TestFlight feedback. Keep personal clips private.
 
 ## Try the optional encoder in a development build
 
@@ -30,7 +30,7 @@ With generated clips, try both deck directions. Check the orientation, picture t
 
 ## Compare a recording
 
-1. In VideoBench, choose **Test Signals → Quick test card → Run reel**. Expect 23 pairs and one gap.
+1. In VideoBench, choose **Test Tapes → Quick test card → Run reel**. Expect 23 pairs and one gap.
 2. In the phone’s **Camera** app, film five seconds of moving text or a slow pan across a bookshelf. Return to VideoBench and tap **Choose** on A to select the recording from Photos or Files. Keep the original. A short H.264 MP4 or MOV is a good first test.
 3. Choose **Record → Balanced → Record A → B** to encode a copy. Save an existing B before choosing **Replace B**. For build 51, dismiss the keyboard after editing the bitrate.
 4. With **Analyze on load** enabled, wait for the pair count and tap **View report**. Otherwise tap **Analyze**. Pause on the moving text, slide the wipe and compare the letters. Tap **Play B** to watch the copy. [Check limits or recover a completed MP4](../../SUPPORT.md#recording-and-playback).

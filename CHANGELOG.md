@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.7 · Test Tapes and clearer reports
+
+- Open **Test Tapes** above the decks and choose a sample. Start with the **Quick test card**, or pick a broadcast tape to inspect programs and captions.
+- Find **Multiplex bitrate** under **MPEG-TS**. In **Tools**, open **Media reports** to view full-resolution measurements.
+- Bookmarks still open the tape shelf and saved report viewer. Existing tapes and report files keep their formats.
+
 ## VideoBench 1.8.6 · One tape for sources and encodes
 
 - Choose **+ Source** to keep a local file. Finished camera takes and local encodes join the working tape automatically. Pick any earlier version on either deck to encode from it.
@@ -12,7 +18,7 @@
 
 ## VideoBench 1.8.5 · Captions, audio and live rates
 
-- Select **A + B** in the caption controls to see both services on the picture. The report labels each deck separately. In **Test Signals**, try the two-program caption recording to see how a missing teletext page differs from an empty caption.
+- Select **A + B** in the caption controls to see both services on the picture. The report labels each deck separately. In **Test Tapes**, try the two-program caption recording to see how a missing teletext page differs from an empty caption.
 - Select a local transport program on both decks. Eligible files queue VMAF automatically. You can switch panels during processing or turn automatic scoring off. Live inputs and temporary previews stay excluded.
 - **Report** lists audio track counts and formats. The AI meter shows when a model request is active.
 - In the Mac tuner source and receiver CLI, inspect multiplex, packet and payload rates for a selected PID. Freezing the Mac graph keeps reception running.
@@ -85,7 +91,7 @@ The new console artwork opens **About Perception Studio** from the player header
 
 ## VideoBench 1.4.3 · Find recently saved tapes
 
-Choose **Recent ↓** in TapeDeck or Test Signals to see tapes saved in this browser, newest first. Each new tape shows its save time. TapeDeck highlights the tape after confirming it appears in the list. If the save succeeds but the list cannot refresh, reopen TapeDeck before saving again. Choose **Load** to restore the clips, start times and analysis length. For a rated comparison, open **Report → Saved personal ratings**.
+Choose **Recent ↓** in TapeDeck or Test Tapes to see tapes saved in this browser, newest first. Each new tape shows its save time. TapeDeck highlights the tape after confirming it appears in the list. If the save succeeds but the list cannot refresh, reopen TapeDeck before saving again. Choose **Load** to restore the clips, start times and analysis length. For a rated comparison, open **Report → Saved personal ratings**.
 
 ## VideoBench 1.4.2 · Keep camera audio in sync when video starts late
 
@@ -154,7 +160,7 @@ Invited testers can install build 56 on iPhone, iPad and Mac. See [Downloads](ht
 
 ## VideoBench 0.9.1 · Perception Studio 0.9.0
 
-- Move among Test Signals with the arrow keys, select a signal with Enter, and start it from the focused action. Follow the illustrated guide to inspect a gap and save a CSV.
+- Move among Test Tapes with the arrow keys, select a signal with Enter, and start it from the focused action. Follow the illustrated guide to inspect a gap and save a CSV.
 
 ## Perception Studio 0.9.0
 
@@ -174,7 +180,7 @@ Invited testers can install build 56 on iPhone, iPad and Mac. See [Downloads](ht
 
 ## VideoBench 0.8.2 · Perception Studio 0.8.0
 
-- Try Water cut and Night drive in Test Signals. Step through a 30 to 15 fps conversion and inspect the effect of heavy compression on fast-moving lights.
+- Try Water cut and Night drive in Test Tapes. Step through a 30 to 15 fps conversion and inspect the effect of heavy compression on fast-moving lights.
 
 ## VideoBench 0.8.1 · Perception Studio 0.8.0
 
@@ -210,7 +216,7 @@ Invited testers can install build 56 on iPhone, iPad and Mac. See [Downloads](ht
 
 ## VideoBench 0.7.17 · Perception Studio 0.7.0
 
-- Open [Test Signals](DEMO.md#four-diagnostic-tapes) to compare a 24 to 30 fps conversion, a twelve-frame freeze, a stereo channel swap and lost shadow detail. Each tape includes a master you can encode.
+- Open [Test Tapes](DEMO.md#four-diagnostic-tapes) to compare a 24 to 30 fps conversion, a twelve-frame freeze, a stereo channel swap and lost shadow detail. Each tape includes a master you can encode.
 
 ## VideoBench 0.7.16 · Perception Studio 0.7.0
 
@@ -294,7 +300,7 @@ Invited testers can install build 56 on iPhone, iPad and Mac. See [Downloads](ht
 
 - Read picture size, frame rate, codec and bitrate on each loaded deck where the source provides them. Select either strip to open stream details. Rates from decoded pictures are marked with ≈.
 - Record progressive H.264 to B in MP4 or MOV on supported browsers. Choose a 720p preset or source dimensions and check the actual profile. B stays in place when the requested copy cannot be verified.
-- Open a delayed caption pair or a damaged caption sequence from Test Signals. The browser can measure compatible transport audio from a local copy of the selected AAC stream, avoiding a WebKit stall.
+- Open a delayed caption pair or a damaged caption sequence from Test Tapes. The browser can measure compatible transport audio from a local copy of the selected AAC stream, avoiding a WebKit stall.
 - Mac build 23.3 includes the same player. The suite and alignment engine pins remain at 0.7.0.
 
 ## VideoBench 0.7.2 · Perception Studio 0.7.0
@@ -302,7 +308,7 @@ Invited testers can install build 56 on iPhone, iPad and Mac. See [Downloads](ht
 - Open **Record** and choose **Record A → B** or **Replace B** to make a copy. Watch **REC** and the progress meter. With **Analyze on load** enabled, the comparison starts as soon as B is ready. Choose **Back to bench** to see the results.
 - **Advanced settings · Broadcast & streaming** keeps the recording action in reach. In a browser, change the H.264 target bitrate at **Source** size and set the maximum GOP in frames. **Output details** shows the longest group in the finished MP4. Controls marked **FFmpeg only** apply to the command.
 - After a successful comparison, **Play** stays on the main row and **Analyze again** moves to **More**.
-- **Report** compares the average bitrates of the loaded inputs. **Streams** breaks down supported MP4 and MOV files by track. **MPEG-TS → Mux bitrate** compares the full multiplex on each deck, with a separate reading for every PID when the clock allows.
+- **Report** compares the average bitrates of the loaded inputs. **Streams** breaks down supported MP4 and MOV files by track. **MPEG-TS → Multiplex bitrate** compares the full multiplex on each deck, with a separate reading for every PID when the clock allows.
 
 ## VideoBench 0.7.1 · Perception Studio 0.7.0
 
@@ -367,7 +373,7 @@ Invited testers can install build 56 on iPhone, iPad and Mac. See [Downloads](ht
 
 ## VideoBench 0.6.9 · Perception Studio 0.6.0
 
-* Pick **Test Signals** to see seven built-in examples, or **TapeDeck** to see your own recordings. Compatible saved clips get local previews. Analyzed tapes show their pictures on the labels.
+* Pick **Test Tapes** to see seven built-in examples, or **TapeDeck** to see your own recordings. Compatible saved clips get local previews. Analyzed tapes show their pictures on the labels.
 * Each analysis tab has an icon. **LLM AI 🧠** selects a ready built-in writer, retains the conversation while checks finish and keeps drafts when you switch models. Optional style and prompt controls live below the chat. Apple Writing Tools has a separate dark editor.
 * **Encode → Broadcast & streaming** adds 13 presets across six containers and six video codecs. Create an FFmpeg command in the browser or render directly into a new folder on a Mac with Homebrew FFmpeg. [See controls and limits](ENCODER-PLAN.md#delivery-editor).
 
@@ -948,7 +954,7 @@ The suite tags the same FrameAlign 0.3.0-beta.8, FFmpeg PHAlign 0.2.0-beta.8 and
 * Replace the automatic demo and stacked examples with one selectable instrument beneath the monitor. Keep the optional deck demo, report printing and deep links. [Check the console](tests/ui/console.cjs).
 * Add [cadence and gap inspection](SIGNALS.md#frame-rates-and-gaps), side-by-side sample clocks, actual neighboring pictures, gap navigation and CSV. Verify [both directions of 24 and 30 fps](tests/ui/conversion.cjs) against decoded picture hashes.
 * Add deck statistics, [six picture measurements](tests/quality/preview.mjs), [bounded audio meters](tests/quality/audio-meter.mjs) and [relative A/V drift](tests/quality/sync.mjs). Distinguish browser samples from native measurements.
-* Add [34 locally tested FFmpeg commands](tests/quality/filters.mjs), searchable build inventories, conversion outputs and codec block overlays. Keep macroblocking measurements in the Signals report.
+* Add [34 locally tested FFmpeg commands](tests/quality/filters.mjs), searchable build inventories, conversion outputs and codec block overlays. Keep macroblocking measurements in the media report.
 * Restore home queue compatibility with WebKit. Send just the loopback origin on same-origin queue requests and retain rejection of null origins. [Queue tests](tests/queue/server.py).
 
 ### Native quality analysis

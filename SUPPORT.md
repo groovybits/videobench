@@ -2,7 +2,7 @@
 
 [Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install or update](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Online help](https://ensomnia.net/lab/support/) · [Ask a question](https://github.com/groovybits/videobench/discussions/categories/q-a)
 
-**Check the player without sharing a recording.** Save any work you want to keep. Choose **Test Signals → Quick test card → Run reel**. Look for 23 matched pairs. Turn on **Gaps** to see the extra picture on A. If that works, try a short local clip with the same settings that caused the problem.
+**Check the player without sharing a recording.** Save any work you want to keep. Choose **Test Tapes → Quick test card → Run reel**. Look for 23 matched pairs. Turn on **Gaps** to see the extra picture on A. If that works, try a short local clip with the same settings that caused the problem.
 
 ## Choose the right app
 

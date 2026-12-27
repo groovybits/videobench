@@ -687,7 +687,7 @@ function mountCounters(card, data, side, jump) {
     if (period) {
         const [pid,start,end,ticks]=period;
         const bps=rates.reduce((sum,row)=>sum+row[2],0);
-        add('p','Mux '+bps+' bit/s · PCR PID '+pid+' · packets '+(start+1)+'–'+end+' · '+ticks+' ticks');
+        add('p','Multiplex '+bps+' bit/s · PCR PID '+pid+' · packets '+(start+1)+'–'+end+' · '+ticks+' ticks');
     } else add('p','Rate unavailable · No confirmed continuous window');
     const select=add('select');
     select.setAttribute('aria-label',letter+' packet identifier');
@@ -1961,7 +1961,7 @@ export function showPacketSnapshot(host,side,value) {
     add('strong',letter+' · Saved original TS · Program '+program+' · Video PID '+pid+
         (audio?' · Audio PID '+audioPID:''));
     add('small',packets.toLocaleString()+' packets · '+programs+(programs===1?' program':' programs')+
-        ' · Red marks mux errors. Blank sections have no measurement.');
+        ' · Red marks transport errors. Blank sections have no measurement.');
     const chart=label=>{
         add('small',label);
         const canvas=add('canvas');
@@ -1971,7 +1971,7 @@ export function showPacketSnapshot(host,side,value) {
         canvas.style.display='block';
         return canvas;
     };
-    const traffic=chart('Video share · 0–100% of mux');
+    const traffic=chart('Video share · 0–100% of multiplex');
     const audioPeak=audio && Math.max(1,Math.ceil(Math.max(...audioShare)));
     const sound=audio && chart('Audio share · 0–'+audioPeak+'% of mux · PID '+audioPID);
     const clock=chart(pcrPid===null?'No PCR PID signalled':'Peak PCR spacing · PID '+pcrPid+
@@ -2129,7 +2129,7 @@ function mountMuxRates(panel,jobs) {
         panel.hidden=!a && !b;
         if (panel.hidden) return;
         const header=add(panel,'header',null,'rate-head');
-        add(header,'h3','Mux bitrate');
+        add(header,'h3','Multiplex bitrate');
         if (a?.rate && b?.rate) {
             const delta=Math.round(b.bps-a.bps);
             add(header,'span','B − A  '+(delta>0?'+':delta<0?'−':'')+speed(Math.abs(delta)),'ts-rate-delta');
@@ -2334,7 +2334,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         el('page-prev').disabled=start===0;
         el('page-next').disabled=end===rows.length;
         el('range').textContent=(start+1)+'–'+end+' of '+rows.length;
-        el('traces').textContent=mode==='stack'?'Mux composition':'PID overlay';
+        el('traces').textContent=mode==='stack'?'Multiplex composition':'PID overlay';
         const traces=[], remainder=d.bins.slice(), strips=el('strips');
         strips.replaceChildren();
         const share=(n,total)=>total?(n && n*1000<total?'<0.1%':(100*n/total).toFixed(1)+'%'):'—';
@@ -2480,7 +2480,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         el('spacing').textContent=spacing;
         chart('traffic',row.bins.map((n,i)=>d.bins[i]?100*n/d.bins[i]:null),100,label+' of mux','%');
         chart('clock-chart',intervals,Math.max(max,1),'Peak PCR spacing · '+spacing,' ms');
-        el('errors').textContent='Start → end by packet · Red marks mux errors. '+d.cc+' continuity, '+d.tei+' transport, '+
+        el('errors').textContent='Start → end by packet · Red marks transport errors. '+d.cc+' continuity, '+d.tei+' transport, '+
             d.crc+' table CRC, '+d.invalid+' malformed. '+(d.tail_bytes?'Incomplete last packet · '+d.tail_bytes+' bytes excluded.':'');
         drawPIDs(job,p);
         const bars=el('breakdown');
@@ -2507,7 +2507,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         if(!job.byPID.has(job.pid))job.pid=firstVideo?.pid??order[0];
         stream.replaceChildren(...order.map(id=>{
             const t=listed.get(id);
-            const label=t ? t.codec : id===8191?'Null':id===0?'PAT':id===p?.pmt?'PMT':id===p?.pcr?'PCR':'Mux';
+            const label=t ? t.codec : id===8191?'Null':id===0?'PAT':id===p?.pmt?'PMT':id===p?.pcr?'PCR':'Multiplex';
             return new Option(label+' · PID '+id,id);
         }));
         stream.value=String(job.pid);

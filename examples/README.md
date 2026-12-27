@@ -1,6 +1,6 @@
 # How to compare an encode and test a standby feed
 
-Start with [VideoBench](https://ensomnia.net/lab/videobench/). Select **Test Signals → Quick test card → Run reel**, **Loop**, **Play** and then **Cadence → Gap ›**. The missing reference picture matters even if the pictures that did survive look excellent. Review coverage and the unmatched pictures with each quality report.
+Start with [VideoBench](https://ensomnia.net/lab/videobench/). Select **Test Tapes → Quick test card → Run reel**, **Loop**, **Play** and then **Cadence → Gap ›**. The missing reference picture matters even if the pictures that did survive look excellent. Review coverage and the unmatched pictures with each quality report.
 
 [![Quick test card in VideoBench showing both tape counters and the waveform and vectorscope in Scopes.](../docs/quick-card.png)](https://ensomnia.net/lab/videobench/)
 

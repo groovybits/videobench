@@ -10,7 +10,7 @@ Choose this desktop build for **Camera**, live network tuners, local tape folder
 
 ## Record a camera take
 
-1. Save any current work before replacing a deck. Try **Test Signals → Quick test card → Run reel**. Look for 23 matched pairs and one gap.
+1. Save any current work before replacing a deck. Try **Test Tapes → Quick test card → Run reel**. Look for 23 matched pairs and one gap.
 2. On A, choose **Camera** beside **Tuner**. If that deck is receiving a stream, stop and keep the sample first. For an existing phone video, skip capture and use **Choose file**.
 3. Check **Include microphone** for sound if needed, then **Start preview**. Allow the selected inputs. Choose **Record** and pan across a printed page. Choose **Stop**, review the clip and select **Use recording on A**.
 4. For [a quick copy](#make-a-quick-copy), use **Source** for frame size and frame rate to keep the original size and timing. Compare the moving print with the wipe. [Save a local tape](#local-tapes-on-the-mac) to keep the comparison.
@@ -66,18 +66,18 @@ Choose **Tuner** beside deck A or B, or **File → Live Tuner…** (⌘L). The s
 ### Compare two captures
 
 1. Start with both tuners idle and empty. Leave **SPTS** selected on both. Use **UDP** or **RTP** with two different local ports. The defaults are `127.0.0.1:5000` on A and `127.0.0.1:5001` on B.
-2. Choose **Test A and B**. Once both receivers are ready, the app sends each selected five-second signal on this Mac only. After about six seconds, both decks should show **READY**. For SPTS, check that each tuner reports all 2,261 packets matched.
+2. Choose **Test A and B**. Once both receivers are ready, the app streams each selected five-second test tape on this Mac only. After about six seconds, both decks should show **READY**. For SPTS, check that each tuner reports all 2,261 packets matched.
 3. Choose **Compare captures**. The app uses Homebrew FFmpeg and FFprobe to prepare both recordings for playback. If you chose **MPTS**, select a program when prompted. Open **MPEG-TS → Network timing · IAT** and switch decks under **Receiver timing** to compare datagram arrivals.
 
 If the test is unavailable, use **Discard** on an empty listener. To keep a live feed, choose **Stop & keep sample**. Save any recordings you need with **Save TS…** before using **Clear** on each tuner.
 
-### Try a bundled signal
+### Send a bundled test tape
 
-Keep **UDP** and `127.0.0.1:5000`, select **SPTS** (one program) or **MPTS** (two programs) and choose **Send & capture**. Switch to **RTP** for payload type 33. The app starts the receiver, waits for its first update, then sends the shared player's five-second reel once over a real socket. It sends up to seven TS packets per datagram at an even pace. The six-second capture allows time to start and finish. The test sets its own sender filter and leaves your normal sender and duration settings unchanged.
+Keep **UDP** and `127.0.0.1:5000`. Under **Test Tapes**, select **SPTS** (one program) or **MPTS** (two programs) and choose **Send & capture**. Switch to **RTP** for payload type 33. The app starts the receiver, waits for its first update, then sends the shared player's five-second reel once over a real socket. It sends up to seven TS packets per datagram at an even pace. The six-second capture allows time to start and finish. The test sets its own sender filter and leaves your normal sender and duration settings unchanged.
 
 The default test stays on this Mac. To try multicast locally, enter a group such as `239.255.41.17:5000` with interface `127.0.0.1` (TTL 0). For an authorized LAN test, enter the group and your Mac’s LAN interface IPv4 address, choose **Test on LAN…** and confirm the destination (TTL 1). Other devices on the LAN may receive the test. The sender accepts only the two bundled reels. Off-host unicast is unavailable for tests.
 
-Watch the live graph and packet count. The app compares the recorded bytes to the reel. **Inspect packets** opens the recording with arrival timing. A match checks the path back to this Mac and cannot verify reception on other devices. **Cancel capture** or closing the window stops both the test and its capture. Returning to the decks lets the test finish.
+Watch the live graph and packet count. If you selected a PID, **Multiplex bitrate** includes every accepted 188-byte packet across all PIDs. The app compares the recorded bytes to the reel. **Inspect packets** opens the recording with arrival timing. A match checks the path back to this Mac and cannot verify reception on other devices. **Cancel capture** or closing the window stops both the test and its capture. Returning to the decks lets the test finish.
 
 ### Capture an existing feed
 

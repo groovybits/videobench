@@ -97,7 +97,7 @@ export function reviewColumn(s,{name,hashes,key,recipe}={}) {
         row('Program '+k,graph.program);
         row('Video PID '+k,graph.pid);
         if (graph.audioPID!=null) row('Audio PID '+k,graph.audioPID);
-        row('Mux errors '+k,graph.errors.reduce((a,b)=>a+b,0));
+        row('Transport errors '+k,graph.errors.reduce((a,b)=>a+b,0));
         if (graph.pcrMs.some(Number.isFinite)) row('Peak PCR '+k,Math.max(...graph.pcrMs).toFixed(2)+' ms');
     }
     if (audio) {

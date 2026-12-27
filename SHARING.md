@@ -59,4 +59,4 @@ The author's local comparisons and ratings stay in their browser. Clearing site 
 
 For a public example, use the built-in reel. You can attach a screenshot or add a link to a report you have cleared for public viewing.
 
-> Can you spot where B skips a picture? Open [VideoBench](https://ensomnia.net/lab/videobench/) and choose **Test Signals → Quick test card → Run reel**. Look for 23 matched pairs, then step back from pair 10 and compare the clocks.
+> Can you spot where B skips a picture? Open [VideoBench](https://ensomnia.net/lab/videobench/) and choose **Test Tapes → Quick test card → Run reel**. Look for 23 matched pairs, then step back from pair 10 and compare the clocks.

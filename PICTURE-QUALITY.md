@@ -69,7 +69,7 @@ python3 -IB desktop/macos/tests/picture/compare.py
 
 ## Locate picture defects
 
-Start with **Picture → Preview signals → Intervals**. Select a near-black or still run to visit the corresponding moment. Check whether the same symptom appears on both decks, only on the reference (A) or only on the encode (B). An unpaired picture has no counterpart to check. A B-only mark is a reason to inspect the encode. Different edits or decoding can cause it too.
+Start with **Picture → Preview measurements → Intervals**. Select a near-black or still run to visit the corresponding moment. Check whether the same symptom appears on both decks, only on the reference (A) or only on the encode (B). An unpaired picture has no counterpart to check. A B-only mark is a reason to inspect the encode. Different edits or decoding can cause it too.
 
 * Near black means at least 98% of the preview pixels have all three RGB channels at 16 or lower. Stillness needs half a second of adjacent samples with mean absolute change at most one code per channel. A gap restarts the clock. Static content can trigger this test.
 * The signal CSV preserves each deck in capture order. Use `pair` and the `near_black_` and `still_` run, scope and deck columns to locate each interval. A short history stays separate from a clean interval. FFmpeg can mark the start of a freeze retrospectively, while the preview marks when it meets the threshold.

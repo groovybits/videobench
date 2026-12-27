@@ -68,7 +68,7 @@ final class LiveSmoke: NSObject, NSApplicationDelegate {
         live.start(test: true)
         guard !live.running, live.warning else { fail("off-host unicast test") }
 
-        stage = "cancelling a test signal"
+        stage = "cancelling a test stream"
         live.address = args[2]
         live.sender = "127.0.0.1:1"
         live.start(test: true)

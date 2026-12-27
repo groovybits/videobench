@@ -35,8 +35,8 @@ subprocess.run([p['LAB'],'--compare','--picture','reference','--range-a','limite
         change(bad);
         assert.throws(()=>parsePictureReport(JSON.stringify(bad)));
     }
-    await page.goto(new URL('tools.html#signals-panel',page.url()).href);
-    const panel=page.locator('#signals-panel'),input=panel.locator('input[type=file]');
+    await page.goto(new URL('tools.html#measurements-panel',page.url()).href);
+    const panel=page.locator('#measurements-panel'),input=panel.locator('input[type=file]');
     const report=panel.locator('.q-report');
     await input.setInputFiles(file('trial/results.json'));
     await panel.getByText(/Report loaded locally/).waitFor();

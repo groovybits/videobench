@@ -13,8 +13,8 @@ enum NativeNoteModel {
         "gap": "Some preview pictures are unpaired.",
         "aligned": "All preview pairs lined up.",
         "audio": "Both soundtracks were measured. Drift can be checked.",
-        "muxError": "The transport scan detected mux errors.",
-        "muxClear": "The transport scan detected no mux errors.",
+        "muxError": "The transport scan detected multiplex errors.",
+        "muxClear": "The transport scan detected no multiplex errors.",
         "tail": "The recording ends with an incomplete packet.",
         "qualityGap": "Unpaired pictures did not contribute to the quality score.",
         "quality": "Matched pictures have a quality score."

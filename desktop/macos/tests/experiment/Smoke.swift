@@ -224,7 +224,7 @@ struct Smoke {
         let rerun = ExperimentJob(directory: tools, movies: [movie], output: followup,
                                   settings: updated, previous: baseline)
         let second = try rerun.run()
-        precondition(second.contains("Signal changes available for 1 of 2 encodes"))
+        precondition(second.contains("Luma and chroma changes available for 1 of 2 encodes"))
         let change = try String(contentsOf: followup.appendingPathComponent("comparison.csv"), encoding: .utf8)
         precondition(change.contains("SAME_POPULATION") && change.contains("NEW_SLOT"))
         let original = try Data(contentsOf: csv)

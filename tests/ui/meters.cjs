@@ -12,7 +12,7 @@ run(async ({p, click, text, requests, openTools}) => {
   await click('prev');
   assert.equal(await cursor.inputValue(), '23');
   const tools = await openTools('quality-panel');
-  for (const [id,name,n] of [['quality','quality.json',10],['signals','signals.json',36]]) {
+  for (const [id,name,n] of [['quality','quality.json',10],['measurements','signals.json',36]]) {
     const panel = tools.locator('#'+id+'-panel');
     await panel.scrollIntoViewIfNeeded();
     await panel.locator('input[type=file]').setInputFiles({name,mimeType:'application/json',buffer:Buffer.from(JSON.stringify(examples[name]))});
@@ -53,7 +53,7 @@ run(async ({p, click, text, requests, openTools}) => {
     assert.equal(await graphs.count(),46);
     assert(await graphs.evaluateAll(all => all.every(c => c.clientWidth > 60)));
   }
-  for (const panel of ['quality-panel','signals-panel']) {
+  for (const panel of ['quality-panel','measurements-panel']) {
     await tools.locator('#'+panel).getByRole('button',{name:'Clear report'}).click();
     assert.equal(await tools.locator('#'+panel+' .q-graph').count(),0);
   }

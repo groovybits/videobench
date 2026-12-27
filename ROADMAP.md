@@ -6,7 +6,7 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.6** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.7** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.3 (61)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-183-61).
 
 ## In progress and next
@@ -20,6 +20,10 @@ Use **ENC** on either deck (**REC** in TestFlight 1.8.3) and show what this devi
 Check picture timing, color, audio tracks, captions and metadata for each supported output. Warn before a setting would discard or convert a track. Cancel a job and verify both tapes are intact. Publish results separately for each platform, including unsupported combinations.
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
+
+### 1.8.7 · Test Tapes and media reports
+
+[Open Test Tapes](https://ensomnia.net/lab/videobench/#test-tapes) to choose an example. The [media report viewer](https://ensomnia.net/lab/videobench/tools.html#measurements-panel) opens saved measurements. Older bookmarks still work.
 
 ### 1.8.6 · Sources and variations on one tape
 
@@ -177,7 +181,7 @@ The six steps below shipped as one coordinated source release. Look for the play
 
 ## Updates since 1.0.0
 
-The [hosted player](https://ensomnia.net/lab/videobench/) shows its current version above the decks. [Open Test Signals](https://ensomnia.net/lab/videobench/#signals) to start without personal footage.
+The [hosted player](https://ensomnia.net/lab/videobench/) shows its current version above the decks. [Open Test Tapes](https://ensomnia.net/lab/videobench/#test-tapes) to start without personal footage.
 
 ## Player roadmap · 1.0.6 through 1.0.11
 
@@ -200,7 +204,7 @@ These seven updates connect the [0.9.0 suite](https://github.com/groovybits/vide
 
 | Version | What changed | What to try |
 | --- | --- | --- |
-| 0.9.1 | Choose a test signal from the keyboard. | [Follow the walkthrough](PLAYER.md#try-a-missing-frame). Move with the arrow keys, press Enter to select a signal and press Enter again to start. |
+| 0.9.1 | Choose a test tape from the keyboard. | [Follow the walkthrough](PLAYER.md#try-a-missing-frame). Move with the arrow keys, press Enter to select a signal and press Enter again to start. |
 | 0.9.2 | Check both source files when reopening a shared review, even if a replacement has the same size. | [Check access to the review and its media](SHARING.md). Give each revision a new path. An earlier signed link can still open a replacement at the old path until it expires. |
 | 0.9.3 | Follow a saved comparison through an upgrade, restore and rollback. | [Reopen both encodes](INSTALL.md#upgrade-the-player-and-reopen-an-experiment) and [restore a TapeDeck backup](https://github.com/groovybits/tapedeck/blob/suite-v1.0.0/docs/native-storage.md#upgrade-and-roll-back-a-library). Compare the media, recipe, ratings and report for each revision. |
 | 0.9.4 | Reopen the same local library across simulator launches and export a report with the share sheet. | [Run the iPhone or iPad pilot](desktop/ios/README.md#simulator-smoke-test), load the saved tape and choose **Report → Save CSV**. |
@@ -244,7 +248,7 @@ The [0.9.0 suite](https://github.com/groovybits/videobench/releases/tag/suite-v0
 | VideoBench | What to try | Progress |
 | --- | --- | --- |
 | 0.8.1 | See whether this device can read the source and record the selected format before starting. | [Changes](CHANGELOG.md#videobench-081--perception-studio-080) |
-| 0.8.2 | Compare known changes in motion, frame rate and detail using built-in test signals. | [Changes](CHANGELOG.md#videobench-082--perception-studio-080) |
+| 0.8.2 | Compare known changes in motion, frame rate and detail using built-in test tapes. | [Changes](CHANGELOG.md#videobench-082--perception-studio-080) |
 | 0.8.3 | Check the recorded file against the requested size, rate, audio and caption timing. Identify anything that could not be verified. | [Changes](CHANGELOG.md#videobench-083--perception-studio-080) |
 | 0.8.4 | Review interlaced and heavily compressed pictures. Count wrong, missing and lost pairs separately and preserve real gaps. | [Changes](CHANGELOG.md#videobench-084--perception-studio-080) |
 | 0.8.5 | Cancel and retry a recording. Switch encodes, reopen the right audio, captions, ratings and VMAF, and check receiver recovery. | [Changes](CHANGELOG.md#videobench-085--perception-studio-080) |
@@ -295,11 +299,11 @@ Choose **Record A → B** or **Replace B** from a preset or [Advanced settings](
 
 ### VideoBench 0.7.3 · Read both tapes at a glance
 
-Check resolution, frame rate, codec and bitrate on A and B. Select the strip under either tape for track details. Changing the program or encode updates that tape. The browser can [record H.264 in MOV or MP4](ENCODER-PLAN.md#delivery-editor) and check the copy before replacing B. Open **Test Signals** for a caption delay or a damaged caption sequence.
+Check resolution, frame rate, codec and bitrate on A and B. Select the strip under either tape for track details. Changing the program or encode updates that tape. The browser can [record H.264 in MOV or MP4](ENCODER-PLAN.md#delivery-editor) and check the copy before replacing B. Open **Test Tapes** for a caption delay or a damaged caption sequence.
 
 ### VideoBench 0.7.4 · Captions on both tapes
 
-Load one or two local transport streams. Open **MPEG-TS → Closed captions & teletext** to compare the selected services. Follow the text on a picture or choose a transcript line to inspect the timing. Try **Test Signals → Captions → Teletext** to see the delay, interruption and recovery.
+Load one or two local transport streams. Open **MPEG-TS → Closed captions & teletext** to compare the selected services. Follow the text on a picture or choose a transcript line to inspect the timing. Try **Test Tapes → Captions → Teletext** to see the delay, interruption and recovery.
 
 ### VideoBench 0.7.5 · Browser capture and frame rates
 
@@ -307,7 +311,7 @@ Choose **Tuner** on either deck to record a camera or shared screen where suppor
 
 ### VideoBench 0.7.6 · Mac camera and caption timing
 
-Mac build 23.6 adds camera capture with an optional microphone. The caption test signals carry explicit limited-range BT.709 SDR tags. Use the flash test to check a half-second delay on B.
+Mac build 23.6 adds camera capture with an optional microphone. The caption test tapes carry explicit limited-range BT.709 SDR tags. Use the flash test to check a half-second delay on B.
 
 ### VideoBench 0.7.7 · Track rates and delivery checks
 
@@ -363,9 +367,9 @@ Select **TapeDeck → Open delivery**. The list shows the TS file average. Below
 
 **0.6.11** remembers the selected preview pair, full-file VMAF row and metric independently for each eligible saved comparison. [Return to a pair](EXPERIMENTS.md#return-to-a-saved-pair) to inspect the preview difference graph and personal ratings. Shared experiment history and additional analyzers remain in 0.7.0.
 
-**0.6.10** keeps the shelf in place as you switch tabs. Under **Test Signals**, choose SPTS or MPTS to send a five-second UDP or RTP stream. Use **Send & capture** in the local container or Mac **Live Tuner**. The hosted player offers a downloadable sender. See [how to run a test](tools/transport-iat/README.md#send-a-test-stream). Local tapes can remember the broadcast delivery form and the Mac checks which encoders and pixel formats are available.
+**0.6.10** keeps the shelf in place as you switch tabs. Under **Test Tapes**, choose SPTS or MPTS to send a five-second UDP or RTP stream. Use **Send & capture** in the local container or Mac **Live Tuner**. The hosted player offers a downloadable sender. See [how to run a test](tools/transport-iat/README.md#send-a-test-stream). Local tapes can remember the broadcast delivery form and the Mac checks which encoders and pixel formats are available.
 
-**0.6.9** adds **Test Signals** beside **TapeDeck**, with seven picture previews, local tape thumbnails and illustrated analyzer tabs. A ready built-in writer is the default. Switching writers keeps the conversation. Find optional writing controls under **Advanced settings**. Use **Encode → Broadcast & streaming** to set up a delivery in the browser or render it on a Mac with FFmpeg.
+**0.6.9** adds **Test Tapes** beside **TapeDeck**, with seven picture previews, local tape thumbnails and illustrated analyzer tabs. A ready built-in writer is the default. Switching writers keeps the conversation. Find optional writing controls under **Advanced settings**. Use **Encode → Broadcast & streaming** to set up a delivery in the browser or render it on a Mac with FFmpeg.
 
 **0.6.8** groups the controls around the tapes. Open **TapeDeck** above the tapes. Use **Encode**, **VMAF** and the **Analyzers** gear below them. In that iPhone browser interface, open **Use Apple Writing Tools** below the conversation. A writer can draft a post about measured results for review.
 
@@ -407,9 +411,9 @@ In **Record**, start with **Smaller file**, **Balanced** or **Fine detail**. Ope
 
 After 1.0.0, plan delivery profiles with crop, sound, captions and size previews, A/B wipes and optional post drafts for Facebook, LinkedIn, YouTube, Instagram and X. Require approval before posting.
 
-### Test Signals library in 0.8.0
+### Test Tapes library in 0.8.0
 
-The 0.8.0 shelf included 17 experiments. Open [Test Signals](https://ensomnia.net/lab/videobench/#signals) to try those and the two additions in 0.9.0, **Water cut** and **Night drive**. Start with [Express, Orbit, Pulse or Lanterns](DEMO.md#four-diagnostic-tapes) to check a rate change, a freeze, swapped channels or lost shadow detail. Filter by Picture, Timing or MPEG-TS. Try Sails, Night, News, River or Avocets and open **Source and experiment** for viewing tips. Load the master on A, make a copy on B, then compare the pictures and sound. Save the recipe, ratings and results in TapeDeck.
+The 0.8.0 shelf included 17 experiments. Open [Test Tapes](https://ensomnia.net/lab/videobench/#test-tapes) to try those and the two additions in 0.9.0, **Water cut** and **Night drive**. Start with [Express, Orbit, Pulse or Lanterns](DEMO.md#four-diagnostic-tapes) to check a rate change, a freeze, swapped channels or lost shadow detail. Filter by Picture, Timing or MPEG-TS. Try Sails, Night, News, River or Avocets and open **Source and experiment** for viewing tips. Load the master on A, make a copy on B, then compare the pictures and sound. Save the recipe, ratings and results in TapeDeck.
 
 - **Real scenes** will cover fast sports and camera motion, faces, dialogue, water, foliage, dark scenes, grain and fine texture. Use only material with verified public-domain status for both picture and sound. Include the creator, source and rights record with every item.
 - **Generated tests** will include animation and line art, scrolling text, gradients, flashing sync marks, color bars, clocks, channel identification, quiet passages and deliberate audio offsets.
@@ -492,7 +496,7 @@ Use the [milestone table](#road-to-100) for the sequence. A rehearsal stays isol
 
 ### 0.3.0 · One working studio
 
-[VideoBench 0.3.0](CHANGELOG.md#videobench-030) connects the studio tools. Choose **Test Signals → Quick test card → Run reel** to follow a moving target around the vintage test card. The copy omits frame 10 and softens the fine lines.
+[VideoBench 0.3.0](CHANGELOG.md#videobench-030) connects the studio tools. Choose **Test Tapes → Quick test card → Run reel** to follow a moving target around the vintage test card. The copy omits frame 10 and softens the fine lines.
 
 | Start with | Follow through |
 | --- | --- |

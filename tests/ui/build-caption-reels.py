@@ -1,4 +1,4 @@
-"""Build the offline Test Signals caption reels from synthetic recordings.
+"""Build the offline Test Tapes caption reels from synthetic recordings.
 
 Build the native reader per transport/BUILD.md. With FrameAlign, FFmpeg, FFprobe
 and cwebp on PATH, run python3 -IB tests/ui/build-caption-reels.py NEW_DIR.

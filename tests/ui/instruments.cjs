@@ -101,7 +101,7 @@ run(async ({p, click, text}) => {
       await inspect(tab);
       assert.deepEqual(await position(), paused, 'Switching to '+tab+' changed the monitor');
       if (tab === 'picture') {
-        const help = p.locator('#preview-panel summary').filter({hasText:'How to read these signals'});
+        const help = p.locator('#preview-panel summary').filter({hasText:'How to read these measurements'});
         await help.click();
         assert(await p.locator('#preview-panel details[open] p').last().isVisible());
         await inspect(tab,'help open');

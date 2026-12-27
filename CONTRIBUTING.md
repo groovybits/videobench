@@ -2,7 +2,7 @@
 
 Use the [release checklist](RELEASE-CHECKLIST.md) to scope a change and [leave a handoff](RELEASE-CHECKLIST.md#handoff) when another person or agent will continue.
 
-If you can describe the picture you expected and the one you saw, you can help. Try **Test Signals → Quick test card → Run reel** in the [live player](https://ensomnia.net/lab/videobench/). Check for 23 pairs. Turn on **Gaps** and look at the extra picture on A.
+If you can describe the picture you expected and the one you saw, you can help. Try **Test Tapes → Quick test card → Run reel** in the [live player](https://ensomnia.net/lab/videobench/). Check for 23 pairs. Turn on **Gaps** and look at the extra picture on A.
 
 * [Ask for help](https://github.com/groovybits/videobench/discussions/categories/q-a) or [suggest an improvement](https://github.com/groovybits/videobench/discussions/categories/ideas). Tell us which tool you used.
 * [Report a bug](https://github.com/groovybits/videobench/issues/new/choose). Include the version next to VideoBench, how you launched it, and the signal, panel and actions that led to the first unexpected reading. What did you expect to see? Leave out private clips, stream addresses, credentials and identifying details. For security concerns, use a private channel with the maintainer.

@@ -187,7 +187,7 @@ struct ArrivalGraphs: View {
         guard let rates = report?.rates(at: index) else {
             return "PID \(pid) · Rates unavailable until the full \(window) ms window is measured."
         }
-        return "Mux \(rates.mux_bps.formatted()) b/s    PID \(pid) packets \(rates.pid_bps.formatted()) b/s" +
+        return "Multiplex bitrate \(rates.mux_bps.formatted()) b/s    PID \(pid) packets \(rates.pid_bps.formatted()) b/s" +
             "    TS payload \(rates.payload_bps.formatted()) b/s"
     }
 

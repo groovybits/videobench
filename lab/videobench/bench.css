@@ -461,5 +461,5 @@ radial-gradient(circle at center,#0a1115 0 4px,#797963 4.5px,#fffced 5.5px,trans
 }
 @media screen and (prefers-reduced-motion:reduce) {
   .key:enabled:active,.scrub button:enabled:active,
-  :is(#quality-panel,#signals-panel) button:is(:active,[aria-pressed=true]){transform:none}
+  :is(#quality-panel,#measurements-panel) button:is(:active,[aria-pressed=true]){transform:none}
 }
