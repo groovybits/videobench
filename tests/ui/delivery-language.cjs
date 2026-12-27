@@ -91,6 +91,20 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('out-audioIndex').fill('1');
     assert(!await label.isChecked());
     assert(!(await command.inputValue()).includes('language='));
+    const unlabelled=await command.inputValue();
+    await q('delivery-mode').click();
+    assert(await q('delivery-track-list').isHidden());
+    const status=q('delivery-audio-status');
+    await status.waitFor();
+    assert.equal(await status.innerText(),'For A, this command keeps audio 1 · spa. Omits 0 · eng.');
+    for (const id of ['delivery-copy-command','delivery-save-command']) {
+        assert(await q(id).isVisible() && await q(id).isEnabled());
+        assert((await q(id).getAttribute('aria-describedby')).split(' ').includes('delivery-audio-status'));
+    }
+    assert.equal(await command.inputValue(),unlabelled);
+    await q('delivery-mode').click();
+    assert(await status.isHidden());
+    assert(await q('delivery-track-list').isVisible());
     await label.check();
     deliver('second',input,await command.inputValue(),'spa',880);
     await q('encoder-close').click();

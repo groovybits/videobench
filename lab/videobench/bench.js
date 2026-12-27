@@ -8592,15 +8592,16 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             else if (index>=tags.length) status='A has no audio track '+index+'. This command will fail with A. Check Audio & track selection.';
             else if (tags.length===1 && !tag) status='A has one audio track. Its language is unknown.';
         }
-        audioStatus.hidden=!status;
-        if (audioStatus.textContent!==status) audioStatus.textContent=status;
         trackNote.hidden=edited || !(tags?.length>1);
         if (!trackNote.hidden) {
             const omitted=tags.flatMap((v,i)=>i===index?[]:[i+' · '+(v || 'unknown')]);
             const hint=index>=tags.length?'A has no audio track '+index+'. Check Audio & track selection.':
                 'For A, this command keeps audio '+index+' · '+(tag || 'unknown')+'. Omits '+omitted.join(', ')+'.';
             if (trackNote.textContent!==hint) trackNote.textContent=hint;
+            if (!status && !container.closest('details')?.open) status=hint;
         }
+        audioStatus.hidden=!status;
+        if (audioStatus.textContent!==status) audioStatus.textContent=status;
         languageOption.hidden=!tag || edited;
         if (tag) {
             const hint='Keep '+tag+' from A · audio track '+index+' in this command only. Use the same file for input.mov.';
@@ -10050,7 +10051,7 @@ function mountEncoderEditor(selectDeckFiles) {
         const tracks=rec?.encodeAudio;
         const available=tracks?.some(t=>t.codec==='AAC');
         const single=available && tracks.length===1;
-        const source=rec && tracks?.length!==0 ? rec.selection : null;
+        const source=rec?.selection;
         audioBox.hidden=!source;
         direct.setAttribute('aria-describedby',source?preflight.id+' '+tsNotice.id:preflight.id);
         const describe=programAudioLabel;
@@ -10080,6 +10081,14 @@ function mountEncoderEditor(selectDeckFiles) {
                     'Choose a stable recording or turn off “Keep original audio” for video only.'):
                 'Video only. The source file stays intact.');
             return {blocked:keep};
+        }
+        if (!tracks.length) {
+            // Quick copy allows video only. Advanced requires the requested AAC.
+            const blocked=!!delivery && keep;
+            tsNotice.textContent=prefix+'No audio tracks listed. '+(blocked?
+                'Choose No audio under Audio & track selection to copy video only.':
+                'This copy will be video only.');
+            return {blocked};
         }
         const selected=keep && (single?tracks[0]:tracks.find(t=>t.codec==='AAC' && String(t.pid)===tsAudio.value));
         const omitted=tracks.filter(t=>t!==selected).map(describe).join(', ');
@@ -10150,7 +10159,8 @@ function mountEncoderEditor(selectDeckFiles) {
         };
         if (advanced && !desktop) {
             const soundPlan=chooseProgramAudio(!!plans.length,plans[0]);
-            if (soundPlan.blocked) return show('blocked','Check Audio to keep for this browser copy.');
+            if (soundPlan.blocked) return show('blocked',tsAudio.disabled?
+                'Check Audio & track selection for this browser copy.':'Check Audio to keep for this browser copy.');
         }
         if (!dialog.open || job || !done.hidden || !local() || (!advanced && (plan.checked || workerRecipe())) ||
             (!desktop && !plans.length)) return show('','');
