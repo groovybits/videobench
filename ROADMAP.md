@@ -770,3 +770,11 @@ Keep encoding local by default. A future AWS option could run larger experiments
 Keep edge-case recovery research and new matching methods on separate branches after MVP. Explore a full multitrack editor after the first release. Measure cold and repeat bandwidth before a Bunny CDN trial for public player assets. Test cache invalidation, rollback and cost separately from the local media workflow. Keep production automatic switching and any upstream FFmpeg submission subject to their own engineering review.
 
 </details>
+
+### Codec and protocol development toward 2.0
+
+- Discover encoder, decoder, format, protocol and filter registrations in a custom build. Use [the local developer lab](tools/media_lab/README.md) to test video implementations by name. Keep an encode-only result separate from a successful decode or direct playback.
+- Use the published AV2 reference implementation for small experiments now. Check VVC, EVC, LCEVC, JPEG XS, AV1 and future codecs as implementations become available. Support reference tools separately from libav registrations and standard presets.
+- Reuse the same source for controlled bitrate, quality, speed and memory trials. Save build identity, parameters, decoded pictures, stream timing, metadata and failed stages. Measure native bit depth before conversion for display. Mark uncertain, unavailable or untested results.
+- Extend loopback tests with independently registered transport adapters. Test local receive, play, record and return paths. External transfers always require explicit destination selection and approval.
+- Verify each platform separately, including offline phone and browser limits, audio and caption retention, media rights, packaging, resource use, cancellation, direct playback and labeled previews.

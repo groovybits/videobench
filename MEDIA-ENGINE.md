@@ -96,3 +96,9 @@ The goal is to open the complete application across mobile, desktop and web, inc
 ## Research and later work
 
 Content-aware encoding, region-of-interest maps, adaptive rate allocation, automatic GOP decisions, experimental broadcast modes and new lossless codecs require independent evaluation. Deeper codec integration and editing follow the 2.0 foundations. Live playout and scheduled channel distribution have separate [future milestones](ROADMAP.md#in-progress-and-next).
+
+## Bring a codec or transport to the lab
+
+[Run a small developer experiment](tools/media_lab/README.md) using your own FFmpeg build or the separate AOMedia AVM reference encoder and decoder. Query the linked libav libraries directly. Keep an encoder result distinct from a decoded return, a device playback result and an optional review copy. Tests are local, use generated media and require an explicit command for loopback packets.
+
+The first developer checks cover FFmpeg video by registered name, AV2 reference IVF and two local transport adapters. No new codec is bundled with the site, containers or Apple apps by these checks. Next, bring the tested choices into the player behind a capability check for each build, then expand independent decode, file playback and export testing.
