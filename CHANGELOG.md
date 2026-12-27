@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 1.8.8 · Choose the soundtrack and inspect receiver rates
+
+- Monitor a compatible AAC track in a local MPEG-TS program. Under **ENC → Audio to keep**, choose the track to save separately. Check the PID when two tracks have the same language.
+- See which tracks a terminal command omits even after closing Advanced settings. If a program advertised sound and its final map no longer lists it, the browser holds the destination until you resolve the audio choice.
+- Open a timed receiver report under **MPEG-TS → Network timing · IAT**. Reports captured with `--pid` show multiplex, PID packet and payload rates for each complete 250 ms window. A partial window has no measured rate.
+- The offline HLS test checks caption timing and AAC packet spacing through TS and fragmented MP4 segments. Continuous playlist playback and automatic language switching remain outside this test.
+
 ## VideoBench 1.8.7 · Test Tapes and clearer reports
 
 - Open **Test Tapes** above the decks and choose a sample. Start with the **Quick test card**, or pick a broadcast tape to inspect programs and captions.

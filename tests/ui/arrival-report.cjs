@@ -24,10 +24,56 @@ run(async p=>{
   assert.match(await by('window').innerText(),/Mean 0.500 ms/);
   await by('slider').press('End');
   assert.match(await by('window').innerText(),/No timed pair/);
+  assert.doesNotMatch(await by('window').innerText(),/PID|b\/s/);
+  // Same traffic as the receiver's selected_pid test. PID 32 carries
+  // 184 + 176 + 0 payload bytes. The fourth packet belongs to another PID.
+  const untimed={intervals:0,min_ns:null,mean_ns:null,max_ns:null};
+  const measured={schema:'transport-iat/1',mode:'udp',stop:'input-limit',elapsed_ms:750,accepted:2,ts_packets:5,
+    iat:{clock:'socket-receive-monotonic',intervals:1,equal_timestamps:0,min_ns:1,mean_ns:1,max_ns:1},
+    timeline:{pid:32,window_ms:250,bins:[
+      {...untimed,datagrams:1,ts_packets:4,rates:{mux_bps:24064,pid_bps:18048,payload_bps:11520}},
+      {datagrams:1,ts_packets:1,intervals:1,min_ns:1,mean_ns:1,max_ns:1,rates:{mux_bps:6016,pid_bps:0,payload_bps:0}},
+      {...untimed,datagrams:0,ts_packets:0,rates:{mux_bps:0,pid_bps:0,payload_bps:0}}]}};
+  await pick(JSON.stringify(measured));
+  await by('window').filter({hasText:'PID 32'}).waitFor();
+  const reading=async()=>{
+    const text=await by('window').textContent();
+    assert.equal(await by('slider').getAttribute('aria-valuetext'),text);
+    return text.replace(/(\d)[, .\u00a0\u202f](?=\d{3} b\/s)/g,'$1');
+  };
+  assert.match(await by('status').innerText(),/Monotonic receiver clock · 188-byte TS packets/);
+  assert.match(await reading(),/^0.25–0.50 s .* · 1 TS packet · Multiplex 6016 b\/s · PID 32 packets 0 b\/s · TS payload 0 b\/s/);
+  await by('slider').press('End');
+  assert.match(await reading(),/No timed pair · 0 TS packets · Multiplex 0 b\/s · PID 32 packets 0 b\/s · TS payload 0 b\/s/);
+  await by('slider').press('Home');
+  assert.match(await reading(),/^0.00–0.25 s .* · 4 TS packets · Multiplex 24064 b\/s · PID 32 packets 18048 b\/s · TS payload 11520 b\/s/);
   for (const width of [390,320]) {
     await p.setViewportSize({width,height:844});
     assert(await p.locator('#ts-arrivals').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   }
+  const partial=structuredClone(measured);
+  partial.elapsed_ms=749;
+  partial.timeline.bins[2].rates=null;
+  await by('clear').click();
+  await pick(JSON.stringify(partial));
+  await by('report').waitFor();
+  await by('slider').press('End');
+  assert.match(await reading(),/PID 32 · Rates unavailable \(partial window\)$/);
+  assert.doesNotMatch(await reading(),/b\/s/);
+  const unticked=structuredClone(measured);
+  delete unticked.iat.clock;
+  await pick(JSON.stringify(unticked));
+  await p.getByText(/Cannot read this report/).waitFor();
+  assert.equal(await by('window').textContent(),'');
+  await pick(JSON.stringify(measured));
+  await by('window').filter({hasText:'PID 32'}).waitFor();
+  const invalid=structuredClone(measured);
+  invalid.timeline.bins[0].rates.payload_bps=18048; // Even four-byte TS headers must be excluded.
+  await pick(JSON.stringify(invalid));
+  await p.getByText(/Cannot read this report/).waitFor();
+  assert.equal(await by('slider').getAttribute('aria-valuetext'),null);
+  assert.equal(await by('window').textContent(),'');
+  console.log('PASS timed PID packet and payload rates, silent and partial windows, invalid payload and reset');
   // Same length, same packet count, different recording. Only the original
   // bytes link. An empty trailing window never acquires a packet.
   const packets=Buffer.alloc(28*188,255);

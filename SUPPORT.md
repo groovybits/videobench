@@ -51,7 +51,8 @@ The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape 
 
 | What happened | What to try |
 | --- | --- |
-| New copy sounds silent | Choose **Speaker** for the output deck and raise the monitor volume. Check the saved copy in another player and look for an audio track in **Streams**. The copy may be video-only if its source audio was incompatible. |
+| Local TS program sounds silent | If **Listen A** or **Listen B** appears, choose a compatible AAC track by PID. Press **Play** and choose the deck under **Speaker**. For a copy, choose the track separately under **ENC → Audio to keep**. If the program lists no audio, the quick copy shows a video-only notice. In Advanced settings choose **Audio & track selection → Audio encoder → No audio**. |
+| New copy sounds silent | Choose the output deck under **Speaker** and raise the monitor volume. Check the saved copy in another player and look for an audio track in **Streams**. A quick copy from an MP4 or MOV can be video-only if the source audio was incompatible. |
 | Which button encodes? | Use **ENC** in the web player or **REC** in TestFlight 1.8.3 (61). Choose the source and destination before starting. If a manual analysis is running, finish it first or confirm that you want to stop it. |
 | Record dismissed the keyboard | On iPhone or iPad build 51, finish editing the bitrate and dismiss the keyboard first. If the progress bar has not started, tap **Record A → B** or **Replace B**. The hosted player includes the first-tap fix. |
 | The browser cannot use my recording settings | If offered, choose **Use automatic size** to clear both dimensions or **Try 1.5 Mb/s** to lower the target. **Check again** retries an inconclusive check. Review the settings, then start recording when ready. |

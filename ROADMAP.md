@@ -6,7 +6,7 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.7** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.8** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.3 (61)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-183-61).
 
 ## In progress and next
@@ -20,6 +20,12 @@ Use **ENC** on either deck (**REC** in TestFlight 1.8.3) and show what this devi
 Check picture timing, color, audio tracks, captions and metadata for each supported output. Warn before a setting would discard or convert a track. Cancel a job and verify both tapes are intact. Publish results separately for each platform, including unsupported combinations.
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
+
+### 1.8.8 · Broadcast audio and receiver timing
+
+On a local MPEG-TS program, [listen to one AAC track and keep another](ENCODER-PLAN.md#delivery-editor). Verify the PID and the list of omitted tracks before encoding. Check [quarter-second receiver rates](tools/transport-iat/README.md#follow-one-pid) in a saved timed report with a selected PID.
+
+The [generated HLS round trip](tests/transport/) checks a copied and a freshly encoded H.264 stream with AAC and captions. Next, extend the checks to common broadcast recordings, verify what the player can open and surface unsupported tracks before conversion. Continuous playback and automatic track changes still need separate evidence.
 
 ### 1.8.7 · Test Tapes and media reports
 

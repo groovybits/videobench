@@ -1682,8 +1682,13 @@ export function readArrivalReport(text) {
     valid(r?.schema==='transport-iat/1' && ['udp','rtp'].includes(r.mode) &&
         ['deadline','progress','input-limit','sample-limit'].includes(r.stop) &&
         r.iat?.clock==='socket-receive-monotonic' && r.timeline?.window_ms===250);
-    const {iat, timeline:{bins}}=r;
+    const {iat, timeline:{bins,pid,window_ms}}=r;
     valid(count(r.accepted) && Array.isArray(bins) && bins.length<=120);
+    // Timed reports start at zero. Only --pid adds a selection and per-bin
+    // rates. A complete bin counts whole TS packets and whole payload bytes.
+    const byteBps=8*1000/window_ms, packetBps=188*byteBps;
+    if (pid!==undefined) valid(int(pid,0,8191) && int(r.elapsed_ms,0,Number.MAX_SAFE_INTEGER) &&
+        r.timeline.start_ms===undefined);
     function timing(row,limit) {
         valid(count(row.intervals) && row.intervals<=limit);
         const values=[row.min_ns,row.mean_ns,row.max_ns];
@@ -1691,9 +1696,22 @@ export function readArrivalReport(text) {
             row.min_ns<=row.mean_ns && row.mean_ns<=row.max_ns : values.every(v=>v===null));
     }
     timing(iat,Math.max(0,r.accepted-1));
-    for (const b of bins) {
+    for (const [i,b] of bins.entries()) {
         valid(count(b.datagrams) && int(b.ts_packets,0,1000000) && b.ts_packets>=b.datagrams);
         timing(b,b.datagrams);
+        if (pid===undefined) {
+            valid(b.rates===undefined);
+            continue;
+        }
+        valid(b.ts_packets<=b.datagrams*348);
+        if ((i+1)*window_ms>r.elapsed_ms) {
+            valid(i===bins.length-1 && i*window_ms<=r.elapsed_ms && b.rates===null);
+            continue;
+        }
+        const rates=b.rates;
+        valid(rates?.mux_bps===b.ts_packets*packetBps &&
+            int(rates.pid_bps,0,rates.mux_bps) && rates.pid_bps%packetBps===0 &&
+            int(rates.payload_bps,0,rates.pid_bps/packetBps*184*byteBps) && rates.payload_bps%byteBps===0);
     }
     const sum=key=>bins.reduce((n,b)=>n+b[key],0);
     valid(sum('datagrams')===r.accepted && sum('ts_packets')===r.ts_packets && sum('intervals')===iat.intervals);
@@ -1716,6 +1734,14 @@ export function readArrivalReport(text) {
             hist.counts[0]===iat.equal_timestamps && hist.counts.reduce((a,b)=>a+b,0)===iat.intervals);
     }
     return r;
+}
+
+function arrivalRateLabel(pid,rates) {
+    if (pid===undefined) return '';
+    if (rates===null) return ' · PID '+pid+' · Rates unavailable (partial window)';
+    const bps=n=>n.toLocaleString()+' b/s';
+    return ' · Multiplex '+bps(rates.mux_bps)+' · PID '+pid+' packets '+bps(rates.pid_bps)+
+        ' · TS payload '+bps(rates.payload_bps);
 }
 
 // Each clock bin owns the contiguous TS packets accepted in that 250 ms
@@ -1804,13 +1830,15 @@ function mountArrivals(el,jobs,changed) {
         el('arrival-slider').oninput=null;
         el('arrival-slider').removeAttribute('aria-valuetext');
         if (!r) return;
-        const {iat,timeline:{bins}}=r;
+        const {iat,timeline:{bins,pid}}=r;
         status.textContent=(pair?'Deck '+selector.value.toUpperCase()+' · ':'')+
             r.mode.toUpperCase()+' · '+r.accepted.toLocaleString()+' datagrams · '+
             r.ts_packets.toLocaleString()+' TS packets'+(r.stop==='progress'?' · Partial capture':'');
+        if (pid!==undefined) status.textContent+=' · Monotonic receiver clock · 188-byte TS packets. Each 250 ms window includes its start and excludes its end.';
         if (!bins.length || !iat.intervals) {
             status.textContent+=' · Need at least two timed arrivals to measure an interval.';
-            return;
+            // One datagram (or a silent window) still has a measured rate.
+            if (!bins.length || pid===undefined) return;
         }
         report.hidden=false;
         el('arrival-metrics').textContent='Min '+arrivalMs(iat.min_ns)+' · Mean '+arrivalMs(iat.mean_ns)+' · Peak '+arrivalMs(iat.max_ns);
@@ -1835,8 +1863,10 @@ function mountArrivals(el,jobs,changed) {
             ctx.fillStyle='#fff';
             ctx.fillRect((index+.5)*w-1,0,2,h);
             const t=index*.25;
-            const msg=t.toFixed(2)+'–'+(t+.25).toFixed(2)+' s · '+bin.datagrams+' datagrams · '+
-                (bin.intervals?'Mean '+arrivalMs(bin.mean_ns)+' · Peak '+arrivalMs(bin.max_ns):'No timed pair');
+            const msg=t.toFixed(2)+'–'+(t+.25).toFixed(2)+' s · '+bin.datagrams+(bin.datagrams===1?' datagram · ':' datagrams · ')+
+                (bin.intervals?'Mean '+arrivalMs(bin.mean_ns)+' · Peak '+arrivalMs(bin.max_ns):'No timed pair')+
+                (pid===undefined?'':' · '+bin.ts_packets.toLocaleString()+(bin.ts_packets===1?' TS packet':' TS packets'))+
+                arrivalRateLabel(pid,bin.rates);
             el('arrival-window').textContent=msg;
             slider.setAttribute('aria-valuetext',msg);
         };

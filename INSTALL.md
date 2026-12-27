@@ -4,7 +4,7 @@
 
 [Official downloads](https://ensomnia.net/lab/downloads/) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
 
-**Which version will I get?** The [web player](#install-the-web-app) shows the installed version beside VideoBench. The [direct Mac installer](#install-videobench-on-a-mac) is **1.1.0**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.8.7**. Internal TestFlight offers **1.8.3 (61)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight). The standalone Mac 1.8.0 installer is undergoing [stability checks](ROADMAP.md#in-progress-and-next).
+**Which version will I get?** The [web player](#install-the-web-app) shows the installed version beside VideoBench. The [direct Mac installer](#install-videobench-on-a-mac) is **1.1.0**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.8.8**. Internal TestFlight offers **1.8.3 (61)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight). The standalone Mac 1.8.0 installer is undergoing [stability checks](ROADMAP.md#in-progress-and-next).
 
 In TestFlight, Apple Intelligence [summarizes eligible file reports](PLAYER.md#read-the-report-and-ask-a-question) automatically when ready and selected. Turn off **Auto-summary** in **Report** for the session. Request live summaries manually. In the browser, summaries start off. To enable them, select a local writer in **LLM AI 🧠** and turn on **Auto-summary**. In your iPhone browser, you can also use **Writing Tools** manually on selected report text.
 
@@ -53,7 +53,7 @@ If Chrome says **Blocked by your organization**, ask your administrator to revie
 
 ## Run from source
 
-Download the [VideoBench source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.8.7/VideoBench-1.8.7.zip) and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
+Download the [VideoBench source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.8.8/VideoBench-1.8.8.zip) and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
 
 Keep the files from one [numbered suite release](https://github.com/groovybits/videobench/releases) together. Run the commands below from the extracted folder. Each tool keeps its own version. This command lists the versions and revisions selected by [suite.json](suite.json) for that release.
 
@@ -61,13 +61,15 @@ Keep the files from one [numbered suite release](https://github.com/groovybits/v
 python3 -IB tools/suite.py --list
 ```
 
-VideoBench can encode a selected progressive MPEG-TS program in the browser. Load the recording into A, choose its video PID and select **Record A → B**. The browser preview is silent. For a compatible H.264 program, the MP4 can keep a time-aligned AAC-LC track. The completion message identifies the audio PID or explains why the copy has video only. Keep the original for [transport analysis](ANALYZERS.md#choose-a-transport-program). For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). For a second check on a short completed recording, [run native regional recovery](RELEASE.md#recover-pairs-in-completed-files).
+To try a local MPEG-TS recording in the browser, load it into A and choose the program and video PID if prompted. If **Listen A** appears, choose an AAC track by language and PID. Press **Play A**, then choose **A** under **Speaker**.
+
+For compatible progressive H.264 video, open **ENC** to make an MP4 with one time-aligned AAC-LC track. The speaker choice is separate. If **Audio to keep** appears, choose the track for the copy and check which tracks will be omitted. Select **Encode A → B** or **Replace B**. Keep the original for [transport analysis](ANALYZERS.md#choose-a-transport-program). For written answers, see [browser model setup](ANALYZERS.md#other-model-options) or [local Ollama](ANALYZERS.md#use-ollama). For a second check on a short completed recording, [run native regional recovery](RELEASE.md#recover-pairs-in-completed-files).
 
 The player and the Mac app use the same interface. TapeDeck keeps recordings and experiments. FrameAlign matches pictures and reports gaps. FFmpeg PHAlign sends corresponding pictures to filters. Use the [upgrade and restore steps](#upgrade-the-player-and-reopen-an-experiment) if you already have saved tapes.
 
 ## Run the player in a container
 
-The [release Compose file](compose.registry.yaml) selects the `ghcr.io/groovybits/videobench:1.8.7` image for Linux AMD64 and ARM64. Start Docker with Compose or use Podman with a Compose provider. For Podman, substitute `podman compose` and see the [rootless volume options](HOME.md).
+The [release Compose file](compose.registry.yaml) selects the `ghcr.io/groovybits/videobench:1.8.8` image for Linux AMD64 and ARM64. Start Docker with Compose or use Podman with a Compose provider. For Podman, substitute `podman compose` and see the [rootless volume options](HOME.md).
 
 ```sh
 docker compose -f compose.registry.yaml up -d
