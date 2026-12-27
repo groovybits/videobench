@@ -573,7 +573,7 @@ function sync() {
     updateGuide(opening,available);
     updatePairSummary();
 }
-function reset(message, help = '') {
+function reset(message, help = '', keepSpeaker = false) {
     cancelPreviewStart();
     extraRun=null;
     viewer.clear();
@@ -610,7 +610,7 @@ function reset(message, help = '') {
     $('download').disabled = true;
     signals.clear();
     desk.clear();
-    player.reset();
+    player.reset(keepSpeaker);
     movie?.dispose();
     movie = null;
     show('image',true);
@@ -993,7 +993,7 @@ async function switchVariant(index,automatic=false) {
     }
     $('variant').value = String(index);
     display('variant-count','B '+(index+1)+' / '+variants.length);
-    reset('Encode '+(index+1)+' selected','Choose Play or Analyze.');
+    reset('Encode '+(index+1)+' selected','Choose Play or Analyze.',localEncodes.has(item.file));
     if (encodePair) showArchivedTrack();
     const saved = item.saved;
     if (saved && sides.every(side=>saved.files[side]===localFiles[side]) &&
@@ -1073,7 +1073,8 @@ function select(side, list, {remote=false,dropped=false,automatic=false}={}) {
     const local = !fromURL.a && !fromURL.b;
     reset(ready ? 'Ready to compare' : 'Deck loaded', ready ?
         'Choose Analyze to compare or use a deck’s magnifier to inspect it alone.' :
-        'Analyze deck '+side.toUpperCase()+' or load '+(side==='a'?'B':'A')+' to compare.');
+        'Analyze deck '+side.toUpperCase()+' or load '+(side==='a'?'B':'A')+' to compare.',
+        valid && localEncodes.has(file));
     sync();
     if(valid && automatic && !remote && !$('auto-preview').checked) queueScannedPair();
     if (!valid) status('Choose one nonempty video per deck.', true);
@@ -5932,11 +5933,13 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
     if(!demo)for(const side of sides){feedState[side].input.value='';feedState[side].box.open=false}
     const controller = new AbortController();
     const {signal} = controller;
+    // The automatic review resets the monitor again just after committing a copy.
+    const keepSpeaker=automatic && !demo && sides.some(side=>localEncodes.has(localFiles[side]));
     let measured=null;
     try {
         task = {demo, controller, automatic, analysis: !demo && !autoplay,
             comparing: !inspect && !demo, background: !!desktop && !demo};
-        reset(demo ? 'Preparing the moving test card…' : 'Checking clips…');
+        reset(demo ? 'Preparing the moving test card…' : 'Checking clips…','',keepSpeaker);
         status('Preparing local previews…');
         sync();
         if (task.comparing) {
@@ -6031,10 +6034,10 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
         const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message : signal.aborted ? 'Comparison cancelled.'
             : 'Could not compare the samples. Try a supported browser with WebAssembly enabled and two short, playable clips.';
         if (task.next?.length) {
-            reset('Ready to analyze','Choose Play or Analyze.');
+            reset('Ready to analyze','Choose Play or Analyze.',keepSpeaker);
             status('Ready. Choose Play or Analyze.');
         } else {
-            reset('Comparison stopped', message);
+            reset('Comparison stopped', message,keepSpeaker);
             status(message, true);
         }
     } finally {

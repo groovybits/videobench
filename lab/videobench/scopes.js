@@ -1039,8 +1039,12 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         source.listen(sound,level());
         if (autoplay) toggle();
     }
-    function reset(){
-        stop();source=null;labelControls();releaseAudioURLs();sound='off';changes=0;lights(sources,sound);announce();
+    function reset(keepSpeaker=false){
+        stop();source=null;labelControls();releaseAudioURLs();
+        // A new encode can keep the selected deck, never its old decoder or audio URL.
+        // Playback still waits for Play. Explicit mute survives every replacement.
+        if(!keepSpeaker || !files[sound])sound='off';
+        changes=0;lights(sources,sound);announce();
         draw();changeMode('wipe');
     }
     return {draw,drawSolo,selectSolo,activateSource,reset,stop,refreshLevels,labelControls,changeMode,view:()=>mode};
