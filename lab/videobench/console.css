@@ -636,6 +636,12 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 
 .instrument-label span{display:none}
 #encoder-view{width:min(94vw,42rem)}
+/* Keep Advanced in place as the check completes. Anchor at the full-height
+   dialog inset and allow longer messages to wrap without clipping. */
+#encoder-view:has(#delivery-options:not([hidden])){margin-block-start:4dvh}
+@media(max-width:660px){
+ #encoder-view:has(#delivery-options:not([hidden])) .encoder-path{min-block-size:2lh}
+}
 #encoder-view .vm-actions{position:sticky;top:-2px;z-index:1;padding-bottom:7px;background:#24323c;border-bottom:1px solid #54646c}
 #encoder-view [hidden]{display:none!important}
 #encoder-view label{display:grid;gap:4px;min-width:0;font:600 .78rem/1.3 system-ui;color:#c3d4d8}

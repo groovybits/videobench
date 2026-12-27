@@ -9982,7 +9982,8 @@ function mountEncoderEditor(selectDeckFiles) {
             throw Error('Recording finished. '+error.message+' Save the completed '+(completed.length>1?'copies':'copy')+' below before closing.');
         }
     }
-    editor.append(intro,demoMaster,quickBox,audioBox,preflight,recover,options,limits,meter.panel,output,savedCopies,done,actions);
+    // The result and any recovery button can grow while Advanced is being pressed.
+    editor.append(intro,demoMaster,quickBox,audioBox,options,preflight,recover,limits,meter.panel,output,savedCopies,done,actions);
     for (const box of [options,output]) {
         for(const type of ['input','change'])box.addEventListener(type,event=>event.stopPropagation());
     }
