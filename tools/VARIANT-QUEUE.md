@@ -91,6 +91,8 @@ After export, open **VideoBench → TapeDeck → Open folder…** and select `re
 
 Use one set of encodes for a streaming player and a transport analyzer. Each rendition gets a continuous single-program MPEG transport stream and a segmented HLS playlist. The packager copies the encoded video and audio into both formats without another quality loss. The MP4s stay available for comparison on deck B.
 
+**Check the required services first.** The continuous TS and HLS outputs carry the first video track and optional AAC audio. This workflow does not deliver separate subtitle tracks, teletext or SCTE-35 splice cues. Keep the original transport stream and verify embedded captions on each rendition. The delivery receipt covers files and packet timing. It cannot confirm caption or cue preservation.
+
 Start with a 16:9 SDR movie with sound. This example uses 24 frames per second and a maximum group of 48 frames, so the encoder can supply a keyframe roughly every two seconds.
 
 ```sh

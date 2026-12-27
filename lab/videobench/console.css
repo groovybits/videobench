@@ -2337,6 +2337,7 @@ header nav a{white-space:nowrap}
  #encoder-view #delivery-render{color:#0c2826;background:linear-gradient(#a9f2df,#70ccb9)}
  #encoder-view .delivery-route{font:500 .9rem/1.45 system-ui;color:#cce1e5}
  #encoder-view .delivery-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;margin:12px 0}
+ #encoder-view #delivery-preset{max-width:100%;overflow:hidden;text-overflow:ellipsis}
  #encoder-view .delivery-top button{min-height:40px}
  #delivery-panel details{border-top:1px solid #536570;margin:0}
  #delivery-panel summary{font:600 .94rem/1.2 system-ui;color:#f3f8fa;cursor:pointer;padding:12px 0}

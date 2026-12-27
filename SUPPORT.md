@@ -6,13 +6,21 @@
 
 ## Choose the right app
 
-The [public web player](https://ensomnia.net/lab/videobench/) is **1.7.0**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. While stability checks continue, **1.4.0 (56)** is available through internal TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-140-56).
+The [public web player](https://ensomnia.net/lab/videobench/) is **1.8.0**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. While stability checks continue, **1.4.0 (56)** is available through internal TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-140-56).
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
 * **Mac** — The full app runs on macOS 14 or later, on Intel or Apple silicon. Choose the disk image for live network inputs, camera controls and native tools. Invited testers on macOS 15 or later can also [test the sandboxed Mac app](INSTALL.md#test-the-mac-app-with-testflight). Its library is separate from the full desktop app.
 
 [Device help](https://ensomnia.net/lab/support/#devices) · [Compare features](PLAYER.md#what-can-i-do-on-this-device) · [Try a workflow](https://ensomnia.net/lab/features/#use-cases)
+
+## Where is the question box on iPhone?
+
+On the web, **Apple Intelligence · Writing Tools** selects text for the system menu. Tap **Ask a question with Measurements** to see the question field. Measurements uses the report directly. For a written explanation from Apple Intelligence, open the native app on a supported device and check **LLM AI → Models → Check this device**. In TestFlight 1.4.0 (56), choose **Report → Enable auto-summary** to turn on automatic writing for files.
+
+## Find a saved preset
+
+On the web, open **Record → Advanced settings → My presets**. Use the same browser profile and site where you saved it. Pick a name and choose **Load preset**. Review the fields before you start. If you choose a quick profile while loading, reopen Advanced settings and load the preset again. Browser storage can be cleared, so keep a separate copy of important recipes. A preset does not include your clips or ratings.
 
 ## Installing on a Mac
 

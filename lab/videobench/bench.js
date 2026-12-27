@@ -12,7 +12,7 @@ import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColu
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio170';
 import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
-import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio110';
+import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio180';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio110';
 import { mountVmaf } from './quality.js?v=studio110deck';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
@@ -7993,7 +7993,7 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B')
 
 // The delivery editor and the Mac runner both use the same, typed FFmpeg plan.
 // Arbitrary edits to the displayed command never cross the native bridge.
-function mountBroadcastEncoder({node,button,field,select,number,container,output,getSource,run,done,showPlan,checkPlan,refresh,guideTarget}) {
+function mountBroadcastEncoder({node,button,field,select,number,container,output,getSource,run,done,showPlan,checkPlan,refresh,guideTarget,verifyOnly=false}) {
     const route=node('p','delivery-route');
     route.id='delivery-reopen';
     route.setAttribute('role','status');
@@ -8289,7 +8289,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     };
     container.append(route,profiles,support,finder,fields,message,reviewOption,keep,preview);
     // Keep the primary destination within reach even when the settings are long.
-    output.append(bar,feedback);
+    const scope=node('p','delivery-feedback');
+    scope.id='delivery-service-scope';
+    scope.hidden=true;
+    const serviceActions=[render,toB,copy,save].map(control=>[control,control.getAttribute('aria-describedby')]);
+    output.append(scope,bar,feedback);
     const dock=node('div','delivery-output record-dock');
     dock.append(destination);
     output.after(dock);
@@ -8359,7 +8363,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (error.code==='mono-aac-rate') return controls.audioRate;
         if (error.code==='prores-mov-range') return controls.range;
     }
+    let planRevision=0, updatePresets;
     function build(changed) {
+        planRevision++;
         done.hidden=true;
         const fmt=wrapper.value;
         restrict(codec,containers[fmt].video);
@@ -8450,7 +8456,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 correction=data;
             }
         }
-        sync();
+        if (!verifyOnly) sync();
         return correction;
     }
     // Updating the form is a separate action. Never record an approximation
@@ -8512,7 +8518,18 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         });
     }
     function sync() {
+        updatePresets?.();
         dock.hidden=output.hidden;
+        const warn=!!active && !edited && ['ts','hls'].includes(active.container);
+        if (scope.hidden===warn) {
+            scope.hidden=!warn;
+            scope.textContent=warn?'This export omits SCTE-35 splice cues and separate subtitle and teletext tracks. Keep the original TS. Verify embedded captions separately.':'';
+            for (const [control,description] of serviceActions) {
+                if (warn) control.setAttribute('aria-describedby',[description,scope.id].filter(Boolean).join(' '));
+                else if (description) control.setAttribute('aria-describedby',description);
+                else control.removeAttribute('aria-describedby');
+            }
+        }
         const hint=reopenHint(active);
         if (route.textContent!==hint) route.textContent=hint;
         checkTake(!desktop && deviceTakes.has(localFiles.a) && localFiles.a.type==='video/mp4'?localFiles.a:null);
@@ -8571,8 +8588,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             'AV1 MP4 · 48 MiB total including any H.264 playback copy. Save and VMAF use the AV1 original. B changes once playback is verified.':
             'This Mac · Up to 48 MiB. B changes once the new movie plays.');
         if (hls && !reason) why.textContent='Choose a private folder for the HLS package. B changes only if the MP4 review copy from the same '+
-            (active.codec==='hevc'?'fMP4':'TS')+' segments plays and fits within 48 MiB. '+
-            'Subtitle and teletext tracks are omitted. Check embedded captions separately.';
+            (active.codec==='hevc'?'fMP4':'TS')+' segments plays and fits within 48 MiB.';
         if (ts && !reason) why.textContent='Choose a private folder for output.ts. B uses a playable MP4 stream copy up to 48 MiB from that TS (up to 64 MiB). Keep the TS for transport checks.';
         if (!reviewOption.hidden && !edited) why.textContent=(reviewTS.checked?'':'Select the review.mp4 option above. ')+
             'Copy the command, replace input.mov and run it in a new folder. Choose Load finished file into B… and select review.mp4. Keep output.ts for transport checks.'+
@@ -8617,6 +8633,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     choose.onchange=reset.onclick=()=>{apply();activate();};
     fields.oninput=fields.onchange=e=>{build(e.target);activate();};
     command.oninput=()=>{
+        planRevision++;
         edited=true;
         sync();
         activate();
@@ -8672,9 +8689,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     function snapshot() {
         if (!visited || !remember.checked || !active || !localFiles.a || fromURL.a ||
             recordings.a?.video===localFiles.a || isTransportPreview(localFiles.a)) return;
+        return currentPlan();
+    }
+    function currentPlan() {
         return {version:1,preset:choose.selectedIndex<presets.length?choose.selectedIndex:0,values:{...active}};
     }
-    function restore(draft) {
+    function restore(draft,named=false) {
         // The preset is just a starting point. Require a complete, lossless
         // round trip through the current form before offering its settings.
         try {
@@ -8685,7 +8705,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             let warning;
             try { deliveryArgs(values); }
             catch (e) {
-                if (!correctionField(e)) throw e;
+                if (named || !correctionField(e)) throw e;
                 warning=e.message;
             }
             choose.selectedIndex=preset;
@@ -8701,12 +8721,99 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             const restored=warning?correction:active;
             if (!restored || Object.keys(values).length!==Object.keys(restored).length ||
                 Object.entries(restored).some(([k,v])=>v!==values[k])) throw Error();
-            visited=remember.checked=true;
+            visited=true;
+            if (!named) remember.checked=true;
             return 'Delivery settings restored in Record → Advanced settings. '+(warning || 'Review before encoding.');
         } catch {
+            if (named) throw Error('Invalid saved preset.');
             resetFields();
             return 'Delivery settings could not be restored. Check the preset before encoding.';
         }
+    }
+    if (verifyOnly) return {restore};
+    // The native shell uses a different local origin after relaunch.
+    // Query saved names only when the user opens this browser control.
+    if (!desktop && globalThis.isSecureContext) {
+        const library=node('details'), status=node('output');
+        library.id='delivery-presets';
+        status.setAttribute('role','status');
+        library.append(node('summary','','My presets'),node('p','',
+            'Save up to 32 names and encoder settings in this browser. Use a label without private details. '+
+            'Files and terminal edits stay out. Clearing site data or closing a private window can erase presets.'));
+        const add=node('div','delivery-top'), pick=node('div','delivery-top');
+        const label=field(add,'New preset name',node('input'));
+        label.type='text';
+        label.maxLength=48;
+        label.autocomplete='off';
+        const store=button('Save preset'), load=button('Load preset'), remove=button('Remove preset');
+        const saved=select(pick,'Saved presets',[]);
+        const actions=node('div','record-targets');
+        add.append(store);
+        actions.append(load,remove);
+        pick.append(actions);
+        library.append(add,pick,status);
+        profiles.after(library);
+        let busy=false;
+        function update() {
+            store.disabled=busy || !active || edited;
+            label.disabled=busy;
+            saved.disabled=busy || saved.options.length===0;
+            load.disabled=remove.disabled=busy || !saved.value;
+        }
+        updatePresets=update;
+        async function manage(action) {
+            if (busy || (action==='save' && (!active || edited))) return;
+            const name=action==='save'?label.value.trim().normalize('NFC'):saved.value;
+            if (action==='remove' && !confirm('Remove “'+name+'” from this browser?')) return;
+            const revision=planRevision;
+            busy=true;
+            update();
+            status.dataset.state='ready';
+            status.textContent='Checking saved presets…';
+            try {
+                const plan=action==='save'?{...currentPlan(),reviewTS:reviewTS.checked}:undefined;
+                const result=await deliveryPresetStorage(action,name,plan);
+                if (action==='load') {
+                    // Switching to a quick profile can close Advanced without
+                    // rebuilding this form. A late read must not switch it back.
+                    if (revision!==planRevision || library.closest('details:not([open]), dialog:not([open]), [hidden]')) {
+                        status.textContent='The editor changed. Choose Load preset again.';
+                        return;
+                    }
+                    // A valid partial recipe can still lose fields when restored.
+                    // Exercise the exact controls offscreen before touching this form.
+                    const trial=mountBroadcastEncoder({node,button,field,select,number,container:node('div'),
+                        output:node('div'),done:node('div'),verifyOnly:true});
+                    const {reviewTS:review,...draft}=result;
+                    trial.restore(draft,true);
+                    if (typeof review!=='boolean' || (review &&
+                        (draft.values.container!=='ts' || deliveryToBReason(draft.values)))) throw Error();
+                    reviewTS.checked=review;
+                    restore(draft,true);
+                    activate();
+                    status.textContent='Loaded “'+name+'”. Review the settings before encoding.';
+                } else {
+                    saved.replaceChildren(...(result || []).map(key=>new Option(key,key)));
+                    if (action==='save') {
+                        label.value='';
+                        saved.value=name;
+                        status.textContent='Saved “'+name+'” in this browser.';
+                    } else if (action==='remove') status.textContent='Removed “'+name+'”.';
+                    else status.textContent=saved.options.length?'Choose a preset to load or remove.':'No saved presets yet.';
+                }
+            } catch (err) {
+                status.dataset.state='error';
+                status.textContent=err.name==='ConstraintError'?'That name is already saved. Choose another name.':
+                    err instanceof RangeError?'Remove a preset before saving another.':
+                    err.message==='Invalid preset name.'?'Start with a letter or number. Use letters, numbers, spaces, parentheses, hyphens or underscores.':
+                    action==='load'?'Preset unavailable or incompatible. Your settings are unchanged.':
+                    'Could not access saved presets. Check browser storage and try again.';
+            } finally { busy=false; update(); }
+        }
+        library.ontoggle=()=>{ if (library.open) manage('list'); };
+        store.onclick=()=>manage('save');
+        load.onclick=()=>manage('load');
+        remove.onclick=()=>manage('remove');
     }
     resetFields();
     return {reset:resetFields,snapshot,restore,sync,summary,macStatus,checkMac,open(base){

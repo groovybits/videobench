@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.0 · Reuse delivery settings
+
+- **Save an encoding preset.** Open **Record → Advanced settings → My presets** in the web player. Give a setup a name. Load it for a different clip and check the values before you start. A preset stores settings only and never starts a job.
+- **Keep control of the next encode.** If you edit a field or switch to a quick profile while a preset loads, the newer choice wins. You can keep up to 32 presets in the same browser profile on this site.
+- **Check services before export.** The delivery panel and HLS packager explain what goes into the output. The packager includes video and optional AAC audio. Check embedded captions separately. Separate subtitles, teletext and SCTE-35 cues are outside the package.
+
 ## VideoBench 1.7.0 · Inspect an event across decks
 
 - **Keep your place in Graphs.** Select a time in an audio trace on A, check B and switch back. A keeps the exact reading until you choose another time or replace the source. Shorter charts now limit inherited zoom to their available samples.
