@@ -3005,6 +3005,7 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         apco:'ProRes Proxy',ap4h:'ProRes 4444',ap4x:'ProRes XQ',mp4v:'MPEG-4',mp4a:'MP4A',
         'ac-3':'AC-3','ec-3':'E-AC-3',sowt:'PCM',twos:'PCM',lpcm:'PCM'}));
     const codec=t=>names.get(t.codec)||t.codec;
+    const audioFields=t=>[t.profile||codec(t),t.hz?t.hz/1000+' kHz':'',t.channels?t.channels+' ch':''];
     const show=s=>{
         const {side,rows}=s;
         showing=side;
@@ -3071,9 +3072,9 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         for (const t of header?.tracks||[]) {
             const timing=fps(t.fps);
             const tagged=t.taggedBps && (t.taggedBps<1000?t.taggedBps+' b/s':rate(t.taggedBps));
-            const details=[t.kind==='audio' && t.profile?t.profile:codec(t),t.width&&t.height?t.width+'×'+t.height:'',
-                timing && t.timing==='nominal'?timing+' nominal':timing,
-                t.hz?t.hz/1000+' kHz':'',t.channels?t.channels+' ch':'',rate(t.bps),tagged && 'tagged '+tagged];
+            const details=t.kind==='audio'?audioFields(t):[codec(t),t.width&&t.height?t.width+'×'+t.height:'',
+                timing && t.timing==='nominal'?timing+' nominal':timing];
+            details.push(rate(t.bps),tagged && 'tagged '+tagged);
             rows.push([t.kind[0].toUpperCase()+t.kind.slice(1)+' #'+t.track,details.filter(Boolean).join(' · ')]);
         }
         if(!size || !speed || !kind) rows.push(['Details',s.pending?'Reading stream headers…':
@@ -3165,9 +3166,19 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
     };
     update.watch=fn=>{notify=fn;};
     update.report=side=>{
-        const rows=states.get(side)?.rows;
-        if (!rows) return [];
-        const fields=new Map(rows);
+        const deck=states.get(side);
+        if (!deck?.rows) return [];
+        const fields=new Map(deck.rows);
+        if (!fields.get('Audio')) {
+            // Use the same header fields as Audio #N, without per-track bitrates.
+            const audio=deck.header?.tracks?.filter(t=>t.kind==='audio');
+            if (audio?.length) {
+                const formats=[...new Set(audio.map(t=>audioFields(t).filter(Boolean).join(' ')))];
+                const count=audio.length===1?'1 audio track':audio.length+' audio tracks';
+                const summary=formats.slice(0,2).join(' / ')+(formats.length>2?' / …':'');
+                fields.set('Audio',count+' · '+summary);
+            }
+        }
         const labels=['Format','Video','Profile','Bit depth','Display size','Frame rate','Duration','Size','Audio'];
         const facts=labels.map(key=>fields.get(key)).filter(Boolean);
         if (fields.has('Playback copy')) facts.unshift('Playback copy');
