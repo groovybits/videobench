@@ -3293,13 +3293,20 @@ function guideMode() {
     focusVisibility();
     refreshWritingTools();
     $('apple-check').hidden=!nativeWriter || appleReady || !['standard','local'].includes(mode);
-    route.hidden=systemTools || writing || mode==='paired' || !$('apple-check').hidden;
-    if(!route.hidden) {
-        route.textContent=mode==='tinybert'?'TinyBERT finds existing notes. Choose Measurements for a factual summary or open Models for a writer.':
-            nativeWriter?'Answers use measured values only. Open Models to write with Apple Intelligence or Ollama.':
-            appleWeb?'For a summary with Apple Intelligence, choose Writing Tools in the Model menu.':
-            'Answers use measured values only. Open Models for a writing model.';
+    // Describe only the selected route. Paired requests and the system
+    // handoff have their own disclosures, separate from on-device answers.
+    const hint=systemTools?'apple-how':pairedText?'gi-disclosure':mode==='paired'?'paired-disclosure':route.id;
+    route.hidden=hint!==route.id;
+    if (!route.hidden) {
+        if (mode==='tinybert') route.textContent='TinyBERT finds existing notes. Choose Measurements for a factual summary or open Models for a writer.';
+        else if (appleBlocked()) route.textContent='Choose Measurements for answers on this device without an AI writer.';
+        else if (mode==='ollama') route.textContent='Local Ollama receives your question and readings. Choose Measurements to skip the AI writer.';
+        else if (writing) route.textContent='Your question and readings stay on this device. Choose Measurements to skip the AI writer.';
+        else route.textContent='Answers use readings on this device without an AI writer. '+
+            (appleReady?'Choose Apple Intelligence in the Model menu for a written summary.':
+             appleWeb?'For Apple Intelligence, choose Writing Tools in the Model menu.':'Open Models to check available writers.');
     }
+    $('gi-model').setAttribute('aria-describedby',hint);
     $('gi-local-controls').hidden=$('prompt-settings').hidden=!writing || appleBlocked();
     $('gi-disclosure').hidden=!pairedText;
     updatePromptPreview();

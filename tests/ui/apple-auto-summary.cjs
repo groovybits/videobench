@@ -5,6 +5,11 @@ const assert=require('node:assert/strict');
 require('./local-player.cjs')(async page=>{
     const q=id=>page.locator('#'+id);
     const report=q('report-auto-apple'), guide=q('gi-auto-write'), menu=q('gi-model');
+    const hint=async (id,words)=>{
+        assert.equal(await menu.getAttribute('aria-describedby'),id);
+        assert(await q(id).isVisible());
+        assert.match(await q(id).innerText(),words);
+    };
     await page.addInitScript(()=>{
         const {handler,state}=JSON.parse(window.name);
         const mock=window.appleTest={state,jobs:[],cancels:0,checks:0};
@@ -71,6 +76,9 @@ require('./local-player.cjs')(async page=>{
             assert.equal(await menu.inputValue(),'standard');
             assert(await report.isHidden());
             await switches(false);
+            await q('tab-gsi').click();
+            await hint('answer-route',/on this device without an AI writer/);
+            await q('tab-report').click();
             await quiet(0);
             await resume();
         }
@@ -124,7 +132,17 @@ require('./local-player.cjs')(async page=>{
         for (const mode of ['paired-text','ollama','standard','local']) {
             await menu.selectOption(mode);
             await switches(false);
-            if (mode==='paired-text') assert(await guide.isHidden());
+            if (mode==='paired-text') {
+                assert(await guide.isHidden());
+                assert(await q('answer-route').isHidden());
+                await hint('gi-disclosure',/shares .* with your paired computer/);
+            } else if (mode==='ollama') {
+                await hint('answer-route',/Local Ollama receives your question and readings.*Choose Measurements/);
+            } else if (mode==='standard') {
+                await hint('answer-route',/on this device without an AI writer/);
+            } else {
+                await hint('answer-route',/question and readings stay on this device.*Choose Measurements/);
+            }
         }
         await resume();
         await q('tab-report').click();
