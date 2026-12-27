@@ -70,7 +70,17 @@
     <dl id="format-fields"></dl>
   </dialog>
   <dialog id="options-view" aria-labelledby="options-title">
-    <div class="row"><h2 id="options-title">Analyzers</h2><button class="console-key" type="button" id="options-close">Done</button></div>
+    <div class="row"><h2 id="options-title">Settings</h2><button class="console-key" type="button" id="options-close">Done</button></div>
+    <fieldset id="console-finish">
+      <legend>Console finish</legend>
+      <div>
+        <label><input type="radio" name="finish" value="classic" autocomplete="off" checked>Classic Dark</label>
+        <label><input type="radio" name="finish" value="silver" autocomplete="off">Light Silver</label>
+        <label><input type="radio" name="finish" value="macroblock" autocomplete="off">Macroblock</label>
+      </div>
+      <small id="finish-status" role="status">Picture and scope colors stay the same.</small>
+    </fieldset>
+    <h3>Analyzers</h3>
     <p id="input-kind">Choose the checks to run on your recordings.</p>
     <p id="checks-status" role="status"></p>
     <label><input type="checkbox" autocomplete="off" id="auto-preview" checked><span><b>Analyze on load</b>Inspect one clip or compare both as you load them.</span></label>
@@ -337,7 +347,7 @@
               <button type="button" class="key" id="clear" title="Clear both decks and the current report" disabled>Clear both decks</button>
             </div>
           </details>
-          <button id="options-open" class="key" type="button" aria-label="Analyzers" title="Analyzer settings" aria-haspopup="dialog" aria-controls="options-view">
+          <button id="options-open" class="key" type="button" aria-label="Settings for appearance and analyzers" title="Appearance and analyzers" aria-haspopup="dialog" aria-controls="options-view">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 2h5l.5 2.6 1.8.8 2.3-1.4 3 4-1.9 2v3.6l1.9 2-3 4-2.3-1.3-1.8.8-.5 2.9h-5L9 19.1l-1.8-.8-2.3 1.3-3-4 1.9-2V10L1.9 8l3-4 2.3 1.4L9 4.6Z"/><circle cx="12" cy="12" r="3.5"/></svg>
           </button>
         </div>
