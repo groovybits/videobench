@@ -180,6 +180,14 @@ struct ArrivalGraphs: View {
         return "In window    Continuity errors \(row.continuity_errors.formatted())    TEI \(row.transport_errors.formatted())\(skips)"
     }
 
+    private func rateReadout(_ pid: Int) -> String {
+        guard let rates = report?.rates(at: index) else {
+            return "PID \(pid) · Rates unavailable until the full \(window) ms window is measured."
+        }
+        return "Mux \(rates.mux_bps.formatted()) b/s    PID \(pid) packets \(rates.pid_bps.formatted()) b/s" +
+            "    TS payload \(rates.payload_bps.formatted()) b/s"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             header.frame(height: 23)
@@ -205,10 +213,16 @@ struct ArrivalGraphs: View {
             }
             .font(.system(size: 12, design: .monospaced)).frame(height: 36)
             .minimumScaleFactor(0.8)
-            Text((histogram ? "Whole session" : report?.continuous == true ?
-                    "Rolling 30 s · \(window) ms windows · Session counters" : "\(window) ms windows") +
-                 " · Receive times include socket buffering.")
-                .foregroundStyle(faint).frame(height: 17)
+            if !histogram, let pid = report?.timeline.pid {
+                Text(rateReadout(pid)).monospacedDigit().foregroundStyle(mint)
+                    .minimumScaleFactor(0.8).frame(height: 17)
+                    .help("Accepted traffic in this \(window) ms window. TS payload excludes packet headers and adaptation fields. Receive times include socket buffering.")
+            } else {
+                Text((histogram ? "Whole session" : report?.continuous == true ?
+                        "Rolling 30 s · \(window) ms windows · Session counters" : "\(window) ms windows") +
+                     " · Receive times include socket buffering.")
+                    .foregroundStyle(faint).frame(height: 17)
+            }
         }
         .lineLimit(1)
         .font(.system(size: 12, weight: .medium))

@@ -2,6 +2,10 @@
 import Foundation
 import Darwin
 
+struct ArrivalRates: Decodable, Sendable {
+    let mux_bps, pid_bps, payload_bps: Int
+}
+
 // Mirror the transport-iat/1 wire format. A null interval means there was
 // no preceding arrival. Zero is a real measurement, including in a quiet bin.
 struct ArrivalBin: Decodable, Sendable {
@@ -9,12 +13,14 @@ struct ArrivalBin: Decodable, Sendable {
     let min_ns, mean_ns, max_ns: Double?
     let ts_packets, continuity_errors, transport_errors: Int
     let rtp_gap_slots: Int?
+    let rates: ArrivalRates?
 }
 
 struct ArrivalTimeline: Decodable, Sendable {
     let window_ms: Int
     let start_ms: Int?
     let bins: [ArrivalBin]
+    let pid: Int?
 }
 
 struct ArrivalHistogram: Decodable, Sendable {
@@ -66,6 +72,12 @@ struct ArrivalReport: Decodable, Sendable {
     var continuous: Bool { schema == "transport-monitor/1" }
     var graphOrigin: Int { timeline.start_ms ?? 0 }
     var elapsedInGraph: Int { elapsed_ms - graphOrigin }
+    func rates(at index: Int) -> ArrivalRates? {
+        guard timeline.pid != nil, timeline.bins.indices.contains(index),
+              index < elapsedInGraph / timeline.window_ms else { return nil }
+        return timeline.bins[index].rates
+    }
+
     // Use up to four complete windows. Never extrapolate a partial bin.
     var bitrate: Double? {
         let bins = timeline.bins.prefix(elapsedInGraph / timeline.window_ms).suffix(4)
@@ -145,16 +157,21 @@ final class ArrivalReceiver {
 
     static func validate(_ arguments: [String]) throws {
         let badChoice = ArrivalFailure("Choose UDP or RTP, a local IPv4 address and port, and 1 to 30 seconds.")
-        guard (4...10).contains(arguments.count), arguments.count.isMultiple(of: 2) else { throw badChoice }
+        guard (4...12).contains(arguments.count), arguments.count.isMultiple(of: 2) else { throw badChoice }
         var options = [String: String]()
         for i in stride(from: 0, to: arguments.count, by: 2) {
             let key = arguments[i], value = arguments[i + 1]
-            guard ["--mode", "--listen", "--source", "--interface", "--seconds"].contains(key),
+            guard ["--mode", "--listen", "--source", "--interface", "--seconds", "--pid"].contains(key),
                   value.utf8.count <= 21, options.updateValue(value, forKey: key) == nil else { throw badChoice }
         }
         guard let mode = options["--mode"], mode == "udp" || mode == "rtp",
               let seconds = Int(options["--seconds"] ?? "5"), (1...30).contains(seconds)
         else { throw badChoice }
+        if let text = options["--pid"] {
+            guard let pid = UInt(text), pid <= 8191 else {
+                throw ArrivalFailure("Enter a decimal PID from 0 to 8191 or leave the PID field blank.")
+            }
+        }
 
         // Strict numeric IPv4 only, including for the optional sender pin.
         func ipv4(_ text: String) -> UInt32? {

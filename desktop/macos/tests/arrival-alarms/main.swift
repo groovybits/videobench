@@ -6,11 +6,11 @@ import Foundation
 func window(_ peakNS: Double? = nil, empty: Bool = false) -> ArrivalBin {
     ArrivalBin(datagrams: empty ? 0 : 1, intervals: peakNS == nil ? 0 : 1,
                min_ns: peakNS, mean_ns: peakNS, max_ns: peakNS, ts_packets: empty ? 0 : 1,
-               continuity_errors: 0, transport_errors: 0, rtp_gap_slots: nil)
+               continuity_errors: 0, transport_errors: 0, rtp_gap_slots: nil, rates: nil)
 }
 
 func snapshot(_ bins: [ArrivalBin], start: Int = 0, elapsed: Int? = nil,
-              mode: String = "udp", final: Bool = false) -> ArrivalReport {
+              mode: String = "udp", final: Bool = false, pid: Int? = nil) -> ArrivalReport {
     let accepted = bins.reduce(0) { $0 + $1.datagrams }
     let iat = ArrivalIAT(clock: "socket-receive-monotonic", intervals: bins.reduce(0) { $0 + $1.intervals },
                          equal_timestamps: 0, min_ns: nil, mean_ns: nil, max_ns: nil, histogram: nil)
@@ -19,8 +19,23 @@ func snapshot(_ bins: [ArrivalBin], start: Int = 0, elapsed: Int? = nil,
         filtered: 0, sample_limit_drops: 0, socket_drops: nil,
         rtp: mode == "rtp" ? ArrivalRTP(gap_slots: 0, late_or_duplicate: 0) : nil,
         ts_packets: accepted, transport_errors: 0, continuity_errors: 0, discontinuities: 0, duplicates: 0,
-        sample_bytes: accepted * 188, timeline: ArrivalTimeline(window_ms: 250, start_ms: start, bins: bins), iat: iat)
+        sample_bytes: accepted * 188, timeline: ArrivalTimeline(window_ms: 250, start_ms: start, bins: bins, pid: pid), iat: iat)
 }
+
+let args = ["--listen", "127.0.0.1:5000", "--mode", "udp", "--pid"]
+try MainActor.assumeIsolated {
+    try ArrivalReceiver.validate(args + ["8191"])
+    for bad in ["8192", "-1", "1.5", "32 33"] {
+        precondition((try? ArrivalReceiver.validate(args + [bad])) == nil)
+    }
+}
+let row = #"{"datagrams":1,"intervals":0,"ts_packets":1,"continuity_errors":0,"transport_errors":0,"rates":{"mux_bps":6016,"pid_bps":6016,"payload_bps":5888}}"#
+let measured = try JSONDecoder().decode(ArrivalBin.self, from: Data(row.utf8))
+let history = snapshot([measured, window(empty: true), measured], start: 30_000, elapsed: 30_749, pid: 32)
+precondition(history.rates(at: 0)?.pid_bps == 6016 && history.rates(at: 0)?.payload_bps == 5888)
+precondition(history.rates(at: 1) == nil && history.rates(at: 2) == nil && history.rates(at: 3) == nil)
+precondition(snapshot([measured]).rates(at: 0) == nil)
+print("PID selection, packet and payload rates, missing and partial windows passed")
 
 let quiet = window(empty: true), normal = window(50_000_000), high = window(56_200_000)
 for mode in ["udp", "rtp"] {

@@ -36,6 +36,20 @@ Press Return or close stdin to stop. Each session uses one socket and keeps the 
 
 Each `transport-monitor/1` JSON line contains session totals and histogram plus up to 120 recent 250 ms bins. `timeline.start_ms` gives the first bin’s offset from the session start. Idle periods scroll through the graph. `sample_bytes` counts only retained bytes. The last line reports `stop: "stopped"`. Consume the progress output as it arrives. Redirecting every update to a file will grow that file. A monitor report cannot verify a rolling clip against session-wide totals. For an importable IAT sidecar use a timed recording.
 
+## Follow one PID
+
+Add `--pid 256` to a UDP or RTP command to measure PID 256. Choose any one decimal PID from 0 through 8191. This works during timed captures and continuous monitoring. The receiver keeps the full multiplex in any recording.
+
+`timeline.pid` identifies the selection. Each complete 250 ms bin has a `rates` object in bits per second.
+
+| Field | Bytes counted |
+| --- | --- |
+| `mux_bps` | Every accepted 188-byte packet, including tables and null packets |
+| `pid_bps` | Full packets on the selected PID |
+| `payload_bps` | Bytes on that PID after the TS header and any adaptation field, including any PES headers |
+
+These rates describe traffic received at the socket. They exclude RTP framing and count repeated and error-flagged packets as received. An adaptation-only packet contributes 188 packet bytes and zero payload bytes. If no selected packets arrive during a complete window, both PID rates are zero. A partial window has `"rates":null`. Without `--pid` the receiver omits both the selection and the rates. Leave missing readings blank.
+
 ## Read the timed report
 
 Exit 0 means at least one accepted datagram, 2 means none, and 1 signals a configuration or I/O error. The JSON summary excludes endpoints, file paths and payload bytes.

@@ -30,6 +30,7 @@ final class LiveInput: ObservableObject {
     @Published var address = "127.0.0.1:5000"
     @Published var interface = ""
     @Published var sender = ""
+    @Published var ratePID = ""
     @Published var seconds = 5
     @Published var continuous = true
     @Published private(set) var monitoring = false
@@ -152,7 +153,10 @@ final class LiveInput: ObservableObject {
                 let source = test ? try LiveSignal(reel: reel, mode: mode,
                     address: address.trimmingCharacters(in: .whitespacesAndNewlines),
                     interface: testInterface, allowLAN: allowLAN) : nil
-                try receiver.start(arguments: source?.arguments ?? arguments, monitor: monitor, onUpdate: { [weak self] data in
+                var options = source?.arguments ?? arguments
+                let pid = ratePID.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !pid.isEmpty { options += ["--pid", pid] }
+                try receiver.start(arguments: options, monitor: monitor, onUpdate: { [weak self] data in
                     self?.update(data)
                 }, completion: { [weak self] result in
                     self?.finish(result)
@@ -640,6 +644,8 @@ private struct LivePanel: View {
                     }
                     entry("Sender filter · optional", "Any first valid sender", $live.sender)
                         .help("Restrict to an exact sender IPv4 address and port.")
+                    entry("PID · optional", "0–8191", $live.ratePID).frame(width: 100)
+                        .help("Enter one decimal PID to inspect its packet and TS payload rates. All PIDs are recorded.")
                 }
             }.disabled(live.running)
             HStack {
