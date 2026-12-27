@@ -55,6 +55,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await page.locator('#prompt-settings > summary').click();
     await q('gi-auto-write').check();
     await q('tab-report').click();
+    await q('gi-written').filter({hasText:'Check the matched pictures'}).waitFor();
     await q('gi-overview').locator('.gi-sources').getByRole('button',{name:/^VMAF · 47 pairs/}).click();
     assert(await q('vmaf-overview').isVisible());
     assert.equal(await links.count(),1,'repainting the same score must preserve the conversation');

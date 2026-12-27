@@ -1048,12 +1048,16 @@ function differenceTile(a,b) {
 // Save the actual measurement times, retaining nulls and breaks in the trace.
 // Numeric columns never contain user-provided text or untrusted clip names.
 export function graphRangeRows(line,range) {
-    const {points,side}=line,{first,last,low,high}=range;
+    const {points,side}=line,{first,last}=range;
+    if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || first<0 || last>=points.length || last<first)
+        throw new RangeError('Select readings within the trace.');
+    const low=Number.isFinite(range.low)?range.low:-Infinity;
+    const high=Number.isFinite(range.high)?range.high:Infinity;
     const number=value=>Number.isFinite(value)?value:'';
     const rows=['deck,reading,time_us,value,bin_min,break_before,minimum_limit,maximum_limit,outside'];
     for (let i=first;i<=last;i++) {
         const {timeUs,value,min,gap}=points[i];
-        const outside=Number.isFinite(value)?Number((min??value)<low || value>high):'';
+        const outside=Number.isFinite(value)?Number((Number.isFinite(min)?min:value)<low || value>high):'';
         rows.push([side?'B':'A',i+1,number(timeUs),number(value),number(min),
             Number(!!gap || i>first && !Number.isFinite(points[i-1].value)),
             number(low),number(high),outside].join(','));
@@ -1073,6 +1077,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     let bounds, variants, comparisons=[], cues, anchor, events, pairIds;
     const stamp=t=>t==null?'—':(t/1e6).toFixed(6)+' s';
     const label=line=>letter(line.side)+' · '+line.name;
+    const units=line=>line.unit?' ('+line.unit+')':'';
     const rounded=n=>Number(n.toFixed(3)).toString();
     const limit=(n,a,b)=>Math.max(a,Math.min(b,n));
     const primary=()=>series[metric.selectedIndex];
@@ -1183,9 +1188,17 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         }
         const save=ui('export');
         save.disabled=!valid || !n;
+        const rows=last-first+1, readings=rows===1?'Reading '+(first+1):'Readings '+(first+1)+'–'+(last+1);
+        ui('csv-range').textContent=!valid?'CSV unavailable until the limits are valid.':
+            !n?'CSV needs at least one measured value.':
+            'CSV · '+label(line)+units(line)+' · '+readings+' · '+
+            rows+(rows===1?' row':' rows')+' · '+n+' measured · '+(rows-n)+' blank. '+
+            'Times are in microseconds. Zoom only changes the view.';
         save.onclick=()=>{
             if (save.disabled) return;
-            const metricName=line.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,60);
+            // Keep the slug inside the Apple export allowlist even after truncation.
+            const metricName=line.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')
+                .replace(/^-/,'').slice(0,60).replace(/-$/,'') || 'metric';
             saveRows(graphRangeRows(line,plots[0].analysis),'VideoBench-'+letter(side)+'-'+metricName+'-range.csv');
         };
         const board=ui('events'),longest=ui('longest');
@@ -1220,7 +1233,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             (all && line.candidateCount?' · '+n+'/'+line.candidateCount+' B':'');
         ui('summary').textContent=!valid?'Check limits':coverage+(limited?' · '+outside+' outside · '+(observedUs?seconds(outsideUs):'No duration'):'');
         ui('review').textContent=!valid?'Enter valid numbers. The minimum must be at or below the maximum.':
-            stamp(points[first].timeUs)+' – '+stamp(points[last].timeUs)+' · '+(line.unit||line.name)+' · '+
+            'Selected · '+stamp(points[first].timeUs)+' – '+stamp(points[last].timeUs)+' · '+(line.unit||line.name)+' · '+
             seconds(observedUs)+' across connected samples'+(limited?' · '+runs.length+(runs.length===1?' excursion':' excursions'):'')+
             (!n?' · No readings in this range':' · Min '+rounded(points[least].min??points[least].value)+
                 (stats.mean==null?'':' · Mean '+rounded(stats.mean))+' · Max '+rounded(points[most].value));
@@ -1307,10 +1320,10 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     function makePlot(line) {
         const box=add(host,'figure','gx-plot');
         const cap=add(box,'figcaption');
-        const title=add(cap,'b','',label(line));
+        const title=add(cap,'b','',label(line)+units(line));
         const value=add(cap,'output');
         const canvas=add(add(box,'div','gx-frame'),'canvas');
-        canvas.setAttribute('aria-label',label(line)+' over time');
+        canvas.setAttribute('aria-label',title.textContent+' over time');
         canvas.setAttribute('role','slider');
         canvas.setAttribute('aria-valuemin','0');
         canvas.setAttribute('aria-valuemax',line.points.length-1);
@@ -1377,7 +1390,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         const suffix=unit?' '+unit:'';
         const wave=points[from].min!=null;
         const coverage=slots?'Window · '+count+'/'+slots+' readings':'No sample times in view';
-        plot.coverage.textContent=zoom>1?coverage:'';
+        plot.coverage.textContent=zoom>1?coverage+' · '+stamp(start)+' – '+stamp(end):'';
         const a=plot.analysis;
         if (a) {
             const statistics=a.percentiles.map((v,i)=>['P05','P50','P95'][i]+'\u00a0'+rounded(v)).join(' · ');
@@ -1541,8 +1554,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         if(second.value)plots.push(makePlot(secondary()));
         host.classList.toggle('gx-parallel',!!secondary()?.variant);
         if (secondary()?.variant) {
-            plots[0].title.textContent='B'+(variants.active+1)+' · '+primary().name+' vs A';
-            plots[1].title.textContent=secondary().variant;
+            plots[0].title.textContent='B'+(variants.active+1)+' · '+primary().name+' vs A'+units(primary());
+            plots[1].title.textContent=secondary().variant+units(secondary());
             for (const plot of plots) plot.canvas.setAttribute('aria-label',plot.title.textContent+' over time');
         }
         lastMetric=metric.value;lastSecond=second.value;
@@ -1555,6 +1568,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             ranges.set(metric.value,bounds);
         }
         floor.value=bounds.low;ceiling.value=bounds.high;
+        ui('min-label').textContent='Minimum'+units(primary());
+        ui('max-label').textContent='Maximum'+units(primary());
         sceneChoices();
         analyze();
     }

@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 1.4.4 · Check graph exports and open measurements from the report
+
+- **Graph exports.** In **Graphs → Range & limits**, choose **Set in** and **Set out**. Zoom changes the visible **Window**. The times under **Selected** stay fixed. Check the deck, measurement, unit and row count before choosing **Save range CSV**. The file includes both endpoints and leaves missing values blank.
+- **Report links.** In **Report → Results at a glance**, use **Check against measurements** to open a VMAF score or inspect a packet error. The links work with **Auto-summary** off and stay available if you stop the writer. A new report replaces the old links.
+
 ## VideoBench 1.4.3 · Find recently saved tapes
 
 Choose **Recent ↓** in TapeDeck or Test Signals to see tapes saved in this browser, newest first. Each new tape shows its save time. TapeDeck highlights the tape after confirming it appears in the list. If the save succeeds but the list cannot refresh, reopen TapeDeck before saving again. Choose **Load** to restore the clips, start times and analysis length. For a rated comparison, open **Report → Saved personal ratings**.

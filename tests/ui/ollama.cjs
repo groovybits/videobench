@@ -249,7 +249,7 @@ async function run() {
         await q('tab-gsi').click();
         await q('gi-auto-write').uncheck();
         assert(await q('gi-written').isHidden());
-        assert.equal(await sources('gi-overview').count(),0);
+        assert.deepEqual(await sources('gi-overview').allTextContents(),['TS A · 136 packets']);
         await q('model-open').click();
         const download=q('ollama-download');
         const before=calls.length;

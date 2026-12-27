@@ -6,6 +6,12 @@ Choose the **Analyzers** gear below the tapes to change which measurements run. 
 
 In **Report → Inspect picture difference**, inspect the matched preview pair with the largest RGB difference. The report keeps both clocks, hash distance and unpaired counts visible. A suitable capture offers a [two-bitrate experiment](EXPERIMENTS.md#test-two-bitrates). Check or change the rates and save the proposal with the clips in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). A gap alone cannot tell you what caused a picture problem.
 
+## Check the report summary
+
+In the web player, open **Report → Results at a glance**. Under **Check against measurements**, choose the deck you scanned. A button with the packet count opens the transport overview. **Inspect peak section** takes you to the section with the most recorded errors. **Inspect recording end** takes you to a partial packet at the end of the file. Check the deck, packet number and byte position before drawing conclusions about the recording.
+
+VideoBench builds these links from the measurements. You can follow them before a writer finishes or with **Auto-summary** off. If you scan another file, use the links in the new report. Clearing the report removes its links.
+
 ## Ask about a measurement
 
 Open **Report → What changed?**. Select the value to see the measurement or **Ask** to take it into **LLM AI 🧠**. The **Focus** menu keeps follow-up questions on that reading, including the selected program on a multiplex. Choose **Whole report** to clear the focus. Missing data stays visible. You can save the readings as JSON without including the conversation.
@@ -280,4 +286,12 @@ Topic notes use a fixed short prompt and the readings for that topic. The main s
 
 Open **Graphs → Range & limits**, choose a metric, set the scene or in and out points, then enter one or both limits. Select a duration bar to jump to the start of a crossing. The five longest appear first. **Inspect** lists every crossing, including isolated readings. Only consecutive readings outside the same limit contribute time. Gaps break a run.
 
-**Plots only** gives both traces more space while keeping the time display and scrub controls. Use **Controls** to return to the same limits and position. **Save range CSV** exports the primary metric's selected rows, including gaps, source time in microseconds, one-based reading number, lower waveform sample, limits and out-of-range flag. An empty value means no reading. A measured zero stays zero.
+**Plots only** gives both traces more space while keeping the time display and scrub controls. Use **Controls** to return to the same limits and position.
+
+**Window** shows the visible time span as you zoom. **Set in** and **Set out** choose the readings for analysis and export. Check **Selected** for the two endpoint times in seconds. Zoom and **Fit** leave those endpoints in place.
+
+**Save range CSV** exports the primary measurement only. The line above the button names its deck, metric and unit, then shows the reading numbers, total rows and how many values are missing. Both endpoints are included. A selection needs at least one measured value and valid limits.
+
+The file keeps the original one-based reading numbers. For example, readings 11 through 18 produce eight rows even if three values are blank. Divide `time_us` by 1,000,000 to compare a row with the displayed time in seconds. The waveform's lower sample appears in `bin_min`. The values and limits use the graph's unit. A blank limit leaves that side unrestricted.
+
+Read `outside` as 1 for a value beyond a limit or 0 for one within the limits, including equality. Missing readings leave both `value` and `outside` blank. A measured zero stays zero.

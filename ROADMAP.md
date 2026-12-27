@@ -4,9 +4,9 @@
 
 ## Available now
 
-- **Public web player 1.4.3** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Public web player 1.4.4** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.4.3** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.4.4** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 
 ## In progress and next
 
@@ -24,15 +24,14 @@ Stability checks are in progress. Each affected platform needs at least two sess
 
 ### Planned point updates
 
-We test independent fixes in parallel. Each verified patch can ship to the web, source and containers on the same day. About once a week we collect the verified changes into a minor version for Apple. Each candidate needs [stability checks](RELEASE-CHECKLIST.md#stable-app-updates) and review. These are targets, not promised store dates.
+We test independent fixes in parallel and ship related changes together to the web, source and containers. Urgent fixes can ship separately. About once a week we collect the verified changes into a minor version for Apple. Each candidate needs [stability checks](RELEASE-CHECKLIST.md#stable-app-updates) and review. These are targets, not promised store dates.
 
 | Target | What changes | How to check it |
 | --- | --- | --- |
 | 1.4.1 · Web and packages | Refresh automatic VMAF after replacing B | Replace the encode twice. Look for one new run per eligible replacement and no stale score. Check that disabling automatic scoring still works. |
 | 1.4.2 · Web and packages | Handle camera recording timestamps and explain failed imports | Open a new take and a saved original. Keep both decks intact when the input cannot be encoded. |
 | 1.4.3 · Web and packages | Confirm browser saves and find recent tapes | Save a rated comparison, reopen TapeDeck and choose **Recent ↓**. Load the tape and check the start times, analysis length and saved ratings in Report. |
-| 1.4.4 · In testing | Show graph units, selection times and export limits together | Switch graphs and compare the displayed interval with the exported data. |
-| 1.4.5 · In testing | Link the report summary to recorded evidence | Open the underlying measurement from the summary. Read the same evidence without a writer. |
+| 1.4.4 · Web and packages | Check the [selected CSV range](PLAYER.md#export-graph-readings) and [open measurements from the report](ANALYZERS.md#check-the-report-summary) | Zoom and choose **Fit**. Check that the CSV still includes both selected endpoints. With **Auto-summary** off, open a packet finding from **Results at a glance**. Scan another file and check that the link opens the new reading. |
 
 ### Goals for later releases
 

@@ -6,7 +6,7 @@
 
 ## Choose the right app
 
-The [public web player](https://ensomnia.net/lab/videobench/) is **1.4.3**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. While stability checks continue, **1.4.0 (56)** is available through internal TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-140-56).
+The [public web player](https://ensomnia.net/lab/videobench/) is **1.4.4**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. While stability checks continue, **1.4.0 (56)** is available through internal TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-140-56).
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
@@ -47,6 +47,14 @@ The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape 
 ## Reading the comparison
 
 With **Analyzers → Analyze on load** enabled, look in **Report** for the pair count before playback. Otherwise choose **Analyze**. If the count is low, check that both decks show the same scene and adjust the [start times](PLAYER.md#choose-a-start-for-each-deck). A gap can mean the matcher could not identify a corresponding picture. Review the neighboring pictures before calling it a dropped frame. A [quality score](NATIVE-VMAF.md#what-the-numbers-mean) covers only the pairs that were scored.
+
+**Where are the links behind a summary?** In the web player, open **Report → Results at a glance** and look for **Check against measurements**. The buttons depend on the readings available in the current report. Wait for an active scan to finish, then [open the measurement](ANALYZERS.md#check-the-report-summary). You can leave **Auto-summary** off.
+
+## Exporting a graph range
+
+**Why does my CSV include readings outside the zoomed view?** The web player exports the range shown beside **Selected**. Zoom changes the visible **Window**. Use [**Set in** and **Set out**](PLAYER.md#export-graph-readings) to change the exported range.
+
+**Why is Save range CSV unavailable?** Include at least one measured value. Clear any unwanted limits or enter numbers with the minimum at or below the maximum. [Check the units, blank values and limits](ANALYZERS.md#inspect-a-limit-crossing).
 
 ## Finding a saved tape
 

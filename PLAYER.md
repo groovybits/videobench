@@ -164,6 +164,8 @@ Select audio A or B separately. Sliders keep their usual keys. A gap stays unsco
 
 [Choose your checks](https://ensomnia.net/lab/videobench/#analyzers), compare two clips and open **Report**. **Results at a glance** shows how much of each preview matched and, when available, how many pairs contributed to VMAF. The measured results stay visible even without a model.
 
+In the web player, choose a button under **Check against measurements**. For example, **VMAF** opens the score overview when a score is available. After an MPEG-TS scan, choose the button for deck A or B to [inspect its packet readings](ANALYZERS.md#check-the-report-summary). Press Enter on a focused button to open the reading. Return to **Report** to check another result.
+
 Open **LLM AI 🧠** to ask about this comparison. The Mac, iPhone and iPad apps select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**. For a written summary in **Report** after each comparison, turn on **Advanced settings → Auto-summary** with a local writer.
 
 * **Summarize on iPhone.** Choose **Apple Intelligence · Writing Tools → Select report text**. Tap the selection, then choose **Writing Tools → Summarize**. This option prepares text for the system menu on supported devices. For questions, choose **Measurements** or a connected writer.
@@ -206,6 +208,12 @@ From **Scopes**, press Shift+Tab and Enter to open **Graphs**. On the Quick test
 A missing picture shifts the numbering on one deck. Use the two time readouts to see which pictures are paired. If either clock disagrees with a timed VMAF record, the missing score stays blank. Packet arrival time needs a receiver clock and stays separate.
 
 **Where did the picture change?** Open **Picture → Preview signals → Intervals** for near-black and still runs. Check both decks and unpaired sections. [Inspect levels, precision, blockiness and motion in the CLI report](PICTURE-QUALITY.md#locate-picture-defects).
+
+### Export graph readings
+
+In the web player, pick a **Measurement** in **Graphs**. Open **Range & limits**, move to the first reading you want and choose **Set in**. Move to the last reading and choose **Set out**. Check the times beside **Selected**. Zoom in to inspect a detail or choose **Fit** to see the full plot. These controls change the visible **Window** and keep your selection.
+
+Check the deck, measurement, unit and row count above **Save range CSV**. Only the primary measurement goes into the file. If you select readings 11 through 18, expect eight data rows, including any blanks. [Read the CSV columns and limits](ANALYZERS.md#inspect-a-limit-crossing).
 
 ## Full-resolution quality
 

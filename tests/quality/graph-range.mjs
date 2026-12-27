@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import assert from 'node:assert/strict';
 globalThis.ResizeObserver=class {};
-const {graphRange,graphScenes,variantCurve}=await import('../../lab/videobench/console.js');
+const {graphRange,graphRangeRows,graphScenes,variantCurve}=await import('../../lab/videobench/console.js');
 delete globalThis.ResizeObserver;
 
 // Values exactly on limits count as inside. An interruption, a blank and a
@@ -45,9 +45,22 @@ assert(quality.points[4].gap,'B-only missing row');
 for (const change of [{source_sha256:['new A','B1']},{target:[320,180]},
     {signal:'hlg-code-values'},{kernel:'lanczos'},{counts:[4,4]},{assumed709:[true,false]}])
     assert.equal(variantCurve(line,{graph},{...score,...change}),undefined);
-console.log('PASS nearest-rank range statistics, gaps, duration, clock joins and variant eligibility.');
-const {graphRangeRows}=await import('../../lab/videobench/console.js');
 const exportRows=graphRangeRows({side:1,points:[
     {timeUs:5,value:0,min:-1},{timeUs:8,value:null},{timeUs:11,value:2},{timeUs:14,value:1,gap:true}
 ]}, {first:0,last:3,low:0,high:2});
 assert.deepEqual(exportRows.slice(1),['B,1,5,0,-1,0,0,2,1','B,2,8,,,0,0,2,','B,3,11,2,,1,0,2,0','B,4,14,1,,1,0,2,0']);
+const selected=graphRangeRows({side:0,points:rows},{first:2,last:6,low:10,high:20});
+assert.deepEqual(selected.slice(1),[
+    'A,3,4000,10,,0,10,20,0','A,4,9000,15,,0,10,20,0','A,5,16000,20,,0,10,20,0',
+    'A,6,25000,,,0,10,20,','A,7,36000,19,,1,10,20,0'
+]);
+// Untyped labels, clock text and formula-like input must never become spreadsheet cells.
+const untrusted={name:'=1+1',unit:'@SUM(1,2)',side:0,points:[
+    {timeUs:1,value:-3.5,min:'-99\r\n=1+1'},{timeUs:'+123',value:'=1+1',min:'@x'}
+]};
+assert.deepEqual(graphRangeRows(untrusted,{first:0,last:1,low:-4,high:'=2'}).slice(1),[
+    'A,1,1,-3.5,,0,-4,,0','A,2,,,,0,-4,,'
+]);
+for (const [first,last] of [['0',1],[0,2],[-1,0],[1,0],[0,0.5]])
+    assert.throws(()=>graphRangeRows(untrusted,{first,last}),RangeError);
+console.log('PASS range statistics, gaps, duration, clock joins, variant eligibility and numeric CSV selection.');
