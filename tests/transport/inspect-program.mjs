@@ -1,0 +1,15 @@
+import {readFileSync, writeFileSync} from 'node:fs';
+import {createPacketMeter,selectTransportVideo,readTransportAAC} from '../../lab/videobench/transport-picture.js';
+const name = 'reopened.ts';
+const data = readFileSync(name);
+const file = new File([data], name, {type:'video/mp2t'});
+const meter = createPacketMeter(file.size);
+meter.push(data);
+const {programs, packets, cc, errors} = meter.finish();
+const selected = await selectTransportVideo(file, 101, 256);
+const selectedBytes = selected.size;
+writeFileSync('selected.ts', new Uint8Array(await selected.arrayBuffer()));
+const a = await readTransportAAC(file, 101, 256);
+const aac = {pid:a.pid,channels:a.channels,hz:a.hz,packets:a.sizes.length};
+const errorTotal = errors.reduce((n, e) => n + e, 0);
+console.log(JSON.stringify({name,programs,packets,cc,errorTotal,selectedBytes,aac}));
