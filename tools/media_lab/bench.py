@@ -138,6 +138,8 @@ def main():
     reference.add_argument('--avm', required=True, type=Path, help='Trusted directory with avmenc and avmdec')
     reference.add_argument('--out', required=True, type=Path, help='New directory for files and report')
     reference.add_argument('--qp', type=int, default=120)
+    reference.add_argument('--check-order', action='store_true',
+                           help='Use moving markers and test a reordered copy of the decode')
     reference.add_argument('--preview', action='store_true', help='Make a separate enlarged H.264 preview')
     check = commands.add_parser('loopback', help='Send a generated stream on this machine only')
     check.add_argument('protocol', choices=loopback.PROTOCOLS)

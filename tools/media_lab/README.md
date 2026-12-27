@@ -49,6 +49,35 @@ python3 -B bench.py av2 --avm "$AVM_BIN" --out av2-test --qp 120 --preview
 
 The AVM adapter encodes six 64×64 pictures and checks the AV02 IVF header. AVM decodes the file to Y4M. The decoded length is checked independently. The optional 384×384 preview is enlarged to fit the player and uses H.264. This experiment measures neither real-time operation nor native browser support. A display picture count can differ from the number of IVF payload records.
 
+### Check decoded picture order
+
+Run **AV2-ORDER-001** in a fresh folder. Export `AVM_BIN` before running the tests.
+
+```sh
+python3 -B bench.py av2 --avm "$AVM_BIN" --out av2-order --qp 120 --check-order
+python3 -IB test_bench.py -v
+```
+
+Before encoding, the generator saves the zero-based left edges of six bright 8×8 squares in `expected.json`. The reader examines one decoded luma plane at a time. It measures eight 8×8 squares across rows 28–35. One mean must reach 192 and the others must stay at or below 64. Otherwise it reports an ambiguous reading and the check fails. The reader receives no picture numbers, expected positions or swap instructions.
+
+The control exchanges complete pictures 3 and 4 in `swapped.y4m` after decoding. The check verifies that `decoded.y4m` stays byte-identical to the original decode. Only after measurement does it compare each reading with the declared value at that position. See `report.json` under `order` for the results.
+
+Observed with [AVM 1.0.0](https://github.com/AOMediaCodec/avm/commit/966a7d7cd6fcf60360caf5dc413b2aeeb65e144d) on macOS arm64, FFmpeg 9.0.1, 24 fps, 8-bit 4:2:0, QP 120, CPU setting 8, one pass and one thread.
+
+| Input | Left edges in pixels | Mismatches (one-based) | Ambiguous |
+| --- | --- | --- | --- |
+| Declared | 8, 32, 16, 48, 24, 40 | — | — |
+| AVM decode | 8, 32, 16, 48, 24, 40 | None | None |
+| Reordered copy | 8, 32, 48, 16, 24, 40 | 3, 4 | None |
+
+Two runs produced the same file digests. The 196-byte AV02 IVF held four payload records and yielded six displayed pictures. A separate AVM decode reproduced the original Y4M. This checks one generated sequence with the same reference implementation. It leaves independent decoders, other content, timing and browser playback untested.
+
+| File | SHA-256 |
+| --- | --- |
+| `encoded.ivf` | `957dfffa6d0eff4da2455c9426a25cec15451ada975cdbaf345f93c7e57e2a46` |
+| `source.y4m` and `decoded.y4m` | `cdfd50d9335d15bb47ed6155a74f2556867176c3731d2f7f8e739967bfc164e6` |
+| `swapped.y4m` | `57ae4aab9773314c5850a7258d5330452060fabe8d7db8dda5f4fff6b56560c7` |
+
 ## Test a protocol independently
 
 ```sh
@@ -62,7 +91,7 @@ For a new local transport, add an adapter to **loopback.py** and register it in 
 
 ## Checks
 
-The default checks use FFmpeg and generated media. To include the optional AV2 round trip, set `AVM_BIN` in the environment to the trusted AVM build directory before running the tests. Without those tools, the suite marks that test as skipped.
+The default checks use FFmpeg and generated media. To include both AV2 round trips, set `AVM_BIN` in the environment to the trusted AVM build directory before running the tests. Without those tools, the suite skips those two tests and still checks the marker reader.
 
 ```sh
 python3 -IB test_bench.py

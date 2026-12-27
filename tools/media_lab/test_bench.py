@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -82,6 +83,36 @@ class MediaLab(unittest.TestCase):
         self.assertEqual((self.output/'encoded.ivf').read_bytes()[8:12], b'AV02')
         self.assertNotIn('preview', result)
         self.assertFalse((self.output/'preview.mp4').exists())
+
+    def test_marker_reader(self):
+        av2 = runpy.run_path(str(CLI.with_name('av2.py')))
+        root = self.output.parent
+        av2['generate_markers'](root)
+        data = (root/'source.y4m').read_bytes()
+        header, pictures = av2['read_pictures'](data)
+        self.assertEqual(av2['measure'](header+b''.join(reversed(pictures))), [40, 24, 48, 16, 32, 8])
+        with self.assertRaises(ValueError):
+            av2['measure'](data[:-1])
+        for row in (bytes(64), bytes([235])*16+bytes(48), bytes([128])*8+bytes(56)):
+            self.assertIsNone(av2['marker_x'](row*64))
+
+    @unittest.skipUnless(os.environ.get('AVM_BIN'), 'Set AVM_BIN to run the reference codec')
+    def test_av2_order(self):
+        run = self.invoke('av2', '--avm', os.environ['AVM_BIN'], '--out', self.output, '--check-order')
+        self.assertEqual(run.returncode, 0, run.stdout)
+        result = json.loads(run.stdout)
+        order = result['order']
+        self.assertEqual(result['status'], 'passed')
+        self.assertEqual(json.loads((self.output/'expected.json').read_text()), [8, 32, 16, 48, 24, 40])
+        self.assertEqual(order['expected_x'], [8, 32, 16, 48, 24, 40])
+        self.assertEqual(order['clean']['observed_x'], order['expected_x'])
+        self.assertEqual(order['swapped']['observed_x'], [8, 32, 48, 16, 24, 40])
+        self.assertEqual(order['clean']['mismatches'], [])
+        self.assertEqual(order['swapped']['mismatches'], [3, 4])
+        self.assertEqual(order['clean']['ambiguous'], [])
+        self.assertEqual(order['swapped']['ambiguous'], [])
+        self.assertTrue(order['clean_preserved'])
+        self.assertNotIn(str(self.output), run.stdout)
 
     def test_input_limits(self):
         for args in (['--encoder','ffv1 -i'], ['--encoder','ffv1','--preview'],
