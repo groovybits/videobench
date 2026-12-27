@@ -5,6 +5,8 @@ import Darwin
 // from the exact recording granted by the user, even when the programs differ.
 final class TransportRecording {
     private let source: Pick
+    private let fromPicker: Bool
+    var currentPickerProgram: Bool { fromPicker && source.current }
     let program: Int
     let pid: Int
     let audioPID: Int?
@@ -16,8 +18,9 @@ final class TransportRecording {
     static let chunkSize = 512 * 1024
 
     init(_ source: Pick, program: Int, pid: Int, audioPID: Int? = nil,
-         leadingBytes: Int = 0, picturePackets: [[Int]] = []) {
+         leadingBytes: Int = 0, picturePackets: [[Int]] = [], fromPicker: Bool = false) {
         self.source = source
+        self.fromPicker = fromPicker
         self.program = program
         self.pid = pid
         self.audioPID = audioPID
@@ -101,6 +104,12 @@ struct Pick {
     // Reopened tapes use a different disk name but retain the original label.
     var isPreviewProxy: Bool {
         label.hasSuffix(" (TS preview).mp4") || url.lastPathComponent.hasSuffix(" (TS preview).mp4")
+    }
+    // Keep ordinary grants Boolean. Reopening a copy by name cannot recreate
+    // the original picker grant, and a converted preview is playback-only.
+    var selectionReply: Any {
+        guard recording?.currentPickerProgram == true, !isPreviewProxy, current else { return true }
+        return ["selected": true, "transportProgram": true]
     }
 
     init?(_ selected: URL, label: String? = nil, retaining backing: AnyObject? = nil,

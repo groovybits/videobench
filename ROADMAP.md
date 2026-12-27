@@ -23,6 +23,7 @@ Review the rights to the apps, artwork and guides alongside codec and distributi
 
 ### 1.8.5 · In development
 
+- Queue VMAF by default for selected local transport programs on A and B. Keep the session switch and show progress across panels. Exclude live feeds and converted previews.
 - Watch the AI activity lamp and segmented meter above the analysis tabs. A second meter in **LLM AI** follows the same request. Check automatic summaries, manual questions, cancellation, errors and reduced motion before release.
 - Show the number of audio tracks and detected formats in **Report**. Keep the full list in **Stream info**.
 - In the Apple encoder, preserve the duration and sample rate of supported 44.1 or 48 kHz AAC audio. The current TestFlight build still requires 48 kHz for this encoder.

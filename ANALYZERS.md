@@ -34,17 +34,17 @@ In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the quest
 
 1. Open [Analyzers](https://ensomnia.net/lab/videobench/#analyzers). For files, picture, timing and audio checks are ready. Transport scanning and packet pattern checks start on compatible TS recordings. You can change the switches for this session.
 2. Each switch takes effect immediately. For a preset, open **Change several checks at once**. Choose **Everything** to include automatic offline VMAF or type “Check everything except VMAF”. Review the preview and apply the changes. Close with **Done**.
-3. Load related clips. If **Analyze on load** is off, choose **Analyze**. Unless you already chose a VMAF setting, eligible pairs offer **Add VMAF** or **Later**. You can add it during comparison or from the finished report. A one-time choice leaves your defaults unchanged. Use **Inspect** for a single clip.
+3. Load related clips. If **Analyze on load** is off, choose **Analyze**. When VMAF is optional and you have no session preference, eligible pairs offer **Add VMAF** or **Later**. You can add it during comparison or from the finished report. A one-time choice leaves your defaults unchanged. Use **Inspect** for a single clip.
 
 When you make B with **Record A → B** or **Replace B**, **Analyze on load** starts the comparison as soon as the copy is ready. Keep the browser tab visible. Choose **Back to bench** to inspect **Report**. With automatic analysis off, choose **Analyze** in the recording window. Offline VMAF follows your analyzer settings.
 
-The browser previews a selected multiplex program without sound. **ENC** can still copy its AAC into an MP4. Audio needs a playable track. On Mac use the deck pickers for playback, audio and quality. **Scan A** and **Scan B** read packets only. Choose **VMAF after program selection** before a second compatible TS recording in the browser, or **VMAF after analysis** on Mac. HLS samples skip offline audio and VMAF. A completed direct file download in the browser can use both checks. Native scoring needs the original files.
+The browser previews a selected multiplex program without sound. **ENC** can still copy its AAC into an MP4. Audio needs a playable track. On Mac use the deck pickers for playback, audio and quality. **Scan A** and **Scan B** read packets only. **VMAF after program selection** defaults to on in the browser. On Mac, **VMAF after analysis** defaults to on for a local program selected through the deck picker and copied without conversion. Turn off the switch to skip automatic scoring for the session. HLS samples skip offline audio and VMAF. A completed direct file download in the browser can use both checks. Native scoring needs the original files.
 
 | Switch | What it reads | When it works |
 | --- | --- | --- |
 | Transport stream | Original packets, program tables and clocks | On by default for TS recordings. Uncheck to cancel or skip a scan. **Scan A** and **Scan B** still work. |
 | Audio and A/V drift | Available rendered soundtracks | On after Inspect or Compare for recordings with playable audio. Each track can take its playing time. Use **Audio** to cancel. Drift requires matching pictures and distinct shared sound. |
-| VMAF | Matched pictures from two completed local files | Optional after Compare or a browser TS scan. The [scoring profile](NATIVE-VMAF.md) applies to the full files. No live VMAF. |
+| VMAF | Matched pictures from two completed local files | Automatic for eligible local program selections and new B encodes. Optional for other files. The [scoring profile](NATIVE-VMAF.md) applies to the full files. No live VMAF. |
 | LLM AI 🧠 transport hints | Error counts by position in the recording | On for TS recordings. A [small model](tools/transport-ai/README.md) can flag clustered, recurring or distributed errors. It cannot diagnose the network. |
 
 ## Read the results
@@ -101,7 +101,7 @@ Run `node tests/ui/track-bitrates.cjs` to check generated MP4 and MOV tracks aga
 
 1. Choose a local .ts on A or B. For a single-program TS (SPTS) with one video, the browser selects that picture. For multiple programs (MPTS) or multiple videos, choose the program and video packet identifier (PID) beneath each tape. Program and PID numbers can differ across recordings. Select corresponding pictures for a meaningful comparison.
 2. Choose **Play** for the loaded tapes. Use the play or inspect control on a deck to work with that tape alone. Choose **More → Inspect separately** for unrelated material. If automatic comparison is off, use **Analyze** for alignment, scopes and timing. The graph selectors in **MPEG-TS** inspect the original packet stream independently. Changing the video on a tape clears the old comparison and score.
-3. Choose **VMAF** for a separate offline quality pass. Deck cues apply to the preview. Scoring reads the full selected video. It excludes unmatched pictures. The [scoring limits](NATIVE-VMAF.md) still apply.
+3. With a video on each deck, watch the monitor for VMAF progress. You can change panels. In the browser, two selected TS files use local decoders that can continue while the tab is hidden. The browser or operating system can still suspend the page. Keep the tab open. Choose **VMAF** to see details or retry. Deck cues apply to the preview. Scoring reads the full selected video. It excludes unmatched pictures. The [scoring limits](NATIVE-VMAF.md) still apply.
 4. Read the scored coverage in **Report**. The default Similarity setting uses VMAF NEG to limit credit for image enhancements. Perceptual highlights v1. Preview RGB PSNR and file PSNR on Y, Cb and Cr use different pictures or planes. Read them separately.
 5. Switch on **Stats** for a picture at a time. File scores appear only if both clocks identify the same scored pair. A gap can show one picture or two pictures in order, with no score. Create a silent **Annotated MP4** from Report to review those pictures without changing the original tapes.
 
@@ -285,6 +285,7 @@ node tests/ui/packet-meter.cjs
 node tests/ui/vmaf-after-compare.cjs
 node tests/ui/analyzers.cjs
 node tests/ui/recorded-ts.cjs
+node tests/ui/ts-auto-score.cjs
 ```
 
 The browser uses WebGPU if available, with WebAssembly on the CPU as the fallback. The separate Candle tool supports CPU, optional Metal and an unverified CUDA build option. The tests use generated data. They check behavior and numerical agreement. They cannot establish real-world model accuracy or guarantee a particular device will accelerate inference.

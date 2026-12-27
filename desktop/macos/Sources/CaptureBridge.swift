@@ -1036,7 +1036,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                           variants.compactMap({ $0 }).filter({ $0.matches(data) }).count == 1
                     else { reply(false,nil); return }
                     decks[side] = pick
-                    reply(true,nil)
+                    reply(pick.selectionReply,nil)
                     return
                 }
                 tapePair = nil
@@ -1050,7 +1050,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             if side == "a", tunerPair == pick.identity { pending.append(pick) }
             tunerPair = nil
             decks[side] = pick
-            reply(true,nil)
+            reply(pick.selectionReply,nil)
             return
         case "current":
             // A cached preview is useful only while the original grant is live.

@@ -6,6 +6,7 @@ let source = dir.appendingPathComponent("deck.ts")
 let original = try Data(contentsOf: source)
 let regular = dir.appendingPathComponent("other.mp4")
 let bad = dir.appendingPathComponent("invalid.ts")
+let programReply = ["selected": true, "transportProgram": true]
 
 func verifyMap(_ recording: TransportRecording, _ times: [Int], _ packets: Data) {
     let anchors = recording.picturePackets
@@ -28,7 +29,13 @@ func check() throws -> URL {
     precondition(picks.count == 2 && picks.allSatisfy { $0.current })
     precondition(picks[1].url == regular.resolvingSymlinksInPath())
     precondition(picks[1].recording == nil)
+    precondition(picks[1].selectionReply as? Bool == true)
     let clip = picks[0]
+    precondition(clip.selectionReply as? [String: Bool] == programReply)
+    precondition(Pick(clip.url, label: clip.label)!.selectionReply as? Bool == true)
+    // Exercise the exclusion even if this Mac can play every test format.
+    let proxy = Pick(clip.url, label: "Program (TS preview).mp4", recording: clip.recording)!
+    precondition(proxy.selectionReply as? Bool == true)
     let packetBytes = try clip.recording!.read(at: 0)
     precondition(packetBytes == original)
     precondition(clip.url.pathExtension == "mp4" && clip.url != source && clip.label.contains("TS copy"))
@@ -87,6 +94,9 @@ func checkDeliverySelection() throws {
     try FileManager.default.createSymbolicLink(at: link, withDestinationURL: streams[0])
     precondition(DeliverySelection([receipt, link]) == nil)
     let playback = try TransportMovie.prepare([b.url], task: VMAFJob(), demo: b)
+    precondition(playback[0].selectionReply as? Bool == true)
+    let live = try TransportMovie.prepare([a.url, b.url], task: VMAFJob(), pair: [a, b])
+    precondition(live.allSatisfy { $0.selectionReply as? Bool == true })
     let read = try playback[0].recording!.read(at: 0)
     precondition(read == original)
     try original.write(to: streams[0], options: .atomic)
@@ -108,6 +118,7 @@ for number in [101,102,103] {
         return index
     })
     precondition(picked.first?.label.contains("P\(number)") == true)
+    precondition(picked[0].selectionReply as? [String: Bool] == programReply)
     let recording = picked[0].recording!
     precondition(recording.program == number && recording.pid == 256 + (number-101)*2)
     var bytes = Data()
@@ -143,6 +154,8 @@ func checkVFR() throws -> URL {
         return true
     })[0]
     precondition(vfrPick.isPreviewProxy == requested)
+    if requested { precondition(vfrPick.selectionReply as? Bool == true) }
+    else { precondition(vfrPick.selectionReply as? [String: Bool] == programReply) }
     let vfrOriginal = try Data(contentsOf: vfr)
     let vfrBytes = try vfrPick.recording!.read(at: 0)
     precondition(vfrBytes == vfrOriginal.prefix(512*1024))

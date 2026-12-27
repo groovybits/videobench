@@ -141,8 +141,13 @@ function previewOnLoad() {
     previewTimer=setTimeout(()=>{
         previewTimer=undefined;
         if (extraOptions.open || $('vmaf-view').open) { previewDeferred=true; return; }
-        if (task || result || movie || (!desktop && document.hidden) ||
-            document.querySelector('dialog[open]') || !$('auto-preview').checked) return;
+        if (task || result || movie || document.querySelector('dialog[open]') || !$('auto-preview').checked) return;
+        if (!desktop && document.hidden && (solo || !programFilePair())) {
+            // A mixed pair may require visible playback for its preview.
+            // The full-file scorer has an independent decoder.
+            if (!solo) queueScannedPair();
+            return;
+        }
         void run(false,solo,null,true);
     },solo ? 900 : 550);
     status(solo?'Analysis starts automatically. Add another clip to compare.':
@@ -1874,7 +1879,21 @@ function rememberRecording(file,sourceId,output) {
     localEncodes.set(file,sourceId);
     if (output==='b' && localFiles.a) recordingReference.set(file,deckId.a);
 }
+// Only a confirmed native picker grant identifies a program copy on Mac.
+// Web program selection owns the local TS files, including single-service inputs.
+const nativePrograms={a:null,b:null};
+function programScoringDefault() {
+    if (hasLiveInput() || sides.some(s=>fromURL[s] || recordings[s]?.reviewOnly ||
+        recordings[s]?.replay || recordings[s]?.archived)) return false;
+    return sides.some(s=>desktop ? nativePrograms[s] && nativePrograms[s]===selected[s] : packetOnly[s]);
+}
+// Two selected TS videos use the file decoder. They never wait for a
+// visible video element. Other previews retain their foreground guard.
+function programFilePair() {
+    return !desktop && sides.every(s=>packetOnly[s] && files[s] && recordings[s]?.video===files[s]);
+}
 function recordingOptions(live) {
+    const program=programScoringDefault();
     const recordedB=!!localFiles.a && recordingReference.get(localFiles.b)===deckId.a;
     const recorded=sides.some(side=>recordings[side]);
     const raw=sides.some(side=>packetOnly[side]);
@@ -1883,7 +1902,7 @@ function recordingOptions(live) {
     for (const key of ['ai','audio','mux','vmaf']) {
         const control=$('auto-'+key);
         control.disabled=key==='vmaf'?queueBlocked:live && (key==='audio' || !recorded);
-        const on=!control.disabled && (overrides.get(key) ?? (key!=='vmaf' || recordedB || !!reelKind()));
+        const on=!control.disabled && (overrides.get(key) ?? (key!=='vmaf' || program || recordedB || !!reelKind()));
         if (on===control.checked) continue;
         control.checked=on;
         if (key==='ai') refreshPatterns();
@@ -1904,7 +1923,8 @@ function recordingOptions(live) {
         !canScore()?'For native VMAF, open the downloaded files with Choose file.':
         queueBlocked?'For VMAF, load both progressive originals on the decks without field processing or a converted preview.':
         raw && sides.some(side=>packetOnly[side] && !files[side])?'Select the video to analyze on each tape. The packet graphs still cover every program.':
-        raw?'VMAF reads each selected video to the end. Multiplex selections contain video only.':
+        program && queueVmaf.checked?'VMAF runs automatically on both full videos. Follow progress above the monitor from any panel.':
+        raw?'VMAF reads both selected videos to the end. Multiplex selections contain video only.':
         recordedB?'Recordings to B include VMAF by default. Turn it off to skip the full-file score.':
         reelKind()?'Demo reels include VMAF by default. Turn it off to skip the full-file score.':
         'You can add VMAF during analysis. You can also run it later from the report.';
@@ -1915,7 +1935,7 @@ function recordingOptions(live) {
 // If requested, score once after both TS sources have a selected video.
 let scoredScan=null;
 function queueScannedPair() {
-    if (desktop || !sides.some(side=>packetOnly[side]) || !queueVmaf.checked ||
+    if (desktop || !programScoringDefault() || !queueVmaf.checked ||
         queueVmaf.disabled || task || fromURL.a || fromURL.b || !comparisonFiles() ||
         sides.some(side=>recordings[side] && !muxReadings[side]?.packets) ||
         document.querySelector('dialog[open]:not(#options-view)')) return;
@@ -4107,7 +4127,21 @@ function selectLocal(side, file) {
     }
     const details = file ? {name:file.name, size:file.size, modified:file.lastModified} : {};
     if (file && side==='b' && activeVariant>=0) details.slot=activeVariant;
-    selected[side] = desktop.postMessage({op:'select',side,...details}).catch(()=>false);
+    nativePrograms[side]=null;
+    const grant=desktop.postMessage({op:'select',side,...details}).then(reply=>{
+        if (reply===true) return true;
+        if (reply?.selected!==true || reply.transportProgram!==true) return false;
+        if (file && selected[side]===grant && localFiles[side]===file) {
+            nativePrograms[side]=grant;
+            sync();
+            if (task?.comparing && queueVmaf.checked && !queueVmaf.disabled) {
+                dismissQuality();
+                vmaf.queue(true);
+            }
+        }
+        return true;
+    }).catch(()=>false);
+    selected[side]=grant;
 }
 async function nativeRequest(signal, data) {
     check(signal);
@@ -5938,7 +5972,7 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
     let measured=null;
     try {
         task = {demo, controller, automatic, analysis: !demo && !autoplay,
-            comparing: !inspect && !demo, background: !!desktop && !demo};
+            comparing: !inspect && !demo, background: !demo && (!!desktop || (!inspect && programFilePair()))};
         reset(demo ? 'Preparing the moving test card…' : 'Checking clips…','',keepSpeaker);
         status('Preparing local previews…');
         sync();
@@ -5960,7 +5994,7 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
             display('placeholder', demo ? 'Preparing the moving test card…' : 'Checking clips…');
             compareLamps('Preparing previews');
             status('Preparing local previews…');
-            if (task.background && decks.some(side=>files[side] && !fromURL[side])) {
+            if (desktop && task.background && decks.some(side=>files[side] && !fromURL[side])) {
                 task.nativeJob = true;
                 await nativeRequest(signal,{op:'begin'});
             }
@@ -6041,11 +6075,12 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
             status(message, true);
         }
     } finally {
-        const next=task.next;
+        const {next,scoreOnHide}=task;
         task = null;
         compareLamps();
         if (next) for (const action of next) queueMicrotask(action);
         sync();
+        if (scoreOnHide && !next) queueScannedPair();
         if (completed && !signal.aborted) document.dispatchEvent(new Event('benchmeasured'));
     }
     if (!measured) dismissQuality();
@@ -6860,8 +6895,12 @@ async function startDemo(kind,encode=false) {
 }
 $('stop').addEventListener('click', () => task?.controller.abort());
 document.addEventListener('visibilitychange', () => {
-    if (!desktop && document.hidden && task && !task.demo && !task.background)
-        task.controller.abort(new ClipError('Comparison stopped while the tab was hidden. Keep the tab visible and retry.'));
+    if (!desktop && document.hidden && task && !task.demo && !task.background && !task.controller.signal.aborted) {
+        task.scoreOnHide=task.comparing && queueVmaf.checked && !queueVmaf.disabled && programScoringDefault();
+        task.controller.abort(new ClipError(task.scoreOnHide ?
+            'Preview stopped while hidden. Full-file VMAF can continue independently.' :
+            'Comparison stopped while the tab was hidden. Keep the tab visible and retry.'));
+    }
 });
 window.addEventListener('pagehide', () => {
     if (task?.next) task.next.length=0;
