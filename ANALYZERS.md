@@ -69,6 +69,8 @@ For live UDP or RTP in the Mac development build, choose one PID before receptio
 
 Open **Streams** as soon as a tape is loaded. If the panel has sections, choose **Inputs**. Play A or B to follow that deck, click a chart or use the slider and arrow keys while paused. Each tape keeps its own time. **Audio** shows the sound tracks and **Picture** shows the video tracks. Select the deck heading for file details.
 
+Choose **Hold cursor** on one deck to inspect a bitrate spike while the file keeps playing. Click a plot or move the slider to read a different instant without seeking. The held reading stays with that deck across **Streams**, **Audio** and **Picture**. **Follow playback** returns to the latest time reported by the player. Replacing the file clears the hold.
+
 For an indexed MP4 or MOV, watch the total payload and individual tracks. Read the numbers to compare rates. Each plot scales to its own peak. The monitor shows up to 30 seconds at once. Once analysis is available, open **Graphs** for a larger view of supported histories.
 
 - **Track rate** counts sample bytes by presentation start in 250 ms intervals. Each reading covers up to the last second through the end of that interval. A short first or final interval uses its covered duration. Each sample counts once. The combined chart uses the movie clock and appears when all tracks have timing.

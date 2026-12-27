@@ -96,8 +96,65 @@ require('./local-player.cjs')(async(page,fixture)=>{
     }
     await q('play-b').click();
     await page.waitForFunction(()=>document.querySelector('[data-deck="b"].sm-card input').valueAsNumber>300000);
-    await q('play-b').click();
     const other=deck('b').locator('input');
+    const hold=deck('b').locator('.sm-hold'), timeline=q('timeline');
+    const reading=async()=>({
+        cursor:await other.inputValue(),
+        rate:await track('b',2).locator('.sm-now').innerText(),
+        levels:await track('b',2).locator('.sm-meters span').allTextContents()
+    });
+    assert.equal(await hold.innerText(),'Hold cursor');
+    assert.match(await hold.getAttribute('aria-label'),/\bB\b/);
+    await hold.click();
+    assert.equal(await hold.innerText(),'Follow playback');
+    const held=await reading();
+    assert.match(held.rate,/b\/s/);
+    assert(held.levels.length>=2);
+    assert(held.levels.every(level=>level.includes('dBFS')));
+    // B keeps playing while its readouts stay put. Wait on the actual
+    // transport rather than assuming a decoder speed or an animation rate.
+    const at=Number(await timeline.inputValue());
+    await page.waitForFunction(ms=>document.getElementById('timeline').valueAsNumber>=ms+350,at);
+    assert.deepEqual(await reading(),held);
+    await hold.click();
+    await page.waitForFunction(ms=>{
+        const t=document.getElementById('timeline').valueAsNumber;
+        const cursor=document.querySelector('[data-deck="b"].sm-card input').valueAsNumber;
+        return t>ms && Math.abs(cursor-t*1000)<=1000;
+    },Number(await timeline.inputValue()));
+    await q('play-b').click();
+    // This source starts at zero. Seek beyond its sound while paused.
+    // A held chart must still be inspectable without moving the player.
+    await hold.click();
+    const paused=await reading();
+    await timeline.fill('4500');
+    assert.deepEqual(await reading(),paused);
+    const wave=track('b',2).locator('.sm-wave canvas').first();
+    await wave.click({position:{x:12,y:10}});
+    assert(Number(await other.inputValue())<1000000,'inspect a waveform without seeking');
+    assert.equal(await timeline.inputValue(),'4500');
+    await other.fill('1000000');
+    await other.press('ArrowRight');
+    assert.equal(await other.inputValue(),'1001000');
+    assert.equal(await timeline.inputValue(),'4500');
+    const inspected=await reading();
+    await tab('picture');
+    assert.equal(await other.inputValue(),inspected.cursor);
+    assert.equal(await hold.innerText(),'Follow playback');
+    await tab('audio');
+    assert.deepEqual(await reading(),inspected);
+    await page.setViewportSize({width:320,height:900});
+    assert(await host.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if (process.env.MONITOR_SHOTS)
+        await host.screenshot({path:join(process.env.MONITOR_SHOTS,'held-320.png')});
+    await hold.click();
+    assert.equal(await hold.innerText(),'Hold cursor');
+    assert.equal(await other.inputValue(),'4500000');
+    assert.equal(await timeline.inputValue(),'4500');
+    assert.deepEqual((await reading()).levels,held.levels.map(()=>'—'));
+    await tab('streams');
+    assert.equal(await other.inputValue(),'4500000');
+    console.log('PASS held readings, independent inspection across tabs and follow after a paused seek');
     assert.equal(await slider.inputValue(),'1000000');
     await other.fill('2200000');
     assert.equal(await q('timeline').inputValue(),'2200');
@@ -114,6 +171,20 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('eject-a').click();
     assert.equal(await d.locator('canvas').count(),0);
     assert.equal(await deck('b').locator('.sm-track').count(),3);
+    await hold.click();
+    await q('b').setInputFiles(fixture('tones.mov'));
+    await track('b',29).locator('.sm-wave').waitFor();
+    assert.equal(await hold.innerText(),'Hold cursor');
+    assert.equal(await other.inputValue(),'0');
+    await hold.click();
+    await other.fill('1750000');
+    await q('eject-b').click();
+    assert.equal(await hold.count(),0);
+    assert(await host.isHidden());
+    await q('b').setInputFiles(fixture('copy.mp4'));
+    await track('b',2).locator('.sm-wave').waitFor();
+    assert.equal(await hold.innerText(),'Hold cursor');
+    assert.equal(await other.inputValue(),'0');
     await q('eject-b').click();
     assert(await host.isHidden());
     assert.deepEqual(issues,[]);

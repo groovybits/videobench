@@ -2978,7 +2978,10 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 .sm-scrub,.sm-name,.sm-meters,.sm-meters div{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
 .sm-scrub{font:550 .71rem/1.4 var(--mono);color:#becfd4;padding-block:4px}
 #stream-monitor .sm-scrub input{padding:0;flex:1;min-width:30px;width:0;height:26px;margin:0;accent-color:var(--tape);cursor:pointer}
-.sm-clock{margin-left:2px;color:var(--tape);font-weight:750;min-width:7ch;text-align:right}
+.sm-controls,.sm-at{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sm-controls{justify-content:space-between;margin-top:5px}
+.sm-at{font:600 .75rem/1.25 var(--mono);color:#becfd4}
+.sm-clock{color:var(--tape);font-weight:750;font-variant-numeric:tabular-nums}
 .sm-track{border-top:1px solid #30434c;padding-block:6px 2px;min-width:0}
 .sm-name{flex-wrap:wrap;gap:3px 7px;overflow-wrap:anywhere}
 .sm-name small,.sm-meters small{font-size:.73rem;color:#bfced6}
@@ -2993,6 +2996,9 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 .sm-meters span{flex:1;background:linear-gradient(90deg,var(--tape) var(--sm-level,0%),#405361 var(--sm-level,0%)) left bottom/100% 3px no-repeat;padding-bottom:4px;text-align:right;white-space:nowrap;font:650 .74rem var(--mono)}
 #stream-monitor .sm-note{color:#bdcfd6;font-size:.75rem;margin:6px 0 8px;line-height:1.4}
 #stream-monitor .console-key:not(.sm-title){margin-top:6px;min-height:33px;width:100%;font-size:.78rem;cursor:pointer}
+#stream-monitor .sm-controls .sm-hold{width:auto;margin:0;padding:4px 9px;white-space:normal;line-height:1.25}
+#stream-monitor .sm-held .sm-hold{background:var(--tape);color:#102327;text-shadow:none}
+.sm-held .sm-at{color:var(--tape)}
 #stream-monitor :is(button,input):focus-visible{outline:2px solid #fff;outline-offset:-3px}
 @container (max-width:330px){
  .sm-name small{font-size:.68rem}
