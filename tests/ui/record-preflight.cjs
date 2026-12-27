@@ -89,7 +89,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.equal(await q('out-profile').inputValue(),'auto');
     assert(await q('delivery-adjust').isHidden());
     await expect('ready',/640 × 360/,toB);
-    assert.match(await route.innerText(),/Recording replaces B/);
+    assert.match(await route.innerText(),/Encoding replaces B/);
     await q('out-fps').selectOption('25');
     assert.match(await route.innerText(),/FFmpeg command/);
     assert(await toB.isDisabled());

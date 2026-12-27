@@ -105,7 +105,7 @@ async function check(browser,mac,width) {
     assert.equal(webm.webmPicker,!mac);
     if (mac) {
         assert.match(webm.help,/Encode to folder/);
-        assert.doesNotMatch(webm.hint,/Record to B/);
+        assert.doesNotMatch(webm.hint,/Encode to B/);
         assert.match(webm.hint,/Encode to folder.*WebM.*H\.264 MP4/);
     } else assert.match(webm.hint,/FFmpeg.*output\.webm.*Load finished file into B.*playback/);
     const mxf=await readState({preset:8});

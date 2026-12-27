@@ -55,7 +55,9 @@ require('./local-player.cjs')(async(page, fixture) => {
         assert.equal(encode.width,encode.height);
         assert(encode.x+encode.width<=play.x && play.x-(encode.x+encode.width)<=6);
         assert(await q('watch').isDisabled());
-        assert.equal(await q('encoder-open').getAttribute('aria-label'),'Record');
+        assert.equal(await q('encoder-open').getAttribute('aria-label'),'Encode');
+        assert.equal((await q('encoder-open').textContent()).trim(),'ENC');
+        assert.equal((await q('camera-record').textContent()).trim(),'Record');
         assert.equal(await page.locator('.rack [aria-controls="vmaf-view"]').count(),0);
         await q('encoder-open').focus();
         await page.keyboard.press('Enter');

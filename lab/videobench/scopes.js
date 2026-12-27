@@ -279,7 +279,7 @@ export function reviewSteps({pairs,sequences}) {
 
 // Resize the same monitor in place. Moving its video elements between
 // parents can restart both decoders and break a playing comparison.
-function monitorSize(monitor, row) {
+function monitorSize(monitor, row, repaint) {
     const size=make('button',null,'tv-key');
     size.type='button';
     size.id='enlarge';
@@ -351,7 +351,7 @@ function monitorSize(monitor, row) {
         monitor.addEventListener(event,showControls);
     function view(next) {
         if(next && !monitor.dataset.view) {
-            scroll=[window.scrollX,window.scrollY];
+            scroll={left:window.scrollX,top:window.scrollY,width:window.innerWidth,height:window.innerHeight};
             // Keep keyboard navigation inside the panel, without hiding open dialogs.
             for(let node=monitor; node!==document.body; node=node.parentElement) {
                 for(const sibling of node.parentElement.children) {
@@ -367,10 +367,22 @@ function monitorSize(monitor, row) {
             for(const node of suspended)node.inert=false;
             suspended=[];
             if(scroll){
+                const {left,top,width,height}=scroll;
+                scroll=null;
                 direct.hidden=false;
                 returnKey.focus({preventScroll:true});
-                window.scrollTo({left:scroll[0],top:scroll[1],behavior:'instant'});
-                scroll=null;
+                window.scrollTo({left,top,behavior:'instant'});
+                requestAnimationFrame(()=>{
+                    if(monitor.dataset.view || !monitor.isConnected)return;
+                    // After rotation the old scroll offset can leave both the
+                    // picture and the transport below the visible window.
+                    if(width!==window.innerWidth || height!==window.innerHeight){
+                        const box=monitor.getBoundingClientRect();
+                        if(box.top<0 || box.bottom>window.innerHeight)
+                            monitor.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+                    }
+                    repaint();
+                });
             }
         }
         showControls();
@@ -930,7 +942,13 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     }
     for(const [id,title,text] of [['a','Reference picture','A'],['wipe','Wipe comparison','Wipe'],['b','Encoded picture','B'],['delta','Absolute difference, eight times gain','Δ×8']])
         views[id]=key(picture,'mode-'+id,title,text,()=>changeMode(id),id==='wipe');
-    monitorSize(document.querySelector('.review'),video);
+    monitorSize(document.querySelector('.review'),video,()=>{
+        // Restore a paused preview from the displayed frame. Keep original
+        // videos in place and never seek, reload or resume them on exit.
+        if(source || playing || el('image').hidden)return;
+        if(solo===null)wipe();
+        else if(shown[solo]?.image)el('image').getContext('2d').putImageData(shown[solo].image,0,0);
+    });
     const sources={};speaker.append(label);
     function listen(id){
         if(id===sound && (audio || toneSource || source))return;
@@ -1021,8 +1039,12 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         source.listen(sound,level());
         if (autoplay) toggle();
     }
-    function reset(){
-        stop();source=null;labelControls();releaseAudioURLs();sound='off';changes=0;lights(sources,sound);announce();
+    function reset(keepSpeaker=false){
+        stop();source=null;labelControls();releaseAudioURLs();
+        // A new encode can keep the selected deck, never its old decoder or audio URL.
+        // Playback still waits for Play. Explicit mute survives every replacement.
+        if(!keepSpeaker || !files[sound])sound='off';
+        changes=0;lights(sources,sound);announce();
         draw();changeMode('wipe');
     }
     return {draw,drawSolo,selectSolo,activateSource,reset,stop,refreshLevels,labelControls,changeMode,view:()=>mode};

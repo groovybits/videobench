@@ -53,8 +53,13 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             // without audio or visible playback while the user changes windows.
             configuration.preferences.inactiveSchedulingPolicy = .none
             configuration.userContentController.addScriptMessageHandler(packets, contentWorld: .page, name: "videoBenchAAC")
-            #endif
             configuration.preferences.isElementFullscreenEnabled = true
+            #else
+            // Keep the live WKWebView attached to its safe-area constraints.
+            // The player can fill the window in place, avoiding a native
+            // fullscreen presentation and a second handoff on dismissal.
+            configuration.preferences.isElementFullscreenEnabled = false
+            #endif
             configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
             configuration.userContentController.addScriptMessageHandler(notes, contentWorld: .page, name: "videoBenchNotes")
             configuration.userContentController.addScriptMessageHandler(recorder, contentWorld: .page, name: "videoBenchRecord")

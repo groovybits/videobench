@@ -8,9 +8,9 @@ The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs 
 
 [Preview the shared player at phone width](../../docs/quick-card-phone.png) · Captured in WebKit using the built-in Quick test card.
 
-## Test 1.8.0 (60)
+## Test 1.8.3 (61)
 
-Existing internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Check for **1.8.0 (60)** before trying the recording, graph and encoder updates. On the store apps, REC uses the local media controls. The advanced editor can export FFmpeg commands. The direct Mac download has separate native delivery tools.
+Existing internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Check for **1.8.3 (61)** before trying the recording, graph and encoder updates. In this build **REC** opens the encoder. Newer web versions label it **ENC**. The advanced editor can export FFmpeg commands. The direct Mac download has separate native delivery tools.
 
 Select a reading in the report and follow it across graphs. Zoom into a quiet section and check whether the displayed coverage refers to that window. Ask about a transport error in LLM AI and open the proposed experiment. The selected deck and packet section should agree with the report. Measurements remain available if the writer is unavailable.
 
@@ -18,7 +18,7 @@ Start with **Test Signals → Quick test card**. Then choose a recording from Fi
 
 ## Try the optional encoder in a development build
 
-This source change is separate from TestFlight 1.8.0 (60). The default remains **Browser · H.264 MP4**. If the local encoder is available, choose **Record → From → To → Encoder** and select an **On device** H.264 or HEVC output in MP4 or MOV. Choose a bitrate, check the audio choice, then record. If an eligible browser recording fails, **Try the on-device H.264 encoder** selects that option for the next attempt.
+In TestFlight 1.8.3 (61), the Apple encoder is optional. The default remains **Browser · H.264 MP4**. If the local encoder is available, choose **REC → From → To → Encoder** and select an **On device** H.264 or HEVC output in MP4 or MOV. Choose a bitrate, check the audio choice, then record. If an eligible browser recording fails, **Try the on-device H.264 encoder** selects that option for the next attempt.
 
 Start with a short, progressive 8-bit BT.709 SDR H.264 or HEVC file up to HD. The encoder accepts upright video, 180° rotation and 90° turns in either direction. It rotates the pixels so the copy displays upright without a rotation tag. Mirroring, scaling and nonstandard offsets are unsupported.
 
@@ -40,7 +40,7 @@ With generated clips, try both deck directions. Check the orientation, picture t
 
 In **LLM AI 🧠**, the app selects Apple Intelligence when available. If the model is unavailable, choose **Model → Apple Intelligence** and tap **Check again**. If the option is missing, open **Models → Check this device**. You can switch to **Measurements** while it prepares. Use **Models** for setup. Choose a writing style, ask a question and tap **Send**. Leave the question blank for a summary.
 
-In TestFlight **1.8.0 (60)**, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. The measured overview appears even without a model. In an iPhone browser, select the report text and choose [Writing Tools → Summarize](../../SUPPORT.md#where-is-the-question-box-on-iphone).
+In TestFlight **1.8.3 (61)**, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. The measured overview appears even without a model. In an iPhone browser, select the report text and choose [Writing Tools → Summarize](../../SUPPORT.md#where-is-the-question-box-on-iphone).
 
 On-device writing requires Foundation Models, iOS or iPadOS 26 or later and an available Apple Intelligence model. The bridge takes a short question, an optional preset style and a summary of measured facts. It returns plain text. The player checks reported numbers against the evidence and falls back to measured results when an answer is unavailable or fails validation. Check the interpretation against the measurements. The app excludes clips, filenames and custom tape labels from its evidence. Leave personal details out of your question. TinyBERT searches notes. It cannot generate answers. Neither model changes scores.
 

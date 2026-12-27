@@ -1527,11 +1527,11 @@ function checkRecordingSource(file,deviceTake,review) {
     }
 }
 
-// Share the actual decoder choice with Record. An unavailable native AVC
+// Share the actual decoder choice with Encode. An unavailable native AVC
 // decoder can still use the local decoder for a supported movie.
-async function nativeRecording(file,deviceTake,copyAudio,signal,wait) {
+async function recordingDecoder(file,deviceTake,copyAudio,signal,wait) {
     if (/[.]mov$/i.test(file.name) || file.type==='video/quicktime' ||
-        !globalThis.VideoDecoder || !globalThis.EncodedVideoChunk) return null;
+        !globalThis.VideoDecoder || !globalThis.EncodedVideoChunk) return {};
     let track;
     try { track=await wait(()=>readTrack(file,signal)); }
     catch (error) {
@@ -1546,21 +1546,30 @@ async function nativeRecording(file,deviceTake,copyAudio,signal,wait) {
             'nonzero start','trim or delay','presentation range'].includes(error.message))
             throw new RangeError('Choose a complete MOV or MP4 with one video track ('+error.message+').');
     }
+    // WebCodecs can report support for High 10, High 4:2:2 and High 4:4:4
+    // even when the direct path cannot encode the resulting pixel format.
+    // The local decoder checks the actual planes before making an I420 copy.
+    if (track && !deviceTake) {
+        const profile=({110:'High 10',122:'High 4:2:2',244:'High 4:4:4'})[track.config.description[1]];
+        if (profile) return {profile};
+    }
     if (track && !track.turn) {
         try {
-            if ((await wait(()=>VideoDecoder.isConfigSupported(track.config))).supported) return track;
+            if ((await wait(()=>VideoDecoder.isConfigSupported(track.config))).supported) return {track};
         } catch(error) {
             signal.throwIfAborted();
             if (!(error instanceof TypeError) && error?.name!=='NotSupportedError') throw error;
         }
     }
-    return null;
+    return {};
 }
 
 function nativeClock(file,track,signal) {
     const {codedWidth,codedHeight,description}=track.config;
-    check(dimensions(codedWidth,codedHeight) && [66,77,88,100].includes(description[1]),
-        'Choose an 8-bit H.264 video with even dimensions up to 1080p.');
+    check(dimensions(codedWidth,codedHeight),
+        'The H.264 picture is '+codedWidth+' × '+codedHeight+'. Choose even dimensions up to 1080p.');
+    check([66,77,88,100].includes(description[1]),
+        'H.264 profile '+description[1]+' cannot use the direct decoder. Choose a supported local file.');
     return track.recording??videoClock(file,track.rows,signal);
 }
 
@@ -1574,7 +1583,7 @@ function compressorRate({count,hz,ticks,deltas}) {
 // actual pictures, so leave those checks to the recording itself.
 export async function inspectRecordingInput(file,{deviceTake,transport},signal) {
     checkRecordingSource(file,deviceTake);
-    const track=!transport && await nativeRecording(file,deviceTake,false,signal,operation=>operation());
+    const {track,profile}=transport ? {} : await recordingDecoder(file,deviceTake,false,signal,operation=>operation());
     if (track) {
         const clock=await nativeClock(file,track,signal);
         return {source:'H.264 · WebCodecs decoder',width:track.config.codedWidth,
@@ -1584,7 +1593,9 @@ export async function inspectRecordingInput(file,{deviceTake,transport},signal) 
         'This input needs the local decoder. Enable Web Workers and WebAssembly or use FFmpeg.');
     if (transport) return {source:'Selected TS program · Local decoder'};
     const clock=await phoneClock(file,signal);
-    return {source:codecs.get(clock.codec)+' · Local decoder',rate:compressorRate(clock),
+    const conversion=profile?'H.264 '+profile+' · Output uses 8-bit 4:2:0.':'';
+    return {source:conversion?conversion+' Local decoder':codecs.get(clock.codec)+' · Local decoder',
+        conversion,rate:compressorRate(clock),
         ...(clock.trim?{trim:clock.trim}:{})};
 }
 
@@ -1670,7 +1681,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         else onStage('timing');
         const auto=!sourceSize && width==null && height==null;
         const track=rendered ? await wait(()=>cameraDisplay(file,job)) : review || transport || originalPlanes ? null :
-            await nativeRecording(file,deviceTake,copyAudio,job,wait);
+            (await recordingDecoder(file,deviceTake,copyAudio,job,wait)).track;
         const {rows,config}=track || {};
         if (review) {
             clock=review.clock;

@@ -1170,7 +1170,7 @@ export function mountConsole({files,av1Deliveries,deckFormat,seekStream,seek,see
                     const options={start,duration,signal:controller.signal,progress};
                     let input=file, data;
                     if (packetDecoder && file instanceof Blob) {
-                        const {meterAAC}=await import('./quick-encode.js?v=studio181');
+                        const {meterAAC}=await import('./quick-encode.js?v=studio184');
                         const packets=await meterAAC(file,start+duration,controller.signal,program,info);
                         if (packets && !packets.edit?.delay) {
                             data=await measurePackets(packets,options,batch=>packetDecoder.postMessage(batch));
@@ -1184,7 +1184,7 @@ export function mountConsole({files,av1Deliveries,deckFormat,seekStream,seek,see
                     if (!data && copyAAC) {
                         // Activate in the manual gesture, before parsing the TS.
                         if (automatic!==true) prepareAudio();
-                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio181');
+                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio184');
                         input=await transportAudioPreview(program,info,controller.signal);
                     }
                     data??=await analyzeAudio(input,{...options,
@@ -3164,6 +3164,15 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         paint(s);
     };
     update.watch=fn=>{notify=fn;};
+    update.report=side=>{
+        const rows=states.get(side)?.rows;
+        if (!rows) return [];
+        const fields=new Map(rows);
+        const labels=['Format','Video','Profile','Bit depth','Display size','Frame rate','Duration','Size','Audio'];
+        const facts=labels.map(key=>fields.get(key)).filter(Boolean);
+        if (fields.has('Playback copy')) facts.unshift('Playback copy');
+        return facts;
+    };
     update.video=side=>{
         const header=states.get(side)?.header;
         return header?.displayOnly?undefined:header?.verifiedVideo??header?.video;
