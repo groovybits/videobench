@@ -62,6 +62,12 @@ async function run(dir) {
             assert.equal(a.min.length,15);
             assert.equal(b.max.length,18);
             for (const values of Object.values(b)) assert.deepEqual(values.slice(0,7),Array(7).fill(null));
+            const [env]=rows[1].envelopes;
+            assert.equal(env.offset,75);
+            assert.equal(env.max.length,100);
+            close(env.max[0],.25,.001);
+            close(env.min[0],-.25,.001);
+            assert.equal(rows[0].envelopes[0].max[119],0);
             close(a.min[8],-.5);close(a.max[8],.5);
             close(a.peak[8],-6.0206);close(a.rms[8],-9.0309);
             assert.equal(a.peak[11],-Infinity);

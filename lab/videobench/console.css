@@ -2879,3 +2879,45 @@ header nav a{white-space:nowrap}
  #graphs-view .gx-head {gap:4px}
  #graphs-view .gx-head button {font-size:.8rem;padding:5px 8px}
 }
+
+/* One time ruler drives the payload and audio strips for each tape. */
+#stream-monitor{container-type:inline-size;min-width:0;font:500 .79rem/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#stream-monitor:not(:has(.sm-card:not([hidden]))),.bay:has(#stream-monitor .sm-card:not([hidden]))>.idle{display:none}
+#stream-monitor .sm-card{--tape:#83e9d0;overflow:hidden;border-radius:6px;border:1px solid #060d10;background:#0d191f;color:#ebf5fa;box-shadow:inset 0 1px #43525b;margin-bottom:7px;padding:0 8px 6px}
+#stream-monitor .sm-card[data-deck=b]{--tape:#ffb988}
+#stream-monitor .sm-title{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:calc(100% + 16px);margin:0 -8px;padding:5px 8px;background:linear-gradient(#edf5f9,#bdccd3);color:#13252c;box-shadow:none;border:none;border-radius:0;white-space:normal;overflow-wrap:anywhere;text-align:left;cursor:pointer;font:650 .78rem/1.25 system-ui}
+.sm-title b{background:var(--tape);color:#102327;border:1px solid #13293266;padding:2px 6px;border-radius:3px;font:750 .89rem var(--mono)}
+.sm-title span:first-of-type{flex:1}
+.sm-title strong{white-space:nowrap}
+.sm-title span:last-child{font-size:1rem}
+.sm-scrub,.sm-name,.sm-meters,.sm-meters div{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.sm-scrub{font:550 .71rem/1.4 var(--mono);color:#becfd4;padding-block:4px}
+#stream-monitor .sm-scrub input{padding:0;flex:1;min-width:30px;width:0;height:26px;margin:0;accent-color:var(--tape);cursor:pointer}
+.sm-clock{margin-left:2px;color:var(--tape);font-weight:750;min-width:7ch;text-align:right}
+.sm-track{border-top:1px solid #30434c;padding-block:6px 2px;min-width:0}
+.sm-name{flex-wrap:wrap;gap:3px 7px;overflow-wrap:anywhere}
+.sm-name small,.sm-meters small{font-size:.73rem;color:#bfced6}
+.sm-name b{margin-right:auto}
+.sm-now{color:var(--tape);font:700 .82rem var(--mono)}
+.sm-plot{position:relative;background:linear-gradient(#34516160 1px,transparent 1px) 0 0/100% 50%,linear-gradient(90deg,#34516180 1px,transparent 1px) 0 0/10% 100%,#061015;margin:5px 0 1px;border-radius:2px;overflow:hidden}
+.sm-plot canvas{width:100%;display:block;height:34px;cursor:crosshair}
+.sm-plot.sm-wave canvas{height:26px}
+.sm-plot:after{position:absolute;content:"";width:2px;background:white;inset-block:0;left:clamp(0px,var(--sm-position,0%),100% - 2px);box-shadow:0 0 5px #000;pointer-events:none}
+.sm-meters{padding-top:3px;gap:8px}
+.sm-meters div{flex:1;gap:4px}
+.sm-meters span{flex:1;background:linear-gradient(90deg,var(--tape) var(--sm-level,0%),#405361 var(--sm-level,0%)) left bottom/100% 3px no-repeat;padding-bottom:4px;text-align:right;white-space:nowrap;font:650 .74rem var(--mono)}
+#stream-monitor .sm-note{color:#bdcfd6;font-size:.75rem;margin:6px 0 8px;line-height:1.4}
+#stream-monitor .console-key:not(.sm-title){margin-top:6px;min-height:33px;width:100%;font-size:.78rem;cursor:pointer}
+#stream-monitor :is(button,input):focus-visible{outline:2px solid #fff;outline-offset:-3px}
+@container (max-width:330px){
+ .sm-name small{font-size:.68rem}
+ .sm-now{font-size:.74rem}
+ .sm-scrub{font-size:.68rem}
+ .sm-meters{gap:5px}
+ .sm-meters span{font-size:.68rem}
+}
+
+.sm-track[data-kind=total] .sm-rate canvas{height:24px}
+.sm-track[data-kind=total] .sm-rate{background-color:#10242d}
+.sm-window{display:block;margin:0 0 4px;color:#bee0e9}
+.sm-window[hidden]{display:none}

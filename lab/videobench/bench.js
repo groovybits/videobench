@@ -9,7 +9,7 @@ import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0713';
 import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js?v=studio181';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio110';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio181';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio182';
 import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio180';
@@ -351,7 +351,12 @@ function mountTransportTabs() {
 }
 mountTransportTabs();
 
-const desk = mountConsole({seekTime, reviewRate, files, av1Deliveries, saveRows, stop: () => player.stop(),
+const desk = mountConsole({seekTime, reviewRate, files, av1Deliveries, deckFormat, saveRows, stop: () => player.stop(),
+    seekStream:(side,us)=>{
+        if (task) return;
+        if (!movie) return seekTime(side,us);
+        movie.seekDeck(sides[side],us);
+    },
     transportProgram:side=>recordings[side]?.selection,
     ratesChanged:text=>reportLine('report-rates',text,'streams'),
     audioChanged:automatic=>{
@@ -5519,7 +5524,9 @@ function sourceSession(clips,signal) {
         $('cue-now').disabled = clips.some(c => current >= c.length);
         for (const c of clips) {
             meters.read(c);
-            const clock = stamp(c.start + Math.min(c.length, current));
+            const seconds=c.start + Math.min(c.length,current);
+            desk.sourceTime(sides.indexOf(c.side),Math.round(seconds*1e6));
+            const clock = stamp(seconds);
             display('counter-'+c.side, clock);
             display('clock-'+c.side, c.side.toUpperCase()+' '+clock+(current >= c.length ? ' · End' : ''));
         }
@@ -5661,7 +5668,14 @@ function sourceSession(clips,signal) {
     slider.setAttribute('aria-label','Elapsed source time');
     stepLabels('s');
     seek(0);
-    return {play, pause, speed, listen, seek, render, cue};
+    function seekDeck(side,us) {
+        const clip=clips.find(c=>c.side===side);
+        const elapsed=us/1e6-clip?.start;
+        if (!clip || elapsed<0 || elapsed>clip.length) return;
+        player.stop();
+        seek(elapsed);
+    }
+    return {play, pause, speed, listen, seek, render, cue, seekDeck};
 }
 function openSource(clip, controller) {
     const {video, side, start, url} = clip;
@@ -9561,7 +9575,7 @@ function mountEncoderEditor(selectDeckFiles) {
             keepAudio:copyAudio.checked};
     }
     const appleLimits='One local H.264 or HEVC movie · progressive 8-bit BT.709 SDR · up to HD, 120 s, 3,600 frames and 256 MiB. '+
-        'Upright or 90° clockwise. Continuous 24, 25, 30, 50 or 60 fps and selected variable camera timings. '+
+        'Upright or 90° clockwise. Continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. '+
         'Mono or stereo AAC at 48 kHz or video only. Extra tracks are unsupported. Each copy can use up to 64 MiB.';
     // Offer a local retry without transferring a byte or changing the codec
     // behind the user's back. Single-copy browser presets map exactly.

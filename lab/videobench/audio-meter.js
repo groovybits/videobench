@@ -435,6 +435,25 @@ function trackWindows(samples,first,count,delay,hz) {
     return {min,max,peak,rms};
 }
 
+// Keep 10 ms extrema for the waveform without retaining raw audio or
+// allocating the leading empty part of each track. A partial last bin is
+// based solely on real samples. The 100 ms meter remains independent.
+function trackEnvelope(samples,first,count,delay,hz) {
+    const offset=Math.floor(100*delay/hz);
+    const length=Math.ceil((delay+count)*100/hz)-offset;
+    const min=new Float32Array(length),max=new Float32Array(length);
+    for (let i=0;i<length;i++) {
+        const from=Math.max(0,Math.ceil((i+offset)*hz/100)-delay);
+        const to=Math.min(count,Math.ceil((i+offset+1)*hz/100)-delay);
+        let lo=Infinity,hi=-Infinity;
+        for (let j=first+from;j<first+to;j++) {
+            lo=Math.min(lo,samples[j]);hi=Math.max(hi,samples[j]);
+        }
+        min[i]=lo;max[i]=hi;
+    }
+    return {offset,stepUs:10000,min,max};
+}
+
 export async function trackLevels(file,signal,trackBitrates) {
     signal?.throwIfAborted();
     const tables=[],levels=[];
@@ -503,7 +522,8 @@ export async function trackLevels(file,signal,trackBitrates) {
             else planes=await decodeLossless(bytes,packets,description,hz,channels,ticks);
             signal?.throwIfAborted();
             levels.push({track,startUs:Math.round(delay*1e6/hz),endUs:Math.round((delay+length)*1e6/hz),
-                stepUs:100000,channels:planes.map(samples=>trackWindows(samples,first,length,delay,hz))});
+                stepUs:100000,channels:planes.map(samples=>trackWindows(samples,first,length,delay,hz)),
+                envelopes:planes.map(samples=>trackEnvelope(samples,first,length,delay,hz))});
         } catch {
             // A missing decoder or unsupported track must not hide other
             // isolated streams. Cancellation discards all accumulated rows.
