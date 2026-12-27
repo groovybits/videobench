@@ -8,7 +8,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 ## Choose a way to run it
 
-[VideoBench 1.8.0 on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Invited testers can try **Perception Studio 1.4.0 (56)** in internal TestFlight on iPhone, iPad and Mac Catalyst. [Stability checks are in progress](ROADMAP.md#in-progress-and-next).
+[VideoBench 1.8.0 on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Existing internal testers can install [Perception Studio 1.8.0 (60)](desktop/ios/README.md#test-180-60) in TestFlight on iPhone, iPad and Mac Catalyst. The standalone Mac 1.8.0 installer is [undergoing stability checks](ROADMAP.md#in-progress-and-next).
 
 | Device | Start here |
 | --- | --- |
@@ -46,7 +46,7 @@ Open **Advanced settings · Broadcast & streaming** under **Record** for [more p
 - **Reuse a delivery preset.** Save your web settings in **Record → Advanced settings → My presets**. For several renditions, see [how to run and resume a local queue](tools/VARIANT-QUEUE.md).
 - **Inspect an event.** Switch between expanded audio charts without losing the selected time. Compare [stream rates](ANALYZERS.md#compare-bitrates) across decks. The [Mac source build](desktop/macos/README.md#monitor-a-live-transport-stream) can log late arrivals, quiet periods and recovery on each tuner.
 - **Check a finding.** In [Report → What changed?](ANALYZERS.md#ask-about-a-measurement), select a reading to inspect its source. Use **LLM AI → Measurements** without a writer. Under **Inspect picture difference**, try two video rates and review the predicted tradeoff before encoding.
-- **Auto-summary** is optional in the web player and TestFlight **1.4.0 (56)**. With a supported local writer, choose **Report → Enable auto-summary**. In the next native Apple build, Apple Intelligence will summarize file reports automatically when ready and selected. You can turn it off in **Report** for the session. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
+- **Auto-summary** runs on eligible file reports in TestFlight **1.8.0 (60)** when Apple Intelligence is ready and selected. Turn it off in **Report** for the session. In the web player, select a supported local writer and choose **Report → Enable auto-summary**. On iPhone you can also use **Writing Tools** manually on selected report text. Live inputs require a manual request. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
 - **Plots only** enlarges the traces. [Find the longest excursion and export the range](ANALYZERS.md#inspect-a-limit-crossing).
 - **Report → What changed?** separates whole-file savings, unmatched preview pictures and scores from the matched frames. [Ask about a reading](ANALYZERS.md#ask-about-a-measurement) to keep a question focused on one measurement or program.
 - **Graphs → Range & limits** lets you inspect the two pictures at a spike, check a scene against a threshold or compare two encodes. [Choose the readings to export](PLAYER.md#export-graph-readings) and check the row count before saving. [See the measurement checks](MEASUREMENT-CHECKS.md) for units, test inputs and limits.

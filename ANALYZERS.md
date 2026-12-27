@@ -24,7 +24,7 @@ To test compression, open **Report → Inspect picture difference → Try two bi
 
 Open **Report → What changed?**. Select the value to see the measurement or **Ask** to take it into **LLM AI 🧠**. The **Focus** menu keeps follow-up questions on that reading, including the selected program on a multiplex. Choose **Whole report** to clear the focus. Missing data stays visible. You can save the readings as JSON without including the conversation.
 
-In the next native Apple build, **Report** will add an on-device summary of each file analysis when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. In TestFlight **1.4.0 (56)**, in the browser or with local Ollama, choose **Report → Enable auto-summary** to start. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
+In TestFlight **1.8.0 (60)**, **Report** automatically shows an on-device summary for eligible file analyses when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. With a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Request live summaries manually. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
 
 In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the question before sending. VideoBench shows relevant readings as you type. When a reading is missing, use the link to open that instrument. Asking a question leaves the analyzer switches unchanged.
 
