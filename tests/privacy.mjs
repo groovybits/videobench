@@ -5,6 +5,9 @@ import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
 for (const [page, entry] of [['index.html', 'bench.js?v=studio183'], ['tools.html', 'tools.js?v=studio183']]) {
   const html = file(page);
+  for (const rel of ['icon', 'apple-touch-icon']) {
+    assert(html.split('\n').some(line => line.includes('rel="'+rel+'"') && line.includes('href="./studio-icon.png"')));
+  }
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
   assert.equal(policy.length, 1);
   const segments = policy[0].split('content="')[1].slice(0,-1).split(';').map(s => s.trim().split(/\s+/));

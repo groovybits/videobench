@@ -47,7 +47,6 @@ func render(_ destination: URL, size: Int, mac: Bool = false) {
 }
 
 render(root.appendingPathComponent("Artwork.xcassets/AppIcon.appiconset/AppIcon.png"), size: 1024)
-render(lab.appendingPathComponent("touch-icon.png"), size: 180)
 render(lab.appendingPathComponent("videobench/studio-icon.png"), size: 512)
 for size in [16, 32, 128, 256, 512] {
     let stem = "icon_\(size)x\(size)"
