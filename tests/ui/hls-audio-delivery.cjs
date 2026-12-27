@@ -56,6 +56,42 @@ require('./browser.cjs')(async({p,fixture,media,clips,requests,click,done,text})
         await done();
         assert.equal(await q('url-a').inputValue(),'');
     }
+    // Simulate missing and over-limit dimensions on the same source, then
+    // restore the real getters. Host codec support varies across browsers.
+    async function checkSizes(expectedName,expectedRequests,limit) {
+        for (const [width,height,reason] of [
+            [0,0,/didn’t report a picture size.*H\.264/],
+            [7680,4320,limit]
+        ]) {
+            const restore=await p.evaluateHandle(([w,h])=>{
+                const proto=HTMLVideoElement.prototype;
+                const descriptors=Object.getOwnPropertyDescriptors(proto);
+                Object.defineProperties(proto,{videoWidth:{get:()=>w},videoHeight:{get:()=>h}});
+                return ()=>Object.defineProperties(proto,{
+                    videoWidth:descriptors.videoWidth,videoHeight:descriptors.videoHeight
+                });
+            },[width,height]);
+            try {
+                await click('play-a');
+                await done();
+                const message=await text('status');
+                assert.match(message,reason);
+                if (width || expectedRequests.length) assert.doesNotMatch(message,/Open ENC/);
+                else if (await p.evaluate(()=>isSecureContext && !!window.VideoEncoder && !!window.VideoFrame))
+                    assert.match(message,/Open ENC.*on B/);
+                assert.equal(await q('name-a').textContent(),expectedName);
+                assert(await q('play-b').isDisabled());
+                assert.deepEqual(requests,expectedRequests);
+                assert(!await p.evaluate(()=>!!window.monitor));
+            } finally {
+                await restore.evaluate(fn=>{fn();});
+                await restore.dispose();
+            }
+        }
+    }
+    await q('a').setInputFiles(fixture(source));
+    await done();
+    await checkSizes(source,[],/up to 4K UHD/);
     await load(playlist);
     const loaded=[playlist,'init.mp4','sample0.m4s'];
     assert.deepEqual(requests,loaded);
@@ -63,6 +99,8 @@ require('./browser.cjs')(async({p,fixture,media,clips,requests,click,done,text})
     assert.match(await text('status'),/Loaded one HLS segment in deck A/);
     assert(await q('play-b').isDisabled());
     assert.equal(await q('play-a').getAttribute('aria-pressed'),'false');
+    await checkSizes('HLS-segment.mp4',loaded,/up to 1080p/);
+    console.log('PASS missing dimensions and known size limit give distinct messages for files and HLS');
     await click('play-a');
     await p.waitForFunction(()=>document.querySelector('#play-a').getAttribute('aria-pressed')==='true',
         null,{timeout:30000});

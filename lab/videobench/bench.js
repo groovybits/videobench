@@ -1287,6 +1287,17 @@ function validSize(video,remote) {
     const maxSide = remote ? 1920 : 3840;
     return w >= 32 && h >= 32 && w <= maxSide && h <= maxSide && w*h <= maxSide*maxSide*9/16 && w/h <= 4 && w/h >= .25;
 }
+function pictureSizeProblem(video, remote, localCopy='') {
+    // Audio metadata can arrive without a video size. This alone cannot
+    // establish either a resolution violation or an unsupported codec.
+    if (!video.videoWidth || !video.videoHeight)
+        return 'The browser didn’t report a picture size. '+(localCopy
+            ? 'Open ENC to check whether you can make an H.264 MP4 on '+localCopy+', or try another browser.'
+            : 'Try a compatible H.264 MP4 or another browser.');
+    if (!validSize(video, remote))
+        return 'Use a picture up to ' + (remote ? '1080p' : '4K UHD') + ', with an aspect ratio between 1:4 and 4:1.';
+    return '';
+}
 function samePixels(a, b) {
     if (a.width !== b.width || a.height !== b.height || a.data.length !== b.data.length) return false;
     for (let i = 0; i < a.data.length; i++) if (a.data[i] !== b.data[i]) return false;
@@ -1500,8 +1511,8 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
         }
         function checkSize(final = false) {
             const w = video.videoWidth, h = video.videoHeight;
-            if (!validSize(video,remote))
-                throw error('Use a picture up to ' + (remote ? '1080p' : '4K UHD') + ', with an aspect ratio between 1:4 and 4:1.');
+            const problem = pictureSizeProblem(video, remote);
+            if (problem) throw error(problem);
             if (aspect && Math.abs(w/h - aspect) > .001) throw error('The aspect ratio changed inside this clip.');
             // Firefox may resolve a fragmented MP4 duration only at EOF. Use the
             // URL ceiling for provisional storage and progress, never EXTINF as proof.
@@ -6015,7 +6026,14 @@ function openSource(clip, controller) {
         video.preload = 'auto';
         video.onerror = () => fail('Cannot play this file. Try a local H.264 MP4.');
         video.onloadedmetadata = () => {
-            if (!validSize(video,false)) return fail('Use a picture up to 4K UHD with an aspect ratio between 1:4 and 4:1.');
+            // Playback and ENC use different decoders. Offer a check only for
+            // a complete local movie with an empty destination, never a URL.
+            const other = side==='a'?'b':'a';
+            const canCheck = !desktop && !files[other] && !fromURL[side] && fullFile(localFiles[side]) &&
+                files[side]===localFiles[side] && ['video/mp4','video/quicktime'].includes(clip.mime) &&
+                isSecureContext && globalThis.VideoEncoder && globalThis.VideoFrame;
+            const problem = pictureSizeProblem(video, false, canCheck?other.toUpperCase():'');
+            if (problem) return fail(problem);
             if (!Number.isFinite(video.duration) || video.duration <= 0) return fail('Choose a file with a known, positive duration.');
             if (start >= video.duration) return fail('Start must be before the end of this clip ('+video.duration.toFixed(3)+' s).');
             clip.length = Math.min(PLAY_SECONDS, video.duration-start);
@@ -6129,7 +6147,7 @@ async function watch(target,bookmark) {
             check(signal);
             for (const [i,side] of loaded.entries()) {
                 const url = URL.createObjectURL(files[side].slice(0,files[side].size,types[i]));
-                clips.push({side,url,start:starts[side]/1e6,video:document.createElement('video')});
+                clips.push({side,url,mime:types[i],start:starts[side]/1e6,video:document.createElement('video')});
             }
             const timeout = setTimeout(() => controller.abort(new ClipError('Local playback could not open the selected file in time.')), READ_LIMIT);
             try { await Promise.all(clips.map(c => openSource(c, controller))); }
