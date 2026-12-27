@@ -6,7 +6,7 @@ One owner coordinates a release across repositories. A contributor or an AI assi
 
 ## Every version change
 
-Open a [handoff](#handoff) for every version, including patches. Use one release owner and distribute independent checks in parallel. A point release ships as soon as its own checks pass. The Apple review schedule applies to the apps.
+Open a [handoff](#handoff) for every version, including patches. Use one release owner and distribute independent checks in parallel. Group compatible fixes that are ready together. Keep each change in a focused commit. Run shared release checks, package the combined tree and update distribution once per published version. Reuse test results only when the inputs are identical. Ship urgent fixes separately or leave a failing change out of the batch. The Apple review schedule applies to the apps.
 
 1. For a stable patch, run `python3 -IB tools/bump_player.py` in a clean checkout. For a minor release, set the intended suite and player version together. Review the diff, write the actual changes in RELEASE-NOTES.md and update the guides.
 2. Run `python3 -IB tools/bump_player.py --check` and the [package checks](#check-the-candidate). A stale player, source link, package, image or release note blocks that package. Retain historical links and working rollback downloads.

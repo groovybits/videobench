@@ -24,7 +24,7 @@ Stability checks are in progress. Each affected platform needs at least two sess
 
 ### Planned point updates
 
-We test independent fixes in parallel. Each verified patch can ship to the web, source and containers on the same day. About once a week we collect the verified changes into a minor version for Apple. Each candidate needs [stability checks](RELEASE-CHECKLIST.md#stable-app-updates) and review. These are targets, not promised store dates.
+We test independent fixes in parallel and ship related changes together to the web, source and containers. Urgent fixes can ship separately. About once a week we collect the verified changes into a minor version for Apple. Each candidate needs [stability checks](RELEASE-CHECKLIST.md#stable-app-updates) and review. These are targets, not promised store dates.
 
 | Target | What changes | How to check it |
 | --- | --- | --- |
