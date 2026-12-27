@@ -110,8 +110,8 @@ require('./local-player.cjs')(async(page,file)=>{
         await q('encoder-close').click();
         console.log('PASS mixed AAC and Opus require an explicit omission');
     }
-    async function single(surround) {
-        const name=surround?'surround.ts':'mono.ts', path=file(name);
+    async function single(surround,advanced=false) {
+        const name=surround?'surround.ts':advanced?'advanced-mono.ts':'mono.ts', path=file(name);
         const settings=surround?['-c:a','aac','-ac','6']:['-c:a','copy'];
         ff('-i',master,'-map','0:v','-map','0:a:0','-c:v','copy',...settings,'-mpegts_service_id','101',path);
         assert.equal(probe(path)[1].channels,surround?6:1);
@@ -120,7 +120,11 @@ require('./local-player.cjs')(async(page,file)=>{
         assert(await a.isHidden());
         assert.match(await notice.innerText(),/Keep eng · AAC · PID 257/);
         await page.locator('#encoder-run:enabled').waitFor();
-        if (!surround) return encode({name,path,digest,languages:['eng']},0);
+        if (advanced) {
+            await q('delivery-mode').click();
+            assert.match(await notice.innerText(),/Browser copy only.*Keep eng · AAC · PID 257/);
+        }
+        if (!surround) return encode({name,path,digest,languages:['eng']},0,advanced);
         await page.evaluate(()=>{
             const encode=VideoEncoder.prototype.encode;
             globalThis.sentPictures=0;
@@ -153,28 +157,95 @@ require('./local-player.cjs')(async(page,file)=>{
         assert(msg.includes('Omit '+languages[1-index]+' · AAC · PID '+omitted),msg);
         assert(await notice.evaluate(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})));
     }
-    async function encode(input,index) {
+    async function encode(input,index,advanced=false,format='MP4') {
         const {name,path,digest,languages}=input;
-        await run.click();
+        if (advanced) await page.locator('#delivery-to-b:enabled').click();
+        else await run.click();
         await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
-        const status=await q('encoder-status').innerText();
-        assert.match(status,/Copy ready in B/,status);
+        const status=await q(advanced?'delivery-feedback':'encoder-status').innerText();
+        assert.match(status,advanced?/Ready in B/:/Copy ready in B/,status);
         const [download]=await Promise.all([page.waitForEvent('download'),
-            q('encoder-editor').getByRole('button',{name:'Save MP4',exact:true}).click()]);
+            q('encoder-editor').getByRole('button',{name:'Save '+format,exact:true}).click()]);
         const output=await download.path(), streams=probe(output);
-        assert.deepEqual(streams.map(s=>s.codec_name),['h264','aac']);
+        assert.deepEqual(streams.map(s=>s.codec_name),index==null?['h264']:['h264','aac']);
         assert.equal(streams[0].nb_read_frames,'60');
-        const decodedHz=hz(output,0);
-        assert(Math.abs(decodedHz-tones[languages[index]])<=1,'Wrong output tone '+decodedHz);
         assert.equal(hash(path),digest);
         assert((await q('name-a').textContent()).includes(name));
+        if (index==null) return console.log('PASS advanced video only');
+        const decodedHz=hz(output,0);
+        assert(Math.abs(decodedHz-tones[languages[index]])<=1,'Wrong output tone '+decodedHz);
         console.log('Output',name,languages[index],decodedHz,'Hz',JSON.stringify(streams),status);
         assert.equal(streams[1].channels,1);
         assert.equal(streams[1].nb_read_frames,'94');
         assert.equal(Number(streams[1].start_time),Number(streams[0].start_time));
-        assert.equal(streams[1].tags?.language,languages[index]);
+        assert.equal(streams[1].tags?.language,format==='MP4'?languages[index]:undefined);
+    }
+    async function cancelAdvanced(input) {
+        const previous=await q('name-b').textContent();
+        assert.match(previous,/\.mp4$/);
+        // Delay only the main-thread AAC read, leaving picture decoding alone.
+        await page.evaluate(name=>{
+            const slice=Blob.prototype.slice;
+            Blob.prototype.slice=function(...args) {
+                const part=slice.apply(this,args);
+                if (this.name===name && args[0]===0) {
+                    Blob.prototype.slice=slice;
+                    part.arrayBuffer=async()=>{
+                        const bytes=await Blob.prototype.arrayBuffer.call(part);
+                        await new Promise(resolve=>{window.resumeAAC=resolve;});
+                        return bytes;
+                    };
+                }
+                return part;
+            };
+        },input.name);
+        await page.locator('#delivery-to-b:enabled').click();
+        await page.waitForFunction(()=>!!window.resumeAAC);
+        assert(await a.isDisabled());
+        await q('encoder-stop').click();
+        await page.evaluate(()=>window.resumeAAC());
+        await q('encoder-stop').waitFor({state:'hidden'});
+        assert.match(await q('delivery-feedback').innerText(),/cancelled/);
+        assert.equal(await q('name-b').textContent(),previous);
+        assert.equal(hash(input.path),input.digest);
+        assert.equal(await q('encoder-editor').getByRole('button',{name:'Save MP4',exact:true}).count(),0);
+        console.log('PASS cancelled pending advanced audio read, retrying');
+    }
+    async function advancedCases() {
+        await quiet();
+        await single(false,true);
+        for(const [input,index,format] of [[cases[0],1],[cases[1],0],[cases[1],1,'MOV'],[cases[0],null]]) {
+            // Replacing the file in the same session must clear the old PID,
+            // even when the next program reuses both PID numbers.
+            await q('encoder-close').click();
+            await load(input);
+            await q('delivery-mode').click();
+            if (format==='MOV') await q('delivery-preset').selectOption('13');
+            assert(await q('delivery-to-b').isDisabled());
+            assert.match(await notice.innerText(),/Browser copy only.*Choose one AAC.*No audio/);
+            assert.equal(await a.inputValue(),'');
+            if (index==null) {
+                const controls=q('delivery-sound');
+                if (!await controls.evaluate(e=>e.open)) await controls.locator('summary').click();
+                await q('out-audio').selectOption('none');
+                assert(await a.isDisabled());
+                assert.match(await notice.innerText(),/Video only.*Omit eng · AAC · PID 257, spa · AAC · PID 258/);
+            } else {
+                const command=await q('delivery-command').inputValue();
+                await a.selectOption(String(257+index));
+                assert(await q('delivery-options').evaluate(e=>e.open));
+                const msg=await notice.innerText();
+                assert(msg.includes('Keep '+input.languages[index]+' · AAC · PID '+(257+index)),msg);
+                assert(msg.includes('Omit '+input.languages[1-index]+' · AAC · PID '+(258-index)),msg);
+                if (format==='MOV') assert.match(msg,/MOV copy omits the language tag/);
+                assert.equal(await q('delivery-command').inputValue(),command,'Browser PID leaked into terminal recipe');
+                if (input===cases[0]) await cancelAdvanced(input);
+            }
+            await encode(input,index,true,format);
+        }
     }
     try {
+        if (process.argv.includes('--advanced')) return await advancedCases();
         await quiet();
         await unsupported();
         await mixed();
@@ -200,6 +271,8 @@ require('./local-player.cjs')(async(page,file)=>{
         await single(true);
         await single(false);
         console.log('PASS automatic single English AAC with a verified language tag and tone');
+        await page.reload();
+        await advancedCases();
     } catch(error) {
         console.log('Failure state',await page.evaluate(()=>['name-a','encoder-preflight','encoder-ts-notice','encoder-status'].map(id=>[id,document.getElementById(id)?.textContent])));
         throw error;

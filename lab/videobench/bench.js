@@ -8542,6 +8542,14 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     const languageOption=node('label','delivery-remember'), trackNote=node('p','delivery-route');
     trackNote.id='delivery-track-list';
     trackNote.hidden=true;
+    // Copy and Save are still available when Advanced settings is collapsed.
+    // A is only a suggested input for a terminal command, so advise rather
+    // than blocking a recipe intended for a different file.
+    const audioStatus=node('p','delivery-route');
+    audioStatus.id='delivery-audio-status';
+    audioStatus.setAttribute('role','status');
+    audioStatus.hidden=true;
+    output.append(audioStatus);
     languageOption.append(useLanguage,languageNote);
     languageOption.hidden=true;
     let languageRead;
@@ -8560,7 +8568,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 const control=new AbortController();
                 const read=languageRead={file,control};
                 import('./quick-encode.js?v=studio188').then(({movieAudioLanguages})=>
-                    movieAudioLanguages(file,control.signal)).catch(()=>[]).then(tags=>{
+                    movieAudioLanguages(file,control.signal)).catch(()=>null).then(tags=>{
                     if (read!==languageRead || file!==localFiles.a) return;
                     read.tags=tags;
                     updateLanguage();
@@ -8574,6 +8582,18 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             useLanguage.checked=false;
         }
         const tags=languageRead?.tags, tag=tags?.[index];
+        // An empty list is a completed inspection. A failed read says nothing
+        // about whether the source has audio or which tracks would be omitted.
+        let status='';
+        if (languageRead && !edited) {
+            if (tags===undefined) status='Checking audio tracks on A. Wait for the result before using this command with A.';
+            else if (tags===null) status='Could not check audio on A. Verify track '+index+' and any omitted tracks before running the command.';
+            else if (!tags.length && index===0) status='A has no audio tracks. This command will produce video only with A.';
+            else if (index>=tags.length) status='A has no audio track '+index+'. This command will fail with A. Check Audio & track selection.';
+            else if (tags.length===1 && !tag) status='A has one audio track. Its language is unknown.';
+        }
+        audioStatus.hidden=!status;
+        if (audioStatus.textContent!==status) audioStatus.textContent=status;
         trackNote.hidden=edited || !(tags?.length>1);
         if (!trackNote.hidden) {
             const omitted=tags.flatMap((v,i)=>i===index?[]:[i+' · '+(v || 'unknown')]);
@@ -8605,6 +8625,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     render.hidden=!desktop;
     copy.id='delivery-copy-command';
     save.id='delivery-save-command';
+    for (const action of [copy,save]) action.setAttribute('aria-describedby',audioStatus.id);
     const feedback=node('p','delivery-feedback');
     feedback.id='delivery-feedback';
     feedback.setAttribute('role','status');
@@ -8613,7 +8634,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     const destination=node('div','delivery-b'), why=node('p'), picker=node('input');
     toB.id='delivery-to-b';
     why.id='delivery-b-help';
-    toB.setAttribute('aria-describedby',why.id+' encoder-preflight');
+    toB.setAttribute('aria-describedby',why.id+' encoder-preflight encoder-ts-notice');
     loadB.id='delivery-import';
     picker.type='file';
     picker.id='delivery-output-file';
@@ -9768,6 +9789,12 @@ function mountEncoderEditor(selectDeckFiles) {
         },
         run:async (settings,target,file,spec)=>{
             if (task || job || !standard() || !local() || (!file && !deliverySource()))throw Error('Select a local MP4 or MOV on A.');
+            // The local browser copy has its own program/PID choice. A terminal
+            // track number, imported movie or speaker choice cannot supply it.
+            const program=spec && selectedTS() && recordings.a.selection;
+            const soundPlan=program && chooseProgramAudio(true,spec);
+            if (soundPlan?.blocked) throw Error(tsNotice.textContent);
+            const transport=program && {...program,audioChoice:soundPlan.choice};
             const control=job=new AbortController(), master=localFiles.a, ids=[deckId.a,deckId.b];
             const current=()=>!control.signal.aborted && job===control && !task && dialog.open &&
                 localFiles.a===master && ids[0]===deckId.a && ids[1]===deckId.b;
@@ -9822,7 +9849,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
                         sourceSize:spec.sourceSize,gop:spec.gop,container:spec.container,profile:spec.profile,
                         deviceTake:deviceTakes.has(master),copyAudio:spec.copyAudio,
-                        transport:selectedTS() && recordings.a.selection,
+                        transport,
                         displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
                         (n,total)=>meter.show('encoding','Frame '+n+' of '+total,n/total),
                         (stage,details)=>meter.show(stage,details));
@@ -10018,7 +10045,7 @@ function mountEncoderEditor(selectDeckFiles) {
     const selectedTS=()=>!!localFiles[from.value] && recordings[from.value]?.video===localFiles[from.value];
     // An explicit PID belongs to one program selection on one immutable source.
     // A deck change or program switch invalidates it even when PID numbers repeat.
-    function chooseProgramAudio(active) {
+    function chooseProgramAudio(active,delivery) {
         const rec=active && !desktop && selectedTS() && recordings[from.value];
         const tracks=rec?.encodeAudio;
         const available=tracks?.some(t=>t.codec==='AAC');
@@ -10039,14 +10066,19 @@ function mountEncoderEditor(selectDeckFiles) {
                 }
             }
         }
-        if (!source) return {};
-        const keep=!replay && copyAudio.checked;
+        if (!source) {
+            tsNotice.textContent='';
+            return {};
+        }
+        const keep=delivery ? delivery.copyAudio : !replay && copyAudio.checked;
         tsAudio.parentElement.hidden=!available || single;
         tsAudio.disabled=!!job || !keep || !available || single;
-        const prefix='Program '+source.program+' · ';
+        const prefix=(delivery?'Browser copy only · ':'')+'Program '+source.program+' · ';
         if (!tracks) {
             tsNotice.textContent=prefix+'Audio map changed or unavailable. '+(keep?
-                'Choose a stable recording or turn off “Keep original audio” for video only.':'Video only. The source file stays intact.');
+                (delivery?'Choose a stable recording or select No audio under Audio & track selection.':
+                    'Choose a stable recording or turn off “Keep original audio” for video only.'):
+                'Video only. The source file stays intact.');
             return {blocked:keep};
         }
         const selected=keep && (single?tracks[0]:tracks.find(t=>t.codec==='AAC' && String(t.pid)===tsAudio.value));
@@ -10054,11 +10086,13 @@ function mountEncoderEditor(selectDeckFiles) {
         if (keep && !selected) {
             tsNotice.textContent=prefix+(available?'Choose one AAC track to keep. Other tracks will be omitted. ':
                 'This browser copy needs AAC. None of these tracks can be copied. ')+
-                'Detected '+omitted+'. For video only, open the size and audio settings and turn off “Keep original audio”.';
+                'Detected '+omitted+'. '+(delivery?'For video only, choose No audio under Audio & track selection.':
+                    'For video only, open the size and audio settings and turn off “Keep original audio”.');
             return {blocked:true};
         }
         tsNotice.textContent=prefix+(selected?'Keep '+describe(selected):'Video only')+
-            (omitted?'. Omit '+omitted:'')+'. The source file stays intact.';
+            (omitted?'. Omit '+omitted:'')+'. The source file stays intact.'+
+            (selected?.language && delivery?.container==='mov'?' This MOV copy omits the language tag.':'');
         return selected ? {choice:{pid:selected.pid,...(selected.language?{language:selected.language}:{})}} : {};
     }
     // Check only the open Encode panel. Cache metadata for the current
@@ -10114,6 +10148,10 @@ function mountEncoderEditor(selectDeckFiles) {
             if (preflight.textContent!==text) preflight.textContent=text;
             return {state,text,stop:state==='checking' || state==='blocked',settings};
         };
+        if (advanced && !desktop) {
+            const soundPlan=chooseProgramAudio(!!plans.length,plans[0]);
+            if (soundPlan.blocked) return show('blocked','Check Audio to keep for this browser copy.');
+        }
         if (!dialog.open || job || !done.hidden || !local() || (!advanced && (plan.checked || workerRecipe())) ||
             (!desktop && !plans.length)) return show('','');
         if (isTransportPreview(file))
@@ -10189,7 +10227,7 @@ function mountEncoderEditor(selectDeckFiles) {
         source.lastChild.textContent=local() ? file.name : 'Choose source video';
         source.title=local() ? 'Replace '+file.name : 'Load deck '+origin;
         const pro=!proposal && (!!planLabel || options.open);
-        const soundPlan=chooseProgramAudio(!!proposal || (!pro && !appleSettings() && !plan.checked && !workerRecipe()));
+        const soundPlan=pro?{}:chooseProgramAudio(!!proposal || (!appleSettings() && !plan.checked && !workerRecipe()));
         const multiple=web()?!!second.value:variants.length>1;
         const apple=appleSettings();
         engine.parentElement.hidden=!appleAvailable || !!proposal || pro || plan.checked;
@@ -10507,8 +10545,8 @@ function mountEncoderEditor(selectDeckFiles) {
         current.remove(current.length-1);
         choose(Math.min(i,variants.length-1));
     });
-    editor.addEventListener('input',()=>{
-        if (options.open) options.open=false;
+    editor.addEventListener('input',event=>{
+        if (options.open && event.target!==tsAudio) options.open=false;
         done.hidden=true;
         meter.reset();
         refresh();

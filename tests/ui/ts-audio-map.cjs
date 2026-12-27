@@ -86,6 +86,13 @@ require('./local-player.cjs')(async(page,file)=>{
     assert.match(await notice.innerText(),/Program 101 .*Audio map changed or unavailable.*Keep original audio/);
     assert(await run.isDisabled());
     assert.equal(await q('name-b').textContent(),before);
+    await q('delivery-mode').click();
+    await notice.filter({hasText:'Browser copy only'}).waitFor();
+    assert.match(await notice.innerText(),/Audio map changed or unavailable.*No audio/);
+    assert(await q('delivery-to-b').isDisabled());
+    assert.equal(await q('name-b').textContent(),before);
+    console.log('PASS advanced copy held B and required explicit No audio');
+    await q('delivery-mode').click();
     await q('encoder-help').locator('summary').click();
     await keep.uncheck();
     await page.locator('#encoder-run:enabled').waitFor();
