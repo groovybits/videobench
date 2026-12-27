@@ -4,7 +4,7 @@
 
 [Official downloads](https://ensomnia.net/lab/downloads/) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
 
-**Which version will I get?** The [web player](#install-the-web-app) is **1.4.0**. The [direct Mac installer](#install-videobench-on-a-mac) is **1.1.0**. The [source release](#run-the-140-source-release) and [container](#run-the-player-in-a-container) use **1.4.0**. Internal TestFlight offers **1.4.0 (56)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight) while [stability checks](ROADMAP.md#in-progress-and-next) continue.
+**Which version will I get?** The [web player](#install-the-web-app) is **1.4.1**. The [direct Mac installer](#install-videobench-on-a-mac) is **1.1.0**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.4.1**. Internal TestFlight offers **1.4.0 (56)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight) while [stability checks](ROADMAP.md#in-progress-and-next) continue.
 
 ## Install the web app
 
@@ -17,7 +17,7 @@ Open [VideoBench](https://ensomnia.net/lab/videobench/) directly on the device. 
 | iPhone or iPad | In Safari, choose **Share → Add to Home Screen**, or bookmark the player. |
 | Mac or Linux | Open the link in a supported browser. Bookmark it or use your browser’s install option if offered. |
 
-These shortcuts open the web player. Keep your original files and use the same browser profile to find saved tapes. For a separate local installation, see the [source archive](#run-the-140-source-release) or [Linux container](#run-the-player-in-a-container).
+These shortcuts open the web player. Keep your original files and use the same browser profile to find saved tapes. For a separate local installation, see the [source archive](#run-from-source) or [Linux container](#run-the-player-in-a-container).
 
 ## Get the iPhone or iPad app
 
@@ -49,9 +49,9 @@ If Chrome says **Blocked by your organization**, ask your administrator to revie
 
 <a id="run-the-110-source-release"></a>
 
-## Run the 1.4.0 source release
+## Run from source
 
-Download the [VideoBench source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.4.0/VideoBench-1.4.0.zip) and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
+Download the [VideoBench source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.4.1/VideoBench-1.4.1.zip) and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
 
 Keep the files from one [numbered suite release](https://github.com/groovybits/videobench/releases) together. Run the commands below from the extracted folder. Each tool keeps its own version. This command lists the versions and revisions selected by [suite.json](suite.json) for that release.
 
@@ -65,7 +65,7 @@ The player and the Mac app use the same interface. TapeDeck keeps recordings and
 
 ## Run the player in a container
 
-The [release Compose file](compose.registry.yaml) selects the `ghcr.io/groovybits/videobench:1.4.0` image for Linux AMD64 and ARM64. Start Docker with Compose or use Podman with a Compose provider. For Podman, substitute `podman compose` and see the [rootless volume options](HOME.md).
+The [release Compose file](compose.registry.yaml) selects the `ghcr.io/groovybits/videobench:1.4.1` image for Linux AMD64 and ARM64. Start Docker with Compose or use Podman with a Compose provider. For Podman, substitute `podman compose` and see the [rootless volume options](HOME.md).
 
 ```sh
 docker compose -f compose.registry.yaml up -d

@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 1.4.1 · Automatic scoring after recording to B
+
+With **Analyze on load** enabled, each eligible recording to B starts one new VMAF run against the current A. This works when recording from either deck. Replacing B clears its previous score. Declining the replacement keeps the existing results. Turn off **VMAF after analysis** in Analyzers to skip scoring.
+
 ## Perception Studio 1.4.0 · Internal TestFlight
 
 Invited testers can install build 56 on iPhone, iPad and Mac. See [Downloads](https://ensomnia.net/lab/downloads/) for the current public versions.
