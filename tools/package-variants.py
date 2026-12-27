@@ -27,6 +27,11 @@ MOV = ['-f', 'mov', '-enable_drefs', '0', '-use_absolute_path', '0']
 LOCAL = ['-protocol_whitelist', 'file', '-threads', '1', '-max_pixels', '8294400']
 
 
+SERVICE_SCOPE = ('Only video and optional AAC audio are packaged. '
+                 'Separate subtitles, teletext and SCTE-35 cues are unsupported. '
+                 'Check embedded captions separately.')
+
+
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
@@ -189,11 +194,12 @@ def package(args):
         folder.rename(dest)
     if len(rows) > 1 and receipt['segments'] == 1:
         print('Only one segment per rendition. For switching, try a longer clip or a shorter GOP.')
+    print(SERVICE_SCOPE)
     print(f"Packaged {len(rows)} rendition(s), {receipt['segments']} segments each. Open master.m3u8.")
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, epilog=SERVICE_SCOPE)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--queue', type=local_path, help='completed variant-queue directory')
     group.add_argument('--sweep', type=local_path, help='completed encode-variants directory')
