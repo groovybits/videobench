@@ -12,6 +12,10 @@ At each version change, including a patch, follow the [distribution checklist](.
 * Verify both Cargo archives, Homebrew receipts and installed commands, the Mac app, demos, shared Labs player, TapeDeck, public roadmap, research and release notes. Check a Homebrew cask only if one is published.
 * Check the [store status](../STORE-READINESS.md) separately from the direct Mac download and hosted player. Record the player revision bundled in each app. Verify TestFlight access, review status and public availability independently.
 
+## Reuse verified native inputs
+
+For a packaging release, the [native workflow](../.github/workflows/native-quality.yml) compares the native source trees, build scripts, test commands and dependency pins against the [successful native release run](https://github.com/groovybits/videobench/actions/runs/51897358531). It requires the original tag and exact commit. This records source equivalence to a previous run. It does not attest to a fresh build with current system packages. If the inputs or commands differ, the complete native checks apply. Explicit native releases always run those checks. A missing or invalid receipt fails verification.
+
 ## Keep one download destination
 
 Open [Downloads](https://ensomnia.net/lab/downloads/) from the homepage. Check the web player, installation steps, Apple availability and developer tools at phone and desktop widths. Include the Downloads link in announcements. The player, direct Mac installer and suite can advance separately.
@@ -25,7 +29,7 @@ The audit checks both pages for the same versioned DMG link and a corresponding 
 
 1. Smoke-test launch, comparison, export, the CLI, both filter outputs and demo aliases first. Run the automated suite against the candidate and record the environment and coverage limits. Record the reviewed 40-character VideoBench commit and intended desktop build **before** publication. Derive the other three commits from its `suite.json`. Keep the WebAssembly core and native core on the same revision. Use the package versions in `components.core` and `components.filter` rather than substituting the suite number. The two Rust crates are `framealign` and `ffmpeg-phalign`. AudioAlign and AVAlign ship within the same set. Installing the graph helper alone does not install FFmpeg.
 2. Prepare both Cargo packages from clean, pinned source checkouts. Test the archives and their consumer before irreversible uploads. Each package with a changed source pin needs an unused version. An identical package from an unchanged pinned revision can be verified again. Check the individual registry entries after each upload. If one upload fails, retain the successful version and resolve the failed one without trying to republish an existing version.
-3. Use the coordinated four-tag procedure (five tags through Beta 7) and verify the release files and both registry image architectures. Build the Mac app from the exact shared UI files. Keep the previous verified binary pair and Mac app for rollback. Use the source tap to install the new pair and point the two existing user commands at the corresponding Homebrew files. Preserve the ordinary `ffmpeg` command. Follow the shared-host runbook and verify the whole Labs deployment, including the normal player demonstration and both phone layouts.
+3. Verify all four tags against the component versions and pinned commits and verify the release files and both registry image architectures. Build the Mac app from the exact shared UI files. Keep the previous verified binary pair and Mac app for rollback. Use the source tap to install the new pair and point the two existing user commands at the corresponding Homebrew files. Preserve the ordinary `ffmpeg` command. Follow the shared-host runbook and verify the whole Labs deployment, including the normal player demonstration and both phone layouts.
 
 ## Check the source downloads
 

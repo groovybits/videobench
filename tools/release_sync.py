@@ -153,7 +153,7 @@ def check_downloads(spec, get, public_mac=False):
 
     # The hosted Mac build moves independently of the source suite.
     def images(links):
-        return {link for link in links if re.split("[?#]", link.lower(), 1)[0].endswith(".dmg")}
+        return {link for link in links if re.split("[?#]", link.lower(), maxsplit=1)[0].endswith(".dmg")}
 
     dmgs = images(home.content)
     require(len(dmgs) == 1 and dmgs == images(page.content) == images(home.links | page.links),
