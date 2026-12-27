@@ -1,5 +1,9 @@
 # Perception Studio changes
 
+## VideoBench 1.4.2 · Keep camera audio in sync when video starts late
+
+REC now accepts supported MOV and MP4 recordings with a verified delay of up to 250 ms before the first picture. The copy starts at that picture, preserves the original frame intervals and keeps compatible AAC audio in sync. If a timing check fails, REC leaves both decks unchanged and explains what to try next.
+
 ## VideoBench 1.4.1 · Automatic scoring after recording to B
 
 With **Analyze on load** enabled, each eligible recording to B starts one new VMAF run against the current A. This works when recording from either deck. Replacing B clears its previous score. Declining the replacement keeps the existing results. Turn off **VMAF after analysis** in Analyzers to skip scoring.

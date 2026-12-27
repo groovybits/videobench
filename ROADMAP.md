@@ -4,9 +4,9 @@
 
 ## Available now
 
-- **Public web player 1.4.1** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Public web player 1.4.2** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.4.1** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.4.2** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 
 ## In progress and next
 
@@ -29,7 +29,7 @@ We group related fixes into small, tested releases. Web updates can go live as s
 | Target | What changes | How to check it |
 | --- | --- | --- |
 | 1.4.1 · Web and packages | Refresh automatic VMAF after replacing B | Replace the encode twice. Look for one new run per eligible replacement and no stale score. Check that disabling automatic scoring still works. |
-| 1.4.2 | Handle camera recording timestamps and explain failed imports | Open a new take and a saved original. Keep both decks intact when the input cannot be encoded. |
+| 1.4.2 · Web and packages | Handle camera recording timestamps and explain failed imports | Open a new take and a saved original. Keep both decks intact when the input cannot be encoded. |
 | 1.4.3 | Make saved tapes easy to find and expand the quick tests | Save, close and reopen a tape with its settings and ratings. Find a sample signal without importing footage. |
 | 1.4.4 | Show graph units, selection times and export limits together | Switch graphs and compare the displayed interval with the exported data. |
 | 1.4.5 | Link the report summary to recorded evidence | Open the underlying measurement from the summary. Read the same evidence without a writer. |

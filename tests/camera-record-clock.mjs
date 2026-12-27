@@ -215,7 +215,10 @@ try {
         await reject(file,reason);
         assert.deepEqual(Buffer.from(await file.arrayBuffer()),bytes);
     }
-    generate('late.mov',180,0);
+    // At 600 ticks per second, accept exactly 250 ms and reject one tick more.
+    generate('edge.mov',150,2);
+    await copy('edge.mov');
+    generate('late.mov',151,2);
     await reject(clip('late.mov'),/250 ms/);
     const badAudio=Buffer.from(portrait);
     const audioList=badAudio.indexOf('elst',badAudio.indexOf('elst')+4);
