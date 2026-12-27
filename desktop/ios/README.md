@@ -6,6 +6,8 @@ Anyone can use the [public web player](https://ensomnia.net/lab/videobench/). Ch
 
 The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.1.0](../macos/README.md).
 
+[Preview the shared player at phone width](../../docs/quick-card-phone.png) · Captured in WebKit using the built-in Quick test card.
+
 ## Test 1.8.0 (60)
 
 Existing internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Check for **1.8.0 (60)** before trying the recording, graph and encoder updates. On the store apps, REC uses the local media controls. The advanced editor can export FFmpeg commands. The direct Mac download has separate native delivery tools.
@@ -18,7 +20,9 @@ Start with **Test Signals → Quick test card**. Then choose a recording from Fi
 
 This source change is separate from TestFlight 1.8.0 (60). The default remains **Browser · H.264 MP4**. If the local encoder is available, choose **Record → From → To → Encoder** and select an **On device** H.264 or HEVC output in MP4 or MOV. Choose a bitrate, check the audio choice, then record. If an eligible browser recording fails, **Try the on-device H.264 encoder** selects that option for the next attempt.
 
-Start with a short, progressive 8-bit BT.709 SDR H.264 or HEVC file up to HD, upright or rotated 90° clockwise. This path supports continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. Fractional rates require complete pictures at the exact 1001-based interval. When retaining audio on a continuous clip, the audio and video must end together. The input limits are 120 seconds, 3,600 pictures and 256 MiB. The copy can use up to 64 MiB. Keep one 48 kHz mono or stereo AAC track by re-encoding it, or choose video only. Extra tracks are unsupported. Use Browser for custom dimensions or two copies.
+Start with a short, progressive 8-bit BT.709 SDR H.264 or HEVC file up to HD. The encoder accepts upright video, 180° rotation and 90° turns in either direction. It rotates the pixels so the copy displays upright without a rotation tag. Mirroring, scaling and nonstandard offsets are unsupported.
+
+This path supports continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. Fractional rates require complete pictures at the exact 1001-based interval. The encoder accepts square pixels, including an explicit 1:1 tag. Continuous audio can end with the picture or up to 250 ms earlier. The copy keeps the original audio length. The input limits are 120 seconds, 3,600 pictures and 256 MiB. The copy can use up to 64 MiB. Keep one 48 kHz mono or stereo AAC track by re-encoding it, or choose video only. Extra tracks are unsupported. The new file can omit descriptive tags such as title and language. Keep the original for those fields. Use Browser for custom dimensions or two copies.
 
 With generated clips, try both deck directions. Check the orientation, picture times, channel order and exported size. Cancel once and verify that both tapes are unchanged. Checks on a Mac do not establish which profiles a physical phone will accept.
 
@@ -78,7 +82,7 @@ With full Xcode and the iOS SDK selected, run this from the repository root.
 
 This builds an unsigned device archive with the shared **PerceptionStudio** scheme in a temporary folder. The check covers the arm64 executable, iPhone and iPad support, version, compiled icon, privacy manifest and every bundled player file. It removes the temporary archive afterwards. To inspect an archive you already have, use `--check path/to/PerceptionStudio.xcarchive` with the matching source and player revision. No Apple account is needed for the unsigned check. Signing and installation are separate steps.
 
-The universal 1024-pixel icon comes from the Mac icon master. To regenerate it after an artwork change, run `xcrun swift app-icon.swift` from `desktop/ios`. The [privacy manifest](PrivacyInfo.xcprivacy) covers the [app-container file metadata](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) checked when reopening TapeDeck.
+The iPhone, iPad, Mac and web icons use the same [Perception Studio artwork](../../lab/videobench/studio.webp). To regenerate them after an artwork change, run `xcrun swift app-icon.swift` from `desktop/ios`. The [privacy manifest](PrivacyInfo.xcprivacy) covers the [app-container file metadata](https://developer.apple.com/documentation/bundleresources/app-privacy-configuration/nsprivacyaccessedapitypes/nsprivacyaccessedapitypereasons) checked when reopening TapeDeck.
 
 ## Focused checks
 

@@ -11,7 +11,40 @@ enum AppleInput {
         // Samples count audio frames per channel, regardless of the layout.
         let frames, samples, width, height, bytes, videoKbps, audioChannels: Int
         let firstVideoUs, videoEndUs, audioEndUs: Int64
-        let clockwise, hasAudio: Bool
+        let rotation: Rotation
+        let hasAudio: Bool
+        var clockwise: Bool { rotation == .clockwise }
+    }
+
+    // Require the complete track matrix, including the translation that keeps
+    // the rotated picture at the origin. Never silently discard an edit.
+    enum Rotation: Sendable {
+        case upright, clockwise, halfTurn, counterclockwise
+
+        init(_ matrix: CGAffineTransform, size: CGSize) throws {
+            if matrix.isIdentity {
+                self = .upright
+            } else if matrix == CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: size.height, ty: 0) {
+                self = .clockwise
+            } else if matrix == CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: size.width, ty: size.height) {
+                self = .halfTurn
+            } else if matrix == CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: size.width) {
+                self = .counterclockwise
+            } else {
+                throw Failure("Use upright video or standard quarter-turns without mirroring, scaling or extra positioning.")
+            }
+        }
+
+        var swapsAxes: Bool { self == .clockwise || self == .counterclockwise }
+
+        var vImageCode: UInt8? {
+            switch self {
+            case .upright: nil
+            case .clockwise: UInt8(kRotate90DegreesClockwise)
+            case .halfTurn: UInt8(kRotate180DegreesClockwise)
+            case .counterclockwise: UInt8(kRotate90DegreesCounterClockwise)
+            }
+        }
     }
 
     static func transcode(_ source: URL, to destination: URL, codec: AppleMovie.Codec,
@@ -101,19 +134,16 @@ enum AppleInput {
             throw Failure("Use even video dimensions up to 1920 × 1080 in either orientation.")
         }
         let matrix = try await video.load(.preferredTransform)
-        let clockwise = matrix == CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: sizeOnScreen.height, ty: 0)
-        guard matrix.isIdentity || clockwise else {
-            throw Failure("Only upright video or a clockwise quarter-turn with standard positioning is supported.")
-        }
+        let rotation = try Rotation(matrix, size: sizeOnScreen)
         let sound = keepAudio ? audio : nil
         let channels = if let sound { try await audioChannels(sound) } else { 0 }
         let timing = try await CameraTimeline.read(sourceAsset, video: video, audio: sound)
         let writer = AppleMovie(codec: codec, container: container,
-                                width: clockwise ? dims.height : dims.width,
-                                height: clockwise ? dims.width : dims.height, bitrateKbps: bitrateKbps,
+                                width: rotation.swapsAxes ? dims.height : dims.width,
+                                height: rotation.swapsAxes ? dims.width : dims.height, bitrateKbps: bitrateKbps,
                                 audioChannels: channels)
         return Recording(source: sourceAsset, video: video, audio: sound, timing: timing,
-                         writer: writer, clockwise: clockwise)
+                         writer: writer, rotation: rotation)
     }
 
     private static func audioChannels(_ track: AVAssetTrack) async throws -> Int {
@@ -143,7 +173,7 @@ enum AppleInput {
         let audio: AVAssetTrack?
         let timing: CameraTimeline
         let writer: AppleMovie
-        let clockwise: Bool
+        let rotation: Rotation
 
         func encode(_ url: URL, progress: @Sendable (Double) -> Void) async throws {
             let pcm = try audio.map {
@@ -155,7 +185,7 @@ enum AppleInput {
             let count = timing.starts.count
             try await writer.write(to: url, timeline: timing, pcm: pcm) { index, target in
                 let pixel = try picture(decoded, timing, index)
-                try copy420(pixel, into: target, clockwise: clockwise)
+                try copy420(pixel, into: target, rotation: rotation)
                 if index + 1 == count {
                     guard decoded.copyNextSampleBuffer() == nil, reader.status == .completed else {
                         throw Failure("Unexpected video at the end of the source.")
@@ -215,7 +245,7 @@ enum AppleInput {
                            audioChannels: writer.audioChannels, firstVideoUs: us(checked.starts[0]),
                            videoEndUs: us(checked.end),
                            audioEndUs: us(CMTime(value: Int64(checked.audioCount), timescale: AppleMovie.sampleRate)),
-                           clockwise: clockwise, hasAudio: hasAudio)
+                           rotation: rotation, hasAudio: hasAudio)
         }
     }
 
@@ -284,6 +314,17 @@ enum AppleInput {
         return pixel
     }
 
+    // MOV may spell out a square pixel shape. Never reinterpret anamorphic
+    // material as square or round a near-equal spacing ratio to unity.
+    private static func squarePixels(_ value: Any?) -> Bool {
+        guard let value else { return true }
+        guard let spacing = value as? [String: Any],
+              let x = spacing[kCVImageBufferPixelAspectRatioHorizontalSpacingKey as String] as? UInt32,
+              let y = spacing[kCVImageBufferPixelAspectRatioVerticalSpacingKey as String] as? UInt32
+        else { return false }
+        return x > 0 && x == y
+    }
+
     private static func checkVideo(_ d: CMVideoFormatDescription) throws {
         guard let fields = CMFormatDescriptionGetExtensions(d) as? [String: Any],
               (fields[kCMFormatDescriptionExtension_FullRangeVideo as String] as? NSNumber)?.boolValue == false,
@@ -292,9 +333,9 @@ enum AppleInput {
               fields[kCMFormatDescriptionExtension_YCbCrMatrix as String] as? String == AVVideoYCbCrMatrix_ITU_R_709_2,
               (fields[kCMFormatDescriptionExtension_FieldCount as String] as? NSNumber)?.intValue == 1,
               fields[kCMFormatDescriptionExtension_CleanAperture as String] == nil,
-              fields[kCMFormatDescriptionExtension_PixelAspectRatio as String] == nil,
+              squarePixels(fields[kCMFormatDescriptionExtension_PixelAspectRatio as String]),
               let atoms = fields[kCMFormatDescriptionExtension_SampleDescriptionExtensionAtoms as String] as? [String: Data]
-        else { throw Failure("Use progressive, limited-range BT.709 with no crop or pixel-aspect override.") }
+        else { throw Failure("Use progressive, limited-range BT.709 with square pixels and no crop.") }
         switch CMFormatDescriptionGetMediaSubType(d) {
         case kCMVideoCodecType_H264:
             guard let avc = atoms["avcC"], avc.count >= 7, avc[0] == 1,
@@ -361,7 +402,9 @@ enum AppleInput {
         ]
     }
 
-    private static func copy420(_ src: CVPixelBuffer, into dst: CVPixelBuffer, clockwise: Bool) throws {
+    static func copy420(_ src: CVPixelBuffer, into dst: CVPixelBuffer, rotation: Rotation) throws {
+        guard src !== dst, CVPixelBufferGetPixelFormatType(src) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+              CVPixelBufferGetPlaneCount(src) == 2 else { throw Failure("Unexpected input pixel format.") }
         guard CVPixelBufferGetPixelFormatType(dst) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
               CVPixelBufferGetPlaneCount(dst) == 2 else { throw Failure("Unexpected output pixel format.") }
         for (key, value) in colorTags {
@@ -378,22 +421,23 @@ enum AppleInput {
             let ins = CVPixelBufferGetBytesPerRowOfPlane(src, plane)
             let outs = CVPixelBufferGetBytesPerRowOfPlane(dst, plane)
             let unit = plane == 0 ? 1 : 2
+            let outWidth = rotation.swapsAxes ? h : w
+            let outHeight = rotation.swapsAxes ? w : h
             guard let from = CVPixelBufferGetBaseAddressOfPlane(src, plane),
                   let to = CVPixelBufferGetBaseAddressOfPlane(dst, plane),
-                  CVPixelBufferGetWidthOfPlane(dst, plane) == (clockwise ? h : w),
-                  CVPixelBufferGetHeightOfPlane(dst, plane) == (clockwise ? w : h),
-                  ins >= w * unit, outs >= (clockwise ? h : w) * unit else {
+                  CVPixelBufferGetWidthOfPlane(dst, plane) == outWidth,
+                  CVPixelBufferGetHeightOfPlane(dst, plane) == outHeight,
+                  ins >= w * unit, outs >= outWidth * unit else {
                 throw Failure("Invalid plane dimensions or strides")
             }
-            if clockwise {
+            if let code = rotation.vImageCode {
                 // Treat each interleaved CbCr pair as one 16-bit cell, without conversion.
                 var source = vImage_Buffer(data: from, height: UInt(h), width: UInt(w), rowBytes: ins)
-                var target = vImage_Buffer(data: to, height: UInt(w), width: UInt(h), rowBytes: outs)
-                let rotation = UInt8(kRotate90DegreesClockwise)
+                var target = vImage_Buffer(data: to, height: UInt(outHeight), width: UInt(outWidth), rowBytes: outs)
                 let flags = vImage_Flags(kvImageDoNotTile)
                 let status = plane == 0
-                    ? vImageRotate90_Planar8(&source, &target, rotation, 0, flags)
-                    : vImageRotate90_Planar16U(&source, &target, rotation, 0, flags)
+                    ? vImageRotate90_Planar8(&source, &target, code, 0, flags)
+                    : vImageRotate90_Planar16U(&source, &target, code, 0, flags)
                 guard status == kvImageNoError else { throw Failure("Cannot rotate the camera picture.") }
             } else {
                 for y in 0..<h {

@@ -15,6 +15,8 @@ ENGINE = SITE / 'videobench/engine'
 ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobench-v1.jpg',
           'videobench-preview-v3.jpg', 'videobench-preview-v4.jpg']
 APP = [
+    'studio-icon.png',
+    'studio.webp',
     'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'lab-card.webp', 'scopes.js', 'feed.js', 'quality.js',
     'demo-estuary-master.js', 'demo-estuary.js', 'signal-estuary.webp',
     'demo-nightdrive-master.js', 'demo-nightdrive.js', 'signal-nightdrive.webp',

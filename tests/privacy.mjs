@@ -3,8 +3,11 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-for (const [page, entry] of [['index.html', 'bench.js?v=studio182'], ['tools.html', 'tools.js?v=studio182']]) {
+for (const [page, entry] of [['index.html', 'bench.js?v=studio183'], ['tools.html', 'tools.js?v=studio183']]) {
   const html = file(page);
+  for (const rel of ['icon', 'apple-touch-icon']) {
+    assert(html.split('\n').some(line => line.includes('rel="'+rel+'"') && line.includes('href="./studio-icon.png"')));
+  }
   const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/g);
   assert.equal(policy.length, 1);
   const segments = policy[0].split('content="')[1].slice(0,-1).split(';').map(s => s.trim().split(/\s+/));
@@ -30,12 +33,13 @@ for (const [page, entry] of [['index.html', 'bench.js?v=studio182'], ['tools.htm
     for (const network of ['twitter','og'])
       assert(html.includes('"'+network+':'+property+'" content="'+expected+'"'));
   }
-  if (page === 'index.html') assert(html.includes('./console.css?v=studio182'));
+  if (page === 'index.html') assert(html.includes('./console.css?v=studio183'));
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
     assert.match(html, /href="\.\/tools\.css\?v=vision13"/);
   }
 }
+assert.match(file('bench.js'), /\bfrom\s+['"]\.\/result-store\.js\?v=studio183['"]/);
 assert.match(file('bench.js'), /\bfrom\s+['"]\.\/console\.js\?v=studio182['"]/);
 assert.match(file('console.js'), /\bfrom\s+['"]\.\/audio-meter\.js\?v=studio182['"]/);
 assert.match(file('bench.js'), /\bfrom\s+['"]\.\/gsi-browser\.js\?v=studio170['"]/);

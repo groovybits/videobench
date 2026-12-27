@@ -1,9 +1,71 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+import CoreGraphics
 import CoreMedia
+import CoreVideo
 import Foundation
 
 // Optional input is a generated, short, 48 kHz mono AAC and BT.709 movie.
 @main @MainActor enum RecordTransferTests {
+    static func checkCameraRotations() throws {
+        func buffer(_ width: Int, _ height: Int) -> CVPixelBuffer {
+            var pixel: CVPixelBuffer?
+            let result = CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                                             nil, &pixel)
+            precondition(result == kCVReturnSuccess)
+            return pixel!
+        }
+        // Mark each corner on Y and both bytes of every CbCr pair. Use a
+        // non-square image with padded rows. Order is TL, TR, BL, BR.
+        func corners(_ pixel: CVPixelBuffer, write: Bool = false, expected: [Int]) {
+            let status = CVPixelBufferLockBaseAddress(pixel, [])
+            precondition(status == kCVReturnSuccess)
+            defer { CVPixelBufferUnlockBaseAddress(pixel, []) }
+            for plane in 0..<2 {
+                let width = CVPixelBufferGetWidthOfPlane(pixel, plane)
+                let height = CVPixelBufferGetHeightOfPlane(pixel, plane)
+                let stride = CVPixelBufferGetBytesPerRowOfPlane(pixel, plane)
+                let data = CVPixelBufferGetBaseAddressOfPlane(pixel, plane)!.assumingMemoryBound(to: UInt8.self)
+                for (corner, marker) in expected.enumerated() {
+                    let x = corner % 2 * (width - 1), y = corner / 2 * (height - 1)
+                    for component in 0...plane {
+                        let offset = y * stride + x * (plane + 1) + component
+                        let value = UInt8(20 + 40 * marker + 10 * plane + component)
+                        if write { data[offset] = value }
+                        else { precondition(data[offset] == value) }
+                    }
+                }
+            }
+        }
+        let size = CGSize(width: 32, height: 18)
+        let source = buffer(32, 18)
+        corners(source, write: true, expected: [0, 1, 2, 3])
+        let cases: [(CGAffineTransform, Bool, [Int])] = [
+            (.identity, false, [0, 1, 2, 3]),
+            (.init(a: 0, b: 1, c: -1, d: 0, tx: 18, ty: 0), true, [2, 0, 3, 1]),
+            (.init(a: -1, b: 0, c: 0, d: -1, tx: 32, ty: 18), false, [3, 2, 1, 0]),
+            (.init(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 32), true, [1, 3, 0, 2])
+        ]
+        for (matrix, swap, expected) in cases {
+            let rotation = try AppleInput.Rotation(matrix, size: size)
+            precondition(rotation.swapsAxes == swap)
+            let target = swap ? buffer(18, 32) : buffer(32, 18)
+            try AppleInput.copy420(source, into: target, rotation: rotation)
+            corners(target, expected: expected)
+        }
+        for matrix in [
+            CGAffineTransform(a: -1, b: 0, c: 0, d: 1, tx: 32, ty: 0),
+            CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 31, ty: 18),
+            CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 31),
+            CGAffineTransform(scaleX: 2, y: 1)
+        ] {
+            do {
+                _ = try AppleInput.Rotation(matrix, size: size)
+                fatalError("Accepted an unsupported camera transform")
+            } catch is AppleMovie.Failure {}
+        }
+        print("PASS four camera rotations, Y and CbCr corners, rejected mirrors, offsets and scaling")
+    }
+
     static func checkPictureTimes() throws {
         func reject(_ rate: Float, _ end: CMTime, audio: Int = 0) throws {
             do {
@@ -31,7 +93,16 @@ import Foundation
             // One more picture can put the movie endpoint between audio samples.
             let silent = try CameraTimeline.continuous(rate: rate, end: end + step, audioCount: 0)
             precondition(CMTimeConvertScale(silent.end, timescale: silent.movieScale, method: .default) == end + step)
-            try reject(rate, end, audio: 48_047)
+            // Camera tracks may stop between adjacent AAC sample times.
+            for count in [48_047, 36_048] {
+                let audio = try CameraTimeline.continuous(rate: rate, end: end, audioCount: count)
+                precondition(audio.audioCount == count && audio.end == end)
+            }
+            let floor = CMTimeConvertScale(end + step, timescale: 48_000, method: .roundTowardZero)
+            let short = try CameraTimeline.continuous(rate: rate, end: end + step, audioCount: Int(floor.value))
+            precondition(short.audioCount == floor.value && short.starts == silent.starts)
+            try reject(rate, end, audio: 36_047)
+            try reject(rate, end, audio: 48_049)
             try reject(rate, end + CMTime(value: 1, timescale: scale))
             try reject(rate, end + CMTime(value: 1, timescale: 240_000))
             try reject(rate.nextUp.nextUp, end)
@@ -41,6 +112,7 @@ import Foundation
     }
 
     static func main() async throws {
+        try checkCameraRotations()
         try checkPictureTimes()
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

@@ -12,13 +12,43 @@ import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColu
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio182';
 import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
-import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio180';
+import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio183';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio110';
 import { mountVmaf } from './quality.js?v=studio110deck';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
 const $ = id => document.getElementById(id);
 const sides = ['a', 'b'];
+$('studio-about').onclick=()=>{
+    $('studio-version').textContent=$('player-version').textContent;
+    $('studio-view').showModal();
+};
+$('studio-close').onclick=()=>$('studio-view').close();
+$('studio-view').onclose=()=>$('studio-about').focus({preventScroll:true});
+
+// Restore independently of deck startup. A late read must never replace a
+// choice already made here, and rapid arrow-key changes save in order.
+function setupConsoleFinish() {
+    const group=$('console-finish'), note=$('finish-status');
+    let revision=0, saved=Promise.resolve();
+    consoleFinishStorage().then(value=>{
+        if (revision || !value) return;
+        group.querySelector('input[value="'+value+'"]').checked=true;
+        document.body.dataset.finish=value;
+    }).catch(()=>{ /* Storage may be disabled. The controls still work. */ });
+    group.onchange=event=>{
+        const value=event.target.value, choice=++revision;
+        document.body.dataset.finish=value;
+        note.textContent='Saving…';
+        saved=saved.then(()=>consoleFinishStorage(value)).then(()=>{
+            if (revision===choice) note.textContent='Saved on this device.';
+        }).catch(()=>{
+            if (revision===choice) note.textContent='Applied for this session. Could not save on this device.';
+        });
+    };
+}
+setupConsoleFinish();
+
 // A tap can end before a pressed state has painted, especially on touch screens.
 document.addEventListener('click',event=>{
     const key=event.target.closest?.('button:enabled,summary');
@@ -475,7 +505,7 @@ function sync() {
     $('options-open').disabled=locked;
     const live=hasLiveInput();
     recordingOptions(live);
-    $('options-open').title=live?'Analyzer settings · Offline passes unavailable for HLS samples':'Analyzer settings · Choose which checks run on recordings';
+    $('options-open').title=live?'Appearance and analyzers · Offline passes unavailable for HLS samples':'Appearance and analyzers · Choose a console finish or recording checks';
     $('encoder-open').disabled = locked;
     $('compare-programs').hidden=desktop || !(recordings.a?.options?.length>1 && recordings.a.video);
     $('compare-programs').disabled=locked || opening;
@@ -3603,7 +3633,7 @@ function autoTransport(side,file,selection) {
     return true;
 }
 $('options-open').onclick=()=>{
-    $('checks-status').textContent='Changes apply immediately for this session. Picture and timing stay on.';
+    $('checks-status').textContent='Checks apply immediately for this session. Picture and timing stay on.';
     extraOptions.showModal();
     extraOptions.scrollTop=0;
 };
@@ -9575,8 +9605,8 @@ function mountEncoderEditor(selectDeckFiles) {
             keepAudio:copyAudio.checked};
     }
     const appleLimits='One local H.264 or HEVC movie · progressive 8-bit BT.709 SDR · up to HD, 120 s, 3,600 frames and 256 MiB. '+
-        'Upright or 90° clockwise. Continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. '+
-        'Mono or stereo AAC at 48 kHz or video only. Extra tracks are unsupported. Each copy can use up to 64 MiB.';
+        'Square pixels · 0°, 90°, 180° or 270°. Continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. '+
+        '48 kHz mono or stereo AAC can end up to 250 ms before video. Extra tracks are unsupported. The copy may omit title, language and other tags. Keep your original. Each copy can use up to 64 MiB.';
     // Offer a local retry without transferring a byte or changing the codec
     // behind the user's back. Single-copy browser presets map exactly.
     function offerDeviceEncoder() {

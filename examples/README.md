@@ -2,6 +2,8 @@
 
 Start with [VideoBench](https://ensomnia.net/lab/videobench/). Select **Test Signals → Quick test card → Run reel**, **Loop**, **Play** and then **Cadence → Gap ›**. The missing reference picture matters even if the pictures that did survive look excellent. Review coverage and the unmatched pictures with each quality report.
 
+[![Quick test card in VideoBench showing both tape counters and the waveform and vectorscope in Scopes.](../docs/quick-card.png)](https://ensomnia.net/lab/videobench/)
+
 ## One alignment feeding two FFmpeg jobs
 
 Use the [paired tools](https://github.com/groovybits/homebrew-ensomnia) and two short, equal-size recordings. This command uses the separate FFmpeg build containing the Rust-backed `framealign` filter and libvmaf. On the lab sample both files are progressive 640×360 YUV420P at 24 fps. Run in a fresh output directory. The two input paths are relative to that directory.

@@ -1,0 +1,77 @@
+// Only the empty console and device-local preference are needed for this check.
+const assert=require('node:assert/strict');
+require('./local-player.cjs')(async page=>{
+    const q=id=>page.locator('#'+id);
+    const open=()=>q('options-open').click();
+    const close=()=>q('options-close').click();
+    const finish=value=>page.locator('#console-finish [value='+value+']');
+    const applied=value=>page.locator('body[data-finish='+value+'] #console-finish input[value='+value+']:checked').waitFor({state:'attached'});
+    const saved=()=>q('finish-status').filter({hasText:'Saved on this device.'}).waitFor();
+    const styles=()=>page.evaluate(()=>{
+        const appearance=el=>{
+            const style=getComputedStyle(el);
+            return [style.background,style.color,style.filter,style.opacity];
+        };
+        return {
+            shell:['.rack','.deck','.review','.selector'].map(sel=>appearance(document.querySelector(sel))),
+            signals:Array.from(document.querySelectorAll('#screen, #screen *, .time-window, .signal-line *, .clocks span, #bay-scopes canvas'),appearance),
+            checks:Array.from(document.querySelectorAll('#options-view input[type=checkbox]'),c=>c.checked)
+        };
+    });
+    await page.locator('#show-signals:enabled').waitFor();
+    await open();
+    assert(await page.getByRole('radio',{name:'Classic Dark'}).isChecked());
+    const viewport=page.viewportSize();
+    const original=await styles();
+    assert(!await page.evaluate(async()=> (await indexedDB.databases()).some(db=>db.name==="ensomnia-console-appearance")));
+    await finish('classic').press('ArrowRight');
+    await applied('silver');
+    await saved();
+    const silver=await styles();
+    assert.deepEqual(silver.signals,original.signals);
+    assert.deepEqual(silver.checks,original.checks);
+    silver.shell.forEach((item,i)=>assert.notDeepEqual(item,original.shell[i]));
+    await close();
+    await page.reload();
+    await applied('silver');
+    await open();
+    await page.getByRole('radio',{name:'Macroblock'}).check();
+    await saved();
+    const blocks=await styles();
+    assert.deepEqual(blocks.signals,original.signals);
+    assert.deepEqual(blocks.checks,original.checks);
+    blocks.shell.forEach((item,i)=>assert.notDeepEqual(item,silver.shell[i]));
+    await close();
+    await page.reload();
+    await applied('macroblock');
+    await open();
+    for (const [width,height] of [[320,568],[360,640],[390,844],[844,390],[1024,768],[1440,960]]) {
+        await page.setViewportSize({width,height});
+        assert(await q('options-view').evaluate(dialog=>{
+            const labels=Array.from(dialog.querySelectorAll('#console-finish label'));
+            return document.documentElement.scrollWidth<=innerWidth+1 && dialog.scrollWidth<=dialog.clientWidth+1 &&
+                labels.every(el=>el.offsetHeight>=44 && el.scrollWidth<=el.clientWidth+1 &&
+                    el.offsetHeight<2*parseFloat(getComputedStyle(el).lineHeight)+32);
+        }),'Finish labels must fit at '+width);
+    }
+    await page.setViewportSize(viewport);
+    await finish('classic').check();
+    await saved();
+    assert.deepEqual(await styles(),original);
+    await close();
+    await page.reload();
+    await applied('classic');
+
+    // Without storage, changing finish should remain usable and warn honestly.
+    await page.addInitScript(()=>Object.defineProperty(window,'indexedDB',{value:undefined}));
+    await page.reload();
+    await open();
+    await finish('silver').check();
+    await applied('silver');
+    await q('finish-status').filter({hasText:'Could not save'}).waitFor();
+    await close();
+    await page.reload();
+    await open();
+    assert(await finish('classic').isChecked());
+    console.log('PASS console finishes, isolated colors, keyboard selection, six widths, reload and storage denial');
+},'empty');

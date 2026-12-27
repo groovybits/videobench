@@ -10,6 +10,8 @@ const lab = path.resolve(__dirname, '../../lab');
 const media = 'https://clips.example.org/';
 const assets = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png'];
 const files = [
+  'studio-icon.png',
+  'studio.webp',
   'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'quality.js', 'bench.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/vmaf.wasm', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js',
   'demo-estuary-master.js', 'demo-estuary.js', 'signal-estuary.webp',
   'demo-nightdrive-master.js', 'demo-nightdrive.js', 'signal-nightdrive.webp',
@@ -82,6 +84,7 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
+          .replace(/^((?:bench|tools|result-store)\.js|console\.css)\?v=studio183$/, '$1')
           .replace(/^((?:bench|tools|console|audio-meter)\.js|console\.css)\?v=studio182$/, '$1')
           .replace(/^((?:bench|tools|console|sync|preview|quick-encode)\.js|bench\.css)\?v=studio181$/, '$1')
           .replace(/^((?:bench|tools|result-store)\.js|console\.css)\?v=studio180$/, '$1')

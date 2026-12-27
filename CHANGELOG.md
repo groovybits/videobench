@@ -1,5 +1,13 @@
 # Perception Studio changes
 
+## VideoBench 1.8.3 · Choose a console finish
+
+The new console artwork opens **About Perception Studio** from the player header. The same artwork appears on the web shortcut and in new Apple builds.
+
+- Choose **Settings → Console finish** for Classic Dark, Light Silver or Macroblock. Your preference saves on this device when storage is available. The video and scopes keep their original colors.
+- See current [desktop](https://github.com/groovybits/videobench/blob/suite-v1.8.3/docs/quick-card.png) and [phone browser](https://github.com/groovybits/videobench/blob/suite-v1.8.3/docs/quick-card-phone.png) views.
+- Apple development builds handle all four standard camera rotations and explicit square pixels. The optional local encoder preserves continuous 48 kHz mono or stereo AAC that ends up to 250 ms before the video. Physical iPhone verification remains open.
+
 ## VideoBench 1.8.2 · Follow stream bitrates and audio levels
 
 - **Open Streams** with one or two supported MP4 or MOV files. Follow how much data each track uses over time. Compare the payload with the file average, including container overhead.

@@ -117,6 +117,7 @@ const REVIEWS = 'ensomnia-queue-reviews';
 // database leaves the existing TapeDeck media store and its version intact.
 const RATINGS = 'ensomnia-tapedeck-ratings';
 const DELIVERY_PRESETS = 'ensomnia-delivery-presets';
+const APPEARANCE = 'ensomnia-console-appearance';
 function open(create, signal, database = DATABASE) {
     check(signal);
     return new Promise((resolve, reject) => {
@@ -140,7 +141,7 @@ function open(create, signal, database = DATABASE) {
                 request.transaction.abort();
                 return;
             }
-            if (database === REVIEWS || database === RATINGS || database === DELIVERY_PRESETS) {
+            if (database === REVIEWS || database === RATINGS || database === DELIVERY_PRESETS || database === APPEARANCE) {
                 request.result.createObjectStore(STORE);
                 return;
             }
@@ -184,6 +185,21 @@ async function transact(mode, signal, action, database) {
     } finally {
         db.close();
     }
+}
+
+// Separate from tapes, presets and reports. A fresh player creates nothing
+// until the operator chooses a finish. Unknown values use Classic Dark.
+export function consoleFinishStorage(value) {
+    const valid = finish => ['classic','silver','macroblock'].includes(finish);
+    if (value !== undefined && !valid(value)) throw new TypeError('Unknown console finish.');
+    return transact(value === undefined ? 'load' : 'save', undefined, (store, set) => {
+        if (value !== undefined) {
+            store.put(value, 'finish');
+            return;
+        }
+        const request = store.get('finish');
+        request.onsuccess = () => set(valid(request.result) ? request.result : null);
+    }, APPEARANCE);
 }
 
 // IndexedDB counts structured-clone bytes toward a per-record limit.
