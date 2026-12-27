@@ -22,7 +22,7 @@ Stability checks are in progress. Each affected platform needs at least two sess
 | Reports | Follow a suggested check to the affected packet or graph. Zoom and change tabs. | Confirm units, coverage and selected time. Keep measurements available if the writer is unavailable. |
 | Encoding | Record an H.264 copy. For advanced delivery, export an FFmpeg command to run separately. | Verify the codec, dimensions, timing, color and audio of the output. |
 
-### Web updates and work in testing
+### Planned point updates
 
 We test independent fixes in parallel. Each verified patch can ship to the web, source and containers on the same day. About once a week we collect the verified changes into a minor version for Apple. Each candidate needs [stability checks](RELEASE-CHECKLIST.md#stable-app-updates) and review. These are targets, not promised store dates.
 
