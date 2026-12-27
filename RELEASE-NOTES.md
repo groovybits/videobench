@@ -15,4 +15,4 @@ Download [VideoBench-1.8.9.zip](https://github.com/groovybits/videobench/release
 
 [Run from source](https://github.com/groovybits/videobench/blob/suite-v1.8.9/INSTALL.md#run-from-source) or use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v1.8.9/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:1.8.9`. The three companion projects keep their 1.1.0 versions and source revisions. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v1.8.9/suite.json) for the exact pins.
 
-Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. The previous [1.8.7 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.7) remains available for rollback.
+Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. The previous [1.8.8 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.8) remains available for rollback.
