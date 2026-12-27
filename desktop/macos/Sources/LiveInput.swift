@@ -39,6 +39,8 @@ final class LiveInput: ObservableObject {
     private var sending: Task<Void, Never>?
     private weak var waitingFor: LiveInput?
     @Published private(set) var running = false
+    @Published var alarmLimitMS = 50
+    private(set) var alarms = ArrivalAlarms(limitMS: 50)
     @Published private(set) var report: ArrivalReport?
     @Published private(set) var runID = UUID()
     @Published private(set) var duration = 5
@@ -167,7 +169,7 @@ final class LiveInput: ObservableObject {
             clientKind = isClient ? mode : nil
             runID = UUID()
             duration = window
-            report = nil
+            setReport(nil)
             running = true
             message = test ? "Opening receiver before sending the test signal…" :
                 isClient ? "Receiving and checking the stream…" : "Opening receiver…"
@@ -188,8 +190,16 @@ final class LiveInput: ObservableObject {
         }
     }
 
-    private func update(_ data: ArrivalReport) {
+    // Update even while the panel is closed. Both progress and final
+    // snapshots may contain new complete windows. A new run starts at zero.
+    private func setReport(_ data: ArrivalReport?) {
+        if let data { alarms.observe(data) }
+        else { alarms = ArrivalAlarms(limitMS: alarmLimitMS) }
         report = data
+    }
+
+    private func update(_ data: ArrivalReport) {
+        setReport(data)
         publishStatus()
         guard !stopping else { return }
         guard signal != nil else {
@@ -276,11 +286,11 @@ final class LiveInput: ObservableObject {
         stopping = false
         switch result {
         case .failure(let error):
-            report = nil
+            setReport(nil)
             message = error.localizedDescription
             warning = true
         case .success(let data):
-            report = data
+            setReport(data)
             warning = data.accepted == 0 || !(data.stop == "deadline" || data.stop == "stopped")
             if data.accepted == 0 {
                 if data.received > 0 {
@@ -327,7 +337,7 @@ final class LiveInput: ObservableObject {
         stopping = false
         progress = nil
         rates = []
-        report = nil
+        setReport(nil)
         warning = false
         message = "Cancelled. No partial recording was kept."
         publishStatus()
@@ -343,7 +353,7 @@ final class LiveInput: ObservableObject {
         monitoring = false
         stopping = false
         clientKind = nil
-        report = nil
+        setReport(nil)
         running = false
         message = "Cleared. Start a new capture when ready."
         warning = false
@@ -516,13 +526,14 @@ struct TunerPanel: View {
     private func channel(_ input: LiveInput) -> some View {
         let selected = input.side == active
         let waiting = input.running && input.packets == 0
-        let state = input.running ? (waiting ? "WAITING" : "LIVE") :
+        let silent = input.running && input.alarms.silent
+        let state = input.running ? (waiting ? "WAITING" : silent ? "QUIET" : "LIVE") :
             input.hasSample ? "READY" : input.warning ? "CHECK" : "IDLE"
         return Button {
             active = input.side
         } label: {
             HStack(spacing: 8) {
-                Circle().fill(waiting || input.warning ? .orange : input.running ? mint : .gray)
+                Circle().fill(waiting || silent || input.warning ? .orange : input.running ? mint : .gray)
                     .frame(width: 7, height: 7)
                 Text("Deck " + input.side.uppercased()).fontWeight(.bold)
                 Text(state).font(.caption)
@@ -649,6 +660,16 @@ private struct LivePanel: View {
             if !live.isClient {
                 Divider()
                 HStack(spacing: 12) {
+                    Picker("Alarm if peak IAT exceeds", selection: $live.alarmLimitMS) {
+                        ForEach([1, 2, 5, 10, 20, 50, 100, 250, 500], id: \.self) { limit in
+                            Text("\(limit) ms").tag(limit)
+                        }
+                    }.fixedSize().disabled(live.running)
+                    .help("Set before capture. The alarm resets when a measured peak falls to or below this limit.")
+                    Text("UDP/RTP · Silence means 1 s without accepted datagrams. The sender may have paused.")
+                        .foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 12) {
                     Picker("Test signal", selection: $live.reel) {
                         ForEach(SignalReel.allCases, id: \.self) { reel in
                             Text(reel.rawValue).tag(reel)
@@ -746,6 +767,7 @@ private struct LivePanel: View {
                 if live.showingClient {
                     DeliveryReadout(live: live)
                 } else {
+                    if live.report != nil { ArrivalAlarmLog(alarms: live.alarms) }
                     ArrivalGraphs(report: live.report, seconds: live.report == nil && !live.running ?
                                   (live.continuous ? 30 : live.seconds) : live.duration,
                                   isRTP: live.mode == "rtp").id(live.runID)
@@ -781,6 +803,42 @@ private struct LivePanel: View {
         .foregroundStyle(Color.white).tint(mint)
         .background(LinearGradient(colors: [surface.opacity(0.45), ink], startPoint: .top, endPoint: .center).background(ink))
         .environment(\.colorScheme, .dark)
+    }
+}
+
+private struct ArrivalAlarmLog: View {
+    let alarms: ArrivalAlarms
+
+    private func row(_ event: ArrivalAlarms.Event) -> some View {
+        let time = String(format: "%.3f s", Double(event.endMS) / 1000)
+        let peak = event.peakNS.map { ($0 / 1e6).formatted(.number.precision(.fractionLength(0...6))) }
+        let label: String
+        switch event.kind {
+        case .peak: label = "Peak IAT \(peak ?? "—") ms exceeded \(alarms.limitMS) ms"
+        case .silence: label = "No accepted datagrams for 1 s · Network failure unconfirmed"
+        case .resumed: label = "Arrivals resumed" + (peak.map { " · Peak IAT \($0) ms" } ?? "")
+        }
+        return Text("\(time)  ·  \(label)").monospacedDigit()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Arrival alarms · Peak IAT > \(alarms.limitMS) ms · Elapsed time at the end of each full 250 ms window")
+                .foregroundStyle(.secondary)
+            if alarms.missedWindows {
+                Text("Some windows expired before analysis. Alarm history has gaps.").foregroundStyle(.orange)
+            }
+            ForEach(alarms.events.suffix(3).reversed()) { event in
+                row(event).foregroundStyle(event.kind == .resumed ? Color.white : Color.orange)
+            }
+            if alarms.events.count > 3 {
+                DisclosureGroup("Earlier events · Last \(ArrivalAlarms.capacity) kept per capture") {
+                    ForEach(alarms.events.dropLast(3).reversed()) { event in
+                        row(event).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+        }.font(.callout)
     }
 }
 
