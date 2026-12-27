@@ -1190,7 +1190,7 @@ async function selectedAudio({file,program,pid},{originUs,duration},signal) {
     const ticks=Math.round(duration*1e6);
     if (!Number.isSafeInteger(originUs) || !Number.isSafeInteger(ticks) || ticks<1 || ticks>300000000) return null;
     const clock={hz:1000000,ticks,originUs};
-    const {readTransportAAC}=await import('./transport-picture.js?v=studio074');
+    const {readTransportAAC}=await import('./transport-picture.js?v=studio188');
     try {
         const aac=await readTransportAAC(file,program,pid,signal);
         return programAudioTrack(aac,clock);
@@ -1230,7 +1230,13 @@ function mux({width,height,bitrate,container}, {hz,ticks,deltas,range709,hlg,sdr
     const tkhd = full('tkhd', 7, words(0,0,1,0,videoSpan), zero(16), identity, words(width << 16,height << 16));
     // QuickTime has separate media and data handlers with Pascal strings.
     // Both formats reference only the data in this file.
-    const mediaHeader=(rate,duration)=>full('mdhd',0,words(0,0,rate,duration),u16(mov?0x7fff:0x55c4),zero(2));
+    function mediaHeader(rate,duration,language) {
+        // The MP4 media header packs three lower-case ISO 639 letters into 15 bits.
+        let code=mov?0x7fff:0x55c4;
+        if (!mov && typeof language==='string' && /^[a-z]{3}$/.test(language))
+            code=[...language].reduce((bits,c)=>(bits<<5)|(c.charCodeAt(0)-96),0);
+        return full('mdhd',0,words(0,0,rate,duration),u16(code),zero(2));
+    }
     function handler(kind,name) {
         if (!mov) return full('hdlr',0,zero(4),text(kind),zero(12),text(name),zero(1));
         const label=text(name+'Handler');
@@ -1269,7 +1275,7 @@ function mux({width,height,bitrate,container}, {hz,ticks,deltas,range709,hlg,sdr
         const table=box('stbl',full('stsd',0,words(1),mp4a),full('stts',0,words(runs.length/2,...runs)),
             full('stsc',0,words(1,1,sizes.length,1)),full('stsz',0,words(0,sizes.length,...sizes)),
             full('stco',0,words(1,ftyp.length+8+size)));
-        const media=box('mdia',mediaHeader(hz,duration),handler('soun',mov?'Sound':'Audio'),
+        const media=box('mdia',mediaHeader(hz,duration,audio.language),handler('soun',mov?'Sound':'Audio'),
             box('minf',full('smhd',0,zero(4)),dataHandler,dinf,table));
         const track=full('tkhd',7,words(0,0,2,0,span),zero(12),u16(256),zero(2),identity,zero(8));
         const edits=edit?box('edts',full('elst',0,edit.delay?
@@ -1455,7 +1461,7 @@ async function reviewSound({file,selection,originUs,startUs},clock,signal) {
     let audio, firstSample, limit;
     if (selection) {
         check(selection.file===file && Number.isSafeInteger(originUs),hint);
-        const {readTransportAAC}=await import('./transport-picture.js?v=studio074');
+        const {readTransportAAC}=await import('./transport-picture.js?v=studio188');
         audio=await readTransportAAC(file,selection.program,selection.pid,signal);
         const wrap=2**33;
         const delta=((Math.round(originUs*.09)-audio.pts)%wrap+wrap*1.5)%wrap-wrap/2;
@@ -1676,7 +1682,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
 
     heartbeat();
     try {
-        let clock, picture, w, h, audio, sdr;
+        let clock, picture, w, h, audio, sdr, detail, status;
         if (rendered) onStage('decoding','Checking camera color and orientation');
         else onStage('timing');
         const auto=!sourceSize && width==null && height==null;
@@ -1725,6 +1731,28 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             heartbeat();
             check(!picture.end,'No complete video frames were found.');
             if (transport) clock.originUs=picture.originUs;
+            // The first retained picture supplies the program time origin.
+            // Check the selected audio before feeding any frame to the encoder.
+            if (transport && copyAudio) {
+                const {file:original,program,pid,audioChoice}=transport;
+                heartbeat(true);
+                onStage('timing','Checking AAC for the selected TS program');
+                const {readTransportAAC}=await wait(()=>import('./transport-picture.js?v=studio188'));
+                try {
+                    const aac=await wait(()=>readTransportAAC(original,program,pid,job,audioChoice));
+                    audio=programAudioTrack(aac,clock);
+                    if (audioChoice?.language) audio.language=audioChoice.language;
+                    detail='Program '+program+' · AAC PID '+aac.pid+' copied without re-encoding.';
+                } catch (error) {
+                    job.throwIfAborted();
+                    if (error.name!=='TransportAudioError' && !(error instanceof RangeError)) throw error;
+                    const reason=error.name==='TransportAudioError'?error.message:'Check AAC timing and coverage.';
+                    if (audioChoice) throw new RangeError('Cannot copy AAC PID '+audioChoice.pid+'. '+reason+
+                        ' Choose another track or turn off audio. Both decks are unchanged.');
+                    detail='Video only. '+reason;
+                }
+                heartbeat();
+            }
             if (clock.videoDelay) check(Math.abs(picture.originUs-clock.firstUs)<=1,badStart);
             if (originalPlanes) check(!picture.hlg && !picture.assumed,'The decoder could not verify the original BT.709 color range.');
             clock.hlg=picture.hlg;
@@ -1902,36 +1930,29 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         check(samples.length === count, 'The encoder missed a frame.');
         onStage('checking');
         if (worker) description=pictureHeaders(description,clock);
-        let status=audio?'copied':'disabled', detail;
-        if(copyAudio && track?.recording) {
-            audio=clock.audio;
-            status=audio?'copied':clock.hasAudio?'unsupported':'absent';
-            if (status==='unsupported') detail='Video only. Could not copy the microphone or shared audio.';
-        } else if(copyAudio) {
-            try {
-                if (transport) {
-                    heartbeat(true);
-                    onStage('checking','Checking AAC for the selected TS program');
-                    const {readTransportAAC}=await wait(()=>import('./transport-picture.js?v=studio074'));
-                    const {file:original,program,pid}=transport;
-                    const aac=await wait(()=>readTransportAAC(original,program,pid,job));
-                    audio=programAudioTrack(aac,clock);
-                    detail='Program '+program+' · AAC PID '+aac.pid+' copied without re-encoding.';
-                } else audio=await wait(()=>audioTrack(file,job,clock));
-                status=audio?'copied':'absent';
-            } catch(error) {
-                job.throwIfAborted();
-                if (transport && error.name==='TransportAudioError') detail='Video only. '+error.message;
-                else if (!(error instanceof RangeError)) throw error;
-                else if (clock.videoDelay) throw new RangeError('Could not verify AAC with the delayed video start. '+
-                    'Turn off audio copying or export a continuous MOV or MP4 from the original.');
-                else if (transport) detail='Video only. AAC timing does not cover the selected picture range.';
-                status='unsupported';
+        status=audio?'copied':detail?'unsupported':'disabled';
+        if (copyAudio && !transport) {
+            if (track?.recording) {
+                audio=clock.audio;
+                status=audio?'copied':clock.hasAudio?'unsupported':'absent';
+                if (status==='unsupported') detail='Video only. Could not copy the microphone or shared audio.';
+            } else {
+                try {
+                    audio=await wait(()=>audioTrack(file,job,clock));
+                    status=audio?'copied':'absent';
+                } catch(error) {
+                    job.throwIfAborted();
+                    if (!(error instanceof RangeError)) throw error;
+                    if (clock.videoDelay) throw new RangeError('Could not verify AAC with the delayed video start. '+
+                        'Turn off audio copying or export a continuous MOV or MP4 from the original.');
+                    status='unsupported';
+                }
             }
         }
         const format={...settings,container};
         let output=mux(format,clock,description,samples,keys,size,audio);
         if(!output) {
+            check(!transport?.audioChoice,'The selected audio would exceed 64 MiB. Choose a lower bitrate or a shorter clip.');
             check(!review?.sound,'The review with sound exceeds 64 MiB. Choose a shorter excerpt or Silent.');
             status='size';
             detail=undefined;

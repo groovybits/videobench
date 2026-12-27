@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=studio074';
+import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=studio188';
 import { packetFinding } from './packet-finding.js?v=studio023';
 import { validPacketSnapshot } from './result-store.js?v=studio110';
 export { selectTransportVideo, validPacketSnapshot };
@@ -2660,6 +2660,8 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 if(jobs[side]!==job)return;
                 if(digest)job.hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
             }
+            // Keep the live language descriptors out of saved packet reports.
+            job.audioByProgram=new Map(data.programs.map(p=>[p.program,meter.audioTracks(p.program)]));
             job.rates=meter.rates;
             job.byPID=new Map(data.pids.map(row=>[row.pid,row]));
             job.ranked=[...data.pids].sort((a,b)=>b.packets-a.packets||a.pid-b.pid);
@@ -2703,6 +2705,10 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         else compareRates();
     }
     return {scan,snapshot,update,finding,inspect,timing:side=>jobs[side]?.arrival,
+    audioTracks(side,file,program) {
+        const job=jobs[side];
+        return job?.file===file ? job.audioByProgram?.get(program) : undefined;
+    },
     textSource(side) {
         const job=jobs[side];
         if (!job?.data) return null;

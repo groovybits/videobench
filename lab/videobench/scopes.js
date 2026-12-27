@@ -592,7 +592,7 @@ export function deckSignals() {
     return {preview,source};
 }
 
-export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>null,playbackChanged=()=>{},levels=deckSignals()}) {
+export function transport({getResult,files,seek,wipe,selectDeck,transportProgram,getReview=()=>null,playbackChanged=()=>{},levels=deckSignals()}) {
     const el=id=>document.getElementById(id);
     const bank=make('div',null,'keybank');
     const video=make('div',null,'vb-group'), speaker=make('div',null,'vb-group soundkeys');
@@ -634,7 +634,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
     let audio=null, token=0, previous=-1, ctx, toneSource, gain, changes=0;
     const lights=(group,active)=>{for(const [id,b] of Object.entries(group))b.setAttribute('aria-pressed',String(id===active))};
     // A solo timeline indexes one deck directly. Never invent a pair for playback.
-    let solo=null, source=null, speakerTap=null;
+    let solo=null, source=null, speakerTap=null, pendingAudio=null;
     const count=()=>solo===null?(getReview()?.steps.length ?? getResult()?.pairs.length ?? 0):getResult().sequences[solo].length;
     const idx=(position=current)=>{
         if(solo!==null)return position;
@@ -691,6 +691,9 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
         audioURLs.clear();
     }
     function silence() {
+        if (pendingAudio) announce();
+        pendingAudio?.abort();
+        pendingAudio=null;
         speakerTap?.controller.abort();
         speakerTap=null;
         token++;
@@ -742,7 +745,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
             hint.textContent='Sound paused · select a speaker to retry';
         });
     }
-    function startAudio() {
+    async function startAudio() {
         silence();announce();
         if(sound==='off'||!playing)return;
         anchorAudio();
@@ -765,11 +768,35 @@ export function transport({getResult,files,seek,wipe,selectDeck,getReview=()=>nu
             openingUntil=performance.now()+2000;
             a.disableRemotePlayback=true;
             a.volume=level();a.preload='auto';a.playbackRate=rate;
-            if (!audioURLs.has(sound)) audioURLs.set(sound, URL.createObjectURL(files[sound]));
+            if (!audioURLs.has(sound)) {
+                let input=files[sound];
+                const info=getResult().metadata?.[sound==='a'?0:1], program=transportProgram?.(sound);
+                if (info?.ts || program) {
+                    // A multiplex may have a video-only decoder input. Read AAC
+                    // from the original service on the selected picture clock.
+                    // Never let the media element pick a different track.
+                    if (!program || !info) return failed();
+                    hint.textContent='Opening audio · Program '+program.program;
+                    const controller=pendingAudio=new AbortController();
+                    const {transportAudioPreview}=await import('./quick-encode.js?v=studio188');
+                    controller.signal.throwIfAborted();
+                    input=await transportAudioPreview(program,info,controller.signal);
+                    if (stamp!==token) return;
+                    pendingAudio=null;
+                    if (input===program.file || transportProgram(sound)!==program) {
+                        silence();
+                        hint.textContent='Sound unavailable · select a program with one compatible AAC track';
+                        return;
+                    }
+                }
+                audioURLs.set(sound,URL.createObjectURL(input));
+            }
             a.src=audioURLs.get(sound);
             a.onerror=failed;
             a.onloadedmetadata=()=>{
                 if (stamp!==token) return;
+                const program=transportProgram?.(sound);
+                if (program) hint.textContent='Source '+sound.toUpperCase()+' · Program '+program.program+' · AAC';
                 if (!getResult()?.audioTracks?.[sound==='a'?0:1] && (a.captureStream || a.mozCaptureStream)) {
                     const controller=new AbortController();
                     speakerTap={controller,meter:levels.source([{video:a}],controller.signal)};

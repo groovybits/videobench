@@ -1,0 +1,207 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+'use strict';
+// Generated H.264 and AAC transport input. Inspect the saved MP4 independently.
+const assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process');
+const fs=require('node:fs');
+const hash=path=>require('node:crypto').createHash('sha256').update(fs.readFileSync(path)).digest('hex');
+const ff=(...args)=>execFileSync('ffmpeg',['-nostdin','-v','error','-n',...args],{timeout:20000,maxBuffer:4000000});
+const probe=path=>JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames','-show_entries',
+    'stream=codec_name,id,channels,nb_read_frames,start_time:stream_tags=language','-of','json',path],{timeout:20000})).streams;
+const tones={eng:440,spa:880};
+function hz(path,index) {
+    const raw=ff('-i',path,'-map','0:a:'+index,'-ar','48000','-ac','1','-f','s16le','pipe:1');
+    assert(raw.length>=2*60001);
+    let cycles=0;
+    for(let i=12000;i<60000;i++)
+        if(raw.readInt16LE(i*2)<0 && raw.readInt16LE(i*2+2)>=0) cycles++;
+    return cycles;
+}
+require('./local-player.cjs')(async(page,file)=>{
+    console.log('Browser',page.context().browser().version());
+    const q=id=>page.locator('#'+id);
+    const a=q('encoder-ts-audio'), run=q('encoder-run'), notice=q('encoder-ts-notice');
+    const master=file('two.mp4');
+    ff('-f','lavfi','-i','testsrc2=s=320x180:r=30:d=2','-f','lavfi','-i','sine=f=440:r=48000:d=2',
+        '-f','lavfi','-i','sine=f=880:r=48000:d=2','-map','0:v','-map','1:a','-map','2:a',
+        '-metadata:s:a:0','language=eng','-metadata:s:a:1','language=spa','-c:a','aac',
+        '-vf','setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
+        '-c:v','libx264','-g','30','-threads','1',master);
+    const cases=[[0,1],[1,0]].map(order=>{
+        const name='order-'+order.join('')+'.ts', path=file(name);
+        ff('-i',master,'-map','0:v','-map','0:a:'+order[0],'-map','0:a:'+order[1],'-c','copy','-mpegts_service_id','101',path);
+        const streams=probe(path), languages=order.map(i=>['eng','spa'][i]);
+        assert.deepEqual(streams.map(s=>Number(s.id)),[256,257,258]);
+        assert.deepEqual(streams.map(s=>s.codec_name),['h264','aac','aac']);
+        assert.deepEqual(streams.slice(1).map(s=>s.tags.language),languages);
+        const measured=languages.map((language,i)=>hz(path,i));
+        for(const [i,val] of measured.entries()) {
+            assert.equal(streams[i+1].channels,1);
+            assert(Math.abs(val-tones[languages[i]])<=1);
+        }
+        console.log('Input',name,languages,measured);
+        return {name,path,languages,digest:hash(path)};
+    });
+    async function quiet() {
+        await q('options-open').click();
+        for(const id of ['auto-vmaf','auto-preview','auto-audio','auto-ai']) {
+            await q(id).uncheck();
+            await q(id).dispatchEvent('change');
+        }
+        await q('options-close').click();
+    }
+    async function openSource({name,path}) {
+        await q('a').setInputFiles(path);
+        await page.waitForFunction(name=>{
+            const deck=document.querySelector('#name-a');
+            return deck.title==='Program 101 · Video PID 256' && deck.textContent.includes(name);
+        },name);
+        await page.locator('#encoder-open:visible').first().click();
+        await notice.waitFor();
+    }
+    async function load({name,path,languages}) {
+        await openSource({name,path});
+        await a.waitFor();
+        await page.waitForFunction(()=>document.querySelector('#encoder-ts-audio')?.options.length===3);
+        const options=await a.locator('option').evaluateAll(rows=>rows.map(o=>[o.value,o.textContent]));
+        assert.deepEqual(options.map(([id])=>id).sort(),['','257','258']);
+        for(const [i,language] of languages.entries()) {
+            const id=String(257+i), label=options.find(o=>o[0]===id)[1];
+            assert(label.includes(id) && label.toLowerCase().includes(language),label);
+        }
+        assert.equal(await a.inputValue(),'','A new source must not inherit a PID');
+        assert(await run.isDisabled(),'Encode is available without a selection');
+        console.log('Preflight',name,options,await q('encoder-preflight').textContent(),'disabled');
+    }
+    async function unsupported() {
+        const name='ac3.ts', path=file(name);
+        ff('-i',master,'-map','0:v','-map','0:a:0','-c:v','copy','-c:a','ac3','-mpegts_service_id','101',path);
+        const original=hash(path);
+        await q('a').setInputFiles(path);
+        await page.waitForFunction(name=>document.querySelector('#name-a').textContent.includes(name) &&
+            document.querySelector('#name-a').title==='Program 101 · Video PID 256',name);
+        await page.locator('#encoder-open:visible').first().click();
+        await notice.waitFor();
+        assert.match(await notice.innerText(),/None of these tracks can be copied.*eng · AC-3 · PID 257/);
+        assert(await a.isHidden());
+        assert(await run.isDisabled());
+        await q('encoder-help').locator('summary').click();
+        await q('encoder-copy-audio').uncheck();
+        await page.locator('#encoder-run:enabled').waitFor();
+        assert.match(await notice.innerText(),/Video only.*Omit eng · AC-3 · PID 257/);
+        await q('encoder-copy-audio').check();
+        assert(await run.isDisabled());
+        assert.equal(hash(path),original);
+        await q('encoder-close').click();
+        console.log('PASS unsupported AC-3 warned, video only requires an explicit choice');
+    }
+    async function mixed() {
+        const name='mixed.ts', path=file(name);
+        ff('-i',master,'-map','0:v','-map','0:a','-c','copy','-c:a:1','libopus','-mpegts_service_id','101',path);
+        assert.deepEqual(probe(path).map(s=>s.codec_name),['h264','aac','opus']);
+        await openSource({name,path});
+        assert(await run.isDisabled());
+        // Check the option itself. The surrounding select remains enabled.
+        const opus=await a.locator('option[value="258"]').evaluate(o=>[o.disabled,o.matches(':disabled'),o.textContent]);
+        assert.deepEqual(opus,[true,true,'spa · Opus · PID 258']);
+        await a.selectOption('257');
+        await page.locator('#encoder-run:enabled').waitFor();
+        assert.match(await notice.innerText(),/Keep eng · AAC · PID 257.*Omit spa · Opus · PID 258/);
+        await q('encoder-close').click();
+        console.log('PASS mixed AAC and Opus require an explicit omission');
+    }
+    async function single(surround) {
+        const name=surround?'surround.ts':'mono.ts', path=file(name);
+        const settings=surround?['-c:a','aac','-ac','6']:['-c:a','copy'];
+        ff('-i',master,'-map','0:v','-map','0:a:0','-c:v','copy',...settings,'-mpegts_service_id','101',path);
+        assert.equal(probe(path)[1].channels,surround?6:1);
+        const digest=hash(path), before=await q('name-b').textContent();
+        await openSource({name,path});
+        assert(await a.isHidden());
+        assert.match(await notice.innerText(),/Keep eng · AAC · PID 257/);
+        await page.locator('#encoder-run:enabled').waitFor();
+        if (!surround) return encode({name,path,digest,languages:['eng']},0);
+        await page.evaluate(()=>{
+            const encode=VideoEncoder.prototype.encode;
+            globalThis.sentPictures=0;
+            VideoEncoder.prototype.encode=function(...args) {
+                ++globalThis.sentPictures;
+                return encode.apply(this,args);
+            };
+        });
+        await run.click();
+        await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
+        assert.match(await q('encoder-status').innerText(),/Cannot copy AAC PID 257.*mono or stereo/);
+        assert.equal(await page.evaluate(()=>globalThis.sentPictures),0);
+        assert.equal(hash(path),digest);
+        assert((await q('name-a').textContent()).includes(name));
+        assert.equal(await q('name-b').textContent(),before);
+        assert.equal(await q('encoder-editor').getByRole('button',{name:'Save MP4',exact:true}).count(),0);
+        await q('encoder-close').click();
+        console.log('PASS unsupported 5.1 AAC stops without a silent copy or deck change');
+    }
+    async function select({languages},index) {
+        const chosen=String(257+index), omitted=String(258-index);
+        await a.selectOption(chosen);
+        assert.equal(await a.inputValue(),chosen);
+        await notice.waitFor();
+        await page.locator('#encoder-run:enabled').waitFor();
+        const msg=await notice.innerText();
+        console.log('Before encode',chosen,'expected omission',omitted,msg);
+        assert(msg.includes('Program 101'),msg);
+        assert(msg.includes('Keep '+languages[index]+' · AAC · PID '+chosen),msg);
+        assert(msg.includes('Omit '+languages[1-index]+' · AAC · PID '+omitted),msg);
+        assert(await notice.evaluate(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})));
+    }
+    async function encode(input,index) {
+        const {name,path,digest,languages}=input;
+        await run.click();
+        await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
+        const status=await q('encoder-status').innerText();
+        assert.match(status,/Copy ready in B/,status);
+        const [download]=await Promise.all([page.waitForEvent('download'),
+            q('encoder-editor').getByRole('button',{name:'Save MP4',exact:true}).click()]);
+        const output=await download.path(), streams=probe(output);
+        assert.deepEqual(streams.map(s=>s.codec_name),['h264','aac']);
+        assert.equal(streams[0].nb_read_frames,'60');
+        const decodedHz=hz(output,0);
+        assert(Math.abs(decodedHz-tones[languages[index]])<=1,'Wrong output tone '+decodedHz);
+        assert.equal(hash(path),digest);
+        assert((await q('name-a').textContent()).includes(name));
+        console.log('Output',name,languages[index],decodedHz,'Hz',JSON.stringify(streams),status);
+        assert.equal(streams[1].channels,1);
+        assert.equal(streams[1].nb_read_frames,'94');
+        assert.equal(Number(streams[1].start_time),Number(streams[0].start_time));
+        assert.equal(streams[1].tags?.language,languages[index]);
+    }
+    try {
+        await quiet();
+        await unsupported();
+        await mixed();
+        await load(cases[0]);
+        await select(cases[0],1);
+        await q('encoder-close').click();
+        await load(cases[1]);
+        console.log('PASS replacing deck A reset selection with unchanged program and PID numbers');
+        await select(cases[1],1);
+        await select(cases[1],0);
+        if(process.argv.includes('--preflight')) return;
+        await encode(cases[1],0);
+        for(const [order,index] of [[0,1],[0,0],[1,1]]) {
+            await page.reload();
+            await quiet();
+            await load(cases[order]);
+            await select(cases[order],index);
+            await encode(cases[order],index);
+        }
+        console.log('PASS both tones in both orders');
+        await page.reload();
+        await quiet();
+        await single(true);
+        await single(false);
+        console.log('PASS automatic single English AAC with a verified language tag and tone');
+    } catch(error) {
+        console.log('Failure state',await page.evaluate(()=>['name-a','encoder-preflight','encoder-ts-notice','encoder-status'].map(id=>[id,document.getElementById(id)?.textContent])));
+        throw error;
+    }
+},'empty');
