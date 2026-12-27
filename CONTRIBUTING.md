@@ -30,6 +30,8 @@ node tests/ui/presentation-race.cjs
 node tests/quality/vmaf-playhead.mjs
 ```
 
+For transport stream input, run `node tests/ui/ts-terminal-guard.cjs` and repeat with `VIDEOBENCH_WEBKIT=1`. The test checks terminal commands with generated recordings, reversed program order and a local movie.
+
 For browser presets, run `node tests/ui/delivery-presets.cjs` in Chromium and repeat with `VIDEOBENCH_WEBKIT=1` for WebKit. Both runs use temporary browser storage and skip encoding.
 
 With Playwright, FFmpeg and FFprobe installed, run `npm run test:streams` and `node tests/ui/apple-record.cjs`. Repeat with `VIDEOBENCH_WEBKIT=1` on macOS. The tests generate local movies and simulate the Apple recording bridge. See the [native build checks](desktop/ios/README.md) for the encoder itself.

@@ -4277,6 +4277,8 @@ function scanRecording(side,file,{manual=false,replay=null,automatic=false,compa
     $('pick-'+side).classList.add('picked');
     reset('Transport monitor','Review program traffic and clocks in MPEG-TS.');
     recordings[side]={file,replay,automatic,compareFrom,reviewOnly,preferred};
+    // Invalidate the previous movie command before a new scan can finish.
+    if (side==='a') deliveryEditor?.sync();
     sync();
     if (!manual && !$('auto-mux').checked) {
         status('TS scan off · Turn on Transport stream in Analyzers or use Scan in MPEG-TS.');
@@ -8158,7 +8160,7 @@ function deliveryQuickCopy(active,recordedAudio) {
     if (!['aac','none'].includes(v.audio))
         throw Error('Choose AAC or No audio for a browser copy.');
     if (v.captions && v.captions!=='omit')
-        throw Error('A separate text track needs FFmpeg. Use the command or omit the track.');
+        throw Error('A separate text track needs FFmpeg. Omit the track for a browser copy.');
     const message='H.264 '+v.container.toUpperCase()+(v.profile==='auto'?'':' · '+v.profile+' profile')+
         ' · '+(sourceSize?'Source size up to HD':width+' × '+height)+
         ' · '+bitrate_kbps+' kb/s · GOP up to '+gop+' frames · Source timing. '+
@@ -8354,7 +8356,7 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B')
 
 // The delivery editor and the Mac runner both use the same, typed FFmpeg plan.
 // Arbitrary edits to the displayed command never cross the native bridge.
-function mountBroadcastEncoder({node,button,field,select,number,container,output,getSource,run,done,showPlan,checkPlan,refresh,guideTarget,verifyOnly=false}) {
+function mountBroadcastEncoder({node,button,field,select,number,container,output,getSource,run,done,showPlan,checkPlan,refresh,guideTarget,verifyOnly=false,transportInput=()=>false}) {
     const route=node('p','delivery-route');
     route.id='delivery-reopen';
     route.setAttribute('role','status');
@@ -8543,8 +8545,16 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     trackNote.id='delivery-track-list';
     trackNote.hidden=true;
     // Copy and Save are still available when Advanced settings is collapsed.
-    // A is only a suggested input for a terminal command, so advise rather
-    // than blocking a recipe intended for a different file.
+    // The original recording and the isolated preview can have different
+    // stream orders. Output PID fields do not bind an input program.
+    function terminalHold() {
+        if (verifyOnly || !transportInput()) return '';
+        const r=recordings.a;
+        const selected=r?.video && r.video===localFiles.a && r.selection?.file===r.file && r.selection;
+        const input=selected?'Program '+selected.program+' · Video PID '+selected.pid:'MPEG-TS on A';
+        return input+'. Terminal commands are unavailable for all original TS files, even with one program. '+
+            'Track numbers can select the wrong picture or sound. Open a verified MP4 or MOV on A to copy or save a command.';
+    }
     const audioStatus=node('p','delivery-route');
     audioStatus.id='delivery-audio-status';
     audioStatus.setAttribute('role','status');
@@ -8554,7 +8564,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     languageOption.hidden=true;
     let languageRead;
     function languageFile(plan) {
-        return !desktop && !verifyOnly && plan && ['ts','hls'].includes(plan.container) &&
+        return !desktop && !verifyOnly && !terminalHold() && plan && ['ts','hls'].includes(plan.container) &&
             plan.audio!=='none' && localFiles.a instanceof File && getSource()?localFiles.a:null;
     }
     function updateLanguage() {
@@ -8584,7 +8594,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         const tags=languageRead?.tags, tag=tags?.[index];
         // An empty list is a completed inspection. A failed read says nothing
         // about whether the source has audio or which tracks would be omitted.
-        let status='';
+        let status=terminalHold();
         if (languageRead && !edited) {
             if (tags===undefined) status='Checking audio tracks on A. Wait for the result before using this command with A.';
             else if (tags===null) status='Could not check audio on A. Verify track '+index+' and any omitted tracks before running the command.';
@@ -8934,7 +8944,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         // drop a changed value when recording, even after restoring a tape.
         const changed=Object.keys(data).filter(k=>ffmpegOnly.has(k) &&
             data[k]!==(browserAVC[k]??defaults[k])).map(k=>controls[k].getAttribute('aria-label'));
-        if (changed.length) throw Error('Requires FFmpeg · '+changed.join(', ')+'. Use the command or apply browser defaults.');
+        if (changed.length) throw Error('Requires FFmpeg · '+changed.join(', ')+
+            (terminalHold()?'. Apply browser defaults for a compatible copy.':'. Use the command or apply browser defaults.'));
         return quick;
     }
     function aspectWarning() {
@@ -8950,7 +8961,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     }
     // Keep only the result for the current immutable take. A late read
     // cannot enable Replace B for a different source or audio choice.
-    let soundCheck;
+    let soundCheck,held=false;
     function checkTake(file) {
         if (soundCheck?.file===file) return;
         soundCheck?.control.abort();
@@ -8966,9 +8977,28 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         });
     }
     function sync() {
+        const hold=terminalHold();
+        if (hold) {
+            // The editable preview is itself a copy path, even when closed.
+            if (!held) feedback.textContent='';
+            held=true;
+            command.value='';
+            edited=false;
+            if (active) {
+                message.dataset.state='error';
+                message.textContent='Terminal command unavailable for the original transport stream.';
+            }
+        } else if (held) {
+            held=false;
+            // A replacement can arrive after the old form has been reset.
+            // Rebuild from the controls, never from the previous command.
+            build();
+            return;
+        }
+        preview.hidden=!!hold;
         updatePresets?.();
         dock.hidden=output.hidden;
-        const warn=!!active && !edited && ['ts','hls'].includes(active.container);
+        const warn=!!active && !edited && !hold && ['ts','hls'].includes(active.container);
         if (scope.hidden===warn) {
             scope.hidden=!warn;
             scope.textContent=warn?'This export omits SCTE-35 splice cues and separate subtitle and teletext tracks. Keep the original TS. Verify embedded captions separately.':'';
@@ -8982,13 +9012,14 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (route.textContent!==hint) route.textContent=hint;
         checkTake(!desktop && deviceTakes.has(localFiles.a) && localFiles.a.type==='video/mp4'?localFiles.a:null);
         updateLanguage();
-        reviewOption.hidden=!!desktop || active?.container!=='ts' || !!deliveryToBReason(active);
+        reviewOption.hidden=!!hold || !!desktop || active?.container!=='ts' || !!deliveryToBReason(active);
         reviewTS.disabled=edited;
         if (reviewOption.hidden) reviewTS.checked=false;
         const issue=active && unavailable(requirements);
         if (desktop) {
             availability.dataset.state=issue || (!capabilities && !checking)?'error':'ready';
             availability.textContent=checking?'Checking FFmpeg on this Mac…':
+                hold?'Open a verified MP4 or MOV of this program to prepare a terminal command.':
                 !capabilities?'Cannot check local encoders. Check Homebrew FFmpeg and try again. You can still copy a command.':
                 issue?issue+' You can still copy this command for another computer.':
                 active?'Available here · '+[requirements.video,requirements.pixel,requirements.audio,requirements.text,
@@ -9049,6 +9080,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         }
         // The same route is visible when the full editor is collapsed.
         if (!output.hidden) guideTarget.textContent=!active?'Check the advanced settings.':edited?'Edited command · Restore to record here.':
+            hold && reason?'Terminal export unavailable for this transport stream. See the copy options below.':
             !fitB.hidden?(desktop?'Save to a folder or switch to H.264 for B.':'FFmpeg command · Choose Apply browser defaults to try H.264 here.'):
             check?.state==='checking'?'Checking whether this copy can go to B…':
             reason?'Cannot record to B yet. See the recording controls below.':
@@ -9056,7 +9088,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             (files.b?'Encoding replaces B.':'Encode directly to B.')+(desktop?' A stays unchanged.':' Keep this tab visible.');
         loadB.disabled=!localFiles.a || !!fromURL.a;
         copy.disabled=save.disabled=!command.value.trim();
-        command.disabled=!active;
+        command.disabled=!!hold || !active;
         if (desktop && active && !getSource())feedback.textContent='Choose a local MP4 or MOV on A. For MPEG-TS, use a lossless program copy.';
         else if (feedback.textContent.startsWith('Choose a local MP4'))feedback.textContent='';
     }
@@ -9092,10 +9124,25 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     };
     rebuild.onclick=()=>{build();activate();};
     copy.onclick=async()=>{
-        try {await navigator.clipboard.writeText(command.value);feedback.textContent='Command copied. Run in a new, empty folder.';}
-        catch { preview.open=true;command.focus();command.select();feedback.textContent='Select Copy in the text menu.'; }
+        if (terminalHold() || copy.disabled) return;
+        const text=command.value, revision=planRevision;
+        const current=()=>!terminalHold() && revision===planRevision && command.value===text;
+        try {
+            await navigator.clipboard.writeText(text);
+            if (current()) feedback.textContent='Command copied. Run in a new, empty folder.';
+        } catch {
+            if (!current()) return;
+            preview.open=true;
+            command.focus();
+            command.select();
+            feedback.textContent='Select Copy in the text menu.';
+        }
     };
-    save.onclick=()=>{requestDownload('VideoBench-FFmpeg.txt',command.value+'\n','text/plain');feedback.textContent='Saving FFmpeg command…';};
+    save.onclick=()=>{
+        if (terminalHold() || save.disabled) return;
+        requestDownload('VideoBench-FFmpeg.txt',command.value+'\n','text/plain');
+        feedback.textContent='Saving FFmpeg command…';
+    };
     let pending=false;
     async function intoB(file) {
         if (pending || (!file && (toB.disabled || !active || edited))) return;
@@ -9782,6 +9829,11 @@ function mountEncoderEditor(selectDeckFiles) {
     const deliverySource=()=>standard() && local() && !isTransportPreview(localFiles.a) && (/\.(mp4|mov)$/i.test(localFiles.a.name) ||
         (!desktop && recordings.a?.video===localFiles.a));
     const initDelivery=()=>mountBroadcastEncoder({node,button,field,select,number,container:deliveryBox,output,getSource:deliverySource,done,checkPlan,refresh,guideTarget:guide,
+        transportInput(){
+            const file=localFiles.a;
+            return packetOnly.a || isTransportPreview(file) || /\.(?:ts|m2ts|mts|trp)$/i.test(file?.name) ||
+                /^video\/mp2t(?:;|$)/i.test(file?.type);
+        },
         showPlan(summary){
             planLabel=summary;
             advanced.open=false;

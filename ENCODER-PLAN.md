@@ -54,6 +54,8 @@ For a Mac delivery or an imported movie, check the measured size, average frame 
 
 Run `node tests/ui/output-check.cjs` to check these distinctions on generated movies.
 
+**Transport stream input** · A generic command selects tracks by position. The selected video PID on the deck and the output PID settings cannot establish those positions in the original file. VideoBench withholds the command preview, **Copy command** and **Save command** for all original MPEG-TS files, including single-program recordings. Use a verified MP4 or MOV of the desired program on A. Browser copies of supported TS programs have their own audio selection.
+
 **Full FFmpeg command** · Choose **Copy command** or **Save command**. Run it in a new empty directory with a recent FFmpeg build that supports the selected encoders and the scale filter’s `reset_sar` option. Replace `input.mov` with the quoted source path. In the browser, choose **Load finished file into B…** for a compatible movie and check its cues. Manual command edits apply only in a terminal. Restore the command before encoding from the controls.
 
 **Keep an audio language** · For a local MP4 or MOV on A, open **Audio & track selection** and set **Audio track · from 0**. The first audio track is 0. With MPEG-TS or HLS output, check which tracks the command omits. When the browser finds a supported three-letter tag, select the matching option, such as **Keep eng from A**, to add it to the terminal command. Use that same source as `input.mov`. A new file, track or preset clears the choice. Reusable presets omit the source tag. If the language is unknown, the browser offers no tag to add. A language alone cannot identify main audio or commentary.
