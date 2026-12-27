@@ -15,7 +15,7 @@ use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const HELP: &str = "transport-iat --listen IPv4:PORT --mode udp|rtp [--interface IPv4] [--source IPv4:PORT] [--seconds 1..30 | --monitor yes] [--sample new.ts] [--progress yes]\nUse a specific local address or a multicast group with a specific local interface. RTP expects MPEG-TS payload type 33. Default 5 seconds. Monitoring requires --progress yes. Press Return or close stdin to stop and keep the latest 32 MiB.";
+const HELP: &str = "transport-iat --listen IPv4:PORT --mode udp|rtp [--interface IPv4] [--source IPv4:PORT] [--pid 0..8191] [--seconds 1..30 | --monitor yes] [--sample new.ts] [--progress yes]\nUse a specific local address or a multicast group with a specific local interface. RTP expects MPEG-TS payload type 33. Use --pid for 250 ms mux, PID packet and TS payload rates. Default 5 seconds. Monitoring requires --progress yes. Press Return or close stdin to stop and keep the latest 32 MiB.";
 const TS: usize = 188;
 const MAX_SECONDS: u64 = 30;
 const WINDOW_MS: u64 = 250;
@@ -29,6 +29,7 @@ struct Config {
     listen: SocketAddrV4,
     interface: Option<Ipv4Addr>,
     source: Option<SocketAddrV4>,
+    pid: Option<usize>,
     rtp: bool,
     duration: Duration,
     sample: Option<PathBuf>,
@@ -67,6 +68,11 @@ fn parse(args: &[String]) -> Result<Config> {
         .map(str::parse)
         .transpose()
         .map_err(|_| HELP)?;
+    let pid = opts
+        .remove("--pid")
+        .map(str::parse::<usize>)
+        .transpose()
+        .map_err(|_| HELP)?;
     let monitor = match opts.remove("--monitor") {
         None => false,
         Some("yes") if !opts.contains_key("--seconds") => true,
@@ -84,6 +90,7 @@ fn parse(args: &[String]) -> Result<Config> {
         _ => return Err(HELP),
     };
     if !opts.is_empty()
+        || pid.is_some_and(|id| id > 8191)
         || (monitor && !progress)
         || !(1..=MAX_SECONDS).contains(&seconds)
         || listen.port() < 1024
@@ -105,6 +112,7 @@ fn parse(args: &[String]) -> Result<Config> {
         listen,
         interface,
         source,
+        pid,
         rtp,
         duration: Duration::from_secs(if monitor { MAX_SECONDS } else { seconds }),
         sample,
@@ -210,6 +218,8 @@ struct Stats {
 struct ArrivalBin {
     iat: IatWindow,
     ts_packets: u64,
+    pid_packets: u64,
+    pid_payload_bytes: u64,
     continuity_errors: u64,
     transport_errors: u64,
     rtp_gap_slots: u64,
@@ -225,12 +235,27 @@ fn mean(w: &IatWindow) -> String {
 }
 
 impl ArrivalBin {
-    fn json(&self, rtp: bool) -> String {
+    fn json(&self, rtp: bool, show_pid: bool, complete: bool) -> String {
         let w = &self.iat;
+        // Only a full receive window measures a rate. Complete silent
+        // windows count zero accepted bytes, even without an IAT reading.
+        let rates = if !show_pid {
+            String::new()
+        } else if !complete {
+            r#","rates":null"#.into()
+        } else {
+            let bps = |bytes: u64| bytes * 8 * 1000 / WINDOW_MS;
+            format!(
+                r#","rates":{{"mux_bps":{},"pid_bps":{},"payload_bps":{}}}"#,
+                bps(self.ts_packets * TS as u64),
+                bps(self.pid_packets * TS as u64),
+                bps(self.pid_payload_bytes)
+            )
+        };
         format!(
             concat!(
                 r#"{{"datagrams":{},"intervals":{},"min_ns":{},"mean_ns":{},"max_ns":{},"#,
-                r#""ts_packets":{},"continuity_errors":{},"transport_errors":{},"rtp_gap_slots":{}}}"#
+                r#""ts_packets":{},"continuity_errors":{},"transport_errors":{},"rtp_gap_slots":{}{}}}"#
             ),
             w.datagrams,
             w.intervals,
@@ -240,7 +265,8 @@ impl ArrivalBin {
             self.ts_packets,
             self.continuity_errors,
             self.transport_errors,
-            optional(rtp.then_some(self.rtp_gap_slots))
+            optional(rtp.then_some(self.rtp_gap_slots)),
+            rates
         )
     }
 }
@@ -250,6 +276,7 @@ struct Flow {
     first_bin: u64,
     monitor: bool,
     peer: Option<SocketAddrV4>,
+    pid: Option<usize>,
     rtp: bool,
     stream: Option<(u32, u16)>,
     previous: Vec<Option<([u8; TS], bool)>>,
@@ -268,6 +295,7 @@ impl Flow {
             first_bin: 0,
             monitor: config.monitor,
             peer: config.source,
+            pid: config.pid,
             rtp: config.rtp,
             stream: None,
             previous: vec![None; 8192],
@@ -358,9 +386,18 @@ impl Flow {
                 s.late_or_duplicate += 1;
             }
         }
+        let mut pid_packets = 0;
+        let mut pid_payload_bytes = 0;
         for p in ts.chunks_exact(TS) {
             s.packets += 1;
             let pid = usize::from(u16::from_be_bytes([p[1], p[2]]) & 8191);
+            // Count traffic as received, including repeats, TEI and null
+            // packets. valid_ts already checked the adaptation field bounds.
+            if self.pid == Some(pid) {
+                pid_packets += 1;
+                let adaptation = if p[3] & 32 != 0 { 1 + p[4] as usize } else { 0 };
+                pid_payload_bytes += (TS - 4 - adaptation) as u64;
+            }
             let last = &mut self.previous[pid];
             if p[1] & 128 != 0 {
                 s.tei += 1;
@@ -394,6 +431,8 @@ impl Flow {
                 bin.iat.record_interval(interval);
             }
             bin.ts_packets += (ts.len() / TS) as u64;
+            bin.pid_packets += pid_packets;
+            bin.pid_payload_bytes += pid_payload_bytes;
             bin.continuity_errors += s.cc_errors - before.0;
             bin.transport_errors += s.tei - before.1;
             bin.rtp_gap_slots += s.rtp_gaps - before.2;
@@ -418,7 +457,12 @@ impl Flow {
             .map_or(0, |i| i + 1);
         let bins = self.bins[..used.max(occupied)]
             .iter()
-            .map(|b| b.json(self.rtp))
+            .enumerate()
+            .map(|(i, b)| {
+                let end_ms = (self.first_bin + i as u64 + 1) * WINDOW_MS;
+                let complete = u128::from(end_ms) <= elapsed.as_millis();
+                b.json(self.rtp, self.pid.is_some(), complete)
+            })
             .collect::<Vec<_>>()
             .join(",");
         let mode = if self.rtp { "rtp" } else { "udp" };
@@ -435,13 +479,16 @@ impl Flow {
         } else {
             ("transport-iat/1", String::new())
         };
+        let pid = self
+            .pid
+            .map_or_else(String::new, |id| format!(r#""pid":{id},"#));
         format!(
             concat!(
                 r#"{{"schema":"{}","mode":"{}","stop":"{}","elapsed_ms":{},"#,
                 r#""received":{},"accepted":{},"invalid":{},"filtered":{},"sample_limit_drops":{},"socket_drops":null,"#,
                 r#""rtp":{},"ts_packets":{},"transport_errors":{},"continuity_errors":{},"#,
                 r#""discontinuities":{},"duplicates":{},"sample_bytes":{},"#,
-                r#""timeline":{{{}"window_ms":{},"bins":[{}]}}, "#,
+                r#""timeline":{{{}{}"window_ms":{},"bins":[{}]}}, "#,
                 r#""iat":{{"clock":"socket-receive-monotonic","intervals":{},"equal_timestamps":{},"min_ns":{},"mean_ns":{},"max_ns":{},"#,
                 r#""histogram":{{"upper_ns":{:?},"counts":{:?}}}}}}}"#
             ),
@@ -462,6 +509,7 @@ impl Flow {
             s.duplicates,
             self.bytes.as_ref().map_or(0, VecDeque::len),
             origin,
+            pid,
             WINDOW_MS,
             bins,
             w.intervals,

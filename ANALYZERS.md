@@ -24,6 +24,8 @@ To test compression, open **Report → Inspect picture difference → Try two bi
 
 Open **Report → What changed?**. Select the value to see the measurement or **Ask** to take it into **LLM AI 🧠**. The **Focus** menu keeps follow-up questions on that reading, including the selected program on a multiplex. Choose **Whole report** to clear the focus. Missing data stays visible. You can save the readings as JSON without including the conversation.
 
+The **AI** lamp near **Analysis** lights while a model request is active. The segments pulse for both automatic summaries and questions, even if you switch tabs. Read **LLM AI** for the result or an error. The pulse indicates activity only. With reduced motion on, the lights stay steady until the work ends.
+
 In TestFlight **1.8.3 (61)**, **Report** automatically shows an on-device summary for eligible file analyses when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. With a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Request live summaries manually. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
 
 In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the question before sending. VideoBench shows relevant readings as you type. When a reading is missing, use the link to open that instrument. Asking a question leaves the analyzer switches unchanged.
@@ -32,17 +34,17 @@ In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the quest
 
 1. Open [Analyzers](https://ensomnia.net/lab/videobench/#analyzers). For files, picture, timing and audio checks are ready. Transport scanning and packet pattern checks start on compatible TS recordings. You can change the switches for this session.
 2. Each switch takes effect immediately. For a preset, open **Change several checks at once**. Choose **Everything** to include automatic offline VMAF or type “Check everything except VMAF”. Review the preview and apply the changes. Close with **Done**.
-3. Load related clips. If **Analyze on load** is off, choose **Analyze**. Unless you already chose a VMAF setting, eligible pairs offer **Add VMAF** or **Later**. You can add it during comparison or from the finished report. A one-time choice leaves your defaults unchanged. Use **Inspect** for a single clip.
+3. Load related clips. If **Analyze on load** is off, choose **Analyze**. When VMAF is optional and you have no session preference, eligible pairs offer **Add VMAF** or **Later**. You can add it during comparison or from the finished report. A one-time choice leaves your defaults unchanged. Use **Inspect** for a single clip.
 
 When you make B with **Record A → B** or **Replace B**, **Analyze on load** starts the comparison as soon as the copy is ready. Keep the browser tab visible. Choose **Back to bench** to inspect **Report**. With automatic analysis off, choose **Analyze** in the recording window. Offline VMAF follows your analyzer settings.
 
-The browser previews a selected multiplex program without sound. **Record** can still copy its AAC into an MP4. Audio needs a playable track. On Mac use the deck pickers for playback, audio and quality. **Scan A** and **Scan B** read packets only. Choose **VMAF after program selection** before a second compatible TS recording in the browser, or **VMAF after analysis** on Mac. HLS samples skip offline audio and VMAF. A completed direct file download in the browser can use both checks. Native scoring needs the original files.
+The browser previews a selected multiplex program without sound. **ENC** can still copy its AAC into an MP4. Audio needs a playable track. On Mac use the deck pickers for playback, audio and quality. **Scan A** and **Scan B** read packets only. **VMAF after program selection** defaults to on in the browser. On Mac, **VMAF after analysis** defaults to on for a local program selected through the deck picker and copied without conversion. Turn off the switch to skip automatic scoring for the session. HLS samples skip offline audio and VMAF. A completed direct file download in the browser can use both checks. Native scoring needs the original files.
 
 | Switch | What it reads | When it works |
 | --- | --- | --- |
 | Transport stream | Original packets, program tables and clocks | On by default for TS recordings. Uncheck to cancel or skip a scan. **Scan A** and **Scan B** still work. |
 | Audio and A/V drift | Available rendered soundtracks | On after Inspect or Compare for recordings with playable audio. Each track can take its playing time. Use **Audio** to cancel. Drift requires matching pictures and distinct shared sound. |
-| VMAF | Matched pictures from two completed local files | Optional after Compare or a browser TS scan. The [scoring profile](NATIVE-VMAF.md) applies to the full files. No live VMAF. |
+| VMAF | Matched pictures from two completed local files | Automatic for eligible local program selections and new B encodes. Optional for other files. The [scoring profile](NATIVE-VMAF.md) applies to the full files. No live VMAF. |
 | LLM AI 🧠 transport hints | Error counts by position in the recording | On for TS recordings. A [small model](tools/transport-ai/README.md) can flag clustered, recurring or distributed errors. It cannot diagnose the network. |
 
 ## Read the results
@@ -60,6 +62,10 @@ For compression, the AI overview compares whole-file average bitrates for comple
 An [installed browser text model](#other-model-options) or [local Ollama](#use-ollama) can write an explanation. TinyBERT searches existing findings. A model download starts only when you choose it. [Compare local selectors](tools/transport-ai/explain/README.md) on generated questions.
 
 ## Compare bitrates
+
+Start in **Report** to see how many audio tracks each source contains. When the source has individual audio entries, the summary lists up to two formats. Open **Stream info** for the full list. A channel count describes one track. For example, two stereo tracks each have two channels.
+
+For live UDP or RTP in the Mac development build, choose one PID before reception. Use the [same control in the CLI](tools/transport-iat/README.md#follow-one-pid) with `--pid 256` for PID 256. Each complete quarter second shows the whole multiplex rate, the selected PID’s full packet rate and its TS payload rate. A measured zero means no traffic for that reading. A blank means the interval is incomplete. The public Mac 1.1.0 download predates these controls.
 
 Open **Streams** as soon as a tape is loaded. If the panel has sections, choose **Inputs**. Play A or B to follow that deck, click a chart or use the slider and arrow keys while paused. Each tape keeps its own time. **Audio** shows the sound tracks and **Picture** shows the video tracks. Select the deck heading for file details.
 
@@ -95,7 +101,7 @@ Run `node tests/ui/track-bitrates.cjs` to check generated MP4 and MOV tracks aga
 
 1. Choose a local .ts on A or B. For a single-program TS (SPTS) with one video, the browser selects that picture. For multiple programs (MPTS) or multiple videos, choose the program and video packet identifier (PID) beneath each tape. Program and PID numbers can differ across recordings. Select corresponding pictures for a meaningful comparison.
 2. Choose **Play** for the loaded tapes. Use the play or inspect control on a deck to work with that tape alone. Choose **More → Inspect separately** for unrelated material. If automatic comparison is off, use **Analyze** for alignment, scopes and timing. The graph selectors in **MPEG-TS** inspect the original packet stream independently. Changing the video on a tape clears the old comparison and score.
-3. Choose **VMAF** for a separate offline quality pass. Deck cues apply to the preview. Scoring reads the full selected video. It excludes unmatched pictures. The [scoring limits](NATIVE-VMAF.md) still apply.
+3. With a video on each deck, watch the monitor for VMAF progress. You can change panels. In the browser, two selected TS files use local decoders that can continue while the tab is hidden. The browser or operating system can still suspend the page. Keep the tab open. Choose **VMAF** to see details or retry. Deck cues apply to the preview. Scoring reads the full selected video. It excludes unmatched pictures. The [scoring limits](NATIVE-VMAF.md) still apply.
 4. Read the scored coverage in **Report**. The default Similarity setting uses VMAF NEG to limit credit for image enhancements. Perceptual highlights v1. Preview RGB PSNR and file PSNR on Y, Cb and Cr use different pictures or planes. Read them separately.
 5. Switch on **Stats** for a picture at a time. File scores appear only if both clocks identify the same scored pair. A gap can show one picture or two pictures in order, with no score. Create a silent **Annotated MP4** from Report to review those pictures without changing the original tapes.
 
@@ -103,7 +109,7 @@ Browser previews support compatible progressive SDR video, up to 256 MiB per inp
 
 The browser retains the complete recording for analysis. For a multiplex or a partial packet boundary it builds a local video-only decoder copy with a one-program map. The deck shows skipped leading video packets, excluded boundary bytes and substitutions of isolated empty AVC bar-data messages with equal-length filler. Never use this copy as a preserved transport recording. The source remains unchanged. An incomplete selected packet, damaged video continuity, unstable tables, scrambling or an unsupported decoder can stop the picture pass. Video-only previews have no soundtrack or A/V drift measurement. Digests and saved scores use the selected file, so reopen the same program on both decks. Keep the original capture separately.
 
-**Save with audio.** On deck A, choose a program and select **Record**. Under **Size, audio and two bitrates**, **Keep original audio when compatible (AAC)** is on by default. The browser reads that program from the original file, copies its AAC packets without re-encoding and aligns them to the first retained picture. Check the program and audio PID in the completion message. This requires complete 188-byte TS packets, a stable program map and one continuous mono or stereo AAC-LC track in ADTS at 44.1 or 48 kHz. If timing, format or size prevents a safe copy, the message explains why B has video only.
+**Save with audio.** On deck A, choose a program and select **ENC** (**REC** in TestFlight 1.8.3). Under **Size, audio and two bitrates**, **Keep original audio when compatible (AAC)** is on by default. The browser reads that program from the original file, copies its AAC packets without re-encoding and aligns them to the first retained picture. Check the program and audio PID in the completion message. This requires complete 188-byte TS packets, a stable program map and one continuous mono or stereo AAC-LC track in ADTS at 44.1 or 48 kHz. If timing, format or size prevents a safe copy, the message explains why B has video only.
 
 Run the [AAC selection check](tests/ts-aac.mjs) with `node tests/ts-aac.mjs`. Run the generated [selector and clock check](tests/ts-video.mjs) with `node tests/ts-video.mjs` and the [browser comparison](tests/ui/ts-video.cjs) with `node tests/ui/ts-video.cjs` and the UI test prerequisites.
 
@@ -279,6 +285,10 @@ node tests/ui/packet-meter.cjs
 node tests/ui/vmaf-after-compare.cjs
 node tests/ui/analyzers.cjs
 node tests/ui/recorded-ts.cjs
+node tests/ui/ts-auto-score.cjs
+node tests/ui/caption-mpts.mjs
+node tests/ui/caption-decks.cjs
+node tests/ui/dual-captions.cjs
 ```
 
 The browser uses WebGPU if available, with WebAssembly on the CPU as the fallback. The separate Candle tool supports CPU, optional Metal and an unverified CUDA build option. The tests use generated data. They check behavior and numerical agreement. They cannot establish real-world model accuracy or guarantee a particular device will accelerate inference.
@@ -286,15 +296,26 @@ The browser uses WebGPU if available, with WebAssembly on the CPU as the fallbac
 ## Closed captions and teletext
 
 1. Load a local 188-byte MPEG-TS recording on A, B or both. For a multiplex, choose the program for each tape. Mac playback can use a converted picture while the text reader uses the original packets.
-2. Open **MPEG-TS → Closed captions & teletext**. Choose CC1–CC4, a digital service or a teletext page by number, language and PID. The PID graph can inspect other traffic without changing the selected video. **Page layout** shows approximate placement and color.
-3. Choose **Next** to step through changes. Open **Timed transcript** to jump to a line. After picture analysis, **On picture** overlays A or B. A jump uses the nearest retained picture where a timeline is available. A text-only scan can still review the original presentation times.
+2. Open **MPEG-TS → Captions**. Choose CC1–CC4, a digital service or a teletext page by number, language and PID. The PID graph can inspect other traffic without changing the selected video. **Page layout** shows approximate placement and color.
+3. Choose **Next** to step through changes. Open **Timed transcript** to jump to a line. After picture analysis, **On picture** offers A, B or **A + B**. The two labeled bands follow each deck’s own picture time. Each band shows up to two lines. For full text and placement, use **Timed transcript** and **Page layout**. This display setting does not burn text into an export. A jump uses the nearest retained picture where a timeline is available. A text-only scan can still review the original presentation times.
 4. Compare **B − A**. A positive number means the words arrived later on B relative to the respective picture starts. A clear requires an actual blank display after that line on both tapes. Repeated wording, interruptions and unsupported commands require inspection. Matching words alone cannot prove that two videos are aligned.
 
 Open **Service check** below the transcript to compare all readable services across both selected programs. Each row counts text cues and clears, the commands that remove text. A service can move to another PID. If a service is absent on B, check the selected program and recording interval before attributing the difference to encoding. Interrupted or ambiguous reads call for inspection. Consistent text can still arrive late or move on screen. Use **Prev** and **Next** to check its timing and placement.
 
 A **Service check** covers the selected programs only. Check the playlist, other renditions and actual player rendering separately. The [command-line report](transport/CAPTION-DELIVERY.md) includes service counts and lists the checks outside its scope.
 
-For practice, choose **Test Signals → Captions → Teletext**. On page 888 the first words appear at 1.000 s on A and 1.500 s on B. Page 889 repeats a sound description. At 5.000 s the recording loses teletext on B. Both pages recover independently.
+Open **Test Signals → Closed captions & teletext** and choose a case.
+
+| Test | What to expect |
+| --- | --- |
+| Clean A + B | Both decks show the same CC1, 708 S1 and pages 888 and 889. The two tapes contain identical bytes. |
+| A + B · 500 ms delay | The report opens at 1.500 s, when both decks show FIRST FLASH. Step back to 1.000 s and only A has started. |
+| MPTS · Missing pages on B | A uses program 101. B uses program 202. Both have CC1 and 708 S1. Only A has pages 888 and 889. **Service check** flags exactly those two pages. **Save caption MPTS .ts** saves the whole multiplex. |
+| Damaged 708 | An intentional sequence gap interrupts B. Step forward to see it recover. This is a caption and packet test only. |
+
+For a teletext interruption, choose **Teletext · Interrupted pages**. On page 888 the first words appear at 1.000 s on A and 1.500 s on B. Page 889 repeats a sound description. At 5.000 s the recording loses teletext on B. Both pages recover independently.
+
+To make a local pack of ten synthetic TS files, run `node tests/ui/export-broadcast-signals.mjs broadcast-signals` with FFmpeg, FFprobe and Node installed. Supply a new directory. Open `START-HERE.txt` in the pack for the expected results. In addition to captions, the pack covers two AAC tracks versus one, constant mux rate with null packets, and top-field-first MPEG-2 with MP2 audio.
 
 The reader supports GA94 caption data in MPEG-2 video, AVC and HEVC, a subset of CEA-708 and Level 1 Latin teletext text from up to four declared PIDs. Graphics, extended character sets, precise fonts and effects are outside this view. The displayed text stays in the current view and is excluded from automatic sharing and AI prompts. A separately generated transport report made with `--captions` contains readable text.
 

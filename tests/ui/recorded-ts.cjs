@@ -15,21 +15,20 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await settings(true,true,true);
     await load('b');
     await q('ts-readings').waitFor();
-    await settings(true,true,true);
+    await settings(true,true,true,true);
     await q('eject-b').click();
     await settings(true,true,true);
 
     await load('a');
     await q('ts-readings').waitFor();
-    await settings(true,true,true);
+    await settings(true,true,true,true);
     for(const width of [320,390,1440]) {
         await page.setViewportSize({width,height:906});
         assert(await q('ts-quality').isVisible());
         assert(await q('ts-queue').isVisible());
         assert(await q('ts-offline').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     }
-    await q('ts-queue').check();
-    await settings(true,true,true,true);
+    assert(await q('ts-queue').isChecked());
     await load('b');
     await q('vmaf-strip').waitFor({timeout:55000});
     assert(await q('vmaf-view').isHidden());

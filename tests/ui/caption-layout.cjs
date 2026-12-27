@@ -3,6 +3,11 @@
 const assert=require('node:assert/strict');
 require('./local-player.cjs')(async page=>{
     const q=id=>page.locator('#'+id);
+    // Check the report in isolation, including closing it between samples.
+    await q('options-open').click();
+    await q('auto-vmaf').check();
+    await q('auto-vmaf').uncheck();
+    await q('options-close').click();
     for (const demo of ['demo-run','demo-damaged']) {
         await q('show-signals').click();
         await page.locator('#signal-grid button[value=captions]').click();

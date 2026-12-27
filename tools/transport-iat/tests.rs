@@ -35,6 +35,10 @@ fn rtp(seq: u16) -> Vec<u8> {
 #[test]
 fn explicit_destination_and_limits() {
     assert!(config("--listen 239.1.2.3:5000 --mode rtp --interface 127.0.0.1").is_ok());
+    for pid in [0, 8191] {
+        let options = config(&format!("--mode udp --listen 127.0.0.1:5000 --pid {pid}")).unwrap();
+        assert_eq!(options.pid, Some(pid));
+    }
     for bad in [
         "0.0.0.0:5000",
         "127.0.0.1:0",
@@ -46,9 +50,61 @@ fn explicit_destination_and_limits() {
         "127.0.0.1:5000 --seconds 0",
         "127.0.0.1:5000 --mode rtp",
         "127.0.0.1:5000 --sample x.txt",
+        "127.0.0.1:5000 --pid 8192",
+        "127.0.0.1:5000 --pid -1",
+        "127.0.0.1:5000 --pid 32 --pid 64",
     ] {
         assert!(config(&format!("--mode udp --listen {bad}")).is_err());
     }
+}
+
+#[test]
+fn selected_pid_separates_mux_packets_and_ts_payload_in_complete_windows() {
+    let mut f = Flow::new(&config("--mode udp --listen 127.0.0.1:5000 --pid 32").unwrap());
+    let mut adapted = packet(1);
+    adapted[3] = 0x31;
+    adapted[4] = 7;
+    let mut clock = packet(1);
+    clock[3] = 0x21;
+    clock[4] = 183;
+    let mut null = packet(0);
+    null[1..3].copy_from_slice(&8191u16.to_be_bytes());
+    let group = [packet(0), adapted, clock, null].concat();
+    f.receive(peer(1), &group, WINDOW_NS - 1);
+    let partial = f.report("progress", Duration::from_nanos(WINDOW_NS - 1));
+    assert!(partial.contains(r#""rates":null"#));
+    f.receive(peer(2), &group, WINDOW_NS);
+    f.receive(peer(1), &[0; TS], WINDOW_NS);
+    f.receive(peer(1), &null, WINDOW_NS);
+    let report = f.report("input-limit", Duration::from_millis(750));
+    assert!(report.contains(r#""timeline":{"pid":32,"window_ms":250"#));
+    // Four packets, three on PID 32 with 184 + 176 + 0 TS payload bytes.
+    assert!(report.contains(r#""rates":{"mux_bps":24064,"pid_bps":18048,"payload_bps":11520}"#));
+    assert!(report.contains(r#""rates":{"mux_bps":6016,"pid_bps":0,"payload_bps":0}"#));
+    assert!(report.contains(r#""rates":{"mux_bps":0,"pid_bps":0,"payload_bps":0}"#));
+    assert_eq!(report.matches(r#""rates":"#).count(), 3);
+    let legacy = flow("udp").report("deadline", Duration::from_secs(5));
+    assert!(!legacy.contains(r#""pid":"#) && !legacy.contains(r#""rates":"#));
+}
+
+#[test]
+fn rolling_pid_history_excludes_rtp_framing_and_expires_old_rates() {
+    let options = "--mode rtp --listen 127.0.0.1:5000 --pid 32 --monitor yes --progress yes";
+    let mut f = Flow::new(&config(options).unwrap());
+    f.receive(peer(1), &rtp(1), 0);
+    let rate = r#""rates":{"mux_bps":6016,"pid_bps":6016,"payload_bps":5888}"#;
+    assert!(f.report("progress", Duration::from_millis(250)).contains(rate));
+    let hour = Duration::from_secs(3600);
+    f.receive(peer(1), &rtp(2), hour.as_nanos() as u64);
+    let partial = f.report("progress", hour);
+    assert!(!partial.contains(rate));
+    assert_eq!(partial.matches(r#""rates":null"#).count(), 1);
+    for i in 1..120 {
+        f.receive(peer(1), &rtp(i + 2), hour.as_nanos() as u64 + u64::from(i) * WINDOW_NS);
+    }
+    let full = f.report("stopped", hour + Duration::from_secs(30));
+    assert_eq!(full.matches(rate).count(), 120);
+    assert!(full.len() < 65536);
 }
 
 #[test]

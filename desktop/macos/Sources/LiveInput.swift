@@ -30,6 +30,7 @@ final class LiveInput: ObservableObject {
     @Published var address = "127.0.0.1:5000"
     @Published var interface = ""
     @Published var sender = ""
+    @Published var ratePID = ""
     @Published var seconds = 5
     @Published var continuous = true
     @Published private(set) var monitoring = false
@@ -41,7 +42,9 @@ final class LiveInput: ObservableObject {
     @Published private(set) var running = false
     @Published var alarmLimitMS = 50
     private(set) var alarms = ArrivalAlarms(limitMS: 50)
-    @Published private(set) var report: ArrivalReport?
+    @Published private(set) var arrivalDisplay = ArrivalDisplay()
+    var report: ArrivalReport? { arrivalDisplay.latest }
+    func toggleFreeze() { arrivalDisplay.toggleFreeze() }
     @Published private(set) var runID = UUID()
     @Published private(set) var duration = 5
     @Published private(set) var message = "Ready. Start only on a feed you have permission to receive."
@@ -152,7 +155,10 @@ final class LiveInput: ObservableObject {
                 let source = test ? try LiveSignal(reel: reel, mode: mode,
                     address: address.trimmingCharacters(in: .whitespacesAndNewlines),
                     interface: testInterface, allowLAN: allowLAN) : nil
-                try receiver.start(arguments: source?.arguments ?? arguments, monitor: monitor, onUpdate: { [weak self] data in
+                var options = source?.arguments ?? arguments
+                let pid = ratePID.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !pid.isEmpty { options += ["--pid", pid] }
+                try receiver.start(arguments: options, monitor: monitor, onUpdate: { [weak self] data in
                     self?.update(data)
                 }, completion: { [weak self] result in
                     self?.finish(result)
@@ -195,7 +201,7 @@ final class LiveInput: ObservableObject {
     private func setReport(_ data: ArrivalReport?) {
         if let data { alarms.observe(data) }
         else { alarms = ArrivalAlarms(limitMS: alarmLimitMS) }
-        report = data
+        arrivalDisplay.update(data)
     }
 
     private func update(_ data: ArrivalReport) {
@@ -640,6 +646,8 @@ private struct LivePanel: View {
                     }
                     entry("Sender filter · optional", "Any first valid sender", $live.sender)
                         .help("Restrict to an exact sender IPv4 address and port.")
+                    entry("PID · optional", "0–8191", $live.ratePID).frame(width: 100)
+                        .help("Enter one decimal PID to inspect its packet and TS payload rates. All PIDs are recorded.")
                 }
             }.disabled(live.running)
             HStack {
@@ -768,7 +776,8 @@ private struct LivePanel: View {
                     DeliveryReadout(live: live)
                 } else {
                     if live.report != nil { ArrivalAlarmLog(alarms: live.alarms) }
-                    ArrivalGraphs(report: live.report, seconds: live.report == nil && !live.running ?
+                    ArrivalGraphs(display: live.arrivalDisplay, toggleFreeze: live.toggleFreeze,
+                                  seconds: live.report == nil && !live.running ?
                                   (live.continuous ? 30 : live.seconds) : live.duration,
                                   isRTP: live.mode == "rtp").id(live.runID)
                     Text(diagnostic).font(.system(size: 12, design: .monospaced)).foregroundStyle(quiet)

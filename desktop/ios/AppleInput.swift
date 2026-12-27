@@ -9,7 +9,7 @@ enum AppleInput {
 
     struct Receipt: Sendable {
         // Samples count audio frames per channel, regardless of the layout.
-        let frames, samples, width, height, bytes, videoKbps, audioChannels: Int
+        let frames, samples, width, height, bytes, videoKbps, audioChannels, audioSampleRate: Int
         let firstVideoUs, videoEndUs, audioEndUs: Int64
         let rotation: Rotation
         let hasAudio: Bool
@@ -136,25 +136,25 @@ enum AppleInput {
         let matrix = try await video.load(.preferredTransform)
         let rotation = try Rotation(matrix, size: sizeOnScreen)
         let sound = keepAudio ? audio : nil
-        let channels = if let sound { try await audioChannels(sound) } else { 0 }
-        let timing = try await CameraTimeline.read(sourceAsset, video: video, audio: sound)
+        let format = if let sound { try await audioFormat(sound) } else { (channels: 0, rate: CMTimeScale(48_000)) }
+        let timing = try await CameraTimeline.read(sourceAsset, video: video, audio: sound, sampleRate: format.rate)
         let writer = AppleMovie(codec: codec, container: container,
                                 width: rotation.swapsAxes ? dims.height : dims.width,
                                 height: rotation.swapsAxes ? dims.width : dims.height, bitrateKbps: bitrateKbps,
-                                audioChannels: channels)
+                                audioChannels: format.channels)
         return Recording(source: sourceAsset, video: video, audio: sound, timing: timing,
                          writer: writer, rotation: rotation)
     }
 
-    private static func audioChannels(_ track: AVAssetTrack) async throws -> Int {
+    private static func audioFormat(_ track: AVAssetTrack) async throws -> (channels: Int, rate: CMTimeScale) {
         let descriptions = try await track.load(.formatDescriptions)
         guard descriptions.count == 1, let description = descriptions.first,
               let spec = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee,
-              spec.mFormatID == kAudioFormatMPEG4AAC, spec.mSampleRate == 48000,
+              spec.mFormatID == kAudioFormatMPEG4AAC, spec.mSampleRate == 44_100 || spec.mSampleRate == 48_000,
               spec.mChannelsPerFrame == 1 || (spec.mChannelsPerFrame == 2 && isStereo(description)) else {
-            throw Failure("Keeping audio requires one mono or stereo 48 kHz AAC track. Turn off audio for a silent copy.")
+            throw Failure("Keeping audio requires one mono or stereo 44.1 or 48 kHz AAC track. Turn off audio for a silent copy.")
         }
-        return Int(spec.mChannelsPerFrame)
+        return (Int(spec.mChannelsPerFrame), CMTimeScale(spec.mSampleRate))
     }
 
     // Two channels alone do not establish standard left/right order.
@@ -177,7 +177,7 @@ enum AppleInput {
 
         func encode(_ url: URL, progress: @Sendable (Double) -> Void) async throws {
             let pcm = try audio.map {
-                try readPCM(source, $0, count: timing.audioCount, channels: writer.audioChannels, collect: true)
+                try readPCM(source, $0, timeline: timing, channels: writer.audioChannels, collect: true)
             } ?? []
             try Task.checkCancellation()
             let (reader, decoded) = try openPictures(source, video, timing)
@@ -214,12 +214,13 @@ enum AppleInput {
             let dimensions = CMVideoFormatDescriptionGetDimensions(format)
             guard dimensions.width == writer.width, dimensions.height == writer.height else { throw mismatch }
             try checkVideo(format)
-            let checked = try await CameraTimeline.read(copy, video: track, audio: sound)
+            let checked = try await CameraTimeline.read(copy, video: track, audio: sound, sampleRate: timing.sampleRate)
             guard checked.starts == timing.starts, checked.end == timing.end,
                   checked.audioCount == timing.audioCount else { throw mismatch }
             if let sound {
-                guard try await audioChannels(sound) == writer.audioChannels else { throw mismatch }
-                _ = try readPCM(copy, sound, count: checked.audioCount, channels: writer.audioChannels, collect: false)
+                let format = try await audioFormat(sound)
+                guard format.channels == writer.audioChannels, format.rate == timing.sampleRate else { throw mismatch }
+                _ = try readPCM(copy, sound, timeline: checked, channels: writer.audioChannels, collect: false)
             }
             let kbps = try videoRate(copy, track, checked)
             let (reader, output) = try openPictures(copy, track, checked)
@@ -242,9 +243,10 @@ enum AppleInput {
             }
             return Receipt(frames: count, samples: checked.audioCount, width: Int(writer.width),
                            height: Int(writer.height), bytes: bytes, videoKbps: kbps,
-                           audioChannels: writer.audioChannels, firstVideoUs: us(checked.starts[0]),
+                           audioChannels: writer.audioChannels, audioSampleRate: hasAudio ? Int(checked.sampleRate) : 0,
+                           firstVideoUs: us(checked.starts[0]),
                            videoEndUs: us(checked.end),
-                           audioEndUs: us(CMTime(value: Int64(checked.audioCount), timescale: AppleMovie.sampleRate)),
+                           audioEndUs: us(CMTime(value: Int64(checked.audioCount), timescale: checked.sampleRate)),
                            rotation: rotation, hasAudio: hasAudio)
         }
     }
@@ -350,8 +352,9 @@ enum AppleInput {
     }
 
     // 120 s of interleaved Int16 PCM uses at most 23,040,000 bytes in stereo.
-    private static func readPCM(_ asset: AVAsset, _ track: AVAssetTrack, count: Int,
+    private static func readPCM(_ asset: AVAsset, _ track: AVAssetTrack, timeline: CameraTimeline,
                                 channels: Int, collect: Bool) throws -> [Int16] {
+        let count = timeline.audioCount
         let stride = channels * MemoryLayout<Int16>.stride
         let reader = try AVAssetReader(asset: asset)
         defer { if reader.status == .reading { reader.cancelReading() } }
@@ -369,10 +372,10 @@ enum AppleInput {
             try Task.checkCancellation()
             let n = CMSampleBufferGetNumSamples(buffer)
             guard n > 0, n <= count - cursor,
-                  CMSampleBufferGetPresentationTimeStamp(buffer) == CMTime(value: Int64(cursor), timescale: 48000),
+                  CMSampleBufferGetPresentationTimeStamp(buffer) == CMTime(value: Int64(cursor), timescale: timeline.sampleRate),
                   let d = CMSampleBufferGetFormatDescription(buffer),
                   let spec = CMAudioFormatDescriptionGetStreamBasicDescription(d)?.pointee,
-                  spec.mSampleRate == 48000, spec.mChannelsPerFrame == channels,
+                  spec.mSampleRate == Double(timeline.sampleRate), spec.mChannelsPerFrame == channels,
                   spec.mBytesPerFrame == stride, channels == 1 || isStereo(d),
                   let block = CMSampleBufferGetDataBuffer(buffer),
                   CMBlockBufferGetDataLength(block) == n * stride else {

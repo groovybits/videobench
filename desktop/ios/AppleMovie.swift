@@ -20,7 +20,6 @@ struct AppleMovie: Sendable {
         init(_ message: String) { self.message = message }
     }
 
-    static let sampleRate: Int32 = 48_000
     static let maximumBytes = 64 * 1024 * 1024
     static let tooLarge = Failure("The copy exceeds 64 MiB. Choose a lower bitrate or a shorter clip.")
     let codec: Codec
@@ -66,7 +65,8 @@ struct AppleMovie: Sendable {
               pcm.count == timeline.audioCount * audioChannels else {
             throw Failure("Audio length or channel count changed before encoding.")
         }
-        let sound = pcm.isEmpty ? nil : try AudioTrack(writer: writer, pcm: pcm, channels: audioChannels)
+        let sound = pcm.isEmpty ? nil : try AudioTrack(
+            writer: writer, pcm: pcm, channels: audioChannels, sampleRate: timeline.sampleRate)
         guard writer.startWriting() else { throw Failure("Cannot start this encoder. Check storage and codec support.") }
         defer { if writer.status == .writing { writer.cancelWriting() } }
         writer.startSession(atSourceTime: .zero)
@@ -144,23 +144,25 @@ struct AppleMovie: Sendable {
         let format: CMAudioFormatDescription
         let pcm: [Int16]
         let channels: Int
+        let sampleRate: CMTimeScale
         // Count frames for timestamps. Byte offsets include both interleaved channels.
         var cursor = 0
         var remaining: Int { pcm.count / channels - cursor }
         var pending: Bool { remaining > 0 }
-        var pts: CMTime { CMTime(value: Int64(cursor), timescale: AppleMovie.sampleRate) }
+        var pts: CMTime { CMTime(value: Int64(cursor), timescale: sampleRate) }
 
-        init(writer: AVAssetWriter, pcm: [Int16], channels: Int) throws {
+        init(writer: AVAssetWriter, pcm: [Int16], channels: Int, sampleRate: CMTimeScale) throws {
+            self.sampleRate = sampleRate
             self.pcm = pcm
             self.channels = channels
             guard let source = AVAudioFormat(commonFormat: .pcmFormatInt16,
-                    sampleRate: Double(AppleMovie.sampleRate), channels: AVAudioChannelCount(channels),
+                    sampleRate: Double(sampleRate), channels: AVAudioChannelCount(channels),
                     interleaved: true) else {
                 throw Failure("Cannot set up the requested audio channels on this device.")
             }
             format = source.formatDescription
             let settings: [String: Any] = [
-                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: AppleMovie.sampleRate,
+                AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate,
                 AVNumberOfChannelsKey: channels, AVEncoderBitRateKey: 96_000 * channels
             ]
             guard writer.canApply(outputSettings: settings, forMediaType: .audio) else {
@@ -189,7 +191,7 @@ struct AppleMovie: Sendable {
                     throw Failure("Cannot copy the audio samples.")
                 }
             }
-            var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: AppleMovie.sampleRate),
+            var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: sampleRate),
                                             presentationTimeStamp: pts, decodeTimeStamp: .invalid)
             var buffer: CMSampleBuffer?
             let status = CMSampleBufferCreateReady(

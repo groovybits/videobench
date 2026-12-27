@@ -20,10 +20,17 @@ require('./local-player.cjs')(async(page,fixture)=>{
             '-an','-c:v','libx264','-threads','2','-preset','ultrafast','-crf','15',fixture(side+'.mp4'));
     }
     ff('-i',fixture('b.mp4'),'-c','copy',fixture('copy.mov'));
+    const audio=new Map();
+    for(const rate of [32000,44100,48000]) {
+        const path=fixture('audio-'+rate+'.mp4');
+        ff('-i',fixture('a.mp4'),'-f','lavfi','-i','sine=frequency=440:sample_rate='+rate+':duration=1',
+            '-c:v','copy','-c:a','aac',path);
+        audio.set(rate,readFileSync(path));
+    }
     const a=readFileSync(fixture('a.mp4')),b=readFileSync(fixture('b.mp4')),mov=readFileSync(fixture('copy.mov'));
     assert([a,b,mov].every(bytes=>bytes.length>chunk),'Exercise more than one bridge message');
 
-    async function open() {
+    async function open(rate=0) {
         await q('options-open').click();
         for(const id of ['auto-vmaf','auto-audio','auto-preview','auto-ai','auto-mux']) {
             if(await q(id).isChecked()) await q(id).uncheck();
@@ -32,7 +39,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
         // A new B defaults to scoring unless an explicit off change was received.
         await q('auto-vmaf').dispatchEvent('change');
         await q('options-close').click();
-        for(const side of ['a','b']) await q(side).setInputFiles(fixture(side+'.mp4'));
+        await q('a').setInputFiles(rate?{name:'a.mp4',mimeType:'video/mp4',buffer:audio.get(rate)}:fixture('a.mp4'));
+        await q('b').setInputFiles(fixture('b.mp4'));
         await q('encoder-open').click();
     }
     await open();
@@ -65,6 +73,11 @@ require('./local-player.cjs')(async(page,fixture)=>{
                     job.cancel=()=>{ job.closed=true; };
                     job.finish=resolve;
                 });
+                // Earlier Apple builds omitted the rate and always returned 48 kHz.
+                if(job.rate) return {bytes:output.length,frames:24,samples:mode==='bad-count'?44100:job.rate,
+                    width:640,height:360,hasAudio:true,audioChannels:1,...(job.legacy?{}:{audioSampleRate:job.rate}),
+                    firstVideoUs:0,videoEndUs:1000000,
+                    audioEndUs:1000000,videoKbps:2400};
                 return {bytes:output.length,frames:24,samples:0,width:640,height:360,hasAudio:false,audioChannels:0,
                     firstVideoUs:0,videoEndUs:1000000,audioEndUs:0,videoKbps:2400};
             }
@@ -89,14 +102,14 @@ require('./local-player.cjs')(async(page,fixture)=>{
         }}});
     });
 
-    async function test(mode,choice,reverse=false) {
+    async function test(mode,choice,reverse=false,rate=0,legacy=false) {
         await page.reload();
-        await open();
+        await open(rate);
         assert(await engine.isVisible());
         assert.equal(await engine.inputValue(),'browser');
         const [,codec,container]=choice.split('-');
-        const input=reverse?b:a,output=container==='mov'?mov:a;
-        job={id:randomUUID().toUpperCase(),mode,codec,container,input,output,keepAudio:!reverse,ops:[],sent:0,read:0};
+        const input=rate?audio.get(rate):reverse?b:a,output=rate?input:container==='mov'?mov:a;
+        job={id:randomUUID().toUpperCase(),mode,codec,container,input,output,rate,legacy,keepAudio:!reverse,ops:[],sent:0,read:0};
         if(reverse) {
             await q('encoder-from').selectOption('b');
             await q('encoder-to').selectOption('a');
@@ -120,7 +133,12 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert.equal(job.ops.at(-1),'close');
         const status=await q('encoder-status').textContent();
         if(mode==='success') {
-            assert.equal(job.read,output.length);
+            assert.equal(job.read,output.length,status);
+            if(rate) {
+                const report=await q('encoder-view').textContent();
+                assert(report.includes('Mono AAC · '+rate/1000+' kHz'));
+                assert(report.includes(rate+' samples per channel · ends at 1.000000 s'));
+            }
             const result=await names(),target=reverse?0:1;
             assert.equal(result[1-target],original[1-target]);
             assert.notEqual(result[target],original[target],status);
@@ -146,7 +164,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         for(const id of ['auto-preview','auto-audio','auto-vmaf'])assert(!await q(id).isChecked());
         assert(await q('stop').isHidden() && await q('results').isHidden());
         assert.deepEqual(issues,[]);
-        console.log('PASS simulated Apple bridge',choice,reverse?'B → A':'A → B',mode);
+        console.log('PASS simulated Apple bridge',choice,reverse?'B → A':'A → B',mode,rate||'silent',legacy?'legacy':'');
     }
     async function assertSoon(predicate) {
         for(let i=0;i<100 && !predicate();i++)await new Promise(resolve=>setTimeout(resolve,40));
@@ -155,6 +173,11 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await test('reject','apple-hevc-mov');
     await test('cancel','apple-hevc-mp4');
     await test('short','apple-h264-mp4');
+    await test('bad-rate','apple-h264-mp4',false,32000);
+    await test('bad-count','apple-h264-mp4',false,48000);
+    await test('success','apple-h264-mp4',false,44100);
+    await test('success','apple-h264-mp4',false,48000);
+    await test('success','apple-h264-mp4',false,48000,true);
     await test('success','apple-h264-mp4');
     await test('success','apple-h264-mov',true);
 },'empty');

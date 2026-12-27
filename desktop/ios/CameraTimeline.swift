@@ -11,18 +11,24 @@ struct CameraTimeline: Sendable {
     let starts: [CMTime]
     let end: CMTime
     let audioCount: Int
+    let sampleRate: CMTimeScale
     let encoderRate: Int32
     let delayed: Bool
     let scale: CMTimeScale
-    // 240 kHz is the common clock for 48 kHz audio and all supported video
-    // rates. A silent movie may end between two audio sample boundaries.
-    var movieScale: CMTimeScale { AppleMovie.sampleRate % scale == 0 ? AppleMovie.sampleRate : 240_000 }
+    // Use a clock divisible by both track clocks, even when a picture
+    // ends between audio samples. Divide first to stay within Int32.
+    var movieScale: CMTimeScale {
+        var a = sampleRate, b = scale
+        while b != 0 { (a, b) = (b, a % b) }
+        return sampleRate / a * scale
+    }
 
     func hold(_ index: Int) -> CMTime {
         (index + 1 < starts.count ? starts[index + 1] : end) - starts[index]
     }
 
-    static func read(_ asset: AVAsset, video: AVAssetTrack, audio: AVAssetTrack?) async throws -> Self {
+    static func read(_ asset: AVAsset, video: AVAssetTrack, audio: AVAssetTrack?,
+                     sampleRate: CMTimeScale) async throws -> Self {
         let range = try await video.load(.timeRange)
         let end = try await asset.load(.duration)
         guard range.start == .zero, end.isNumeric, end.epoch == 0, end == range.duration,
@@ -31,14 +37,14 @@ struct CameraTimeline: Sendable {
         }
         let segments = try await video.load(.segments)
         let rate = try await video.load(.nominalFrameRate)
-        let samples = try await audioSamples(audio, videoEnd: end)
+        let samples = try await audioSamples(audio, videoEnd: end, sampleRate: sampleRate)
         try Task.checkCancellation()
         if segments.count == 1 {
             let run = segments[0].timeMapping
             guard !segments[0].isEmpty, run.target == range, run.source.duration == end else {
                 throw Failure("Choose one continuous full-speed video track.")
             }
-            return try continuous(rate: rate, end: end, audioCount: samples)
+            return try continuous(rate: rate, end: end, audioCount: samples, sampleRate: sampleRate)
         }
 
         // Accept a single short empty edit followed by one full-speed run.
@@ -49,7 +55,7 @@ struct CameraTimeline: Sendable {
         let lead = segments[0].timeMapping.target
         let run = segments[1].timeMapping
         let limit = CMTime(value: 150, timescale: 600)
-        let audioEnd = CMTime(value: Int64(samples), timescale: AppleMovie.sampleRate)
+        let audioEnd = CMTime(value: Int64(samples), timescale: sampleRate)
         guard lead.start == .zero, lead.duration > .zero, lead.duration <= limit,
               run.source.start == .zero, run.source.duration == run.target.duration,
               run.target.start == lead.duration, run.target.end == end,
@@ -58,13 +64,15 @@ struct CameraTimeline: Sendable {
             throw Failure("This camera timing is unsupported. Use full-speed video with a lead and tail up to 250 ms.")
         }
         let starts = try delayedStarts(asset, video: video, first: lead.duration, end: end)
-        return Self(starts: starts, end: end, audioCount: samples,
+        return Self(starts: starts, end: end, audioCount: samples, sampleRate: sampleRate,
                     encoderRate: Int32(rate.rounded()), delayed: true, scale: 600)
     }
 
     // The float only selects a candidate clock. Require an exact endpoint,
     // then AppleInput checks each decoded picture against this schedule.
-    static func continuous(rate: Float, end: CMTime, audioCount: Int) throws -> Self {
+    static func continuous(rate: Float, end: CMTime, audioCount: Int,
+                           sampleRate: CMTimeScale = 48_000) throws -> Self {
+        guard sampleRate == 44_100 || sampleRate == 48_000 else { throw Failure("Unsupported audio sample rate.") }
         let rates: [(scale: CMTimeScale, step: Int64)] = [
             (24, 1), (25, 1), (30, 1), (50, 1), (60, 1),
             (24_000, 1001), (30_000, 1001), (60_000, 1001)
@@ -82,21 +90,22 @@ struct CameraTimeline: Sendable {
               ticks.value / step <= maximumFrames else {
             throw Failure("Choose a clip with up to 3,600 complete pictures.")
         }
-        let audioEnd = CMTime(value: Int64(audioCount), timescale: AppleMovie.sampleRate)
+        let audioEnd = CMTime(value: Int64(audioCount), timescale: sampleRate)
         guard audioCount == 0 || (audioEnd > .zero && audioEnd <= end &&
                 end - audioEnd <= CMTime(value: 1, timescale: 4)) else {
             throw Failure("Keep continuous audio ending with the picture or up to 250 ms earlier, or turn off audio.")
         }
         let starts = (0..<(ticks.value / step)).map { CMTime(value: $0 * step, timescale: scale) }
-        return Self(starts: starts, end: ticks, audioCount: audioCount,
+        return Self(starts: starts, end: ticks, audioCount: audioCount, sampleRate: sampleRate,
                     encoderRate: Int32(rate.rounded()), delayed: false, scale: scale)
     }
 
-    private static func audioSamples(_ audio: AVAssetTrack?, videoEnd: CMTime) async throws -> Int {
+    private static func audioSamples(_ audio: AVAssetTrack?, videoEnd: CMTime,
+                                     sampleRate: CMTimeScale) async throws -> Int {
         guard let audio else { return 0 }
         let range = try await audio.load(.timeRange)
         let sound = try await audio.load(.segments)
-        let count = CMTimeConvertScale(range.duration, timescale: AppleMovie.sampleRate, method: .default)
+        let count = CMTimeConvertScale(range.duration, timescale: sampleRate, method: .default)
         guard range.start == .zero, range.duration.isNumeric, range.duration.epoch == 0,
               range.duration > .zero, range.duration <= videoEnd, count == range.duration,
               sound.count == 1, !sound[0].isEmpty, sound[0].timeMapping.target == range,

@@ -682,6 +682,11 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 .ts-decks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .ts-decks article{background:#0b1a1f;border:1px solid #456263;border-radius:5px;padding:clamp(6px,1.6vw,12px);color:var(--aqua)}
 .ts-decks article:nth-child(2){color:#ffba88}
+.ts-current-cc{display:grid;gap:3px;margin:6px 0 10px}
+.ts-current-cc>div{display:grid;grid-template-columns:2em minmax(0,1fr);align-items:center;background:#051014;border:1px solid #42555d;border-radius:4px;font:600 .94rem/1.3 var(--mono);color:#f5faf7}
+.ts-current-cc b{color:#9cebd6;text-align:center}
+.ts-current-cc>div+div b{color:#ffbe93}
+.ts-current-cc span{padding:4px 8px;border-left:1px solid #42555d;height:calc(1lh + 8px);overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 /* Size the 32 caption columns from the card, independent of text length. */
 .ts-caption-nav{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
 #ts-cc-service{width:100%;min-width:0;background:#112028;color:#e9f5f5;border:1px solid #65797f;border-radius:5px;padding-inline:6px}
@@ -2005,6 +2010,47 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  #vmaf-strip[data-state=busy] #vmaf-level{min-width:24px;flex-basis:24px}
 }
 
+/* Both glass scales follow the same pending requests as the AI tab.
+   The moving segments are an activity lamp, never a percentage or audio level. */
+@media screen {
+ .ai-meter{
+  display:flex;align-items:center;gap:5px;flex:0 1 148px;min-width:0;height:22px;box-sizing:border-box;
+  padding:2px 6px;border:1px solid #08121a;border-radius:4px;
+  background:linear-gradient(#213039,#0e161a 58%,#1b252b);color:#b7c6c7;
+  box-shadow:inset 0 2px 3px #02080c,0 1px 0 #ffffff61;
+  font:700 11px/1 var(--mono);letter-spacing:.04em
+ }
+ .ai-meter::before{
+  content:"";flex:0 0 6px;height:6px;border-radius:50%;background:#715338;
+  box-shadow:0 0 0 1px #050a0c,inset 0 1px 1px #ffedbb70
+ }
+ .ai-meter i,.ai-scale{position:relative;overflow:hidden}
+ .ai-meter i{height:13px;flex:1;
+  background:repeating-linear-gradient(90deg,#91a3a4 0 1px,transparent 1px 15px) 0 0/100% 3px no-repeat,
+    repeating-linear-gradient(90deg,#35454a 0 3px,transparent 3px 5px) 0 100%/100% 8px no-repeat}
+ .instrument-label:has(+ .selector #tab-gsi[aria-busy=true]) .ai-meter{color:#ffe0a1}
+ .instrument-label:has(+ .selector #tab-gsi[aria-busy=true]) .ai-meter::before{
+  background:#ffcc64;box-shadow:0 0 5px #ffa12d,0 0 1px 1px #ffeab5
+ }
+ .instrument-label:has(+ .selector #tab-gsi[aria-busy=true]) .ai-meter i::after,
+ .selector:has(#tab-gsi[aria-busy=true]) ~ #bay-gsi .ai-scale::after{
+  content:"";position:absolute;inset:auto 0 0;height:8px;
+  background:repeating-linear-gradient(90deg,transparent 0 3px,#132023 3px 5px),
+    linear-gradient(90deg,#89ffda 0 24%,#ffe5a0 58%,#ffac42 80%,#ff7258);
+  box-shadow:0 0 4px #ffbb4b59;clip-path:inset(0 16% 0 0);animation:var(--ai-motion,none)
+ }
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+ .ai-meter,.ai-scale{--ai-motion:ai-meter-pulse 1.7s ease-in-out infinite}
+ @keyframes ai-meter-pulse{
+  0%,100%{clip-path:inset(0 70% 0 0)}
+  19%{clip-path:inset(0 18% 0 0)}
+  33%,78%{clip-path:inset(0 46% 0 0)}
+  56%{clip-path:inset(0 3% 0 0)}
+  89%{clip-path:inset(0 26% 0 0)}
+ }
+}
+
 /* The tab keeps its width while a question or automatic report is running. */
 #tab-gsi .ai-brain{display:inline-block;pointer-events:none;transform-origin:50% 85%}
 #tab-gsi[aria-busy=true] .ai-brain{filter:drop-shadow(0 0 3px #ffad9f)}
@@ -2871,6 +2917,8 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 .analysis-details{margin:7px 0;min-width:0}
 .analysis-details>summary,#ts-top-pids>summary{color:var(--aqua);font:600 .81rem/1.35 system-ui,sans-serif;cursor:pointer;padding:6px 0}
 #ts-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));position:sticky;top:0;z-index:3}
+/* Leave both caption cards unobstructed when navigating to a service or cue. */
+#ts-tabs:has(#ts-tab-captions[aria-selected=true]){position:static}
 #ts-meter [role=tabpanel]{min-width:0;margin-top:7px;scroll-margin-top:6rem}
 #ts-meter:is([data-pane=captions],[data-pane=iat]) :is(.ts-deck-switch,#ts-readings),
 #ts-meter[data-pane=rates] #ts-readings,#ts-meter[data-pane=rates]:not(:has(#ts-top-pids[open])) .ts-deck-switch,

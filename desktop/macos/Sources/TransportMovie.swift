@@ -74,11 +74,12 @@ final class TransportMovie {
             guard url.isFileURL, let source = pair?[index] ?? demo ?? Pick(url) else { throw Failure.input }
             guard url.pathExtension.lowercased() == "ts" else { return source }
             return try TransportMovie().copyTracks(source, number: index + 1, task: task,
+                                                   fromPicker: demo == nil && pair == nil,
                                                    allowPreview: allowPreview, choose: choose)
         }
     }
 
-    private func copyTracks(_ source: Pick, number: Int, task: VMAFJob, allowPreview: AllowPreview?,
+    private func copyTracks(_ source: Pick, number: Int, task: VMAFJob, fromPicker: Bool, allowPreview: AllowPreview?,
                             choose: Choose) throws -> Pick {
         guard source.current, (3 * 188...Self.limit).contains(source.size),
               try source.url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true
@@ -221,7 +222,7 @@ final class TransportMovie {
         }
         guard source.current else { throw Failure.input }
         let recording = TransportRecording(source, program: before.program, pid: before.video.pid!,
-            audioPID: before.audio?.pid, leadingBytes: leading, picturePackets: anchors)
+            audioPID: before.audio?.pid, leadingBytes: leading, picturePackets: anchors, fromPicker: fromPicker)
         guard let pick = Pick(output, retaining: self, recording: recording), pick.size <= Self.limit
         else { throw Failure.remux }
         // Leave every readable stream copy untouched. A proxy is playback-only.

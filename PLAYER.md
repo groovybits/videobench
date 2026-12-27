@@ -272,12 +272,14 @@ When playback misses pictures, the browser can recheck both compatible local MP4
 
 ## Try a broadcast recording
 
-Choose **TapeDeck** to browse recordings with local thumbnails. For an example, open **Test Signals** above the tapes, select SPTS or MPTS and load it into deck A. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
+Choose **TapeDeck** to browse recordings with local thumbnails. For an example, open **Test Signals** above the tapes, select SPTS or MPTS and load it into A or B. Each recording is five seconds of H.264 picture and AAC audio. Use **MPEG-TS** to explore the original multiplex, or inspect the selected video on the monitor.
 
 | Tape | Programs | Video and audio PIDs |
 | --- | --- | --- |
 | SPTS | One service, 101 | 256 and 257 |
 | MPTS | Choose 101 or 202 | 256 and 257 for 101, 512 and 513 for 202 |
+
+Choose **Test Signals → Closed captions & teletext** to [try both caption readers](ANALYZERS.md#closed-captions-and-teletext). Start with **Clean A + B**. Then try a delayed caption, an interruption or a two-program multiplex with missing teletext on B. Choose **MPEG-TS → Captions → On picture → A + B** to monitor both services on a linked picture. On the standalone Mac, packet-only examples show both text panels. Use the deck file pickers for linked playback.
 
 These are local recordings. A transport clock can show PCR spacing. Measuring packet arrival intervals requires a capture with arrival timestamps.
 
@@ -287,7 +289,7 @@ These are local recordings. A transport clock can show PCR spacing. Measuring pa
 
 [Compare recorded MPEG-TS files](transport/COMPARE.md) with the optional local tools. Open the report in **Streams** to trace a picture to its packet, inspect clocks and splices, or compare supported captions.
 
-**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Analyze** for pictures, **MPEG-TS** for the full packet map and **VMAF** for a separate quality pass. The browser preview is silent. To save a copy of A with sound, choose **Encode**. The browser copies compatible AAC from the selected program and reports its PID or explains why the copy is silent. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
+**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Analyze** for pictures and **MPEG-TS** for the full packet map. **VMAF after program selection** is on by default. Both decks need a video. You can switch panels while the monitor shows progress. Turn it off in **MPEG-TS** to skip automatic scoring for this session. The browser preview is silent. To save a copy of A with sound, choose **Encode**. The browser copies compatible AAC from the selected program and reports its PID or explains why the copy is silent. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
 
 ## Rehearse a handoff
 
