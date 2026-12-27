@@ -1,6 +1,6 @@
 # Perception Studio · Encoding controls
 
-Load the original in A. Choose a preset in **Record**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
+Load the original in A. Choose a preset in **ENC**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
 
 **VideoBench 1.1.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. The [hosted player](ROADMAP.md#updates-since-100) also includes recording fixes released after the 1.1.0 source archive.
 
@@ -34,6 +34,8 @@ The full FFmpeg recipe supports these controls.
 - **Encode to folder…** saves the delivery by itself and leaves B alone. Use it for larger packages, incompatible playback formats or interlaced output.
 
 **Browser** · Record progressive H.264 in MP4 or MOV, 8-bit 4:2:0. Check the [duration of the copy](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser) first. Choose Auto, Baseline, Main or High. The player verifies an explicit profile and decodes the first picture before replacing B. Leave trim, crop and track numbers at zero. Keep source color and range. For MP4 or MOV inputs, the quick recorder can make a video-only copy when it cannot copy the audio. In the advanced editor, choosing **AAC** requests the original AAC track. If that track is incompatible, the job stops and keeps the previous B.
+
+**HEVC in the browser** · Choose [MP4 · HEVC · 8-bit · Source](PLAYER.md#browser-hevc) for an eligible H.264 MP4. A failed check leaves both decks alone. The 10-bit HEVC preset still needs a separate encoder.
 
 **Camera or screen recording** · For an H.264 take made in the browser, check whether the quick MP4 copy kept compatible AAC. If the player reports video only, the original sound stays on A. To use the advanced editor with incompatible audio, choose **Audio & track selection → Audio encoder → No audio**. To convert the audio, save the original and use FFmpeg. WebM takes support playback and analysis in the browser where decoding is available.
 

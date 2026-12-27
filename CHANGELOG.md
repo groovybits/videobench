@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.11 · Try HEVC MP4 in a compatible browser
+
+- Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. Start with a progressive, upright H.264 MP4 tagged limited-range BT.709. Check your bitrate and choose compatible AAC or no audio. H.264 remains the default.
+- The browser checks the HEVC encoder using a generated gray picture. If it cannot confirm the requested color settings, **Switch to H.264** changes the codec and keeps the size, bitrate and audio choice. You decide when to encode.
+- The player checks the saved HEVC headers and the first playable picture before loading B. Use **Save MP4** for the file. Codec support varies by browser and device.
+
 ## VideoBench 1.8.10 · Recover a missing picture and read quiet tracks
 
 - When the browser reports no picture dimensions, the player explains what’s missing. With an eligible local MP4 or MOV and an empty second deck, open **ENC** to check whether you can make an H.264 copy there. Nothing converts automatically. A measured size limit still has its own message.
