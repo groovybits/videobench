@@ -4,11 +4,15 @@
 
 ## Available now
 
-- **Public web player 1.7.0** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Public web player 1.8.0** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.7.0** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.0** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 
 ## In progress and next
+
+### 1.8.0 · Reuse delivery settings
+
+Save a named setup under **Record → Advanced settings → My presets** on the web. Load it, review the fields and start the job when ready. Check which services the export keeps. The [local queue guide](tools/VARIANT-QUEUE.md) covers recovery and HLS packaging.
 
 ### 1.7.0 · Follow an event across decks
 
@@ -51,7 +55,6 @@ We test independent fixes in parallel and ship related changes together to the w
 
 Scope and timing may change as testing progresses.
 
-- **1.8 · Advanced encoding.** Compare encoding settings and check the resulting file or stream against the requested codec, size, timing and audio settings.
 - **1.9 · Portable reviews.** Let a reviewer reopen an exported report with its selected ranges, notes and settings on another device. Make clear which media the reviewer needs.
 
 ### How we’ll check each goal

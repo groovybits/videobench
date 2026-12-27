@@ -30,6 +30,8 @@ node tests/ui/presentation-race.cjs
 node tests/quality/vmaf-playhead.mjs
 ```
 
+For browser presets, run `node tests/ui/delivery-presets.cjs` in Chromium and repeat with `VIDEOBENCH_WEBKIT=1` for WebKit. Both runs use temporary browser storage and skip encoding.
+
 For chart navigation, run `node tests/ui/graph-navigation.cjs` and `node tests/ui/graph-audio-cursor.cjs` with Playwright installed. With FFmpeg and ffprobe installed, run `node tests/ui/rate-delivery.cjs` to check the stream table and service labels. Repeat the audio and stream checks with `VIDEOBENCH_WEBKIT=1`. Run `node tests/caption-delivery.mjs` with FFmpeg available. On macOS, run `sh desktop/macos/tests/arrival-alarms/check.sh` to check generated UDP and RTP reports offline.
 
 For report changes, run the synthetic evidence checks from the repository root.
