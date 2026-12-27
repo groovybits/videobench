@@ -1761,7 +1761,6 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 try {
                     const aac=await wait(()=>readTransportAAC(original,program,pid,job,audioChoice));
                     audio=programAudioTrack(aac,clock);
-                    if (audioChoice?.language) audio.language=audioChoice.language;
                     detail='Program '+program+' · AAC PID '+aac.pid+' copied without re-encoding.';
                 } catch (error) {
                     job.throwIfAborted();

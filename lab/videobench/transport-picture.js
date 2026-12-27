@@ -386,7 +386,7 @@ export function createPacketMeter(size,textMaps=null) {
     // A per-packet PID index lets a new program select its own PCR window
     // without keeping payloads or doing work proportional to programs × packets.
     const order=new Uint16Array(packets), windows=new Map(), versions=new WeakMap();
-    const audioMaps=new WeakMap();
+    const audioMaps=new WeakMap(), programsWithAudio=new Set();
     let barrier=0;
     let services=new Map(), tables=new Set(), transportId, pat;
     let received=0,index=0,bin=0,done=false,tracks=0,readable=false;
@@ -415,6 +415,7 @@ export function createPacketMeter(size,textMaps=null) {
             const audio=[], info=readPMT(a,end,carriers,audio);
             if (!info) return fault();
             audioMaps.set(service,audio);
+            if (audio.length) programsWithAudio.add(id);
             // The transient view of caption carriers never enters a saved
             // packet snapshot. Do not merge different uses of the same PID.
             if (textMaps) {
@@ -599,7 +600,11 @@ export function createPacketMeter(size,textMaps=null) {
         // The last valid PMT is a picker hint only. The copy reader below
         // rechecks the original file and requires stable tables throughout.
         audioTracks(program) {
-            return (audioMaps.get(services.get(program))??[]).map(track=>({...track}));
+            const tracks=audioMaps.get(services.get(program))??[];
+            // An empty picker bypasses AAC selection. Only treat the program
+            // as video only if no earlier valid PMT advertised possible audio.
+            if (!tracks.length && services.has(program) && programsWithAudio.has(program)) return undefined;
+            return tracks.map(track=>({...track}));
         },
         rates(program) {
             const run=windows.get(program);
@@ -865,7 +870,7 @@ export async function readTransportAAC(file,program,videoPID,signal,choice) {
         }
         check(candidates.length===1 && candidates[0].codec==='AAC',choice===undefined?tables:select);
         check(!seen[candidates[0].pid],tables);
-        audio={pid:candidates[0].pid};
+        audio={pid:candidates[0].pid,language:candidates[0].language};
     }
 
     // Require complete access units in each length-delimited audio PES.
@@ -958,5 +963,7 @@ export async function readTransportAAC(file,program,videoPID,signal,choice) {
         bytes.set(part,pos);
         pos+=part.length;
     }
-    return {pid:audio.pid,hz,channels,config,sizes,bytes,pts};
+    // Only the stable, CRC-checked stream descriptor can label a copy.
+    // The requested language is a selection constraint, never evidence.
+    return {pid:audio.pid,...(audio.language?{language:audio.language}:{}),hz,channels,config,sizes,bytes,pts};
 }

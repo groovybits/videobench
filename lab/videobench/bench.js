@@ -10045,7 +10045,8 @@ function mountEncoderEditor(selectDeckFiles) {
         tsAudio.disabled=!!job || !keep || !available || single;
         const prefix='Program '+source.program+' · ';
         if (!tracks) {
-            tsNotice.textContent=prefix+'Audio map unavailable. Reopen the recording or choose video only.';
+            tsNotice.textContent=prefix+'Audio map changed or unavailable. '+(keep?
+                'Choose a stable recording or turn off “Keep original audio” for video only.':'Video only. The source file stays intact.');
             return {blocked:keep};
         }
         const selected=keep && (single?tracks[0]:tracks.find(t=>t.codec==='AAC' && String(t.pid)===tsAudio.value));
