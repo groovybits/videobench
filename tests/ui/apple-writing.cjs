@@ -23,6 +23,8 @@ require('./local-player.cjs')(async p=>{
     await packets(137);
     assert(await q('apple-tools').isVisible());
     assert.equal(await q('gi-model').inputValue(),'writing-tools');
+    assert.equal(await q('gi-model').getAttribute('aria-describedby'),'apple-how');
+    assert(await q('apple-how').isVisible());
     assert(!await q('gi-auto-write').isChecked());
     assert(!await q('report-auto-apple').isChecked());
     assert.deepEqual(await q('gi-model').locator('option').allTextContents(),
@@ -43,6 +45,8 @@ require('./local-player.cjs')(async p=>{
     await q('options-close').click();
     await q('apple-chat').click();
     assert.equal(await q('gi-model').inputValue(),'standard');
+    assert.equal(await q('gi-model').getAttribute('aria-describedby'),'answer-route');
+    assert.match(await q('answer-route').innerText(),/without an AI writer.*Writing Tools/);
     const switches=()=>p.locator('#options-view input[id^=auto-]').evaluateAll(els=>els.map(el=>el.checked));
     const originalChecks=await switches();
     await p.locator('#gi-ideas [data-topic=quality]').click();

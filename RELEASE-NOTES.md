@@ -1,8 +1,11 @@
-# Ensomnia Labs Perception Studio 1.5.0
+# Ensomnia Labs Perception Studio 1.6.0
 
-VideoBench 1.5.0 · Reliability and on-device reports
+VideoBench 1.6.0 · Read the measurements and try a change
 
-**Web player, source and Linux container.** In **LLM AI 🧠**, select a supported local writer to see **Auto-summary** beside the model controls. Browser models and local Ollama still start with summaries off. Open **Report → Results at a glance** to inspect measurements even if the writer is unavailable or you stop it.
+- **Check the sound.** Under **Report → What changed?**, open the sample peak for A or B. The reading includes dBFS and the measured interval when available. A/V sync estimates show the change in milliseconds, the time on A and the number of usable windows. They cannot establish absolute lip sync.
+- **Try two bitrates.** Under **Inspect picture difference**, change the lower or higher video target. The prediction updates before you choose **Review in Record**. Compare the finished files to check the result. Whole-file bitrates also include audio and packaging.
+- **Choose a writer.** The **LLM AI → Model** menu explains where your question goes. Select **Measurements** to read the report without an AI writer.
+- **Clear a picture preview.** Choose **Cancel review** or close the sharing drawer before sending. This removes the selected stills and approval while keeping your edited text. A request already sent cannot be recalled.
 
 **Next Apple build.** The source includes automatic summaries for file reports in the next native apps. When Apple Intelligence is ready and selected, it will summarize the measurements on the device. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. Automatic requests omit your draft question and media. Live inputs and paired services require manual requests.
 
@@ -12,8 +15,8 @@ VideoBench 1.5.0 · Reliability and on-device reports
 
 ## Install or upgrade
 
-Download [VideoBench-1.5.0.zip](https://github.com/groovybits/videobench/releases/download/suite-v1.5.0/VideoBench-1.5.0.zip), `suite.json`, `compose.registry.yaml` and `SHA256SUMS` from this release. Keep the four files together and verify the three downloads with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` before unpacking.
+Download [VideoBench-1.6.0.zip](https://github.com/groovybits/videobench/releases/download/suite-v1.6.0/VideoBench-1.6.0.zip), `suite.json`, `compose.registry.yaml` and `SHA256SUMS` from this release. Keep the four files together and verify the three downloads with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` before unpacking.
 
-[Run from source](https://github.com/groovybits/videobench/blob/suite-v1.5.0/INSTALL.md#run-from-source) or use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v1.5.0/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:1.5.0`. The three companion projects keep their 1.1.0 versions and source revisions. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v1.5.0/suite.json) for the exact pins.
+[Run from source](https://github.com/groovybits/videobench/blob/suite-v1.6.0/INSTALL.md#run-from-source) or use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v1.6.0/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:1.6.0`. The three companion projects keep their 1.1.0 versions and source revisions. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v1.6.0/suite.json) for the exact pins.
 
-Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. Previous versions include [1.4.4 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.4.4), [1.4.3 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.4.3), [1.4.2 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.4.2) or [1.4.1 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.4.1).
+Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. The previous [1.5.0 release](https://github.com/groovybits/videobench/releases/tag/suite-v1.5.0) remains available for rollback.

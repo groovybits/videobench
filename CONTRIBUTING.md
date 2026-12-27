@@ -30,6 +30,18 @@ node tests/ui/presentation-race.cjs
 node tests/quality/vmaf-playhead.mjs
 ```
 
+For report changes, run the synthetic evidence checks from the repository root.
+
+```sh
+node tests/ui/gsi-audio-summary.mjs
+node tests/ui/gsi-sync-summary.mjs
+node tests/ui/gsi-section-evidence.mjs
+node tests/ui/gsi-rate-answer.mjs
+node tests/ui/measured-fallback.mjs
+```
+
+With Playwright installed, run `node tests/ui/apple-auto-summary.cjs`, `node tests/ui/apple-writing.cjs`, `node tests/ui/bitrate-preview.cjs` and `node tests/ui/review-stills.cjs`. Repeat with `VIDEOBENCH_WEBKIT=1`. The tests use simulated writers and intercepted requests. No provider account or private images are needed.
+
 For a first browser check on macOS or Linux, run these commands at the repository root. Playwright starts its own local server. This test uses the built-in card and checks keyboard navigation, the graph clocks and all 23 exported pairs. It needs no FFmpeg or local clips.
 
 ```sh

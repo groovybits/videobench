@@ -1,6 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
-import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio130';
-import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio150';
+import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio160';
+import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio160';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio110';
@@ -9,7 +9,7 @@ import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0713';
 import { mountPreview, prepareActivity } from './preview.js?v=studio110';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio110';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio144';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio160';
 import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio110';
@@ -2200,7 +2200,8 @@ function playbackProxy(side) {
 }
 function readings() {
     const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]) || playbackProxy(k));
-    return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:desk.timingFinding()?.text,
+    const timing=desk.timingFinding();
+    return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:timing?.text,drift:timing?.reading,
         captions:{a:tapeText.counts('a'),b:tapeText.counts('b')},live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
 }
 // Export allowlisted measurements, never an application snapshot. In particular,
@@ -2288,7 +2289,8 @@ function mountReview() {
     const api=reviewConnection();
     el('direct').hidden=!api;
     taskPicker(el('task'),question,'Custom question');
-    let pending=null,model='',pictures=[],snapshot='',consent=null;
+    let pending=null,model='',pictures=[],measurements='',snapshot='',consent=null;
+    let submitted=false;
     // Keep user edits and the clipboard/share payload separate from the
     // measured snapshot. Never present an old completion against a new report.
     let revision=0;
@@ -2310,6 +2312,7 @@ function mountReview() {
         check.disabled=!!pending;
         confirm.disabled=!ready || !model || !!pending || snapshot.length>48000;
         send.disabled=confirm.disabled || !confirm.checked || consent!==question.value;
+        el('cancel').hidden=!!pending || !(confirm.checked || (images.checked && !submitted));
         el('stop').hidden=!pending;
         for(const control of [question,detail,images,el('task'),el('refresh')])control.disabled=!!pending;
     }
@@ -2353,21 +2356,44 @@ function mountReview() {
             frames.textContent='Choose a preview pair or a gap picture first.';
         }
     }
-    function refresh(){
-        discard();
-        capture();
-        snapshot=evidenceForReview(detail.value);
+    function displaySnapshot(){
+        snapshot=measurements;
         if(pictures.length)snapshot+='\nPreview stills in order · '+pictures.map(p=>p.label).join(', ');
         evidence.value=snapshot;
         el('size').textContent=snapshot.length.toLocaleString()+' characters · '+pictures.length+' pictures.'+
             (snapshot.length>48000?' Save the full report or choose fewer measurements for the API.':'');
-        revoke();
     }
+    function refresh(){
+        discard();
+        submitted=false;
+        revoke();
+        capture();
+        measurements=evidenceForReview(detail.value);
+        displaySnapshot();
+        sync();
+    }
+    // Cancel before submission without touching a separately edited text copy.
+    function cancelSelection(){
+        confirm.checked=false;
+        consent=null;
+        if (images.checked) {
+            images.checked=false;
+            capture();
+            displaySnapshot();
+        }
+        sync();
+    }
+    el('cancel').onclick=()=>{
+        if (pending || el('cancel').hidden) return;
+        cancelSelection();
+        status.textContent=api?'Selection cleared. Sending requires a new approval.':'Preview pictures cleared.';
+        images.focus();
+    };
     function clear(){
         discard();
         pending?.abort();
         pending=null;
-        model=snapshot=question.value=evidence.value=el('size').textContent='';
+        model=measurements=snapshot=question.value=evidence.value=el('size').textContent='';
         consent=null;
         pictures=[];
         frames.replaceChildren();
@@ -2387,7 +2413,7 @@ function mountReview() {
         if(!box.open)prepareReview();
     });
     box.ontoggle=()=>{
-        if (!box.open){confirm.checked=false;consent=null;sync();return;}
+        if (!box.open){cancelSelection();return;}
         prepareReview();
     };
     question.addEventListener('input',()=>{discard();revoke();});
@@ -2454,6 +2480,7 @@ function mountReview() {
         sync();
         if (submit && send.disabled) return;
         if (!submit)model='';
+        else submitted=true;
         const job=pending=new AbortController();
         const payload=submit?{confirmed:true,question:question.value,evidence:snapshot,images:pictures.map(p=>p.jpeg)}:null;
         revoke();
@@ -3293,13 +3320,20 @@ function guideMode() {
     focusVisibility();
     refreshWritingTools();
     $('apple-check').hidden=!nativeWriter || appleReady || !['standard','local'].includes(mode);
-    route.hidden=systemTools || writing || mode==='paired' || !$('apple-check').hidden;
-    if(!route.hidden) {
-        route.textContent=mode==='tinybert'?'TinyBERT finds existing notes. Choose Measurements for a factual summary or open Models for a writer.':
-            nativeWriter?'Answers use measured values only. Open Models to write with Apple Intelligence or Ollama.':
-            appleWeb?'For a summary with Apple Intelligence, choose Writing Tools in the Model menu.':
-            'Answers use measured values only. Open Models for a writing model.';
+    // Describe only the selected route. Paired requests and the system
+    // handoff have their own disclosures, separate from on-device answers.
+    const hint=systemTools?'apple-how':pairedText?'gi-disclosure':mode==='paired'?'paired-disclosure':route.id;
+    route.hidden=hint!==route.id;
+    if (!route.hidden) {
+        if (mode==='tinybert') route.textContent='TinyBERT finds existing notes. Choose Measurements for a factual summary or open Models for a writer.';
+        else if (appleBlocked()) route.textContent='Choose Measurements for answers on this device without an AI writer.';
+        else if (mode==='ollama') route.textContent='Local Ollama receives your question and readings. Choose Measurements to skip the AI writer.';
+        else if (writing) route.textContent='Your question and readings stay on this device. Choose Measurements to skip the AI writer.';
+        else route.textContent='Answers use readings on this device without an AI writer. '+
+            (appleReady?'Choose Apple Intelligence in the Model menu for a written summary.':
+             appleWeb?'For Apple Intelligence, choose Writing Tools in the Model menu.':'Open Models to check available writers.');
     }
+    $('gi-model').setAttribute('aria-describedby',hint);
     $('gi-local-controls').hidden=$('prompt-settings').hidden=!writing || appleBlocked();
     $('gi-disclosure').hidden=!pairedText;
     updatePromptPreview();

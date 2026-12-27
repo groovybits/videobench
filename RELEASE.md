@@ -1,6 +1,6 @@
-# Perception Studio · 1.5.0
+# Perception Studio · 1.6.0
 
-Use the [1.5.0 release notes](RELEASE-NOTES.md) and [installation guide](INSTALL.md#run-from-source) for VideoBench and its Linux container. The [manifest](suite.json) pins the other three projects to their existing 1.1.0 versions and source revisions. The suite tag is `suite-v1.5.0`.
+Use the [1.6.0 release notes](RELEASE-NOTES.md) and [installation guide](INSTALL.md#run-from-source) for VideoBench and its Linux container. The [manifest](suite.json) pins the other three projects to their existing 1.1.0 versions and source revisions. The suite tag is `suite-v1.6.0`.
 
 For a source package check, [verify the ZIP and companion files](tools/RELEASE-SYNC.md#check-the-source-downloads) against the exact release commit. Follow the [release checklist](RELEASE-CHECKLIST.md) to check each distribution channel separately.
 

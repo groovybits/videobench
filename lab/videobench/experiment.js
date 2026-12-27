@@ -214,7 +214,13 @@ export function mountTrial({$,inspect,review,save}) {
         return bitrateRecipe(start,length,inputs.map(i=>i.valueAsNumber));
     }
     function refresh() {
-        const valid=!!validated();
+        const recipe=validated();
+        const valid=!!recipe;
+        const prediction=$('gi-prediction');
+        if (recipe) {
+            const [low,high]=recipe.variants.map(v=>v.bitrate_kbps);
+            prediction.textContent='Prediction · '+high+' kb/s may preserve more detail than '+low+' kb/s.';
+        } else prediction.textContent='';
         $('gi-edit').disabled=!valid;
         $('gi-save').disabled=!valid;
         $('gi-recipe-note').classList.toggle('problem',!valid);
@@ -245,7 +251,7 @@ export function mountTrial({$,inspect,review,save}) {
         $('gi-save').hidden=saved;
         inputs.forEach((input,i)=>input.value=recipe.variants[i].bitrate_kbps);
         $('gi-interval').textContent='Use A from '+recipe.start_seconds+' s '+(recipe.seconds==='end'?'to the end':'for '+recipe.seconds+' s')+
-            '. Does a higher bitrate preserve more detail at this picture?';
+            '. Keep the other settings fixed and change only the target video bitrate.';
         refresh();
         if (saved) $('gi-recipe-note').textContent='Saved measurements only. Compare again for a new reading.';
     }

@@ -14,9 +14,17 @@ VideoBench builds these links from the measurements. You can follow them before 
 
 ## Ask about a measurement
 
+In **LLM AI → Model**, check the description beneath the selector. **Measurements** uses the numbers on your device. A paired writer receives a request only when you send it. The local Ollama option uses the configured local service.
+
+In the web player, the sample peak is a level in dBFS for the measured interval on that deck. For example, **−6.02 dBFS over 0–0.125 s** describes the loudest sample in that interval. The two times mark the interval boundaries. A measured block of zeros appears as **Digital silence**. A missing reading stays unavailable.
+
+For **A/V sync**, a positive change means B audio moved later relative to picture since the first usable window. A negative change means it moved earlier. Select the reading to inspect the window at the indicated time on A. A zero estimate cannot establish absolute lip sync.
+
+To test compression, open **Report → Inspect picture difference → Try two bitrates** when available. Set two different video targets in kb/s. The prediction is a hypothesis. Choose **Review in Record** to inspect the settings, hold the source interval and other controls fixed, then compare actual sizes and quality. The file rate includes all tracks and container overhead.
+
 Open **Report → What changed?**. Select the value to see the measurement or **Ask** to take it into **LLM AI 🧠**. The **Focus** menu keeps follow-up questions on that reading, including the selected program on a multiplex. Choose **Whole report** to clear the focus. Missing data stays visible. You can save the readings as JSON without including the conversation.
 
-In the upcoming 1.5.0 Apple apps, **Report** will add an on-device summary of each file analysis when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. In TestFlight **1.4.0 (56)**, in the browser or with local Ollama, choose **Report → Enable auto-summary** to start. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
+In the next native Apple build, **Report** will add an on-device summary of each file analysis when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. In TestFlight **1.4.0 (56)**, in the browser or with local Ollama, choose **Report → Enable auto-summary** to start. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
 
 In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the question before sending. VideoBench shows relevant readings as you type. When a reading is missing, use the link to open that instrument. Asking a question leaves the analyzer switches unchanged.
 
@@ -174,6 +182,8 @@ To share outside the local conversation, open **LLM AI 🧠 → Share a report o
 
 **Use your own chat.** Choose **Copy report → Open ChatGPT**, then paste and send in your chat. Alternatively choose **Share text…** if your browser offers it. Check the text before sharing. The answer stays in the other app. Direct API requests below are separate and always use the reviewed original question and readings, without draft edits.
 
+**Check the pictures.** Select **Prepare preview pictures** to see the stills first. Choose **Cancel review** or close the drawer to clear the selection and its approval. Your edited text stays available. This cannot recall anything you already sent or downloaded.
+
 **Save a file.** Choose **Save text** to download `VideoBench-review.txt`. Use **Save JPEG** under each still you want. This works offline in the loaded player, including on the public site, phones and containers. Inspect each file before attaching it to a service you trust. **Open ChatGPT** opens the site without sending the report.
 
 **Send directly from this computer.** Use the [standalone Python server](HOME.md#from-source) without `--container` or the [Mac app](desktop/macos/README.md). [OpenAI API billing](https://help.openai.com/en/articles/9039756-managing-billing-for-chatgpt-and-the-api-platform) is separate from a ChatGPT subscription. Each request can incur a charge.
@@ -190,7 +200,7 @@ To share outside the local conversation, open **LLM AI 🧠 → Share a report o
    | Installed Mac app | `/Applications/VideoBench.app/Contents/MacOS/VideoBench` |
 
 3. Prepare the report as above. Under **Send through the OpenAI API**, choose **Check connection**. This reads local settings. It does not verify account credit or permission to use a model. Restart from the configured terminal after changing either setting.
-4. Review the question, instructions, evidence and pictures. Tick the approval box and choose **Send once to OpenAI**. Each new review needs confirmation. Check the answer against **Report**.
+4. Review the question, instructions, evidence and pictures. **Cancel review** or close the drawer before sending to clear the pictures and approval without sending anything. To proceed, tick the approval box and choose **Send once to OpenAI**. Each new review needs confirmation. Check the answer against **Report**.
 
 The direct request allows up to 1,000 characters for the question including instructions and 48,000 characters of evidence. If the timeline is too long, choose **Include measurements → Overview only** or save the full report for manual review. Only the selected preview stills accompany the text. Original video and audio tracks stay on the device. Stills can reveal faces, captions or confidential material. Share only what you have permission to disclose.
 

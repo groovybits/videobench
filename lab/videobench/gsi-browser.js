@@ -35,6 +35,20 @@ export function packetScan(d) {
     return {errors,check,tail};
 }
 
+// The meter stores the measured interval, not the exact peak sample time.
+function audioPeak(track) {
+    const silent=track?.peakDb===-Infinity && track.rmsDb===-Infinity &&
+        Number.isSafeInteger(track.frames) && track.frames>0;
+    if (!silent && !Number.isFinite(track?.peakDb)) return null;
+    const {start,duration}=track;
+    let interval='';
+    if (Number.isFinite(start) && start>=0 && Number.isFinite(duration) && duration>0) {
+        const from=Math.round(start*1e6),to=Math.round((start+duration)*1e6);
+        if (Number.isSafeInteger(to) && to>from) interval=' over '+from/1e6+'–'+to/1e6+' s';
+    }
+    return {samplePeakDb:silent?null:Number(track.peakDb.toFixed(2)),interval};
+}
+
 // A request for the whole report has no single most relevant finding.
 // Read the current numeric measurements locally, bypassing the ranker.
 // Keep topic-specific questions and the default review on the usual path.
@@ -76,6 +90,14 @@ export function measuredSummary(question,{result,quality:q,mux={}}) {
     if (result) {
         const measured=['A','B'].filter((_,i)=>result.audioTracks?.[i]);
         lines.push(measured.length?'Audio measured on '+measured.join(' and ')+'.':'No audio readings.');
+        for (const [i,deck] of ['A','B'].entries()) {
+            const track=result.audioTracks?.[i];
+            if (!track) continue;
+            const peak=audioPeak(track);
+            if (!peak) lines.push('Sample peak '+deck+' unavailable.');
+            else if (peak.samplePeakDb===null) lines.push('Audio '+deck+' · Digital silence'+peak.interval+'.');
+            else lines.push('Sample peak '+deck+' '+peak.samplePeakDb+' dBFS'+peak.interval+'.');
+        }
     }
     let inspectPids=false;
     for (const side of ['a','b']) {
@@ -425,7 +447,8 @@ export function measuredAnswer(question,data) {
             'To compare bitrate savings, use two complete local files of similar duration with matching pictures. ';
         const advice=data.quality?'Check the lowest-scoring pair for visible detail loss.':
             'Run VMAF on the two files to check how much picture detail the encode preserved.';
-        return lead+overview+' '+advice;
+        const trial=rates?' Prediction · A higher video bitrate may preserve more detail. Encode A twice, changing only the video bitrate. Compare quality and file size.':'';
+        return lead+overview+' '+advice+trial;
     }
     if (data.timing && sound)
         return 'Relative A/V drift estimate. '+data.timing+' This measures changes in timing between decks, not absolute lip sync.';
@@ -434,7 +457,7 @@ export function measuredAnswer(question,data) {
 
 // Stable, local evidence keys. Never include source names, URLs, captions,
 // clip metadata strings, image data or model-generated numbers in this list.
-export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,captions={}}={}) {
+export function measurementRows({result:r,quality:q,mux={},timing,drift,scoring,live,captions={}}={}) {
     const rows=[];
     function add(id,label,value,unit,scope,explanation,source,state='measured') {
         rows.push({id,label,value,unit,scope,explanation,source,state});
@@ -504,8 +527,19 @@ export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,c
     if (r?.audioTracks?.some(Boolean))
         add('audio.scanned','Audio',r.audioTracks.slice(0,2).map(Boolean),'','Scanned tracks',
             'Check the levels on each measured deck. Peak level alone cannot tell you how loud a program sounds.',{tab:'audio',anchor:'audio-panel'});
-    if (timing) add('sync.relative','A/V sync',null,'','Compared audio',
-        'This estimates relative drift between the tapes. It cannot establish absolute lip sync.',{tab:'sync',anchor:'inspect-drift'},'estimated');
+    if (timing) {
+        // Use the same window as the graph. Never parse its prose into model evidence.
+        const {driftMs,timeMs,usable,total}=drift || {};
+        const validEstimate=Number.isFinite(driftMs) && Number.isFinite(timeMs) && timeMs>=0 &&
+            count(usable) && usable>0 && count(total) && usable<=total;
+        const value=validEstimate?Number(driftMs.toFixed(1)):null;
+        const scope=validEstimate?'Estimated change at A '+(timeMs/1000).toFixed(3)+' s · '+usable+' of '+total+' windows usable':'Compared audio';
+        const direction=value===null?'This estimates relative drift between the tapes.':
+            value===0?'No change was measurable at this precision in the usable windows.':
+            'B audio moved '+(value>0?'later':'earlier')+' relative to picture since the first usable window.';
+        add('sync.relative','A/V sync',value,validEstimate?'ms':'',scope,
+            direction+' This cannot establish absolute lip sync.',{tab:'sync',anchor:'inspect-drift'},'estimated');
+    }
     for (const side of ['a','b']) {
         const d=mux[side],scan=packetScan(d);
         if (scan?.errors==null) continue;
@@ -523,9 +557,13 @@ export function measurementRows({result:r,quality:q,mux={},timing,scoring,live,c
         if (count(m?.width) && count(m.height) && m.width && m.height)
             add('format.'+side,'Picture '+name,m.width+' × '+m.height,'px',r.proxy?'Playback copy':'Loaded video',
                 'Compare dimensions before judging lost detail. Scaling changes the pictures used for comparison.',{tab:'streams',anchor:'streams-panel'});
-        if (Number.isFinite(track?.peakDb)) {
-            const samplePeakDb=Number(track.peakDb.toFixed(2));
-            add('audio.'+side,'Sample peak '+name,samplePeakDb,'dBFS','Measured audio',
+        const peak=audioPeak(track);
+        if (peak?.samplePeakDb===null) {
+            add('audio.'+side,'Audio '+name,'Digital silence','','Measured audio'+peak.interval,
+                'All measured samples were zero.',{tab:'audio',anchor:'audio-panel',side});
+        } else if (peak) {
+            const {samplePeakDb,interval}=peak;
+            add('audio.'+side,'Sample peak '+name,samplePeakDb,'dBFS','Measured audio'+interval,
                 'This is a sample peak. It does not measure true peak or integrated loudness.',
                 {tab:'audio',anchor:'audio-panel',side,samplePeakDb});
         }
@@ -603,10 +641,12 @@ export function reportSections(rows) {
     for (const [title,pattern] of [
         ['Alignment',/^alignment\./],['Picture quality',/^quality\./],
         ['Data rate',/^file\./],['Transport',/^transport\./],
-        ['Audio',/^audio\.[ab]$/],['Captions',/^text\./],['Dimensions',/^format\./]
+        ['Audio',/^audio\.[ab]$/],['A/V sync',/^sync\.relative$/],
+        ['Captions',/^text\./],['Dimensions',/^format\./]
     ]) {
         const fields=rows.filter(row=>pattern.test(row.id) &&
-            (row.state==='measured' || row.state==='derived') && row.value!=null);
+            (row.state==='measured' || row.state==='derived' ||
+                (row.id==='sync.relative' && row.state==='estimated')) && row.value!=null);
         if (!fields.length) continue;
         const evidence=fields.map(fieldEvidence).join('\n');
         if (evidence.length>3200) continue;
