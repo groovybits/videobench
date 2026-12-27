@@ -8418,7 +8418,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             'Playback requires ProRes support.';
         if (!desktop && plan.codec==='hevc' && plan.container==='mp4' && plan.pixel==='yuv420p')
             return 'For HEVC Main, start with a progressive H.264 MP4 tagged limited-range BT.709. '+
-                'Keep source timing. B changes only after the browser opens the HEVC picture.';
+                'A generated picture checks encoder color before you start. B changes only after the browser opens the HEVC picture.';
         return desktop?'Encode to B for comparison or save the full output to a folder.':
             'Encode H.264 in MP4 or MOV at source timing. Use FFmpeg for other codecs, frame rates or audio conversion.';
     }
@@ -9086,12 +9086,13 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         // A decoder failure cannot be repaired by changing the output profile.
         const videoOnly=quick?.copyAudio && soundCheck?.status==='unsupported' && getSource();
         const automatic=quick && quick.codec!=='hevc' && check?.settings && quick.profile!=='auto';
-        adjust.hidden=!(videoOnly || automatic);
-        adjust.textContent=videoOnly?'Switch to video only':'Try Automatic profile';
+        const avcInstead=quick?.codec==='hevc' && check?.state==='blocked' && check.settings;
+        adjust.hidden=!(videoOnly || automatic || avcInstead);
+        adjust.textContent=videoOnly?'Switch to video only':avcInstead?'Switch to H.264':'Try Automatic profile';
         adjust.onclick=()=>{
             if (adjust.hidden) return;
-            const control=videoOnly?sound:profile;
-            control.value=videoOnly?'none':'auto';
+            const control=videoOnly?sound:avcInstead?codec:profile;
+            control.value=videoOnly?'none':avcInstead?'h264':'auto';
             build(control);
             activate();
             control.closest('details').open=true;

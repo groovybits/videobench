@@ -156,19 +156,55 @@ async function exercise(page,folder) {
     assert(await page.evaluate(()=>window.hevcProbe.denied>0),'No HEVC capability check. '+refusal);
     console.log('PASS simulated HEVC refusal, no fallback or change to either deck');
 
+    async function switchToAVC() {
+        await narrow('delivery-adjust');
+        assert.equal(await q('delivery-adjust').innerText(),'Switch to H.264');
+        await q('delivery-adjust').click();
+        assert.equal(await q('out-codec').inputValue(),'h264');
+        assert.equal(await q('out-size').inputValue(),'source');
+        assert.equal(await q('out-audio').inputValue(),'aac');
+        assert.equal(await q('out-bitrate').inputValue(),'4000');
+        await previous();
+    }
     // Change only the codec to prove an AVC preflight cannot authorize HEVC.
     await page.evaluate(()=>window.hevcProbe.deny=false);
-    await q('out-codec').selectOption('h264');
+    await switchToAVC();
     assert.equal(await preflight(),'','H.264 control must remain available');
     await preset.selectOption('16');
     const blocked=await preflight();
     const {real,accepted}=await page.evaluate(()=>window.hevcProbe);
     assert(real>0,'Reused H.264 capability for HEVC');
+    const feedback=q('delivery-feedback');
+    async function saveAVC(latest) {
+        if (await q('delivery-adjust').isVisible()) await switchToAVC();
+        else await q('out-codec').selectOption('h264');
+        assert.equal(await preflight(),'','H.264 must remain available');
+        await run.click();
+        await feedback.filter({hasText:/Ready in B/}).waitFor({timeout:40000});
+        const details=await q('encoder-view').locator('.encoder-check').textContent();
+        assert.match(details,/H\.264 MP4/);
+        assert.doesNotMatch(details,/HEVC|hvc1/i);
+        const [avc]=await Promise.all([page.waitForEvent('download'),save.click()]);
+        const reverted=join(folder,'back-to-avc.mp4');
+        await avc.saveAs(reverted);
+        assert.notEqual(avc.suggestedFilename(),latest);
+        latest=avc.suggestedFilename();
+        assert.equal(await q('name-b').textContent(),latest);
+        assert.equal(await q('name-a').textContent(),'master.mp4');
+        assert(readFileSync(source).equals(master));
+        verify(source,reverted,false);
+        await manual();
+        console.log('PASS H.264 export after HEVC choice from reordered AVC');
+        return latest;
+    }
     if (blocked) {
-        assert.equal(accepted,0,blocked);
         assert.match(blocked,/HEVC|H\.265/i);
+        if (accepted) assert.match(blocked,/limited-range BT\.709 color/);
         await previous();
-        return console.log('UNAVAILABLE HEVC on this engine, previous B preserved.',blocked);
+        await narrow('encoder-preflight','delivery-b-help','delivery-to-b');
+        console.log('UNAVAILABLE HEVC on this engine, previous B preserved.',blocked);
+        if (reordered) await saveAVC('previous.mp4');
+        return;
     }
     assert(accepted>0);
     assert.match(await q('delivery-b-help').innerText(),/HEVC|H\.265/i);
@@ -176,8 +212,47 @@ async function exercise(page,folder) {
     assert.match(await q('delivery-reopen').innerText(),/HEVC Main.*BT.709/);
     await narrow('encoder-preflight','delivery-b-help','delivery-to-b');
     console.log('PASS 320px controls, 10-bit refusal, AVC preflight and HEVC recheck');
+    if (reordered) {
+        // Keep both real codecs. Change only the encoder's returned metadata.
+        await page.evaluate(()=>{
+            window.outputTest={mode:'range',configs:0};
+            window.VideoEncoder=new Proxy(VideoEncoder,{
+                construct(Encoder,[init]) {
+                    return new Encoder({...init,output(chunk,metadata) {
+                        const cfg=metadata?.decoderConfig;
+                        const t=window.outputTest;
+                        if (cfg && t.mode) {
+                            t.configs++;
+                            if (t.mode==='range') cfg.colorSpace={primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:true};
+                            if (t.mode==='sps') {
+                                // Append a second, four-byte SPS declaring Main but no dimensions or bit depths.
+                                const old=new Uint8Array(cfg.description), changed=new Uint8Array(old.length+9);
+                                changed.set(old);
+                                changed[22]++;
+                                changed.set([161,0,1,0,4,66,1,1,1],old.length);
+                                cfg.description=changed.buffer;
+                            }
+                        }
+                        init.output(chunk,metadata);
+                    }});
+                }
+            });
+        });
+        await run.click();
+        await feedback.filter({hasText:/\S/,hasNotText:/Preparing a browser copy/}).waitFor({timeout:35000});
+        assert(await page.evaluate(()=>window.outputTest.configs>0));
+        assert.match(await feedback.innerText(),/limited-range BT\.709 color/);
+        await previous();
+        console.log('PASS rejected contradictory HEVC output range before replacing either deck');
+        await page.evaluate(()=>window.outputTest.mode='sps');
+        await run.click();
+        await feedback.filter({hasText:/HEVC Main headers|Ready in B/}).waitFor({timeout:35000});
+        assert.match(await feedback.innerText(),/HEVC Main headers/);
+        await previous();
+        await page.evaluate(()=>window.outputTest.mode='');
+        console.log('PASS rejected an incomplete second HEVC sequence header');
+    }
     await run.click();
-    const feedback=q('delivery-feedback');
     await feedback.filter({hasText:/\S/,hasNotText:/Preparing a browser copy/}).waitFor({timeout:35000});
     assert.match(await feedback.innerText(),/Ready in B/);
     const receipt=await q('encoder-view').locator('.encoder-check').textContent();
@@ -214,26 +289,21 @@ async function exercise(page,folder) {
         console.log('PASS second HEVC encode with changed bitrate, saved audio and original preserved.');
     }
 
-    if (reordered) {
-        await q('out-codec').selectOption('h264');
-        assert.equal(await preflight(),'','H.264 must remain available after HEVC');
-        await run.click();
-        await feedback.filter({hasText:/Ready in B/}).waitFor({timeout:40000});
-        const details=await q('encoder-view').locator('.encoder-check').textContent();
-        assert.match(details,/H\.264 MP4/);
-        assert.doesNotMatch(details,/HEVC|hvc1/i);
-        const [avc]=await Promise.all([page.waitForEvent('download'),save.click()]);
-        const reverted=join(folder,'back-to-avc.mp4');
-        await avc.saveAs(reverted);
-        assert.notEqual(avc.suggestedFilename(),latest);
-        latest=avc.suggestedFilename();
-        assert.equal(await q('name-b').textContent(),latest);
-        assert.equal(await q('name-a').textContent(),'master.mp4');
-        assert(readFileSync(source).equals(master));
-        verify(source,reverted,false);
-        await manual();
-        console.log('PASS explicit return to H.264 after HEVC from reordered AVC');
-    }
+    if (reordered) latest=await saveAVC(latest);
+
+    // A quarter-turn needs the local decoder, even with correct color tags.
+    const rotated=join(folder,'rotate.mp4');
+    ff('-display_rotation','90','-i',source,'-c','copy',rotated);
+    await q('encoder-close').click();
+    await q('a').setInputFiles(rotated);
+    await q('encoder-open').click();
+    if (await preset.isHidden()) await q('delivery-mode').click();
+    await preset.selectOption('16');
+    assert.match(await preflight(),/display transform/);
+    assert.equal(await q('name-b').textContent(),latest);
+    assert(await save.isHidden());
+    await manual();
+    console.log('PASS rotation limitation shown before encoding');
 
     // A ready capability from the tagged master cannot authorize an untagged replacement.
     const untagged=join(folder,'untagged.mp4');

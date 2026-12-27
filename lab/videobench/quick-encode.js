@@ -1474,7 +1474,7 @@ export async function encodeBrowser(file, settings, signal, onProgress = () => {
         return await encodeAttempt(file,settings,signal,onProgress,onStage,false);
     } catch (error) {
         signal?.throwIfAborted();
-        if (error instanceof UnsupportedColor && settings.displayFallback && !settings.transport && !settings.deviceTake) {
+        if (error instanceof UnsupportedColor && settings.codec!=='hevc' && settings.displayFallback && !settings.transport && !settings.deviceTake) {
             onStage('decoding','Checking camera colors for an SDR copy on this device…');
             return encodeAttempt(file,settings,signal,onProgress,onStage,false,null,true);
         }
@@ -1559,7 +1559,7 @@ export async function encodeReviewCopy({canvas,events,endUs,draw,signal,sound,on
 
 function checkRecordingSource(file,deviceTake,review) {
     check(globalThis.isSecureContext && globalThis.VideoEncoder?.isConfigSupported && globalThis.VideoFrame,
-        'H.264 encoding needs WebCodecs. Open the player over HTTPS or localhost in a supported browser, or use FFmpeg.');
+        'Browser encoding needs WebCodecs. Open the player over HTTPS or localhost in a supported browser, or use FFmpeg.');
     if (!review) {
         check(file instanceof File && file.size > 0, 'Choose a local MOV or MP4 file.');
         if (deviceTake) check(file.type==='video/mp4',
@@ -1571,19 +1571,22 @@ function checkRecordingSource(file,deviceTake,review) {
 // Share the actual decoder choice with Encode. An unavailable native AVC
 // decoder can still use the local decoder for a supported movie.
 async function recordingDecoder(file,deviceTake,copyAudio,signal,wait) {
-    if (/[.]mov$/i.test(file.name) || file.type==='video/quicktime' ||
-        !globalThis.VideoDecoder || !globalThis.EncodedVideoChunk) return {};
+    if (/[.]mov$/i.test(file.name) || file.type==='video/quicktime')
+        return {hevcReason:'Browser HEVC needs an MP4 source. For this MOV, choose H.264 or use FFmpeg.'};
+    const noDecoder='Browser HEVC needs a compatible WebCodecs H.264 decoder. Use H.264 output or FFmpeg.';
+    if (!globalThis.VideoDecoder || !globalThis.EncodedVideoChunk) return {hevcReason:noDecoder};
     let track;
     try { track=await wait(()=>readTrack(file,signal)); }
     catch (error) {
         signal.throwIfAborted();
+        if(error.message==='display transform') return {hevcReason:hevcGeometryHelp};
         if(error.message==='ambiguous time') throw new RangeError(badTimes);
         if(['timing count','decode interval','missing timing'].includes(error.message))
             throw new RangeError(badIntervals);
         if (error.message==='fragment' || error.message==='fragmented') {
             check(deviceTake,'Use a non-fragmented MOV or MP4.');
             track=await wait(()=>recordedAVC(file,signal,copyAudio));
-        } else if (!['display transform','dimensions','avc1','multiple payloads','sample bytes','edit list',
+        } else if (!['dimensions','avc1','multiple payloads','sample bytes','edit list',
             'nonzero start','trim or delay','presentation range'].includes(error.message))
             throw new RangeError('Choose a complete MOV or MP4 with one video track ('+error.message+').');
     }
@@ -1592,15 +1595,17 @@ async function recordingDecoder(file,deviceTake,copyAudio,signal,wait) {
     // The local decoder checks the actual planes before making an I420 copy.
     if (track && !deviceTake) {
         const profile=({110:'High 10',122:'High 4:2:2',244:'High 4:4:4'})[track.config.description[1]];
-        if (profile) return {profile};
+        if (profile) return {profile,hevcReason:'Browser HEVC cannot use '+profile+' input. Choose H.264 or FFmpeg.'};
     }
-    if (track && !track.turn) {
+    if (track?.turn) return {hevcReason:hevcGeometryHelp};
+    if (track) {
         try {
             if ((await wait(()=>VideoDecoder.isConfigSupported(track.config))).supported) return {track};
         } catch(error) {
             signal.throwIfAborted();
             if (!(error instanceof TypeError) && error?.name!=='NotSupportedError') throw error;
         }
+        return {hevcReason:noDecoder};
     }
     return {};
 }
@@ -1624,7 +1629,7 @@ function compressorRate({count,hz,ticks,deltas}) {
 // actual pictures, so leave those checks to the recording itself.
 export async function inspectRecordingInput(file,{deviceTake,transport},signal) {
     checkRecordingSource(file,deviceTake);
-    const {track,profile}=transport ? {} : await recordingDecoder(file,deviceTake,false,signal,operation=>operation());
+    const {track,profile,hevcReason}=transport ? {} : await recordingDecoder(file,deviceTake,false,signal,operation=>operation());
     if (track) {
         const clock=await nativeClock(file,track,signal);
         return {source:'H.264 · WebCodecs decoder',hevcSource:eligibleForHEVC(track,clock),width:track.config.codedWidth,
@@ -1636,7 +1641,7 @@ export async function inspectRecordingInput(file,{deviceTake,transport},signal) 
     const clock=await phoneClock(file,signal);
     const conversion=profile?'H.264 '+profile+' · Output uses 8-bit 4:2:0.':'';
     return {source:conversion?conversion+' Local decoder':codecs.get(clock.codec)+' · Local decoder',
-        conversion,rate:compressorRate(clock),
+        conversion,hevcReason,rate:compressorRate(clock),
         ...(clock.trim?{trim:clock.trim}:{})};
 }
 
@@ -1665,7 +1670,7 @@ export function localRecordRecipe(request) {
 export async function checkRecordingEncoder(input,variants,signal) {
     const sizes=[];
     for (const {width,height,bitrate_kbps,sourceSize,profile='auto',codec} of variants) {
-        if (codec==='hevc') check(input.hevcSource,hevcSourceHelp);
+        if (codec==='hevc') check(input.hevcSource,input.hevcReason || hevcSourceHelp);
         checkRecordingBitrate(bitrate_kbps);
         check((width==null)===(height==null),'Set both dimensions or clear both for automatic sizing.');
         const w=width??input.width,h=height??input.height;
@@ -1673,12 +1678,57 @@ export async function checkRecordingEncoder(input,variants,signal) {
         check(dimensions(w,h),'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
         const settings=await encoderSettings(w,h,bitrate_kbps*1000,input.rate,!sourceSize && width==null,
             operation=>{signal.throwIfAborted();return operation();},profile,codec);
+        if (codec==='hevc') await probeHEVC(settings,signal);
         sizes.push(settings.width+' × '+settings.height);
     }
     return input.source+(variants[0].codec==='hevc'?' · HEVC Main encoder supports ':' · H.264 encoder supports ')+[...new Set(sizes)].join(' and ')+'.';
 }
 
+const hevcGeometryHelp='Browser HEVC needs an upright MP4 without a display transform. Choose H.264 for rotation or use FFmpeg.';
 const hevcSourceHelp='For browser HEVC, start with a progressive limited-range BT.709 H.264 MP4. Choose H.264 output for other inputs.';
+
+// Some devices accept an HEVC configuration but report full range or sRGB
+// for known limited BT.709 samples. Never relabel that result in the MP4.
+function checkHEVCColor(color) {
+    check(color?.fullRange===false && color.primaries==='bt709' && color.transfer==='bt709' && color.matrix==='bt709',
+        'This HEVC encoder cannot confirm limited-range BT.709 color. Choose H.264 MP4 or use FFmpeg. Both decks are unchanged.');
+}
+
+// Test only the explicit HEVC choice with one generated gray picture.
+// The existing preflight timer and every change of source or plan abort it.
+async function probeHEVC(settings,signal) {
+    signal.throwIfAborted();
+    let encoder,frame,verified=false,failure;
+    const close=()=>{if (encoder && encoder.state!=='closed') encoder.close();};
+    signal.addEventListener('abort',close,{once:true});
+    try {
+        const {width,height}=settings;
+        encoder=new VideoEncoder({
+            error:error=>{failure=error;},
+            output(chunk,metadata) {
+                try {
+                    const cfg=metadata?.decoderConfig;
+                    checkHEVCColor(cfg?.colorSpace);
+                    checkHEVCRecord(new Uint8Array(cfg.description),width,height);
+                    verified=chunk.type==='key' && chunk.byteLength>0;
+                } catch (error) {failure=error;}
+            }
+        });
+        encoder.configure(settings);
+        const bytes=new Uint8Array(width*height*3/2).fill(128);
+        frame=new VideoFrame(bytes,{format:'I420',codedWidth:width,codedHeight:height,timestamp:0,
+            colorSpace:{primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false}});
+        encoder.encode(frame,{keyFrame:true});
+        await encoder.flush();
+        signal.throwIfAborted();
+        if (failure) throw failure;
+        check(verified,'HEVC did not return a test picture. Choose H.264 MP4 or use FFmpeg.');
+    } finally {
+        signal.removeEventListener('abort',close);
+        frame?.close();
+        close();
+    }
+}
 
 // The container must explicitly declare limited-range BT.709. Every source
 // SPS must also be progressive AVC, with no contradictory color signals.
@@ -1699,11 +1749,59 @@ function eligibleForHEVC(track,clock) {
     } catch {return false;}
 }
 
+// Check the single-layer Main SPS prefix, including the conformance window.
+// The MP4 sample entry and hvcC alone cannot establish the coded format.
+function checkHEVCSPS(sps,width,height,fail) {
+    check(sps.length<=65535 && sps[0]===0x42 && sps[1]===1,fail);
+    const bytes=[];
+    for (let i=2;i<sps.length;i++) {
+        if (!sps[i-2] && !sps[i-1]) {
+            check(sps[i]>2,fail);
+            if (sps[i]===3) {
+                check(sps[i+1]<=3,fail);
+                continue;
+            }
+        }
+        bytes.push(sps[i]);
+    }
+    let pos=0;
+    function read(n=1) {
+        check(pos+n<=bytes.length*8,fail);
+        let value=0;
+        while (n--) {
+            value=value*2+((bytes[pos>>3]>>(7-(pos&7)))&1);
+            pos++;
+        }
+        return value;
+    }
+    function ue() {
+        let n=0;
+        while (!read()) check(++n<=15,fail);
+        return 2**n-1+read(n);
+    }
+    const layers=(read(8)>>1)&7; // sps_max_sub_layers_minus1
+    check(layers<=6 && (read(8)&0xdf)===1,fail); // Main, either tier
+    pos+=88; // compatibility flags, constraints and level
+    if (layers) {
+        const flags=Array.from({length:layers},()=>read(2));
+        check(read(16-2*layers)===0,fail);
+        for (const f of flags) pos+=(f&2?88:0)+(f&1?8:0);
+    }
+    check(ue()<=15 && ue()===1,fail); // SPS id, chroma_format_idc
+    let w=ue(), h=ue();
+    if (read()) { // 4:2:0 crop units are two luma samples on both axes.
+        w-=2*(ue()+ue());
+        h-=2*(ue()+ue());
+    }
+    check(w===width && h===height && ue()===0 && ue()===0,fail);
+}
+
 // A hvc1 track needs stable parameter sets outside the samples. An Annex B
 // byte stream or an in-band parameter change cannot be labelled as hvc1.
-function checkHEVCRecord(d) {
+function checkHEVCRecord(d,width,height) {
     const fail='Could not verify HEVC Main headers. Use H.264 or FFmpeg.';
-    check(d.length>=23 && d[0]===1 && (d[21]&3)===3,fail);
+    check(d.length>=23 && d.length<=65536 && d[0]===1 && (d[1]&0xdf)===1 && (d[16]&3)===1 &&
+        !(d[17]&7) && !(d[18]&7) && (d[21]&3)===3,fail);
     let pos=23;
     const present=new Set();
     for(let i=0;i<d[22];i++) {
@@ -1715,7 +1813,7 @@ function checkHEVCRecord(d) {
             const length=d[pos]*256+d[pos+1];
             pos+=2;
             check(length>=3 && pos+length<=d.length && d[pos]>>1===kind && (d[pos+1]&7),fail);
-            if (kind===33) check(length>3 && (d[pos+3]&31)===1,fail);
+            if (kind===33) checkHEVCSPS(d.subarray(pos,pos+length),width,height,fail);
             present.add(kind);
             pos+=length;
         }
@@ -1901,12 +1999,15 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                         'The browser encoder dropped or reordered a frame. No file was saved.');
                     const cfg = metadata?.decoderConfig;
                     if (cfg) {
-                        if (!worker) verifyColor(cfg.colorSpace, range709);
+                        // The original-plane retry can correct a decoder conversion.
+                        // It cannot fix HEVC output tags. Check them on every path.
+                        if (hevc) checkHEVCColor(cfg.colorSpace);
+                        else if (!worker) verifyColor(cfg.colorSpace, range709);
                         const bytes = new Uint8Array(cfg.description);
                         check(bytes.length >= 7 && bytes.length <= 65536 && bytes[0] === 1 &&
                             (!description || (description.length === bytes.length && bytes.every((b,i) => b === description[i]))),
                             'The encoder changed the '+(hevc?'HEVC':'AVC')+' configuration.');
-                        if (hevc && !description) checkHEVCRecord(bytes);
+                        if (hevc && !description) checkHEVCRecord(bytes,width,height);
                         description = bytes;
                     }
                     check(description, 'The encoder did not provide '+(hevc?'HEVC':'AVC')+' headers.');
