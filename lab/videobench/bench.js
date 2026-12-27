@@ -1,6 +1,6 @@
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio130';
-import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio130';
+import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio150';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio110';
