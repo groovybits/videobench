@@ -592,7 +592,7 @@ export function deckSignals() {
     return {preview,source};
 }
 
-export function transport({getResult,files,seek,wipe,selectDeck,transportProgram,getReview=()=>null,playbackChanged=()=>{},levels=deckSignals()}) {
+export function transport({getResult,files,seek,wipe,selectDeck,transportProgram,monitorTrack,getReview=()=>null,playbackChanged=()=>{},levels=deckSignals()}) {
     const el=id=>document.getElementById(id);
     const bank=make('div',null,'keybank');
     const video=make('div',null,'vb-group'), speaker=make('div',null,'vb-group soundkeys');
@@ -686,6 +686,15 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     // Keep at most one URL per deck for the current result. Eject, clear,
     // replacing a file or changing an in-point all reset the result.
     const audioURLs = new Map();
+    function changeMonitor(side) {
+        // Cancel any outstanding demux before releasing the previous track.
+        // Muted and paused decks stay that way until explicitly played.
+        if (sound===side) silence();
+        const old=audioURLs.get(side);
+        if (old) URL.revokeObjectURL(old);
+        audioURLs.delete(side);
+        if (sound===side && !source) startAudio();
+    }
     function releaseAudioURLs() {
         for (const url of audioURLs.values()) URL.revokeObjectURL(url);
         audioURLs.clear();
@@ -762,6 +771,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                 ctx.resume().catch(failed);
                 return;
             }
+            const choice=monitorTrack?.(sound);
             const a=audio=new Audio();
             // Hold the cue while this decoder opens. A stalled speaker must
             // not prevent picture playback indefinitely.
@@ -780,12 +790,13 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                     const controller=pendingAudio=new AbortController();
                     const {transportAudioPreview}=await import('./quick-encode.js?v=studio188');
                     controller.signal.throwIfAborted();
-                    input=await transportAudioPreview(program,info,controller.signal);
+                    input=await transportAudioPreview(program,info,controller.signal,choice);
                     if (stamp!==token) return;
                     pendingAudio=null;
-                    if (input===program.file || transportProgram(sound)!==program) {
+                    if (input===program.file || transportProgram(sound)!==program || choice!==monitorTrack?.(sound)) {
                         silence();
-                        hint.textContent='Sound unavailable · select a program with one compatible AAC track';
+                        hint.textContent='Sound unavailable · '+(choice?'check the selected AAC track and timing':
+                            'choose an AAC track under Listen or a program with compatible audio');
                         return;
                     }
                 }
@@ -796,7 +807,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             a.onloadedmetadata=()=>{
                 if (stamp!==token) return;
                 const program=transportProgram?.(sound);
-                if (program) hint.textContent='Source '+sound.toUpperCase()+' · Program '+program.program+' · AAC';
+                if (program) hint.textContent='Source '+sound.toUpperCase()+' · Program '+program.program+' · AAC'+
+                    (choice?' · '+(choice.language?choice.language+' · ':'')+'PID '+choice.pid:'');
                 if (!getResult()?.audioTracks?.[sound==='a'?0:1] && (a.captureStream || a.mozCaptureStream)) {
                     const controller=new AbortController();
                     speakerTap={controller,meter:levels.source([{video:a}],controller.signal)};
@@ -1074,7 +1086,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         changes=0;lights(sources,sound);announce();
         draw();changeMode('wipe');
     }
-    return {draw,drawSolo,selectSolo,activateSource,reset,stop,refreshLevels,labelControls,changeMode,view:()=>mode};
+    return {draw,drawSolo,selectSolo,activateSource,reset,stop,refreshLevels,labelControls,changeMode,changeMonitor,view:()=>mode};
 }
 
 // Browser-only, in-memory tuner. Never enumerate devices or request access

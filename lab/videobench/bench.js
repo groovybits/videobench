@@ -300,7 +300,8 @@ const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
 let review=null, gapStep=null, hiddenGap=null;
 const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged,
-    transportProgram:side=>recordings[side]?.video===files[side] ? recordings[side]?.selection : null});
+    transportProgram:side=>recordings[side]?.video===files[side] ? recordings[side]?.selection : null,
+    monitorTrack:side=>recordings[side]?.monitorTrack});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
     const {renditionMetadata}=await import('./quick-encode.js?v=studio188');
@@ -545,6 +546,7 @@ function sync() {
     for (const side of sides) {
         $(side).disabled = locked;
         $('ts-video-'+side).disabled=locked || !recordings[side]?.options?.length;
+        $('ts-listen-'+side).disabled=locked || !recordings[side]?.selection;
         if (desktop) $('scan-'+side).disabled = !!task || !files[side] || fromURL[side] || isTransportPreview(files[side]);
         $('eject-'+side).disabled=locked||!$('pick-'+side).classList.contains('picked');
         feedState[side].input.disabled=feedState[side].button.disabled=locked;
@@ -4088,7 +4090,32 @@ function showTransportSummary() {
 if (desktop) $('ts-deck-guide').textContent='Choose a .ts on either deck for playback and graphs. Scan below for packets only, including unsupported video codecs.';
 // The graph can inspect any PID without changing a picture already under
 // review. The deck alone owns the decoder selection and its cache identity.
+function monitorOptions(side,tracks=[]) {
+    const box=$('ts-listen-'+side), showChoice=tracks.length>1 && tracks.some(t=>t.codec==='AAC');
+    box.replaceChildren();
+    box.hidden=box.labels[0].hidden=$('ts-listen-note-'+side).hidden=!showChoice;
+    if (!showChoice) return;
+    box.add(new Option('Choose audio…',''));
+    for (const t of tracks) {
+        const entry=new Option(programAudioLabel(t),String(t.pid));
+        entry.disabled=t.codec!=='AAC';
+        box.add(entry);
+    }
+}
+function programAudioLabel(t) {
+    return (t.language || 'Untagged')+' · '+t.codec+' · PID '+t.pid;
+}
+for (const side of sides) $('ts-listen-'+side).onchange=event=>{
+    const r=recordings[side];
+    if (!r?.selection || r.video!==files[side]) return;
+    const id=event.target.value;
+    const track=r.encodeAudio?.find(t=>t.codec==='AAC' && String(t.pid)===id);
+    // Never transfer a monitoring preference into a recipe or a different source.
+    r.monitorTrack=track?{pid:track.pid,...(track.language?{language:track.language}:{})}:undefined;
+    player.changeMonitor(side);
+};
 function forgetVideo(side) {
+    monitorOptions(side);
     recordings[side]?.controller?.abort();
     $('ts-video-'+side).replaceChildren();
     show('ts-select-'+side,false);
@@ -4153,6 +4180,8 @@ async function loadProgram(side,cue='0',explicit=false) {
     const active=()=>!signal.aborted && recordings[side]===r;
     tapeText.select(side,'');
     r.video=r.selection=null;
+    r.monitorTrack=r.encodeAudio=undefined;
+    monitorOptions(side);
     files[side]=null;
     scoredScan=null;
     r.loading=!!track;
@@ -4175,6 +4204,7 @@ async function loadProgram(side,cue='0',explicit=false) {
         r.video=files[side]=file;
         r.selection={file:r.file,program:track.program,pid:track.pid};
         r.encodeAudio=meter.audioTracks(side,r.file,track.program);
+        monitorOptions(side,r.encodeAudio);
         if (side==='a') referenceSelection={file};
         selectLocal(side,file);
         const title='Program '+track.program+' · Video PID '+track.pid;
@@ -4183,7 +4213,7 @@ async function loadProgram(side,cue='0',explicit=false) {
         const trim=file.transportTrim;
         tapeText.select(side,control.value,trim?.skippedPackets);
         const limits=trim ? [
-            'Video-only preview',
+            'Selected video preview',
             trim.skippedPackets ? trim.skippedPackets+' leading video packets before first access point skipped' : '',
             trim.head+trim.tail ? (trim.head+trim.tail)+' boundary bytes excluded' : '',
             trim.omittedSEI ? trim.omittedSEI+' empty bar-data messages replaced with filler' : '',
@@ -9927,7 +9957,7 @@ function mountEncoderEditor(selectDeckFiles) {
         const source=rec && tracks?.length!==0 ? rec.selection : null;
         audioBox.hidden=!source;
         direct.setAttribute('aria-describedby',source?preflight.id+' '+tsNotice.id:preflight.id);
-        const describe=t=>(t.language || 'Untagged')+' · '+t.codec+' · PID '+t.pid;
+        const describe=programAudioLabel;
         if (audioSource!==source) {
             audioSource=source;
             tsAudio.replaceChildren();

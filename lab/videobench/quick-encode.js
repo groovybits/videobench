@@ -1181,18 +1181,18 @@ export async function meterAAC(file, end, signal, program, info) {
 // A TS can play in a media element but stall Web Audio when connected to
 // a worklet. Give the same meter a local AAC copy on the selected picture
 // clock. Unsupported programs retain the browser's original playback path.
-export async function transportAudioPreview(program,info,signal) {
-    const track=await selectedAudio(program,info,signal);
+export async function transportAudioPreview(program,info,signal,choice) {
+    const track=await selectedAudio(program,info,signal,choice);
     return track?mux({},{hz:track.movieHz,ticks:track.videoSpan},null,null,null,0,track):program.file;
 }
 
-async function selectedAudio({file,program,pid},{originUs,duration},signal) {
+async function selectedAudio({file,program,pid},{originUs,duration},signal,choice) {
     const ticks=Math.round(duration*1e6);
     if (!Number.isSafeInteger(originUs) || !Number.isSafeInteger(ticks) || ticks<1 || ticks>300000000) return null;
     const clock={hz:1000000,ticks,originUs};
     const {readTransportAAC}=await import('./transport-picture.js?v=studio188');
     try {
-        const aac=await readTransportAAC(file,program,pid,signal);
+        const aac=await readTransportAAC(file,program,pid,signal,choice);
         return programAudioTrack(aac,clock);
     } catch (error) {
         signal?.throwIfAborted();
