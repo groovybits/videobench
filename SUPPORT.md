@@ -6,7 +6,7 @@
 
 ## Choose the right app
 
-The [public web player](https://ensomnia.net/lab/videobench/) shows its current build beside VideoBench. If you only see file averages, check the [track requirements](ANALYZERS.md#compare-bitrates). The new file charts require 1.8.2 or later. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. The standalone 1.8.0 Mac app is undergoing stability checks. Existing internal testers can install **1.8.3 (61)** via TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-183-61).
+The [public web player](https://ensomnia.net/lab/videobench/) shows its current build beside VideoBench. If you only see file averages, check the [track requirements](ANALYZERS.md#compare-bitrates). The new file charts require 1.8.2 or later. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. The standalone 1.8.0 Mac app is undergoing stability checks. Existing internal testers can install **1.8.10 (62)** via TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-1810-62).
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
@@ -53,7 +53,8 @@ The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape 
 | --- | --- |
 | Local TS program sounds silent | If **Listen A** or **Listen B** appears, choose a compatible AAC track by PID. Press **Play** and choose the deck under **Speaker**. For a copy, choose the track separately under **ENC → Audio to keep**. If the program lists no audio, the quick copy shows a video-only notice. In Advanced settings choose **Audio & track selection → Audio encoder → No audio**. |
 | New copy sounds silent | Choose the output deck under **Speaker** and raise the monitor volume. Check the saved copy in another player and look for an audio track in **Streams**. A quick copy from an MP4 or MOV can be video-only if the source audio was incompatible. |
-| Which button encodes? | Use **ENC** in the web player or **REC** in TestFlight 1.8.3 (61). Choose the source and destination before starting. If a manual analysis is running, finish it first or confirm that you want to stop it. |
+| Which button encodes? | Use **ENC** in the web player and TestFlight 1.8.10 (62). If you see **REC**, check TestFlight for an update. Choose the source and destination before starting. If a manual analysis is running, finish it first or confirm that you want to stop it. |
+| Can I keep camera audio in TestFlight? | The [on-device encoder](desktop/ios/README.md#try-the-on-device-encoder) can re-encode one continuous mono or stereo AAC track at 44.1 or 48 kHz. Check the audio choice before starting, then select **Play B** and the **B** speaker after encoding A to B. |
 | Record dismissed the keyboard | On iPhone or iPad build 51, finish editing the bitrate and dismiss the keyboard first. If the progress bar has not started, tap **Record A → B** or **Replace B**. The hosted player includes the first-tap fix. |
 | The browser didn’t report a picture size | Leave the original in place. If the other deck is empty and **ENC** is offered, check whether the full local MP4 or MOV can be encoded to H.264 there. Review audio before starting. Otherwise try a compatible H.264 MP4 or another browser. Missing dimensions alone tell you nothing about the resolution. |
 | The browser cannot use my recording settings | If offered, choose **Use automatic size** to clear both dimensions or **Try 1.5 Mb/s** to lower the target. **Check again** retries an inconclusive check. Review the settings, then start recording when ready. |
@@ -72,7 +73,7 @@ With **Analyzers → Analyze on load** enabled, look in **Report** for the pair 
 
 **Where are the links behind a summary?** In the web player, open **Report → Results at a glance** and look for **Check against measurements**. The buttons depend on the readings available in the current report. Wait for an active scan to finish, then [open the measurement](ANALYZERS.md#check-the-report-summary). You can leave **Auto-summary** off.
 
-**Why did my report open without a written summary?** In TestFlight **1.8.3 (61)**, [automatic Apple summaries](PLAYER.md#read-the-report-and-ask-a-question) run on eligible file reports when Apple Intelligence is ready and selected. Check **LLM AI → Models → Check this device**. Turn **Auto-summary** off in **Report** to stop for this session. Live inputs require a manual request. In the web player, select a supported local writer and choose **Report → Enable auto-summary**. Measurements remain available without a writer.
+**Why did my report open without a written summary?** In TestFlight **1.8.10 (62)**, [automatic Apple summaries](PLAYER.md#read-the-report-and-ask-a-question) run on eligible file reports when Apple Intelligence is ready and selected. Check **LLM AI → Models → Check this device**. Turn **Auto-summary** off in **Report** to stop for this session. Live inputs require a manual request. In the web player, select a supported local writer and choose **Report → Enable auto-summary**. Measurements remain available without a writer.
 
 ## Exporting a graph range
 
@@ -93,7 +94,7 @@ Keep the originals. Avoid clearing site data or deleting the app while looking f
 
 ## Report a problem
 
-**Using TestFlight?** Send beta feedback from TestFlight. Include the build number, the last step that worked and the exact message. If REC stopped, say whether the clip came from the in-app camera, Photos or Files, which deck you recorded from and the preset you chose. A text description is enough. Crop out names and personal footage if you include a screenshot.
+**Using TestFlight?** Send beta feedback from TestFlight. Include the build number, the last step that worked and the exact message. If an encode stopped, say whether the clip came from the in-app camera, Photos or Files, which deck you recorded from and the preset you chose. A text description is enough. Crop out names and personal footage if you include a screenshot.
 
 [Report a bug](https://github.com/groovybits/videobench/issues/new/choose) with the version beside VideoBench, the app build if applicable, device, operating system and browser. Include the signal or file format, selected preset, steps, expected result and first unexpected message. Mention whether the test card worked.
 
