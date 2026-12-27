@@ -171,6 +171,47 @@ try {
     await reject(clip('PRIVATE.mp4',badMP4),/sample duration/);
     generate('signed.mov',18,2,{signed:true});
     await copy('signed.mov');
+
+    // A QuickTime writer can declare the negative composition offset range
+    // in cslg while leaving ctts at version 0. Preserve delayed VFR and AAC.
+    const apple=read('signed.mov'), ct=apple.indexOf('ctts'), es=apple.indexOf('esds');
+    assert(ct>apple.indexOf('mdat') && apple[ct+4]===1 && apple.indexOf('cslg')<0);
+    const offsets=Array.from({length:apple.readUInt32BE(ct+8)},(_,i)=>apple.readInt32BE(ct+16+8*i));
+    const shift=Buffer.alloc(32), min=Math.min(...offsets), max=Math.max(...offsets);
+    assert(min<0 && es>apple.indexOf('wave') && apple[es+22]===0x15);
+    apple[ct+4]=0;
+    apple[es+22]=0x14; // Apple wave-wrapped AAC-LC
+    shift.writeUInt32BE(32);
+    shift.write('cslg',4);
+    [-min,min,max,0,apple.readUInt32BE(apple.indexOf('mdhd')+20)].forEach((v,i)=>shift.writeInt32BE(v,12+i*4));
+    await reject(clip('PRIVATE.mov',apple),/frame times overlap/);
+    for(const box of ['moov','trak','mdia','minf','stbl']) {
+        const at=apple.indexOf(box)-4;
+        apple.writeUInt32BE(apple.readUInt32BE(at)+shift.length,at);
+    }
+    const insertAt=ct-4+apple.readUInt32BE(ct-4);
+    const shifted=Buffer.concat([apple.subarray(0,insertAt),shift,apple.subarray(insertAt)]);
+    write('apple.mov',shifted);
+    await copy('apple.mov');
+    for(const offset of [12,16,20,24,28]) {
+        const invalid=Buffer.from(shifted);
+        invalid[insertAt+offset+3]^=1;
+        await reject(clip('PRIVATE.mov',invalid),/frame times overlap/);
+    }
+
+    // A zero length is permitted only for a final movie payload. Reject
+    // incomplete samples, missing indexes and zero-sized nested boxes.
+    ff(['-i','ordinary.mov','-c','copy','-video_track_timescale','600','-movie_timescale','600','-movflags','+faststart','front.mov']);
+    const endMedia=read('front.mov'), mdat=endMedia.indexOf('mdat');
+    assert(mdat>endMedia.indexOf('moov') && mdat-4+endMedia.readUInt32BE(mdat-4)===endMedia.length);
+    endMedia.writeUInt32BE(0,mdat-4);
+    write('through-end.mov',endMedia);
+    await copy('through-end.mov');
+    await reject(clip('PRIVATE.mov',endMedia.subarray(0,mdat+5)),/samples are missing/);
+    await reject(clip('PRIVATE.mov',endMedia.subarray(mdat-4)),/movie index/);
+    endMedia.writeUInt32BE(0,endMedia.indexOf('stts')-4);
+    await reject(clip('PRIVATE.mov',endMedia),/movie index/);
+
     generate('hevc.mov',18,2,{hevc:true});
     await copy('hevc.mov');
     generate('portrait.mov',18,2);

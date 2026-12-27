@@ -2,7 +2,7 @@
 import {mountCadence,readout} from './cadence.js?v=studio079';
 export {readout};
 import {analyzeAudio,createMeter,measurePackets} from './audio-meter.js?v=studio074';
-import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio110';
+import {videoOffsets,estimateDrift,rehearseHandoff} from './sync.js?v=studio181';
 
 const get = id => document.getElementById(id);
 const ink = ['#87e6cc','#ffb787'];
@@ -831,7 +831,7 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
                     const options={start,duration,signal:controller.signal,progress};
                     let input=file, data;
                     if (packetDecoder && file instanceof Blob) {
-                        const {meterAAC}=await import('./quick-encode.js?v=studio142');
+                        const {meterAAC}=await import('./quick-encode.js?v=studio181');
                         const packets=await meterAAC(file,start+duration,controller.signal,program,info);
                         if (packets && !packets.edit?.delay) {
                             data=await measurePackets(packets,options,batch=>packetDecoder.postMessage(batch));
@@ -845,7 +845,7 @@ export function mountConsole({files,av1Deliveries,seek,seekTime,stop,saveRows,in
                     if (!data && copyAAC) {
                         // Activate in the manual gesture, before parsing the TS.
                         if (automatic!==true) prepareAudio();
-                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio142');
+                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio181');
                         input=await transportAudioPreview(program,info,controller.signal);
                     }
                     data??=await analyzeAudio(input,{...options,

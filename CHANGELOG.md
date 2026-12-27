@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.1 · Record from a camera MOV
+
+- **Record a phone clip.** Load a QuickTime MOV on A, choose **Record → Balanced** or **Smaller file** and save a copy to B. The web player now handles more portrait recordings, reordered frame times and compatible AAC audio. Check the recording status for any conversion before saving your copy.
+- **Set the analysis length.** Enter seconds or a duration such as `00:01:30`. For frame precision, select the rate and enter timecode. Invalid entries leave the previous length in place.
+- **Ask a question on the phone.** Open **LLM AI** on the web to ask about the measurements. Apple Writing Tools stays available as a separate choice.
+
 ## VideoBench 1.8.0 · Reuse delivery settings
 
 - **Save an encoding preset.** Open **Record → Advanced settings → My presets** in the web player. Give a setup a name. Load it for a different clip and check the values before you start. A preset stores settings only and never starts a job.

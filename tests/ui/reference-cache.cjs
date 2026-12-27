@@ -19,15 +19,16 @@ const code = [
   section('function check(signal)','function grid('),
   section('function sparse(','// The macOS shell'),
   section('let referenceSelection','async function tsPreview('),
+  section('function playbackProxy(', 'function readings('),
   section('async function localClips(','// A canvas may ignore'),
   '({choose,localClips})'
 ].join('\n');
 const file = (data='a',type='video/mp4') => new File([data],'same.mp4',{type,lastModified:42});
 const noop = () => {};
 function bench(mac=false) {
-  const inputs = {span:{valueAsNumber:NaN}, 'avc-control':{checked:false}, 'tape-review':{replaceChildren:noop}};
+  const inputs = {'span-seconds':{valueAsNumber:NaN}, 'avc-control':{checked:false}, 'tape-review':{replaceChildren:noop}};
   const state = {loads:[], checks:[], headers:[], native:true, current:()=>true, widthB:2,
-    tweak:noop, span:inputs.span, preview:inputs['avc-control'], starts:{a:0,b:0}};
+    tweak:noop, span:inputs['span-seconds'], preview:inputs['avc-control'], starts:{a:0,b:0}};
   const image = width => ({width,height:width,data:new Uint8ClampedArray(width*width*4)});
   function read(side,native) {
     state.loads.push(side);
@@ -40,7 +41,9 @@ function bench(mac=false) {
   }
   const localFiles={};
   const {choose,localClips} = runInNewContext(code,{
-    // This test only selects movies. TS controls are mounted by the full player.
+    // Ordinary movie selections, with no Apple bridge, demo reel or saved review.
+    nativeNotes:false, reelFiles:new WeakMap(), compareLamps:noop,
+    tsReport:{summary:()=>null}, batch:null, savedPair:null,
     packetOnly:{}, recordings:{}, scoredScan:null, forgetVideo:noop,
     meter:{reset:noop}, isTransportPreview:()=>false,
     File, setTimeout, clearTimeout, AbortController, sides:['a','b'], files:{}, localFiles, EQUALITY_BYTES:256*1024*1024, fromURL:{}, OVERVIEW_LIMIT:16000,

@@ -7,9 +7,9 @@ import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign
 import { schedule, QueueError } from './queue.js?v=stable020';
 import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio0713';
-import { mountPreview, prepareActivity } from './preview.js?v=studio110';
+import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js?v=studio181';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio110';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio170';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio181';
 import { mountTapeText } from './tape-text.js?v=studio0711';
 import { createPacketMeter } from './transport-picture.js?v=studio074';
 import { saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio180';
@@ -265,7 +265,7 @@ const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
-    const {renditionMetadata}=await import('./quick-encode.js?v=studio142');
+    const {renditionMetadata}=await import('./quick-encode.js?v=studio181');
     return renditionMetadata(file,signal);
 }});
 // Always navigate on the clock of the deck that owns the measurement.
@@ -495,9 +495,10 @@ function sync() {
     const available = sides.filter(side => files[side]);
     $('inspect').disabled = !!task || opening || !available.length;
     show('analysis-range', available.some(side => !fromURL[side]));
-    $('span').disabled = !!task;
+    $('span').disabled = $('span-fps').disabled = !!task;
+    updateLength();
     $('avc-control').disabled = !!task;
-    $('full').disabled = !!task || (!$('span').value && !$('span').validity.badInput);
+    $('full').disabled = !!task || !$('span').value;
     const solo=available.length===1;
     playbackKeys(locked || opening);
     show('inspect', !task && solo);
@@ -633,6 +634,25 @@ function choose(side, file, remote = false) {
     $('pick-' + side).classList.toggle('picked', !!file);
     $(side).value = '';
 }
+// Keep the user's timecode visible. Only normalized seconds enter capture,
+// saved settings and TapeDeck. Recheck programmatic changes on restore too.
+function updateLength() {
+    const input=$('span'), fps=$('span-fps'), normalized=$('span-seconds');
+    const frames=/^\s*\d+:\d+:\d+[:;]/.test(input.value);
+    fps.hidden=!frames;
+    if (!frames) fps.value='';
+    const {seconds,error}=parseAnalysisLength(input.value,fps.value);
+    input.setCustomValidity(error || '');
+    input.setAttribute('aria-invalid',String(!!error));
+    normalized.value=seconds==null?'':String(seconds);
+    const timed=input.value.includes(':');
+    display('span-hint',error || (timed?seconds+' s · rounded to milliseconds':
+        'Seconds or HH:MM:SS. Add :FF for frames or ;FF for drop-frame.'));
+    show('span-info',!!input.value || document.activeElement===input);
+    return !error;
+}
+$('span').addEventListener('focus',updateLength);
+$('span-fps').addEventListener('change',()=>$('span').dispatchEvent(new Event('input')));
 $('span').addEventListener('input', () => {
     if (task) return;
     cancelPreviewStart();
@@ -752,10 +772,10 @@ function comparisonFiles() {
     return localFiles.a && localFiles.b ? {...localFiles} : null;
 }
 function comparisonSettings() {
-    if (!$('span').validity.valid || sides.some(side => !$('start-'+side).validity.valid)) return null;
+    if (!updateLength() || sides.some(side => !$('start-'+side).validity.valid)) return null;
     const starts = Object.fromEntries(sides.map(side => [side,Math.round($('start-'+side).valueAsNumber*1e6)]));
     if (!sides.every(side => Number.isSafeInteger(starts[side]) && starts[side]>=0)) return null;
-    const span = $('span').valueAsNumber;
+    const span = $('span-seconds').valueAsNumber;
     return {starts,scan:sides.map(scanMode),picture:pictureKey(),span:Number.isFinite(span) ? span : null,avc:trustedPreview && $('avc-control').checked};
 }
 function sameComparison(data, settings) {
@@ -1205,7 +1225,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
         const video = document.createElement('video');
         check(signal);
         const error = message => new ClipError(side + ' · ' + message);
-        const span = $('span').valueAsNumber;
+        const span = $('span-seconds').valueAsNumber;
         const endUs = remote ? CLIP_SECONDS * 1e6 :
             Number.isFinite(span) ? startUs + Math.round(span * 1e6) : Number.MAX_SAFE_INTEGER;
         if (!Number.isSafeInteger(startUs) || startUs < 0 || !Number.isSafeInteger(endUs))
@@ -1984,7 +2004,7 @@ function explainPreview() {
     const originalFiles=!!comparisonSnapshot() && !sides.some(k=>fromURL[k] || recordings[k]?.video || isTransportPreview(localFiles[k]));
     const draft=reviewDraft({
         id:crypto.randomUUID?.(),originalFiles,decks:'ab',a:$('start-a').value,
-        span:$('span').value,report:tapeReport()
+        span:$('span-seconds').value,report:tapeReport()
     },prior?.rates);
     trial.show(draft);
     return draft?.observed?.peak;
@@ -2063,7 +2083,15 @@ if (appleWeb) {
     const menu=$('gi-model');
     const tools=new Option('Apple Intelligence · Writing Tools','writing-tools');
     menu.add(tools,1);
-    if (appleMobile && !browserWriter && menu.value==='standard') menu.value='writing-tools';
+    // Leave Writing Tools opt-in. Reveal the question on a tab tap without opening the keyboard.
+    if (appleMobile && !browserWriter) {
+        $('apple-idle').textContent='After analysis, ask about your results in Measurements. For a written summary, choose Writing Tools in the Model menu.';
+        $('tab-gsi').addEventListener('click',()=>{
+            if (menu.value!=='standard') return;
+            const field=$('gsi-question'), box=field.getBoundingClientRect();
+            if (box.height && (box.top<0 || box.bottom>innerHeight)) field.scrollIntoView({block:'center'});
+        });
+    }
 }
 $('apple-idle').hidden=!appleWeb;
 const writerOption=$('gi-model').querySelector('option[value="local"]');
@@ -3331,7 +3359,8 @@ function guideMode() {
         else if (writing) route.textContent='Your question and readings stay on this device. Choose Measurements to skip the AI writer.';
         else route.textContent='Answers use readings on this device without an AI writer. '+
             (appleReady?'Choose Apple Intelligence in the Model menu for a written summary.':
-             appleWeb?'For Apple Intelligence, choose Writing Tools in the Model menu.':'Open Models to check available writers.');
+             appleWeb?'For a written summary, choose Writing Tools in the Model menu, tap Select report text, then choose Writing Tools → Summarize if available.':
+             'Open Models to check available writers.');
     }
     $('gi-model').setAttribute('aria-describedby',hint);
     $('gi-local-controls').hidden=$('prompt-settings').hidden=!writing || appleBlocked();
@@ -4054,7 +4083,7 @@ async function macClip(side, file, mime, startUs, expected, signal, pairedScan, 
     }
     const {durationUs,width,height} = info;
     if (startUs>=durationUs) throw new ClipError(id+' · Choose a start before the end of the video.');
-    const span = $('span').valueAsNumber;
+    const span = $('span-seconds').valueAsNumber;
     const endUs = Number.isFinite(span) ? Math.min(durationUs,startUs+Math.round(span*1e6)) : durationUs;
     if (!Number.isSafeInteger(endUs) || endUs<=startUs) throw new ClipError(id+' · Choose a longer analysis range.');
     let aspect = width/height;
@@ -4170,7 +4199,7 @@ const REFERENCE_BYTES = 64 * 1024 * 1024;
 function referenceKey(start, inspect, mime, job, pairedScan) {
     if (!referenceSelection || fromURL.a || fromURL.b || job.demo ||
         (trustedPreview && $('avc-control').checked) || (desktop && !job.nativeJob)) return null;
-    const span = $('span').valueAsNumber;
+    const span = $('span-seconds').valueAsNumber;
     return {file:referenceSelection.file, blob:files.a, start, inspect, mime, pairedScan, scan:scanMode('a'),
         picture:pictureEnabled() ? JSON.stringify(pictureOptions('a')) : null,
         span:Number.isFinite(span) ? Math.round(span * 1e6) : null, native:!!job.nativeJob};
@@ -4280,7 +4309,7 @@ async function hlgPreviewPair(a,b,signal) {
             timer=setTimeout(cancel,2000);
         });
         const counts=async()=>{
-            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio142');
+            const {hlgPreviewCount}=await import('./quick-encode.js?v=studio181');
             const left=await hlgPreviewCount(a,probe.signal);
             if (!left) return;
             const right=await hlgPreviewCount(b,probe.signal);
@@ -4515,7 +4544,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
                 if (hlgPair && mime!=='video/mp4') throw new ClipError('Expected an HLG MP4.');
                 const clip=await tsPreview(file,{queue,movie,mime,hlgCount:hlgPair?.[side],
                     transportReference:movie && transportCopy && side==='b' ? clips[0] : null,
-                    startUs:starts[side],span:$('span').valueAsNumber || null,
+                    startUs:starts[side],span:$('span-seconds').valueAsNumber || null,
                     expected:inspect ? undefined : clips[0]?.aspect, signal,
                     progress:(n,us)=>{
                         display('placeholder',(movie?'Decoding file ':queue?'Decoding tape ':'Decoding TS ')+id+' · '+n+' pictures');
@@ -4781,7 +4810,7 @@ function playbackIndices(oldRows,fresh) {
 
 async function retryMissedMP4(original,starts,signal) {
     const {metadata,sequences,pairs}=original;
-    if (desktop || Number.isFinite($('span').valueAsNumber) || !metadata?.some(m=>m?.callbackMisses>0) ||
+    if (desktop || Number.isFinite($('span-seconds').valueAsNumber) || !metadata?.some(m=>m?.callbackMisses>0) ||
         !sides.every((s,i)=>{
             const m=metadata[i],file=localFiles[s];
             return !fromURL[s] && !recordings[s] && file instanceof File && file.size<=EQUALITY_BYTES &&
@@ -5808,8 +5837,8 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
     // true inspects all loaded clips independently. A letter scopes the job
     // to one deck, without changing either input, start point or B selection.
     const decks=sides.includes(inspect) ? [inspect] : sides;
-    if (!demo && decks.some(k => files[k] && !fromURL[k]) && !$('span').checkValidity()) {
-        status('Use a positive analysis length in seconds, or leave it empty for the full clip.',true);
+    if (!demo && decks.some(k => files[k] && !fromURL[k]) && !updateLength()) {
+        status($('span').validationMessage,true);
         $('span').focus();
         return;
     }
@@ -6211,7 +6240,7 @@ function mountReviewCopy() {
         try {
             // Freeze the measurement snapshot before scoring can finish in the background.
             const pictures=events.map(({step})=>reviewInfo(data,step,qualityModel.value,includeScores));
-            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio142');
+            const {encodeReviewCopy}=await import('./quick-encode.js?v=studio181');
             signal.throwIfAborted();
             const file=await encodeReviewCopy({canvas,events,endUs,signal,sound:selected,draw:i=>paint(pictures[i]),
                 onProgress:(done,total)=>{
@@ -8510,7 +8539,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!file) return;
         const control=new AbortController();
         const state=soundCheck={file,control,status:'checking'};
-        import('./quick-encode.js?v=studio142').then(({recordingAudioStatus})=>
+        import('./quick-encode.js?v=studio181').then(({recordingAudioStatus})=>
             recordingAudioStatus(file,control.signal)).catch(()=>'unverified').then(status=>{
             if (state!==soundCheck || file!==localFiles.a) return;
             state.status=status;
@@ -9272,7 +9301,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
                         (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {
-                    const {encodeBrowser}=await import('./quick-encode.js?v=studio142');
+                    const {encodeBrowser}=await import('./quick-encode.js?v=studio181');
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
@@ -9468,9 +9497,17 @@ function mountEncoderEditor(selectDeckFiles) {
                 throw new RangeError('AVI input. Convert it to an H.264 MP4 or MOV with FFmpeg to record a copy.');
         }
         if (desktop) return true;
-        const module=await import('./quick-encode.js?v=studio142');
+        const module=await import('./quick-encode.js?v=studio181');
         const input=await module.inspectRecordingInput(file,{transport,deviceTake},signal);
         return {input,module};
+    }
+    // Advanced delivery, saved recipes and confirmed in-place replacements
+    // already have their own validation and do not use the simple copy contract.
+    function simpleCopy(module,from,to,variant,copyAudio) {
+        // The sweep editor adds a preset for command export only.
+        const {preset='fast',...settings}=variant;
+        if (preset!=='fast') throw new RangeError('Use the delivery editor to change the encoder preset.');
+        return module.localRecordRecipe({codec:'h264',container:'mp4',...settings,from,to,copyAudio});
     }
     function checkPlan(plans,advanced=false) {
         const side=from.value, deck=side.toUpperCase(), file=localFiles[side];
@@ -9494,7 +9531,10 @@ function mountEncoderEditor(selectDeckFiles) {
             const read=readInput(file,transport,grant,control.signal);
             inspected={file,grant,transport,control,read};
         }
-        const key=side+to.value+(desktop?'grant':JSON.stringify(plans,['width','height','bitrate_kbps','sourceSize','profile']));
+        const target=to.value, quickCopy=!desktop && !advanced && !proposal && side!==target;
+        const audio=copyAudio.checked;
+        const key=side+target+(desktop?'grant':quickCopy?JSON.stringify({audio,plans}):
+            JSON.stringify(plans,['width','height','bitrate_kbps','sourceSize','profile']));
         if (probe?.key!==key) {
             clearProbe();
             const control=new AbortController();
@@ -9515,7 +9555,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     else finish('ready','Local source selected. FFmpeg checks decoding during recording.');
                 } else {
                     checkingOutput=true;
-                    const support=await result.module.checkRecordingEncoder(result.input,plans,control.signal);
+                    const outputs=quickCopy?plans.map(v=>simpleCopy(result.module,side,target,v,audio)):plans;
+                    const support=await result.module.checkRecordingEncoder(result.input,outputs,control.signal);
                     const {trim}=result.input;
                     current.trim=!!trim;
                     const large=trim && plans.some(p=>p.bitrate_kbps*1000*trim.seconds/8>64*1024*1024);
@@ -9672,7 +9713,10 @@ function mountEncoderEditor(selectDeckFiles) {
             // second copy, override an audio choice or start a recording.
             const sizeOnly=!!(v.width.value || v.height.value);
             recover.hidden=false;
-            recover.textContent=sizeOnly?'Use automatic size':'Try 1.5 Mb/s';
+            // A numeric field can commit on blur between pointer down and click.
+            // WebKit loses the tap if we replace its text node during that refresh.
+            const action=sizeOnly?'Use automatic size':'Try 1.5 Mb/s';
+            if (recover.textContent!==action) recover.textContent=action;
             recover.onclick=()=>{
                 if (sizeOnly) {
                     v.width.value=v.height.value='';
@@ -9682,7 +9726,7 @@ function mountEncoderEditor(selectDeckFiles) {
             };
         } else if (check?.state==='unknown') {
             recover.hidden=false;
-            recover.textContent='Check again';
+            if (recover.textContent!=='Check again') recover.textContent='Check again';
             recover.onclick=()=>{
                 clearInput();
                 if (desktop) deliveryEditor.checkMac();
@@ -9955,15 +9999,18 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (!currentRun()) return;
                 }
             } else {
-                const {encodeBrowser}=await import('./quick-encode.js?v=studio142');
+                const module=await import('./quick-encode.js?v=studio181');
                 if(!currentRun())return;
                 outputs=[];
-                const count=config.variants.length;
-                for (const [i,{bitrate_kbps:kbps,width,height}] of config.variants.entries()) {
+                const copies=config.variants.map(v=>!proposal && input!==output ?
+                    simpleCopy(module,input,output,v,keepAAC) :
+                    {bitrate_kbps:v.bitrate_kbps,width:v.width,height:v.height,container:'mp4',copyAudio:keepAAC});
+                const count=copies.length;
+                for (const [i,{bitrate_kbps:kbps,width,height,container,copyAudio}] of copies.entries()) {
                     if (!currentRun()) return;
                     const started=performance.now();
-                    const copy=await encodeBrowser(ref,{
-                        kbps,width,height,transport,deviceTake:deviceTakes.has(ref),copyAudio:keepAAC,
+                    const copy=await module.encodeBrowser(ref,{
+                        kbps,width,height,container,copyAudio,transport,deviceTake:deviceTakes.has(ref),
                         displayFallback:true,onVerified:track=>verified.push(track),onAudio:info=>{sound[i]=info;}
                     },signal,(n,total)=>{
                         if(currentRun()) meter.show(n===total?'loading':'encoding','Frame '+n+' of '+total,n/total,i+1,count);
@@ -11207,16 +11254,16 @@ function mountTapes() {
         dialog.scrollTop=0;
         const label = title.value.trim();
         if (!label) { message('Give this tape a name.'); title.focus(); return; }
-        if (![...sides.map(k=>$('start-'+k)),$('span')].every(n=>n.checkValidity())) {
+        if (!updateLength() || !sides.every(k=>$('start-'+k).checkValidity())) {
             message('Check the start points and analysis length on the decks first.'); return;
         }
         const created = Date.now(), id = crypto.randomUUID();
         const media = {a:localFiles.a,b:localFiles.b};
         const report = both ? null : (tapeReport() ?? variants[activeVariant]?.outcome ?? null);
         const summary = both ? 'A · '+media.a.name+' @ '+$('start-a').value+'s · '+
-            ($('span').value?$('span').value+' s':'To end') :
+            ($('span-seconds').value?$('span-seconds').value+' s':'To end') :
             sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');
-        const card = {title:label,created,id,summary,originalFiles:true,decks:sides.filter(k=>media[k]).join(''),a:$('start-a').value,b:$('start-b').value,span:$('span').value,report};
+        const card = {title:label,created,id,summary,originalFiles:true,decks:sides.filter(k=>media[k]).join(''),a:$('start-a').value,b:$('start-b').value,span:$('span-seconds').value,report};
         if ($('tape-notes').checked && !$('tape-notes-option').hidden) {
             const notes=tapeNotes(both);
             if (notes.length) card.localNotes=notes;

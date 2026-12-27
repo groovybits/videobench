@@ -82,6 +82,7 @@ async function run(test, options = {}) {
         if (server && url.startsWith(base) && (new URL(url).pathname==='/packet-index.mjs' ||
             require('./packet-worker.cjs').modules.has(new URL(url).pathname))) return route.continue();
         const file = url.startsWith(bench) && (url.slice(bench.length)
+          .replace(/^((?:bench|tools|console|sync|preview|quick-encode)\.js|bench\.css)\?v=studio181$/, '$1')
           .replace(/^((?:bench|tools|result-store)\.js|console\.css)\?v=studio180$/, '$1')
           .replace(/^((?:bench|gsi-browser|tools|console|experiment)\.js|console\.css)\?v=studio170$/, '$1')
           .replace(/^((?:preview|sync|console)\.js|console\.css)\?v=studio0712$/, '$1')
@@ -93,7 +94,7 @@ async function run(test, options = {}) {
           .replace(/^((?:bench|quality)\.js|console\.css)\?v=studio110deck$/, '$1')
           .replace(/^(console\.css)\?v=studio110$/, '$1')
           .replace(/^((?:bench|quick-encode|console)\.js|console\.css)\?v=studio112$/, '$1')
-          .replace(/^(quick-encode\.js)\?v=studio142$/, '$1')
+          .replace(/^(quick-encode\.js)\?v=(?:studio142|record1)$/, '$1')
           .replace(/^((?:bench|tools)\.js|console\.(?:js|css))\?v=studio14[1-5]$/, '$1')
           .replace(/^(quick-encode\.js)\?v=studio110$/, '$1')
           .replace(/^((?:bench|console|sync|preview|quality|quick-score|tools|cadence|engine\/framealign|engine\/worker)\.js|cadence\.css|engine\/framealign\.wasm)\?v=studio079$/, '$1')

@@ -6,7 +6,7 @@
 
 ## Choose the right app
 
-The [public web player](https://ensomnia.net/lab/videobench/) is **1.8.0**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. The standalone 1.8.0 Mac app is undergoing stability checks. Existing internal testers can install **1.8.0 (60)** via TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-180-60).
+The [public web player](https://ensomnia.net/lab/videobench/) is **1.8.1**. The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0 (27.0)**. The standalone 1.8.0 Mac app is undergoing stability checks. Existing internal testers can install **1.8.0 (60)** via TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-180-60).
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
@@ -16,7 +16,15 @@ The [public web player](https://ensomnia.net/lab/videobench/) is **1.8.0**. The 
 
 ## Where is the question box on iPhone?
 
-In the web player, open **LLM AI**. If **Apple Intelligence · Writing Tools** is selected, tap **Ask a question with Measurements** to see the question field. Measurements uses the report directly. For a written summary on supported devices, choose **Select report text**, tap the selection and choose **Writing Tools → Summarize**. The website cannot call Apple Intelligence directly.
+After analysis, tap **LLM AI** in the web player. If the browser has no built-in writer and you haven’t selected another model, **Measurements** shows **Ask about your results**. Tap the field to open the keyboard. Enter a question and choose **Send**.
+
+If you’re in **Apple Intelligence · Writing Tools**, tap **Ask a question with Measurements** to return to your draft. For a written summary, [select the report text](PLAYER.md#read-the-report-and-ask-a-question) and use the system menu on a supported device.
+
+## Why is my analysis length invalid?
+
+For a [duration with frames](PLAYER.md#choose-a-start-for-each-deck), choose a frame rate. At 24 fps, valid frame numbers run from `00` to `23`. To enter exactly ten seconds at any rate, use `10` or `00:00:10`.
+
+For drop-frame timecode, use a semicolon before the frame number and choose **29.97 fps** or **59.94 fps**. The first frame of each minute is numbered `02` at 29.97 fps or `04` at 59.94 fps, except every tenth minute when numbering starts at `00`. At 29.97 fps, for example, use `00:01:00;02` at minute one and `00:10:00;00` at minute ten.
 
 ## Find a saved preset
 
@@ -44,6 +52,8 @@ The Mac beta can measure supported mono and stereo AAC-LC audio on a saved tape 
 | What happened | What to try |
 | --- | --- |
 | Record dismissed the keyboard | On iPhone or iPad build 51, finish editing the bitrate and dismiss the keyboard first. If the progress bar has not started, tap **Record A → B** or **Replace B**. The hosted player includes the first-tap fix. |
+| The browser cannot use my recording settings | If offered, choose **Use automatic size** to clear both dimensions or **Try 1.5 Mb/s** to lower the target. **Check again** retries an inconclusive check. Review the settings, then start recording when ready. |
+| REC reports missing video samples | Wait for the camera to finish saving or the file transfer to finish. Select the complete original MOV again. |
 | REC stops at “Checking frame times” | Keep the original. On the web, follow the timing message. For gaps, speed changes or a delay over 250 ms, export a continuous MOV or MP4 and try again. If only AAC fails, turn off **Keep original audio when compatible (AAC)** for a silent copy. |
 | Recording reached 99% | Wait for the first picture check. When the copy is ready, close **Record** and choose **Play B**. The new copy starts paused. |
 | Scoring stays idle after replacing B | For a new recording on B, check **Analyze on load** and **VMAF after analysis** in Analyzers. Open **Analysis → VMAF** for eligibility details or a manual run. |

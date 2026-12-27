@@ -7,7 +7,10 @@ require('./local-player.cjs')(async p=>{
     await p.addInitScript(()=>{
         Object.defineProperty(navigator,'platform',{value:'iPhone'});
         Object.defineProperty(navigator,'userAgent',{value:'Mozilla/5.0 (iPhone) AppleWebKit/605.1.15 CriOS/154 Mobile'});
-        Object.defineProperty(window,'LanguageModel',{value:undefined});
+        Object.defineProperty(window,'LanguageModel',{value:window.name==='writer-ready'?{
+            async availability(){return 'available';},
+            async create(){throw Error('Unexpected writer request');}
+        }:undefined});
         Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.copied=s;}}});
     });
     await p.reload();
@@ -22,6 +25,17 @@ require('./local-player.cjs')(async p=>{
     assert(await q('apple-idle').isVisible());
     await packets(137);
     assert(await q('apple-tools').isVisible());
+    assert.equal(await q('gi-model').inputValue(),'standard');
+    assert.equal(await q('gi-model').getAttribute('aria-describedby'),'answer-route');
+    assert.match(await q('answer-route').innerText(),/written summary.*Writing Tools.*Select report text.*Summarize/);
+    assert(await q('gsi-question').isVisible() && await q('gsi-question').isEditable());
+    assert(await q('gsi-question').evaluate(el=>{
+        const box=el.getBoundingClientRect();
+        return box.top>=0 && box.bottom<=innerHeight && el!==document.activeElement;
+    }),'The question should be on screen without taking focus');
+    if(process.env.APPLE_QUESTION_PROOF)await p.screenshot({path:process.env.APPLE_QUESTION_PROOF});
+    await q('gsi-question').fill('What did the scan find?');
+    await q('gi-model').selectOption('writing-tools');
     assert.equal(await q('gi-model').inputValue(),'writing-tools');
     assert.equal(await q('gi-model').getAttribute('aria-describedby'),'apple-how');
     assert(await q('apple-how').isVisible());
@@ -40,10 +54,12 @@ require('./local-player.cjs')(async p=>{
     assert.match(await q('apple-text').inputValue(), /137 packets/);
     await q('apple-done').click();
     await q('model-open').click();
-    await q('model-use').filter({hasText:'Use Apple Writing Tools'}).waitFor();
-    await q('model-use').click();
+    await q('model-use').filter({hasText:'Use measured notes'}).waitFor();
     await q('options-close').click();
+    assert.equal(await q('gi-model').inputValue(),'writing-tools');
     await q('apple-chat').click();
+    assert.equal(await q('gsi-question').inputValue(),'What did the scan find?');
+    await q('gsi-question').fill('');
     assert.equal(await q('gi-model').inputValue(),'standard');
     assert.equal(await q('gi-model').getAttribute('aria-describedby'),'answer-route');
     assert.match(await q('answer-route').innerText(),/without an AI writer.*Writing Tools/);
@@ -105,6 +121,15 @@ require('./local-player.cjs')(async p=>{
     await p.locator('#apple-tools > summary').click();
     await q('apple-select').click();
     assert.match(await q('apple-text').inputValue(),/138 packets/);
+    // Keep the default for a browser with a ready writer.
+    await p.evaluate(()=>{window.name='writer-ready';});
+    await p.reload();
+    await packets(137);
+    assert.equal(await q('gi-model').inputValue(),'local');
+    assert(await q('gsi-question').isVisible());
+    assert(!await q('gi-auto-write').isChecked());
+    await p.evaluate(()=>{window.name='';});
+    console.log('PASS iPhone web Measurements default, explicit Writing Tools, preserved draft and ready browser writer');
     // The iOS bridge supplies answers directly. Search installation should
     // neither change this choice nor discard an in-progress question.
     await p.addInitScript(()=>{

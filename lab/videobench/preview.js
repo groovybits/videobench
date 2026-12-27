@@ -2,6 +2,44 @@ import {pictureMetrics} from './result-store.js?v=studio110';
 import {readout} from './cadence.js?v=studio079';
 import {activityHashes} from './engine/framealign.js?v=studio110';
 
+// Durations start at frame zero. Both decks use one explicit timecode clock,
+// independent of track averages. Round once to the saved range's millisecond grid.
+export function parseAnalysisLength(text, fps) {
+    if (text==='') return {seconds:null};
+    const value=text.trim();
+    const clock=/^(\d{2,}):([0-5]\d):([0-5]\d)(?:([:;])(\d{2})|(\.\d{1,3}0*))?$/.exec(value);
+    let seconds, frameMs;
+    if (/^\d+$|^\d*\.\d{1,3}0*$/.test(value)) seconds=Number(value);
+    else if (clock) {
+        const [,hours,minutes,secs,separator,ff,fraction]=clock;
+        const totalMinutes=Number(hours)*60+Number(minutes);
+        seconds=totalMinutes*60+Number(secs);
+        if (fraction) seconds+=Number(fraction);
+        if (separator) {
+            const rate=Number(fps);
+            if (![23.976,24,25,29.97,30,50,59.94,60].includes(rate))
+                return {error:'Choose the timecode frame rate, or omit the frame digits.'};
+            const nominal=Math.round(rate);
+            if (Number(ff)>=nominal) return {error:'At '+rate+' fps, enter frames 00–'+(nominal-1)+'.'};
+            let frames=seconds*nominal+Number(ff);
+            if (separator===';') {
+                if (rate!==29.97 && rate!==59.94)
+                    return {error:'Drop-frame timecode needs 29.97 or 59.94 fps. Use :FF for non-drop.'};
+                const skip=nominal/15;
+                if (totalMinutes%10 && secs==='00' && Number(ff)<skip)
+                    return {error:'Drop-frame skips this label. This minute starts at ;0'+skip+'.'};
+                frames-=skip*(totalMinutes-Math.floor(totalMinutes/10));
+            }
+            // Use the exact fractional rate, not the rounded menu label.
+            frameMs=frames*(rate===nominal?1000:1001)/nominal;
+        }
+    } else return {error:'Enter seconds (up to three decimals), HH:MM:SS, HH:MM:SS:FF or HH:MM:SS;FF.'};
+    const ms=Math.round(frameMs ?? seconds*1000);
+    if (ms<1) return {error:'Enter at least 0.001 seconds, or clear the field to go to the end.'};
+    if (!Number.isSafeInteger(ms*1000)) return {error:'This length is too long. Enter a shorter interval.'};
+    return {seconds:ms/1000};
+}
+
 // Thumbnails are never copied into the report. A weak key lets Clear release the
 // descriptor along with its image, including single-source and identical decks.
 const hashes = new WeakMap();

@@ -4,9 +4,9 @@
 
 ## Available now
 
-- **Public web player 1.8.0** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Public web player 1.8.1** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.0** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.1** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.0 (60)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-180-60).
 
 ## In progress and next
@@ -21,10 +21,13 @@ Check picture timing, color, audio tracks, captions and metadata for each suppor
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
 
-### In parallel · 1.8.x usability fixes
+### 1.8.1 · Web recording and analysis controls
 
-- **Analysis length.** Enter decimal seconds or broadcast timecode (`HH:MM:SS:FF`). Show the frame rate and flag invalid frame numbers and skipped drop-frame labels.
-- **Questions in the iPhone browser.** When no browser writer is available and no model has been chosen, open **LLM AI** with the **Measurements** question box in view. Keep **Writing Tools** available for selected text and preserve existing drafts and model choices.
+- **Record between decks.** The browser checks and records with the same H.264 MP4 settings in either direction. [Generated QuickTime tests](PLAYER.md#what-has-been-tested) cover portrait video, variable frame intervals and compatible AAC. Physical phone checks remain open.
+- **[Analysis length](PLAYER.md#choose-a-start-for-each-deck).** Enter seconds or timecode, choose the frame rate when using frames and correct any skipped drop-frame labels. TapeDeck reopens the duration in seconds.
+- **[Questions in the iPhone browser](SUPPORT.md#where-is-the-question-box-on-iphone).** Open **LLM AI** after analysis to see the question field in **Measurements**. Choose **Writing Tools** for selected text and return to the draft when ready.
+
+This web patch leaves the direct Mac download, TestFlight builds and App Store status unchanged.
 
 ### 1.8.0 · Reuse delivery settings
 
@@ -83,7 +86,8 @@ These are acceptance targets. A release is available when its downloads and plat
 | 1.6.0 | Check measured and missing readings. Changing the two video rates updates a prediction. Preparing or canceling images sends no report or media. |
 | 1.7.0 | Select three times across expanded charts. The cursor stays within one sample interval. Check rates per stream. An injected high interval, quiet period and return each appear once with a time. |
 | 1.8.0 | Inspect all three renditions of a sample HLS export and resume an interrupted job without duplicate files. |
-| Next | Export without a network connection. Verify video, audio and metadata in the output and report any omissions. Enter a timecode, reopen a saved range and ask a question in a phone browser. |
+| 1.8.1 | Check a portrait MOV copy for orientation and sound. Save `00:00:01:12` at 24 fps and reopen it as 1.5 seconds. Switch to Writing Tools and back to a draft question. |
+| Next | Export without a network connection. Verify video, audio and metadata in the output and report any omissions. |
 | 1.9.0 | Reopen a review with and without included media. Confirm that expired and revoked links deny access. |
 | 2.0.0 | Repeat capture, encoding, playback, report and restore checks twice, including a cold launch. Fix reproducible release blockers on each affected platform before publishing. Document unresolved issues. |
 
