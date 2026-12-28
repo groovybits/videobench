@@ -2,7 +2,7 @@
 
 VideoBench 1.8.14 · Larger MPEG-TS and HLS exports in the browser
 
-- The [browser MPEG-TS writer](https://github.com/groovybits/videobench/blob/suite-v1.8.14/PLAYER.md#transport-delivery) accepts temporary MP4 files up to 64 MiB and checks transport output up to 96 MiB. The same media budget applies to a local HLS ZIP.
+- The browser MPEG-TS writer accepts temporary MP4 files up to 64 MiB and checks transport output up to 96 MiB. The same media budget applies to a local HLS ZIP.
 - Check the estimated size before starting. If the output exceeds the limit, the player suggests a lower bitrate and keeps the previous deck intact. The selected bitrate stays under your control.
 - Browser recording still starts at the beginning and stops at 120 seconds or 3,600 pictures, whichever comes first. Input is limited to 256 MiB.
 
