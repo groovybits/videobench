@@ -12229,8 +12229,10 @@ function mountTapes() {
         canvas.setAttribute('aria-hidden','true');
         return canvas;
     }
-    function fitStill(canvas,source) {
-        const w=source.videoWidth || source.width, h=source.videoHeight || source.height;
+    function fitStill(canvas,source,dimensions) {
+        const [w,h]=Array.isArray(dimensions) && dimensions.length===2 &&
+            dimensions.every(n=>Number.isFinite(n) && n>0)
+            ? dimensions : [source.videoWidth || source.width,source.videoHeight || source.height];
         const scale=Math.min(canvas.width/w,canvas.height/h), ctx=canvas.getContext('2d');
         ctx.fillStyle='#060c10';
         ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -12238,14 +12240,17 @@ function mountTapes() {
         canvas.dataset.ready='true';
     }
     function deckStill(side) {
-        const frames=result?.sequences?.[sides.indexOf(side)];
+        const index=sides.indexOf(side), frames=result?.sequences?.[index];
         const image=frames?.[Math.floor(frames.length/3)]?.image;
         if (!image) return null;
         const src=el('canvas',''), screen=tapeScreen();
         src.width=image.width;
         src.height=image.height;
         src.getContext('2d').putImageData(image,0,0);
-        fitStill(screen,src);
+        // Preview grids can be rounded or shared. Prefer the prepared picture,
+        // then the source dimensions. Never infer pixel shape from SD size.
+        const info=result.metadata?.[result.identical?0:index];
+        fitStill(screen,src,info?.picture?.target ?? [info?.width,info?.height]);
         return screen;
     }
     // Older saves have no picture. Read just one visible tape at a time,

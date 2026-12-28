@@ -112,7 +112,7 @@ const codecs=new Map([
     ['dvh1','HEVC base layer'],['dvhe','HEVC base layer'],
     ['apch','ProRes 422 HQ'],['apcn','ProRes 422'],['apcs','ProRes 422 LT'],['apco','ProRes 422 Proxy']
 ]);
-async function videoInfo(file, signal, phone = false) {
+async function videoInfo(file, signal, phone = false, forCopy = false) {
     const {moov,moovOffset,ranges,openMedia,mp4}=await movieIndex(file,signal,false,phone);
     if (phone) check(ranges.length && !boxes(moov,'mvex').length,
         'Use a complete, non-fragmented MOV or MP4.');
@@ -141,7 +141,19 @@ async function videoInfo(file, signal, phone = false) {
     }
     const entry = single(descriptions,'avc1',8);
     const pasp = boxes(entry, 'pasp', 78);
-    check(!boxes(entry, 'clap', 78).length && pasp.length <= 1 &&
+    let display;
+    if (forCopy) {
+        const hint='Cannot verify the pixel shape. Use a square-pixel copy without cropping.';
+        check(!boxes(entry,'clap',78).length && pasp.length<=1,hint);
+        if (pasp.length) {
+            const p=pasp[0];
+            check(p.byteLength===8,hint);
+            const x=p.getUint32(0), y=p.getUint32(4);
+            check(x>0 && y>0,hint);
+            if (x!==y) display=anamorphicDisplay(entry,tracks[0],x,y);
+        }
+        if (!display) confirmSquareDisplay(entry,tracks[0]);
+    } else check(!boxes(entry, 'clap', 78).length && pasp.length <= 1 &&
         (!pasp.length || pasp[0].getUint32(0) === pasp[0].getUint32(4)), 'Choose square pixels without cropping.');
     const tags = boxes(entry, 'colr', 78);
     let range709 = null;
@@ -154,12 +166,12 @@ async function videoInfo(file, signal, phone = false) {
             range709 = Boolean(c.getUint8(10) & 128);
     }
 
-    return {mdhd, table, entry, mp4, range709, untagged:!tags.length, moov, track:tracks[0]};
+    return {mdhd, table, entry, mp4, display, range709, untagged:!tags.length, moov, track:tracks[0]};
 }
 
 // Inspect frame_mbs_only_flag in each AVC SPS. Decoder output alone cannot
 // distinguish progressive video from automatically deinterlaced fields.
-function avcSignal(sps) {
+function avcSignal(sps,readShape) {
     const message = 'Cannot verify progressive H.264.';
     check((sps[0] & 0x9f) === 7, message);
     const bytes = [];
@@ -216,7 +228,8 @@ function avcSignal(sps) {
     if (!read()) return {bytes,start:vui,end:pos,absent:true};
     if (read()) {
         const sar=read(8);
-        check(sar===0 || sar===1 || (sar===255 && read(16)===read(16)), 'Choose square-pixel AVC.');
+        if (readShape) readShape(sar,sar===255?[read(16),read(16)]:undefined);
+        else check(sar===0 || sar===1 || (sar===255 && read(16)===read(16)), 'Choose square-pixel AVC.');
     }
     if (read()) read(); // overscan
     const start=pos;
@@ -227,6 +240,59 @@ function avcSignal(sps) {
         if (read()) tags=[read(8),read(8),read(8)];
     }
     return {bytes,start,end:pos,full,tags};
+}
+
+// A missing or square pasp cannot overrule non-square AVC or track
+// geometry. WebCodecs may return the coded size even when the SPS says
+// otherwise. Check all declared sequences before authorizing a copy.
+function confirmSquareDisplay(entry,track) {
+    const fail='Conflicting or unverified picture shape. Export a square-pixel copy first.';
+    const width=entry.getUint16(24), height=entry.getUint16(26);
+    const tkhd=single(track,'tkhd'), start=tkhd.getUint8(0)===1?88:76;
+    const w=tkhd.getUint32(start)/65536, h=tkhd.getUint32(start+4)/65536;
+    if (w || h) check(w>0 && h>0 && Math.abs(w-h*width/height)<=1,fail);
+    const record=single(entry,'avcC',78);
+    const data=new Uint8Array(record.buffer,record.byteOffset,record.byteLength);
+    const count=data[5]&31;
+    check(count,fail);
+    let pos=6;
+    for (let i=0;i<count;i++) {
+        const size=data[pos]*256+data[pos+1];
+        pos+=2;
+        check(size>0 && size<=4096 && pos+size<data.length,fail);
+        try {
+            avcSignal(data.subarray(pos,pos+size),(id,pair)=>{
+                check(id===0 || id===1 || (pair && pair[0]>0 && pair[0]===pair[1]),fail);
+            });
+        } catch { throw new RangeError(fail); }
+        pos+=size;
+    }
+}
+
+// Only enable non-square AVC for an upright progressive movie whose
+// sample entry, SPS and track dimensions agree. Do not guess from SD size.
+// Produce a square-pixel copy. Existing review and transport rules stay separate.
+function anamorphicDisplay(entry,track,x,y) {
+    const fail='Conflicting or unverified anamorphic picture shape. Export a square-pixel copy first.';
+    const width=entry.getUint16(24), h=entry.getUint16(26);
+    const dw=width*x/y,w=2*Math.round(dw/2);
+    check(dimensions(w,h) && dw/h>=.25 && dw/h<=4,fail);
+    const tkhd=single(track,'tkhd'), start=tkhd.getUint8(0)===1?88:76;
+    check(Math.abs(tkhd.getUint32(start)/65536-dw)<=1 &&
+        tkhd.getUint32(start+4)===h*65536,fail);
+    const record=single(entry,'avcC',78);
+    const d=new Uint8Array(record.buffer,record.byteOffset,record.byteLength);
+    const size=d[6]*256+d[7];
+    check((d[5]&31)===1 && size>0 && size<=4096 && size+8<d.length,fail);
+    let confirmed=false;
+    avcSignal(d.subarray(8,size+8),(id,custom)=>{
+        const ratios=[null,[1,1],[12,11],[10,11],[16,11],[40,33],[24,11],[20,11],
+            [32,11],[80,33],[18,11],[15,11],[64,33],[160,99],[4,3],[3,2],[2,1]];
+        const pair=custom || ratios[id];
+        confirmed=!!pair && pair[0]>0 && pair[1]>0 && pair[0]*y===pair[1]*x;
+    });
+    check(confirmed,fail);
+    return {w,h,dw,x,y};
 }
 
 function checkProgressive(sps) {
@@ -525,7 +591,7 @@ function recordingPrefix(times,hz,duration) {
 }
 
 async function videoClock(file, rows, signal, rendered=false) {
-    const {mdhd,table,mp4,range709=null} = await videoInfo(file, signal, rendered);
+    const {mdhd,table,mp4,display,range709=null} = await videoInfo(file, signal, rendered,!rendered);
     const wide = mdhd.getUint8(0) === 1;
     const hz = mdhd.getUint32(wide ? 20 : 12);
     const duration = wide ? Number(mdhd.getBigUint64(24)) : mdhd.getUint32(16);
@@ -553,7 +619,7 @@ async function videoClock(file, rows, signal, rendered=false) {
     while(rows[decodeCount-1].pts-base>=ticks) decodeCount--;
     check(decodeCount-count<24,badClock);
     const skip=new Set(rows.slice(0,decodeCount).filter(r=>r.pts-base>=ticks).map(r=>r.us));
-    return {hz, ticks, order, deltas, range709,mp4,trim,decodeCount,skip};
+    return {hz, ticks, order, deltas, range709,mp4,trim,decodeCount,skip,display};
 }
 
 // Use the declared sample count and duration to detect truncated decodes.
@@ -907,20 +973,21 @@ function readPicture(worker,request,onScan) {
     });
 }
 
-// The transport decoder has already applied the display rotation. Fit its
-// upright limited-range I420 planes into the fixed square-pixel raster before
-// handing them to WebCodecs, which otherwise scales each axis independently.
-function transportFit(w,h,width,height) {
-    if (w*height===h*width) return null;
+// Fit the upright display rectangle to square pixels before encoding.
+// WebCodecs scales each axis independently when given just a target size.
+function pictureBox(w,h,width,height) {
     const scale=Math.min(width/w,height/h);
     const even=n=>Math.max(2,2*Math.round(n*scale/2));
-    const activeW=even(w), activeH=even(h);
-    if (activeW===width && activeH===height) return null;
+    return [even(w),even(h)];
+}
+function pictureFit(w,h,width,height,full=false,dw=w,dh=h) {
+    const [activeW,activeH]=pictureBox(dw,dh,width,height);
+    if (activeW===width && activeH===height && dw===w && dh===h) return null;
     // Align the origin as well as the dimensions to the 4:2:0 chroma grid.
     const x=2*Math.floor((width-activeW)/4), y=2*Math.floor((height-activeH)/4);
     const pixels=width*height, source=w*h;
     const output=new Uint8Array(pixels*3/2);
-    output.fill(16,0,pixels);
+    output.fill(full?0:16,0,pixels);
     output.fill(128,pixels);
     // Pixel-center sampling. Reuse the coefficients and output between pictures.
     function axis(from,to) {
@@ -951,11 +1018,41 @@ function transportFit(w,h,width,height) {
     }
     const luma=plane(1), chroma=plane(2);
     return bytes=>{
-        check(bytes.byteLength===source*3/2,'Unexpected transport picture size.');
+        check(bytes.byteLength===source*3/2,'Unexpected decoded picture size.');
         luma(bytes,0,0);
         chroma(bytes,source,pixels);
         chroma(bytes,source*5/4,pixels*5/4);
         return output;
+    };
+}
+
+// Keep the decoder's YUV values and presentation order. Copy only the
+// visible rectangle, with an explicit planar layout even for padded frames.
+function fitDecoded(w,h,width,height,fit) {
+    const pixels=w*h, size=pixels*3/2;
+    const y={offset:0,stride:w}, u={offset:pixels,stride:w/2};
+    const i420=[y,u,{offset:pixels*5/4,stride:w/2}], nv12=[y,{offset:pixels,stride:w}];
+    const src=new Uint8Array(size);
+    let interleaved;
+    return async frame=>{
+        const nv=frame.format==='NV12';
+        check(nv || frame.format==='I420','Cannot fit this decoder format without stretching. Choose Source size or use FFmpeg.');
+        const dst=nv?(interleaved??=new Uint8Array(size)):src;
+        const layout=nv?nv12:i420;
+        const options={rect:frame.visibleRect,layout};
+        check(frame.allocationSize(options)===size,'Unexpected picture layout.');
+        const used=await frame.copyTo(dst,options);
+        check(used.length===layout.length && used.every((p,i)=>p.offset===layout[i].offset &&
+            p.stride===layout[i].stride),'The decoder changed the picture layout.');
+        if (nv) {
+            src.set(dst.subarray(0,pixels));
+            for(let i=0;i<pixels/4;i++) {
+                src[pixels+i]=dst[pixels+2*i];
+                src[pixels*5/4+i]=dst[pixels+2*i+1];
+            }
+        }
+        return new VideoFrame(fit(src),{format:'I420',codedWidth:width,codedHeight:height,
+            timestamp:frame.timestamp,colorSpace:frame.colorSpace.toJSON()});
     };
 }
 
@@ -1820,8 +1917,10 @@ export async function inspectRecordingInput(file,{deviceTake,transport},signal) 
     const {track,profile,hevcReason}=transport ? {} : await recordingDecoder(file,deviceTake,false,signal,operation=>operation());
     if (track) {
         const clock=await nativeClock(file,track,signal);
-        return {source:'H.264 · WebCodecs decoder',mainSource:eligibleForMain(track,clock),
-            mp4:clock.mp4,videoSeconds:clock.ticks/clock.hz,width:track.config.codedWidth,
+        const d=clock.display;
+        const conversion=d?'Anamorphic '+d.x+':'+d.y+' pixels → '+d.w+' × '+d.h+' square pixels.':'';
+        return {source:'H.264 · WebCodecs decoder'+(conversion?' · '+conversion:''),conversion,mainSource:eligibleForMain(track,clock),
+            mp4:clock.mp4,videoSeconds:clock.ticks/clock.hz,width:d?.w??track.config.codedWidth,
             height:track.config.codedHeight,rate:compressorRate(clock),...(clock.trim?{trim:clock.trim}:{})};
     }
     check(globalThis.Worker && globalThis.WebAssembly,
@@ -1857,7 +1956,7 @@ export function localRecordRecipe(request) {
 }
 
 export async function checkRecordingEncoder(input,variants,signal) {
-    const sizes=[];
+    const sizes=[],framing=new Set();
     for (const {width,height,bitrate_kbps,sourceSize,profile='auto',codec} of variants) {
         if (codec==='hevc') check(input.mainSource,input.hevcReason || hevcSourceHelp);
         if (codec==='av1') check(input.mainSource && input.mp4,av1SourceHelp);
@@ -1869,10 +1968,15 @@ export async function checkRecordingEncoder(input,variants,signal) {
         const settings=await encoderSettings(w,h,bitrate_kbps*1000,input.rate,!sourceSize && width==null,
             operation=>{signal.throwIfAborted();return operation();},profile,codec);
         if (codec==='hevc' || codec==='av1') await probeMain(settings,signal);
+        if (input.width && input.height) {
+            const [aw,ah]=pictureBox(input.width,input.height,settings.width,settings.height);
+            if (aw<settings.width) framing.add('Black bars on the sides keep the full picture.');
+            if (ah<settings.height) framing.add('Black bars above and below keep the full picture.');
+        }
         sizes.push(settings.width+' × '+settings.height);
     }
     const label=variants[0].codec==='av1'?'AV1 Main':variants[0].codec==='hevc'?'HEVC Main':'H.264';
-    return input.source+' · '+label+' encoder supports '+[...new Set(sizes)].join(' and ')+'.';
+    return [input.source+' · '+label+' encoder supports '+[...new Set(sizes)].join(' and ')+'.',...framing].join(' ');
 }
 
 const av1SourceHelp='Browser AV1 needs an upright, progressive H.264 MP4 tagged limited-range BT.709. Choose H.264 MP4 or use FFmpeg.';
@@ -2260,6 +2364,10 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             h=config.codedHeight;
             if (rendered && track.turn%2) [w,h]=[h,w];
             clock=await wait(()=>rendered?videoClock(file,rows,job,true):nativeClock(file,track,job));
+            if (clock.display) {
+                w=clock.display.w;
+                onStage('preparing','Converting anamorphic input to square pixels');
+            }
         }
         // The worker returns upright pictures. Source keeps the displayed raster
         // exactly, even when Auto would shrink it to fit this device.
@@ -2380,7 +2488,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             const colorSpace=sdr?.colorSpace ?? (clock.hlg ?
                 {primaries:'bt2020',transfer:'hlg',matrix:'bt2020-ncl',fullRange:false} :
                 {primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false});
-            const fit=transportOutput?transportFit(w,h,width,height):null;
+            const fit=pictureFit(w,h,width,height,colorSpace.fullRange);
             if (fit) onStage('preparing','Fitting the full picture with black bars');
             while (!picture.end) {
                 await encoderReady();
@@ -2416,30 +2524,61 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             const ctx=surface?.getContext('2d',{alpha:false,colorSpace:'srgb'});
             if (rendered) check(ctx,'This device could not render the camera picture.');
             const {codedWidth:sourceW,codedHeight:sourceH}=config;
+            const dw=clock.display?.dw??w;
+            const [visibleW,visibleH]=pictureBox(dw,h,width,height);
+            const bars=visibleW!==width || visibleH!==height;
+            const needsFit=(bars || !!clock.display) && !rendered;
+            let convert,pending=Promise.resolve();
+            if (bars) onStage('preparing','Fitting the full picture with black bars');
+            if (rendered && bars) {
+                ctx.fillStyle='black';
+                ctx.fillRect(0,0,width,height);
+                ctx.translate((width-visibleW)/2,(height-visibleH)/2);
+                ctx.scale(visibleW/width,visibleH/height);
+            }
+            async function accept(frame) {
+                try {
+                    if (job.aborted || clock.skip?.delete(frame.timestamp)) return;
+                    const displayOK=frame.displayHeight===sourceH && (frame.displayWidth===sourceW ||
+                        (clock.display && Math.abs(frame.displayWidth-dw)<=1));
+                    check(frame.timestamp === order[decoded]?.us && displayOK &&
+                        frame.visibleRect?.width === sourceW && frame.visibleRect.height === sourceH &&
+                        frame.codedWidth <= Math.ceil(sourceW / 16) * 16 && frame.codedHeight <= Math.ceil(sourceH / 16) * 16,
+                        'The decoded dimensions or timestamps changed.');
+                    if (rendered) check(!['pq','hlg'].includes(frame.colorSpace?.transfer),colorHelp);
+                    else verifyColor(frame.colorSpace, range709);
+                    const tag = JSON.stringify(frame.colorSpace);
+                    check(!decoded || color === tag, 'The source color format changed mid-clip.');
+                    color = tag;
+                    if (needsFit) {
+                        convert??=fitDecoded(sourceW,sourceH,width,height,
+                            pictureFit(sourceW,sourceH,width,height,frame.colorSpace.fullRange??range709,dw,h));
+                        const fitted=await convert(frame);
+                        try {
+                            job.throwIfAborted();
+                            check(fitted.timestamp===frame.timestamp,badClock);
+                            submit(fitted);
+                        } finally { fitted.close(); }
+                        return;
+                    }
+                    if (!rendered) { submit(frame); return; }
+                    paint(ctx,frame,track.turn);
+                    const output=new VideoFrame(surface,{timestamp:frame.timestamp});
+                    try {
+                        check(Math.abs(output.timestamp-frame.timestamp)<=1,badClock);
+                        order[decoded].encoderUs=output.timestamp;
+                        submit(output);
+                    } finally { output.close(); }
+                } catch (error) { stop(error); }
+                finally { frame.close(); }
+            }
             decoder = new VideoDecoder({
                 error:stop,
                 output(frame) {
-                    try {
-                        if (job.aborted || clock.skip?.delete(frame.timestamp)) return;
-                        check(frame.timestamp === order[decoded]?.us && frame.displayWidth === sourceW && frame.displayHeight === sourceH &&
-                            frame.visibleRect?.width === sourceW && frame.visibleRect.height === sourceH &&
-                            frame.codedWidth <= Math.ceil(sourceW / 16) * 16 && frame.codedHeight <= Math.ceil(sourceH / 16) * 16,
-                            'The decoded dimensions or timestamps changed.');
-                        if (rendered) check(!['pq','hlg'].includes(frame.colorSpace?.transfer),colorHelp);
-                        else verifyColor(frame.colorSpace, range709);
-                        const tag = JSON.stringify(frame.colorSpace);
-                        check(!decoded || color === tag, 'The source color format changed mid-clip.');
-                        color = tag;
-                        if (!rendered) { submit(frame); return; }
-                        paint(ctx,frame,track.turn);
-                        const output=new VideoFrame(surface,{timestamp:frame.timestamp});
-                        try {
-                            check(Math.abs(output.timestamp-frame.timestamp)<=1,badClock);
-                            order[decoded].encoderUs=output.timestamp;
-                            submit(output);
-                        } finally { output.close(); }
-                    } catch (error) { stop(error); }
-                    finally { frame.close(); }
+                    // The decode loop bounds outstanding pictures. Keep one
+                    // asynchronous plane copy in flight and drain it at EOF.
+                    if (needsFit) pending=pending.then(()=>accept(frame));
+                    else void accept(frame);
                 }
             });
             decoder.configure(config);
@@ -2456,6 +2595,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 decoder.decode(new EncodedVideoChunk({timestamp:us, type:key ? 'key' : 'delta', data}));
             }
             await wait(() => decoder.flush());
+            await wait(() => pending);
         }
         check(decoded === count, 'The decoder missed a frame.');
         await wait(() => encoder.flush());

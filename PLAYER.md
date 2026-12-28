@@ -31,6 +31,10 @@ For a live take, save any work on A before replacing it. [Capture stays on this 
 2. Choose **Start preview** and grant access only to the inputs you want. The preview is muted. Press **Record**, then **Stop**. Recording stops near 256 MiB.
 3. Review the take. Choose **Save clip** to keep a separate copy if offered. **Use recording on A** replaces the deck. **Discard** leaves it alone.
 
+**Check the framing before you encode.** In builds with the camera framing update, **Start preview** shows the picture dimensions and aspect ratio once the browser reports them. For example, a 640 × 480 camera gives you a 4:3 picture. In **ENC**, keep the source size to avoid bars on that recording. If you choose 640 × 360 instead, the copy keeps all four edges, with a 480 × 360 picture and 80 black pixels on each side. A wider source in a narrower frame gets bars above and below. The bars are part of the saved video.
+
+Some recordings use rectangular pixels. The direct H.264 MP4 reader can convert supported upright progressive material to square pixels when the movie and video headers agree. A 720 × 576 picture can represent 4:3 or 16:9. If the player cannot verify the shape, check the original recording and export a square-pixel copy with the correct display ratio. To repair an older stretched copy, start from the original.
+
 With the recording on A, [make a copy on B](#record-a-copy-on-a-phone-or-in-a-browser), use the [Mac encoder](desktop/macos/README.md#make-a-quick-copy) or load your own encode. Choose **Analyze** if needed. Pause on a matched picture while the camera is moving and drag the wipe across the letters. Open **Audio** to inspect the clap if both files have sound. Check that you have the same scene on both decks before interpreting a gap or low score.
 
 ## What has been tested?

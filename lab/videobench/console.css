@@ -875,7 +875,7 @@ header .intro .eyebrow a{text-transform:none;letter-spacing:0;font-variant-numer
 #public-tapes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 #tape-window article{background:#1a2931;border:1px solid #3e525e;padding:12px;border-radius:9px;overflow-wrap:anywhere}
 #tape-window article.selected{border-color:#fbba7a;box-shadow:0 0 0 1px #fbba7a}
-#tape-window article img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:5px;margin-bottom:5px}
+#tape-window article img{width:100%;aspect-ratio:16/9;object-fit:contain;background:#0b1318;border-radius:5px;margin-bottom:5px}
 #tape-window article strong,#tape-window article small{display:block;margin:2px 0}
 #tape-window article div{justify-content:flex-start;margin-top:10px}
 #tape-window a{color:#a2ebdd;font:600 .83rem system-ui;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
@@ -2397,7 +2397,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
   border-radius:50%;font:700 15px/22px system-ui;width:22px;text-align:center;box-shadow:0 1px 3px #0008}
  #local-tapes .tape-thumb{float:left;width:min(35%,150px);height:auto;background:#0b1318;border-radius:4px;margin:2px 12px 8px 0}
  #local-tapes article div{clear:both}
- .deck-sleeves .tape-thumb{width:57px;height:32px;align-self:center;background:#0b1318}
+ .deck-sleeves .tape-thumb{width:57px;height:32px;object-fit:contain;align-self:center;background:#0b1318}
 }
 @media screen and (max-width:665px){
  #tape-window #signal-filters button{font-size:.77rem;min-height:44px}
