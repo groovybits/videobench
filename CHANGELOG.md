@@ -1,6 +1,6 @@
 # Perception Studio changes
 
-## In development · Camera framing
+## VideoBench 1.8.16 · Camera framing
 
 - [Camera preview](PLAYER.md#compare-a-camera-recording) shows the reported size and aspect ratio. Tape thumbnails keep the complete picture.
 - Browser copies fit the picture inside the requested frame. Check **ENC** for a side-bar or top-and-bottom bar notice when the source dimensions are known.
