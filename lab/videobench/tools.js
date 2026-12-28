@@ -1,4 +1,4 @@
-import {mountQuality} from './quality.js?v=studio1814';
+import {mountQuality} from './quality.js?v=studio1815';
 import {mountFilters} from './filters.js?v=beta10';
 
 // Bring saved links from the previous guide to the current report viewer.
@@ -24,7 +24,7 @@ function setup() {
         command = 'VIDEOBENCH_JOBS=' + jobs + ' ' + tool + ' -f compose.registry.yaml up -d';
     } else {
         command = tool + ' run --rm -p 127.0.0.1:8080:8080 -e VIDEOBENCH_JOBS=' + jobs +
-            ' ghcr.io/groovybits/videobench:1.8.14';
+            ' ghcr.io/groovybits/videobench:1.8.15';
     }
     el('launch').textContent = command;
     el('setup-instructions').textContent = hint;

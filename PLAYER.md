@@ -77,6 +77,8 @@ For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bi
 3. Choose **Save TS** for the recording or **Save HLS ZIP** for a playlist and its parts. Unzip the package before using it. Keep the parts beside `index.m3u8`. The archive contains one on-demand rendition and may have just one segment. The player never publishes your files.
 4. Close ENC and inspect B in **MPEG-TS**. Later, choose **Scan B** to reopen the saved TS from disk.
 
+**Portrait video.** The 1080p transport preset keeps a 1920 × 1080 frame. Check the framing note before encoding. A vertical picture fits between black side bars. A picture wider than 16:9 gets bars above and below. The bars are part of the saved video and its HLS segments. If an earlier version stretched a copy, load the original on A and encode again.
+
 Keep the original for edit timing, audio trims, separate captions and metadata. The service name changes to VideoBench. The intermediate movie can use up to 64 MiB and the transport stream up to 96 MiB. The size estimate is advisory. If the file grows too large, check the measured size beside the retry button. Reduce **Video kb/s** or use a shorter source. The player keeps your settings and the previous B. Some fragmented camera takes require preparation. If the playlist cannot safely include the last audio packets, keep the full TS instead. See [source and rebuild instructions](tools/transport-remux/README.md).
 
 <a id="browser-hevc"></a>
