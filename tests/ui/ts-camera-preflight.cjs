@@ -14,12 +14,21 @@ const apple=process.env.VIDEOBENCH_WEBKIT==='1';
 const fragmented=readFileSync(process.argv[2]),complete=readFileSync(process.argv[3]);
 assert(fragmented.includes(Buffer.from('moof')) && !complete.includes(Buffer.from('moof')));
 const preset='MPEG-TS · H.264 · 1080p · AAC';
+// MediaRecorder can declare audio before video. Derive each clock from
+// its actual stream and use the stream index for the packet lookup.
+function tracks(streams) {
+    assert.equal(streams.length,2);
+    const byType=type=>streams.find(s=>s.codec_type===type);
+    const v=byType('video'),a=byType('audio');
+    assert.equal(v?.codec_name,'h264');
+    assert.equal(a?.codec_name,'aac');
+    return [v,a];
+}
 function probe(file) {
     const report=JSON.parse(execFileSync('ffprobe',['-v','error','-protocol_whitelist','file',
-        '-show_entries','stream=index,codec_name,time_base,start_pts:packet=stream_index,pts,data_hash',
+        '-show_entries','stream=index,codec_type,codec_name,time_base,start_pts:packet=stream_index,pts,data_hash',
         '-show_data_hash','sha256','-of','json',file],{timeout:10000}));
-    assert.deepEqual(report.streams.map(s=>s.codec_name),['h264','aac']);
-    const [v,a]=report.streams;
+    const [v,a]=tracks(report.streams);
     const pts=s=>report.packets.filter(p=>p.stream_index===s.index);
     const hz=s=>{const [n,d]=s.time_base.split('/');return n/d;};
     const origin=v.start_pts*hz(v);
@@ -30,9 +39,9 @@ function probe(file) {
 // spacing use only actual adjacent timestamps, never that last hold.
 function sourceFacts(file) {
     const {streams,packets}=JSON.parse(execFileSync('ffprobe',['-v','error','-protocol_whitelist','file',
-        '-show_entries','stream=index,time_base,start_pts,duration_ts,color_range,color_transfer,color_space,color_primaries:packet=stream_index,pts',
+        '-show_entries','stream=index,codec_type,codec_name,time_base,start_pts,duration_ts,color_range,color_transfer,color_space,color_primaries:packet=stream_index,pts',
         '-of','json',file],{timeout:10000}));
-    const [v,a]=streams;
+    const [v,a]=tracks(streams);
     const end=s=>{
         const [n,d]=s.time_base.split('/');
         return (s.start_pts+s.duration_ts)*n/d;
@@ -175,7 +184,16 @@ async function run(){
         await p.locator('#delivery-to-b:enabled').waitFor();
         assert.match(await q('delivery-b-help').innerText(),/Program 101.*Copy AAC to PID 257/);
         assert.doesNotMatch(await q('delivery-reopen').textContent(),/sRGB transfer|packet spacing|audio track ends/);
-        assert(!(await q('delivery-to-b').getAttribute('aria-describedby')).includes('delivery-reopen'));
+        // A 4:3 control still needs the framing explanation after the old
+        // recording's audio warning clears. A 16:9 control needs neither.
+        const {streams:[picture]}=JSON.parse(execFileSync('ffprobe',['-v','error','-protocol_whitelist','file',
+            '-select_streams','v:0','-show_entries','stream=width,height','-of','json',process.argv[3]]));
+        const ratio=picture.width*9/(picture.height*16);
+        const bars=Math.abs(ratio-1)>.015;
+        const hint=await q('delivery-reopen').textContent();
+        if(bars) assert.match(hint,ratio<1?/black bars on the sides/:/black bars above and below/);
+        else assert.doesNotMatch(hint,/black bars/);
+        assert.equal((await q('delivery-to-b').getAttribute('aria-describedby')).includes('delivery-reopen'),bars);
         assert.equal(downloads.length,1);
         assert.deepEqual(await p.evaluate(()=>workerAttempts),[]);
         assert.deepEqual(failures,[]);

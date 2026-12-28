@@ -1466,7 +1466,17 @@ export function openCamera(side,validSize,load,desktop,available) {
             video.hidden=false;
             video.srcObject=stream;
             record.disabled=true;
-            video.onloadeddata=()=>{record.disabled=false;};
+            const describe=()=>{
+                if (video.srcObject!==stream || record.hidden) return;
+                const w=video.videoWidth, h=video.videoHeight;
+                if (!w || !h) { note.textContent=text; return; }
+                let a=w, b=h;
+                while (b) [a,b]=[b,a%b];
+                const label=text+' Preview '+w+' × '+h+' · '+(w/a)+':'+(h/a)+'.';
+                if (note.textContent!==label) note.textContent=label;
+            };
+            video.onresize=describe;
+            video.onloadeddata=()=>{record.disabled=false;describe();};
             video.onerror=()=>{if (video.srcObject===stream) capture.interrupt();};
             video.play().catch(()=>{if(video.srcObject===stream)video.onerror?.();});
         } else if (state==='recording') {
