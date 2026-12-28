@@ -17,6 +17,8 @@ The signed and notarized standalone Mac 1.8.0 app is undergoing stability checks
 
 Use **ENC** on either deck and show what this device can encode, play or save before starting. Prioritize H.264 with AAC in MP4, MPEG-TS and HLS. Next come HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AC-3 or MP2, then AV1 in MP4. Verify each file and playback path before expanding to WebM, ProRes and MXF. Keep the original master available when playback needs a preview. Sending media to a paired computer or container will require explicit approval.
 
+The [browser AV1 preview](PLAYER.md#browser-av1) is under development. The current check covers a generated H.264 source, AV1 Main on B, compatible AAC, the downloaded MP4 and an explicit refusal when the encoder is unavailable. Test each browser separately before claiming support.
+
 Check picture timing, color, audio tracks, captions and metadata for each supported output. Warn before a setting would discard or convert a track. Cancel a job and verify both tapes are intact. Publish results separately for each platform, including unsupported combinations.
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.

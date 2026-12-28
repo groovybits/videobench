@@ -167,17 +167,17 @@ function operation(signal,label) {
     };
 }
 
-// Only the recording verifier opts in to hvc1. Source decoding remains AVC-only.
-export async function readTrack(file,signal,verifyHEVC=false) {
+// Only the recording verifier opts in to hvc1 or av01. Source decoding remains AVC-only.
+export async function readTrack(file,signal,outputCodec=false) {
     const job=operation(signal,'index');
     try {
-        const track=await indexTrack(file,job,verifyHEVC);
+        const track=await indexTrack(file,job,outputCodec);
         job.check();
         return track;
     } finally {job.dispose();}
 }
 
-async function indexTrack(file,job,verifyHEVC) {
+async function indexTrack(file,job,outputCodec) {
     requireValue(file.size>0 && file.size<=256*MiB,'file size');
     let moov,mdat,atoms=0,bytes=0;
     async function read(pos,n) {
@@ -223,14 +223,19 @@ async function indexTrack(file,job,verifyHEVC) {
     const stbl=children(one(children(one(media,'minf')),'stbl'));
     const stsd=one(stbl,'stsd');
     requireValue(u32(stsd,4)===1,'description count');
-    const entry=one(children(stsd,8),verifyHEVC?'hvc1':'avc1');
+    const verifyHEVC=outputCodec===true, av1=outputCodec==='av01';
+    const entry=one(children(stsd,8),av1?'av01':verifyHEVC?'hvc1':'avc1');
     const width=entry.getUint16(24), height=entry.getUint16(26);
     requireValue(width>0 && height>0 && width<=1920 && height<=1920 && width*height<=2073600,'dimensions');
-    const record=one(children(entry,78),verifyHEVC?'hvcC':'avcC');
+    const record=one(children(entry,78),av1?'av1C':verifyHEVC?'hvcC':'avcC');
     requireValue(record.byteLength>=(verifyHEVC?23:7) && record.byteLength<=65536 &&
-        record.getUint8(0)===1,verifyHEVC?'HEVC config':'AVC config');
+        record.getUint8(0)===(av1?129:1),av1?'AV1 config':verifyHEVC?'HEVC config':'AVC config');
     const description=new Uint8Array(record.buffer,record.byteOffset,record.byteLength).slice();
-    const codec=verifyHEVC ? hevcMainCodec(description) :
+    // The writer separately checks the exact in-band sequence against av1C.
+    if (av1) requireValue([0,1,4,5,8,9].includes(description[1]) &&
+        [12,13,14].includes(description[2]) && !description[3],'Expected AV1 Main 8-bit 4:2:0.');
+    const codec=av1 ? 'av01.0.'+String(description[1]).padStart(2,'0')+'M.08' :
+        verifyHEVC ? hevcMainCodec(description) :
         'avc1.'+Array.from(description.slice(1,4),x=>x.toString(16).padStart(2,'0')).join('');
     const sizes=one(stbl,'stsz'), n=u32(sizes,8);
     requireValue(n>0 && n<=65536 && sizes.byteLength===12+(u32(sizes,4)?0:4*n),'sample count');

@@ -85,6 +85,15 @@ Keep the original for edit timing, audio trims, separate captions and metadata. 
 
 Before you start, the player encodes one generated gray picture locally to check the color settings and HEVC headers. Some browsers advertise HEVC yet report a different color range. If the check fails, **Switch to H.264** keeps your size, bitrate and audio choices. It waits for you to start the encode. If it passes, choose **Encode A → B** or **Replace B**, then **Save MP4**. The player checks the HEVC Main 8-bit 4:2:0 headers and tries to open the picture before replacing B. A saved copy offered after a playback error still needs a playback check elsewhere. Keep the master for other tracks, color formats and edits.
 
+<a id="browser-av1"></a>
+
+**Browser AV1 preview in development.** On builds with **MP4 · AV1 · 8-bit · Source**, load a short, complete H.264 MP4 on A. Use upright, progressive, limited-range BT.709 video with square pixels. Open **ENC → Advanced settings → Delivery preset** and choose that source preset. The separate **MP4 · AV1** recipe specifies an output frame rate for FFmpeg.
+
+1. Set the target video bitrate and maximum GOP length. Select **AAC** for a compatible original track or choose **No audio**. Keep the master for analysis, other tracks, captions and metadata.
+2. Wait for the local check. The browser needs both AV1 encoding and playback. When unavailable, the decks stay intact. **Switch to H.264** is an explicit choice.
+3. Choose **Encode A → B** or **Replace B**. The browser checks the AV1 Main headers, decodes the saved pictures and verifies their times and sizes. The player opens a picture before replacing B. Review the measured level, average bitrate and GOP under **Output details**.
+4. Choose **Save AV1 MP4** and reopen the download to check playback. This file contains AV1 video. Playback capability and analyzer support vary independently.
+
 **H.264 profiles.** For High 10, High 4:2:2 and High 4:4:4 MP4 sources, Encode uses the local decoder. The browser copy is 8-bit 4:2:0. Keep the original if you need its full bit depth or chroma resolution.
 
 **QuickTime camera files.** Use a completed MOV. ENC reads additional Apple timing information for pictures stored out of display order and can keep compatible AAC audio. ENC accepts a delay of up to 250 ms before the first picture of a continuous recording at normal speed. The copy starts at the first picture and keeps the intervals between pictures, even when they vary. Copied audio keeps its timing relative to that picture.

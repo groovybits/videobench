@@ -108,6 +108,12 @@ node tests/quality/check.mjs
 npm install --ignore-scripts
 export CHROME_PATH="/path/to/chrome"
 npm run test:browser
+
+# Local MP4 delivery with generated media, FFmpeg, ffprobe and Playwright
+node tests/ui/browser-hevc.cjs
+node tests/ui/browser-hevc.cjs --av1
+VIDEOBENCH_AV1_REORDER=1 node tests/ui/browser-hevc.cjs --av1 --1080
+VIDEOBENCH_WEBKIT=1 node tests/ui/browser-hevc.cjs --av1
 npm run test:signals
 npm run test:queue
 node tests/ui/stress.cjs

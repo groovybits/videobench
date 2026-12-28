@@ -8182,12 +8182,16 @@ function deliveryQuickCopy(active,recordedAudio) {
             throw Error('Use the delivery controls to choose settings.');
         v[key]=d.value;
     }
-    const hevc=v.codec==='hevc';
+    const hevc=v.codec==='hevc', av1=v.codec==='av1';
+    // AV1 has no profile selector. The local writer accepts Main only.
+    if (av1 && !('profile' in v)) v.profile='auto';
+    if (av1 && (v.container!=='mp4' || v.pixel!=='yuv420p' || v.scan!=='progressive' || v.profile!=='auto'))
+        throw Error('For browser AV1, choose progressive MP4 and 8-bit 4:2:0. Use FFmpeg for 10-bit.');
     if (hevc && (v.container!=='mp4' || v.pixel!=='yuv420p' || v.scan!=='progressive' || !['main','auto'].includes(v.profile)))
         throw Error('For browser HEVC, choose MP4, progressive Main, 8-bit 4:2:0. Use FFmpeg for 10-bit.');
-    if (!hevc && (!['mp4','mov'].includes(v.container) || v.codec!=='h264' || v.pixel!=='yuv420p' || v.scan!=='progressive'))
+    if (!hevc && !av1 && (!['mp4','mov'].includes(v.container) || v.codec!=='h264' || v.pixel!=='yuv420p' || v.scan!=='progressive'))
         throw Error('For a browser copy, choose MP4 or MOV with progressive H.264, 8-bit 4:2:0.');
-    if (!hevc && !['auto','baseline','main','high'].includes(v.profile))
+    if (!hevc && !av1 && !['auto','baseline','main','high'].includes(v.profile))
         throw Error('For browser H.264, choose Automatic, Baseline, Main or High.');
     if (v.mode!=='vbr' || !/^\d{1,6}$/.test(String(v.bitrate)) || +v.bitrate<100 || +v.bitrate>20000)
         throw Error('Choose Target bitrate from 100 to 20,000 kb/s for a browser copy.');
@@ -8208,13 +8212,13 @@ function deliveryQuickCopy(active,recordedAudio) {
         throw Error('Choose AAC or No audio for a browser copy.');
     if (v.captions && v.captions!=='omit')
         throw Error('A separate text track needs FFmpeg. Omit the track for a browser copy.');
-    const message=(hevc?'HEVC · H.265 ':'H.264 ')+v.container.toUpperCase()+(v.profile==='auto'?'':' · '+v.profile+' profile')+
+    const message=(av1?'AV1 Main ':hevc?'HEVC · H.265 ':'H.264 ')+v.container.toUpperCase()+(v.profile==='auto'?'':' · '+v.profile+' profile')+
         ' · '+(sourceSize?'Source size up to HD':width+' × '+height)+
         ' · '+bitrate_kbps+' kb/s · GOP up to '+gop+' frames · Source timing. '+
         (v.audio==='none'?'Video only.':recordedAudio==='compatible'?'The recorded AAC is compatible and will be copied.':
             recordedAudio==='absent'?'No audio track in A. This copy will be video only.':
             'Copies source AAC if present. Incompatible audio stops recording.');
-    return {...(hevc?{codec:v.codec}:{}),container:v.container,profile:v.profile,width,height,sourceSize,gop,bitrate_kbps,copyAudio:v.audio==='aac',message};
+    return {...(hevc || av1?{codec:v.codec}:{}),container:v.container,profile:v.profile,width,height,sourceSize,gop,bitrate_kbps,copyAudio:v.audio==='aac',message};
 }
 
 // The Mac saves the delivery first. Only a checked MP4 from that output enters B.
@@ -8432,6 +8436,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             'Make a separate H.264 MP4 for B.';
         if (plan.container==='mov' && plan.codec==='prores') return 'Open the MOV on a deck and select Stream info to inspect its headers. '+
             'Playback requires ProRes support.';
+        if (!desktop && plan.codec==='av1' && plan.container==='mp4' && plan.pixel==='yuv420p') {
+            if (plan.fps!=='source') return 'To try AV1 on B, choose MP4 · AV1 · 8-bit · Source. Use FFmpeg to change the frame rate.';
+            return 'For AV1 Main, use an upright progressive H.264 MP4 tagged limited-range BT.709. '+
+                'This browser checks every AV1 picture before replacing B. Keep the source for analysis, captions and other tracks.';
+        }
         if (!desktop && plan.codec==='hevc' && plan.container==='mp4' && plan.pixel==='yuv420p')
             return 'For HEVC Main, start with a progressive H.264 MP4 tagged limited-range BT.709. '+
                 'A generated picture checks encoder color before you start. B changes only after the browser opens the HEVC picture.';
@@ -8458,7 +8467,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         ['QuickTime MOV · H.264 · Source',{...browserAVC,container:'mov',size:'source',fps:'source',bitrate:4000}],
         ['MP4 · H.264 · 720p',{...browserAVC,size:'1280x720',bitrate:4000}],
         ['MPEG-TS · H.264 · 1080p · AAC',{container:'ts'}],
-        ['MP4 · HEVC · 8-bit · Source',{codec:'hevc',profile:'main',size:'source',fps:'source',bframes:0,bitrate:4000}]
+        ['MP4 · HEVC · 8-bit · Source',{codec:'hevc',profile:'main',size:'source',fps:'source',bframes:0,bitrate:4000}],
+        ['MP4 · AV1 · 8-bit · Source',{codec:'av1',size:'source',fps:'source',bframes:0,bitrate:4000}]
     ];
     // Keep saved preset 15 and the ordinary terminal recipe stable. Only the
     // local writer needs the browser timing and the fixed program number.
@@ -9129,6 +9139,10 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (route.textContent!==hint) route.textContent=hint;
         const replacing=!!files.b || (quick?.transportOutput && packetOnly.b);
         const tsPreset=localTS && active?.container==='ts' && !transportInput();
+        // The older AV1 recipe specifies an output rate. Offer the local
+        // preset by name without changing the command or switching codecs.
+        const av1Timing=!desktop && !edited && active?.codec==='av1' && active.container==='mp4' &&
+            active.pixel==='yuv420p' && active.fps!=='source';
         fitB.textContent=desktop?'Use H.264 defaults for B':tsPreset?'Apply H.264 TS defaults':'Apply browser defaults';
         if (!reason && !getSource()) reason=localFiles.a?
             'Use a local MP4, MOV or a supported program from a transport stream in A.':'Load a local master in A first.';
@@ -9145,8 +9159,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         // Offer a single, explicit change only when the relevant check failed.
         // A decoder failure cannot be repaired by changing the output profile.
         const videoOnly=!takeHold && quick?.copyAudio && soundCheck?.status==='unsupported' && getSource();
-        const automatic=quick && quick.codec!=='hevc' && check?.settings && quick.profile!=='auto';
-        const avcInstead=quick?.codec==='hevc' && check?.state==='blocked' && check.settings;
+        const automatic=quick && !['av1','hevc'].includes(quick.codec) && check?.settings && quick.profile!=='auto';
+        const avcInstead=['av1','hevc'].includes(quick?.codec) && check?.state==='blocked' && check.settings;
         adjust.hidden=!(videoOnly || automatic || avcInstead);
         adjust.textContent=videoOnly?'Switch to video only':avcInstead?'Switch to H.264':'Try Automatic profile';
         adjust.onclick=()=>{
@@ -9194,6 +9208,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 soundCheck.status==='unverified'?'MPEG-TS unavailable. Save the original recording.':
                 'MPEG-TS unavailable. Try MP4 or MOV for a separate copy.'):
             hold && reason?'Terminal export unavailable for this transport stream. See the copy options below.':
+            av1Timing?'To keep AV1 on B, choose MP4 · AV1 · 8-bit · Source.':
             !fitB.hidden?(desktop?'Save to a folder or switch to H.264 for B.':
                 tsPreset?'Use the FFmpeg command or apply H.264 TS defaults for B.':'FFmpeg command · Choose Apply browser defaults to try H.264 here.'):
             check?.state==='checking'?'Checking whether this copy can go to B…':
@@ -9837,9 +9852,12 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     function browserReadback(track,options,keepAAC,source) {
         const profile=value=>value==='auto'?'Automatic':value[0].toUpperCase()+value.slice(1);
+        const codec=options.codec==='av1'?'AV1':options.codec==='hevc'?'HEVC':'H.264';
+        const av1=options.codec==='av1', index=track.av1Level;
+        const level=av1?' · Level '+(2+Math.floor(index/4))+'.'+(index%4)+' · 8-bit 4:2:0 · Limited BT.709':'';
         return [
-            {option:'Video',requested:(options.codec==='hevc'?'HEVC ':'H.264 ')+(options.container??'mp4').toUpperCase()+' · '+profile(options.profile??'auto'),
-                resolved:'WebCodecs · '+track.container.toUpperCase(),observed:profile(track.profile)+' · '+track.codec},
+            {option:'Video',requested:codec+' '+(options.container??'mp4').toUpperCase()+' · '+(av1?'Main':profile(options.profile??'auto')),
+                resolved:'WebCodecs · '+track.container.toUpperCase(),observed:profile(track.profile)+level+' · '+track.codec},
             {option:'Rate',requested:options.bitrate_kbps+' kb/s',resolved:track.targetKbps+' kb/s target',
                 observed:measuredRate(track.videoBps,options.bitrate_kbps)+' · '+track.bytes.toLocaleString()+' bytes total'},
             {option:'Size',requested:options.sourceSize?'Source':options.width?options.width+' × '+options.height:'Auto',
@@ -9847,7 +9865,7 @@ function mountEncoderEditor(selectDeckFiles) {
             ...(options.gop?[{option:'GOP',requested:options.gop+' frames',resolved:'Maximum keyframe interval',
                 observed:track.maxGop+' frames'}]:[]),
             {option:'Timing',requested:'Source timestamps',resolved:'Keep presentation times',
-                observed:track.frames+' frames · Timestamps match · '+track.fps.toFixed(3)+' fps average'},
+                observed:track.frames+(av1?' decoded frames':' frames')+' · Timestamps match · '+track.fps.toFixed(3)+' fps average'},
             {option:'Audio',requested:keepAAC?'Keep compatible AAC':'Video only',resolved:track.copiedAudio?'AAC passthrough':'Video only',
                 observed:track.copiedAudio?'AAC · '+track.audioHz+' Hz · '+track.channels+' ch · '+
                     track.audioPackets+' packet times and edits match · '+track.audioStartMs.toFixed(2)+'–'+
@@ -10070,7 +10088,7 @@ function mountEncoderEditor(selectDeckFiles) {
                         displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
                         (n,total)=>meter.show('encoding','Frame '+n+' of '+total,n/total),
                         (stage,details)=>meter.show(stage,details));
-                    if (track?.container!==spec.container || !track.codec?.startsWith(spec.codec==='hevc'?'hvc1.':'avc1.') ||
+                    if (track?.container!==spec.container || !track.codec?.startsWith(spec.codec==='av1'?'av01.':spec.codec==='hevc'?'hvc1.':'avc1.') ||
                             (spec.profile!=='auto' && track.profile!==spec.profile))
                         throw Error('Unable to verify the requested movie format. B is unchanged.');
                     if (spec.copyAudio && !['copied','absent'].includes(sound?.status))
@@ -10513,8 +10531,9 @@ function mountEncoderEditor(selectDeckFiles) {
                 Object.assign(current,{state,text,settings});
                 refresh();
             };
-            const unknown=()=>!desktop && plans.some(p=>p.codec==='hevc')?
-                finish('blocked','Could not verify HEVC support. Try again or choose H.264 MP4.',checkingOutput):
+            const specific=plans.find(p=>['hevc','av1'].includes(p.codec))?.codec;
+            const unknown=()=>!desktop && specific?
+                finish('blocked','Could not verify '+specific.toUpperCase()+' support. Try again or choose H.264 MP4.',checkingOutput):
                 finish('unknown','Could not verify recording support. Try again or use FFmpeg.');
             current.timer=setTimeout(()=>{unknown();control.abort();},8000);
             let checkingOutput=false;

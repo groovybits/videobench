@@ -1,4 +1,4 @@
-// Local H.264 export and opt-in HEVC Main MP4 from eligible AVC files. No URL
+// Local H.264 export and opt-in HEVC and AV1 Main MP4 from eligible AVC files. No URL
 // or server. Keep the presentation clock even when frames vary.
 import {readTrack,paint} from './engine/avc-clock.js?v=studio1811';
 
@@ -45,7 +45,7 @@ async function movieIndex(file, signal, generated = false, scanAudio = false) {
         signal?.throwIfAborted();
         return new DataView(bytes);
     };
-    let moov, moovOffset, payload, brand, openMedia;
+    let moov, moovOffset, payload, brand, openMedia, mp4=false;
     const ranges=[];
     for (let i = 0, n = 0; i < file.size; n++) {
         check(n < 96, badClock);
@@ -59,6 +59,17 @@ async function movieIndex(file, signal, generated = false, scanAudio = false) {
         if (scanAudio) {
             check(box.type!=='moof','Use a complete, non-fragmented MOV or MP4.');
             if (box.type==='mdat') ranges.push({start:i+box.start,end:i+box.end});
+        }
+        // Require a single leading MP4 file type for the AV1 input path.
+        // A filename alone cannot distinguish a renamed QuickTime movie.
+        if (!generated && !scanAudio && box.type==='ftyp') {
+            mp4=!n && box.start===8 && box.end>=20 && box.end<=1024 && !(box.end%4) &&
+                /^(isom|iso[2-9]|mp4[12]|avc1)$/.test(String.fromCharCode(...new Uint8Array(prefix.buffer,8,4)));
+            if (mp4) {
+                const entries=await read(16,box.end);
+                for (let j=0;j+4<=entries.byteLength;j+=4)
+                    if (entries.getUint32(j)===0x71742020) mp4=false;
+            }
         }
         if (!generated && scanAudio && box.type==='ftyp') {
             // Require a leading QuickTime major brand AND compatibility
@@ -92,7 +103,7 @@ async function movieIndex(file, signal, generated = false, scanAudio = false) {
         i += box.end;
     }
     check(moov && (!generated || payload),badClock);
-    return {moov,moovOffset,payload,ranges,brand,openMedia};
+    return {moov,moovOffset,payload,ranges,brand,openMedia,mp4};
 }
 // Decode only formats compiled into the phone worker. It still verifies
 // progressive pictures, color, orientation and timestamps on every frame.
@@ -102,7 +113,7 @@ const codecs=new Map([
     ['apch','ProRes 422 HQ'],['apcn','ProRes 422'],['apcs','ProRes 422 LT'],['apco','ProRes 422 Proxy']
 ]);
 async function videoInfo(file, signal, phone = false) {
-    const {moov,moovOffset,ranges,openMedia}=await movieIndex(file,signal,false,phone);
+    const {moov,moovOffset,ranges,openMedia,mp4}=await movieIndex(file,signal,false,phone);
     if (phone) check(ranges.length && !boxes(moov,'mvex').length,
         'Use a complete, non-fragmented MOV or MP4.');
     const tracks=boxes(moov,'trak').filter(t=>single(single(t,'mdia'),'hdlr').getUint32(8)===0x76696465);
@@ -143,7 +154,7 @@ async function videoInfo(file, signal, phone = false) {
             range709 = Boolean(c.getUint8(10) & 128);
     }
 
-    return {mdhd, table, entry, range709, untagged:!tags.length, moov, track:tracks[0]};
+    return {mdhd, table, entry, mp4, range709, untagged:!tags.length, moov, track:tracks[0]};
 }
 
 // Inspect frame_mbs_only_flag in each AVC SPS. Decoder output alone cannot
@@ -514,7 +525,7 @@ function recordingPrefix(times,hz,duration) {
 }
 
 async function videoClock(file, rows, signal, rendered=false) {
-    const {mdhd,table,range709=null} = await videoInfo(file, signal, rendered);
+    const {mdhd,table,mp4,range709=null} = await videoInfo(file, signal, rendered);
     const wide = mdhd.getUint8(0) === 1;
     const hz = mdhd.getUint32(wide ? 20 : 12);
     const duration = wide ? Number(mdhd.getBigUint64(24)) : mdhd.getUint32(16);
@@ -542,7 +553,7 @@ async function videoClock(file, rows, signal, rendered=false) {
     while(rows[decodeCount-1].pts-base>=ticks) decodeCount--;
     check(decodeCount-count<24,badClock);
     const skip=new Set(rows.slice(0,decodeCount).filter(r=>r.pts-base>=ticks).map(r=>r.us));
-    return {hz, ticks, order, deltas, range709,trim,decodeCount,skip};
+    return {hz, ticks, order, deltas, range709,mp4,trim,decodeCount,skip};
 }
 
 // Use the declared sample count and duration to detect truncated decodes.
@@ -686,12 +697,13 @@ export async function renditionMetadata(file,signal,container,expectedAAC) {
         check(descriptions.getUint32(4)===1 && box.end===descriptions.byteLength && entry.getUint16(6)===1,badClock);
         const subtitle=['sbtl','subt','text','clcp'].includes(type);
         if(type==='vide') {
-            check(!width && ['avc1','hvc1','hev1'].includes(box.type),badClock);
-            const avc=box.type==='avc1', config=single(entry,avc?'avcC':'hvcC',78);
+            check(!width && ['avc1','hvc1','hev1','av01'].includes(box.type),badClock);
+            const avc=box.type==='avc1', av1=box.type==='av01';
+            const config=single(entry,avc?'avcC':av1?'av1C':'hvcC',78);
             width=entry.getUint16(24);
             height=entry.getUint16(26);
             check(width>=16 && height>=16 && width*height<=8294400 &&
-                config.byteLength>=(avc?7:23) && config.getUint8(0)===1,badClock);
+                config.byteLength>=(avc || av1?7:23) && config.getUint8(0)===(av1?129:1),badClock);
         } else if(type==='soun') {
             check(!hasAudio && box.type==='mp4a' && entry.byteLength>=28,badClock);
             hasAudio=true;
@@ -1328,7 +1340,7 @@ async function selectedAudio({file,program,pid},{originUs,duration},signal,choic
 // One chunk per track. Video is in presentation order. Keep the movie
 // timescale for AAC edits and the original video timebase for every picture.
 function mux({width,height,bitrate,container,codec}, {hz,ticks,deltas,range709,hlg,sdrTags}, description, samples, keys, size, audio) {
-    const mov=container==='mov', hevc=codec?.startsWith('hvc1.');
+    const mov=container==='mov', hevc=codec?.startsWith('hvc1.'), av1=codec?.startsWith('av01.');
     const zero = n => new Uint8Array(n);
     const text = s => new TextEncoder().encode(s);
     function join(...parts) {
@@ -1346,7 +1358,7 @@ function mux({width,height,bitrate,container,codec}, {hz,ticks,deltas,range709,h
     const box = (type,...parts) => join(words(8 + parts.reduce((n,p) => n + p.length, 0)), text(type), ...parts);
     const full = (type,flags,...parts) => box(type, words(flags), ...parts);
     const ftyp = mov ? box('ftyp',text('qt  '),words(512),text('qt  ')) :
-        box('ftyp', text('isom'), words(512), text(hevc?'isomiso6hvc1mp41':'isomiso2avc1mp41'));
+        box('ftyp', text('isom'), words(512), text(av1?'isomiso6av01mp41':hevc?'isomiso6hvc1mp41':'isomiso2avc1mp41'));
     const identity = words(65536,0,0,0,65536,0,0,0,0x40000000);
     const videoSpan=audio?.videoSpan??ticks;
     const mvhd = full('mvhd', 0, words(0,0,audio?.movieHz??hz,Math.max(videoSpan,audio?.span??0),65536),
@@ -1375,8 +1387,8 @@ function mux({width,height,bitrate,container,codec}, {hz,ticks,deltas,range709,h
     const tags=hlg ? [9,18,9] : sdrTags ?? [1,1,1];
     const colr = range709 === null ? zero(0) :
         box('colr', text('nclx'), ...tags.map(u16), Uint8Array.of(range709 ? 128 : 0));
-    const videoEntry = box(hevc?'hvc1':'avc1', zero(6), u16(1), zero(16), u16(width), u16(height), words(72 << 16,72 << 16,0),
-        u16(1), zero(32), u16(24), u16(0xffff), box(hevc?'hvcC':'avcC', description), colr);
+    const videoEntry = box(av1?'av01':hevc?'hvc1':'avc1', zero(6), u16(1), zero(16), u16(width), u16(height), words(72 << 16,72 << 16,0),
+        u16(1), zero(32), u16(24), u16(0xffff), box(av1?'av1C':hevc?'hvcC':'avcC', description), colr);
     const runs = [];
     for (const delta of deltas) {
         if (runs.at(-1) === delta) runs[runs.length - 2]++;
@@ -1412,7 +1424,7 @@ function mux({width,height,bitrate,container,codec}, {hz,ticks,deltas,range709,h
     if(audio && ftyp.length+8+payload+moov.length>cap) return null;
     check(ftyp.length + 8 + payload + moov.length <= cap, 'Output exceeds 64 MiB. Try a lower bitrate or shorter clip.');
     return new File([ftyp, words(8 + payload), text('mdat'), ...samples, bytes, moov],
-        'VideoBench-' + (hevc?'HEVC-':'') + width + 'x' + height + '-' + bitrate / 1000 + 'k.'+container,
+        'VideoBench-' + (av1?'AV1-':hevc?'HEVC-':'') + width + 'x' + height + '-' + bitrate / 1000 + 'k.'+container,
         {type:mov?'video/quicktime':'video/mp4'});
 }
 
@@ -1429,10 +1441,11 @@ const avcProfiles=new Map([['baseline',66],['main',77],['high',100]]);
 // Keep explicit sizes and profiles. Only Auto size may use a smaller
 // picture. Use conservative Baseline level bounds for all profiles.
 async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile,codec) {
-    if (codec==='hevc') {
+    if (codec==='hevc' || codec==='av1') {
+        const av1=codec==='av1';
         // Realtime requests presentation order. Reject any reordered output below.
-        const settings={codec:'hvc1.1.6.L123.B0',width,height,bitrate,framerate,
-            hevc:{format:'hevc'},latencyMode:'realtime'};
+        const settings={width,height,bitrate,framerate,latencyMode:'realtime',
+            ...(av1?{codec:'av01.0.09M.08'}:{codec:'hvc1.1.6.L123.B0',hevc:{format:'hevc'}})};
         const supported=await wait(async()=>{
             try {return (await VideoEncoder.isConfigSupported(settings)).supported;}
             catch(error) {
@@ -1440,7 +1453,7 @@ async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile,
                 throw error;
             }
         });
-        check(supported,'HEVC Main encoding is unavailable here at '+width+' × '+height+
+        check(supported,(av1?'AV1':'HEVC')+' Main encoding is unavailable here at '+width+' × '+height+
             '. Choose H.264 MP4 or use FFmpeg. Both decks are unchanged.');
         return settings;
     }
@@ -1578,10 +1591,12 @@ export async function encodeBrowser(file, settings, signal, onProgress = () => {
         return await encodeAttempt(file,settings,signal,onProgress,onStage,false);
     } catch (error) {
         signal?.throwIfAborted();
-        if (error instanceof UnsupportedColor && !settings.transportOutput && settings.codec!=='hevc' && settings.displayFallback && !settings.transport && !settings.deviceTake) {
+        if (error instanceof UnsupportedColor && !settings.transportOutput && !['hevc','av1'].includes(settings.codec) && settings.displayFallback && !settings.transport && !settings.deviceTake) {
             onStage('decoding','Checking camera colors for an SDR copy on this device…');
             return encodeAttempt(file,settings,signal,onProgress,onStage,false,null,true);
         }
+        if (settings.codec==='av1' && error instanceof ColorMismatch)
+            throw new RangeError('AV1 needs a decoder that preserves limited BT.709. Choose H.264 MP4 or use FFmpeg.');
         if (!(error instanceof ColorMismatch)) throw error;
         // Some browser decoders return sRGB/full range for a limited BT.709
         // movie. Discard that attempt and decode the original planes once.
@@ -1736,7 +1751,8 @@ export async function inspectRecordingInput(file,{deviceTake,transport},signal) 
     const {track,profile,hevcReason}=transport ? {} : await recordingDecoder(file,deviceTake,false,signal,operation=>operation());
     if (track) {
         const clock=await nativeClock(file,track,signal);
-        return {source:'H.264 · WebCodecs decoder',hevcSource:eligibleForHEVC(track,clock),width:track.config.codedWidth,
+        return {source:'H.264 · WebCodecs decoder',mainSource:eligibleForMain(track,clock),
+            mp4:clock.mp4,width:track.config.codedWidth,
             height:track.config.codedHeight,rate:compressorRate(clock),...(clock.trim?{trim:clock.trim}:{})};
     }
     check(globalThis.Worker && globalThis.WebAssembly,
@@ -1774,7 +1790,8 @@ export function localRecordRecipe(request) {
 export async function checkRecordingEncoder(input,variants,signal) {
     const sizes=[];
     for (const {width,height,bitrate_kbps,sourceSize,profile='auto',codec} of variants) {
-        if (codec==='hevc') check(input.hevcSource,input.hevcReason || hevcSourceHelp);
+        if (codec==='hevc') check(input.mainSource,input.hevcReason || hevcSourceHelp);
+        if (codec==='av1') check(input.mainSource && input.mp4,av1SourceHelp);
         checkRecordingBitrate(bitrate_kbps);
         check((width==null)===(height==null),'Set both dimensions or clear both for automatic sizing.');
         const w=width??input.width,h=height??input.height;
@@ -1782,12 +1799,14 @@ export async function checkRecordingEncoder(input,variants,signal) {
         check(dimensions(w,h),'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
         const settings=await encoderSettings(w,h,bitrate_kbps*1000,input.rate,!sourceSize && width==null,
             operation=>{signal.throwIfAborted();return operation();},profile,codec);
-        if (codec==='hevc') await probeHEVC(settings,signal);
+        if (codec==='hevc' || codec==='av1') await probeMain(settings,signal);
         sizes.push(settings.width+' × '+settings.height);
     }
-    return input.source+(variants[0].codec==='hevc'?' · HEVC Main encoder supports ':' · H.264 encoder supports ')+[...new Set(sizes)].join(' and ')+'.';
+    const label=variants[0].codec==='av1'?'AV1 Main':variants[0].codec==='hevc'?'HEVC Main':'H.264';
+    return input.source+' · '+label+' encoder supports '+[...new Set(sizes)].join(' and ')+'.';
 }
 
+const av1SourceHelp='Browser AV1 needs an upright, progressive H.264 MP4 tagged limited-range BT.709. Choose H.264 MP4 or use FFmpeg.';
 const hevcGeometryHelp='Browser HEVC needs an upright MP4 without a display transform. Choose H.264 for rotation or use FFmpeg.';
 const hevcSourceHelp='For browser HEVC, start with a progressive limited-range BT.709 H.264 MP4. Choose H.264 output for other inputs.';
 
@@ -1798,11 +1817,97 @@ function checkHEVCColor(color) {
         'This HEVC encoder cannot confirm limited-range BT.709 color. Choose H.264 MP4 or use FFmpeg. Both decks are unchanged.');
 }
 
-// Test only the explicit HEVC choice with one generated gray picture.
+// The browser may emit low-overhead AV1 with no decoderConfig. Derive av1C
+// from the in-band sequence header. Only one ordinary Main operating point,
+// explicit limited BT.709, no super-resolution or film grain.
+const av1HeaderHelp='Could not verify AV1 Main 8-bit BT.709 output. Choose H.264 MP4 or use FFmpeg.';
+function av1Sequence(data,width,height) {
+    let at=0;
+    function read(n=1) {
+        check(at+n<=data.length*8,av1HeaderHelp);
+        let value=0;
+        while(n--) {
+            value=value*2+((data[at>>3]>>(7-(at&7)))&1);
+            at++;
+        }
+        return value;
+    }
+    // Profile 0, moving pictures, no timing info or initial display delay,
+    // one operating point with idc 0. Tier is absent below level 4.0.
+    check(!read(5) && !read(2) && !read(5) && !read(12),av1HeaderHelp);
+    const level=read(5);
+    check([0,1,4,5,8,9].includes(level) && (level<8 || !read()),av1HeaderHelp);
+    const w=1+read(4),h=1+read(4);
+    check(1+read(w)===width && 1+read(h)===height && !read(),av1HeaderHelp);
+    read(7); // superblock size and intra/inter prediction tools
+    const hint=read();
+    if (hint) read(2);
+    const screen=read()?2:read();
+    if (screen && !read()) read();
+    if (hint) read(3);
+    check(!read(),av1HeaderHelp);
+    read(2); // CDEF and restoration
+    // 8-bit, color, explicit 709 primaries, transfer and matrix, limited.
+    check(!read(2) && read() && read(24)===0x010101 && !read(),av1HeaderHelp);
+    const position=read(2);
+    read(); // separate_uv_delta_q
+    check(position<3 && !read() && read() && data.length*8-at<8,av1HeaderHelp);
+    while (at<data.length*8) check(!read(),av1HeaderHelp);
+    return {level,position,screen};
+}
+
+// Each sample is a single visible key/inter picture. A temporal delimiter is
+// optional in the encoder stream and excluded from each MP4 sample.
+function av1Sample(chunk,width,height,previous) {
+    check(chunk.byteLength>0 && chunk.byteLength<=4*MiB,av1HeaderHelp);
+    const bytes=new Uint8Array(chunk.byteLength);
+    chunk.copyTo(bytes);
+    let pos=0,sequence=previous;
+    function obu(type) {
+        // No extension or reserved bits. Require an explicit, bounded length.
+        check(bytes[pos++]===((type<<3)|2),av1HeaderHelp);
+        let size=0;
+        for (let shift=0;;shift+=7) {
+            check(shift<=21 && pos<bytes.length,av1HeaderHelp);
+            const b=bytes[pos++];
+            size+=(b&127)*2**shift;
+            if (!(b&128)) break;
+        }
+        check(pos+size<=bytes.length,av1HeaderHelp);
+        const start=pos;
+        pos+=size;
+        return bytes.subarray(start,pos);
+    }
+    if (bytes[0]===0x12) check(!obu(2).length,av1HeaderHelp);
+    const start=pos, key=chunk.type==='key';
+    if (key) {
+        const payload=obu(1);
+        check(payload.length<=256,av1HeaderHelp);
+        const {level,position,screen}=av1Sequence(payload,width,height);
+        const header=bytes.subarray(start,pos);
+        const record=Uint8Array.of(0x81,level,12|position,0,...header);
+        if (previous) check(record.length===previous.record.length &&
+            record.every((b,i)=>b===previous.record[i]),'The AV1 sequence changed. Both decks are unchanged.');
+        sequence={record,screen};
+    }
+    const frame=obu(6);
+    check(sequence && pos===bytes.length && frame.length>=2 && (frame[0]>>4)===(key?1:3),av1HeaderHelp);
+    // A shown key infers error resilience. Reject a frame-size override.
+    let flag=key?2:1;
+    if (sequence.screen===2) {
+        check(!(frame[0] & (1<<flag)),av1HeaderHelp);
+        flag--;
+    } else check(!sequence.screen,av1HeaderHelp);
+    check(!(frame[0]&(1<<flag)),av1HeaderHelp);
+    return {sample:bytes.subarray(start),sequence};
+}
+
+// Test only an explicit HEVC or AV1 choice with one generated gray picture.
 // The existing preflight timer and every change of source or plan abort it.
-async function probeHEVC(settings,signal) {
+async function probeMain(settings,signal) {
+    const av1=settings.codec.startsWith('av01.');
     signal.throwIfAborted();
-    let encoder,frame,verified=false,failure;
+    let encoder,frame,verified=false,failure,av1Codec;
     const close=()=>{if (encoder && encoder.state!=='closed') encoder.close();};
     signal.addEventListener('abort',close,{once:true});
     try {
@@ -1811,9 +1916,15 @@ async function probeHEVC(settings,signal) {
             error:error=>{failure=error;},
             output(chunk,metadata) {
                 try {
-                    const cfg=metadata?.decoderConfig;
-                    checkHEVCColor(cfg?.colorSpace);
-                    checkHEVCRecord(new Uint8Array(cfg.description),width,height);
+                    if (av1) {
+                        const {record}=av1Sample(chunk,width,height).sequence;
+                        av1Codec='av01.0.'+String(record[1]).padStart(2,'0')+'M.08';
+                    }
+                    else {
+                        const cfg=metadata?.decoderConfig;
+                        checkHEVCColor(cfg?.colorSpace);
+                        checkHEVCRecord(new Uint8Array(cfg.description),width,height);
+                    }
                     verified=chunk.type==='key' && chunk.byteLength>0;
                 } catch (error) {failure=error;}
             }
@@ -1826,7 +1937,12 @@ async function probeHEVC(settings,signal) {
         await encoder.flush();
         signal.throwIfAborted();
         if (failure) throw failure;
-        check(verified,'HEVC did not return a test picture. Choose H.264 MP4 or use FFmpeg.');
+        if (av1 && verified) {
+            const support=await VideoDecoder.isConfigSupported({codec:av1Codec,codedWidth:width,codedHeight:height});
+            signal.throwIfAborted();
+            check(support.supported,'This browser cannot verify AV1 playback. Choose H.264 MP4 or use FFmpeg.');
+        }
+        check(verified,(av1?'AV1':'HEVC')+' did not return a test picture. Choose H.264 MP4 or use FFmpeg.');
     } finally {
         signal.removeEventListener('abort',close);
         frame?.close();
@@ -1836,7 +1952,7 @@ async function probeHEVC(settings,signal) {
 
 // The container must explicitly declare limited-range BT.709. Every source
 // SPS must also be progressive AVC, with no contradictory color signals.
-function eligibleForHEVC(track,clock) {
+function eligibleForMain(track,clock) {
     if (track.recording || clock.range709!==false) return false;
     const d=track.config.description, count=d[5]&31;
     let pos=6;
@@ -1948,9 +2064,10 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
     checkRecordingSource(file,deviceTake,review);
     checkRecordingBitrate(kbps);
     check(container==='mp4' || container==='mov','Choose MP4 or QuickTime MOV for browser recording.');
-    const hevc=codec==='hevc';
-    check(codec==='h264' || (hevc && container==='mp4' && ['main','auto'].includes(profile) &&
-        !review && !transport && !transportOutput && !rendered),hevcSourceHelp);
+    const hevc=codec==='hevc', av1=codec==='av1', main=hevc || av1;
+    const sourceHelp=av1?av1SourceHelp:hevcSourceHelp;
+    check(codec==='h264' || (main && container==='mp4' && ['main','auto'].includes(profile) &&
+        !review && !transport && !transportOutput && !rendered),sourceHelp);
     check(profile==='auto' || avcProfiles.has(profile),'Choose Automatic, Baseline, Main or High for H.264.');
     check(typeof sourceSize==='boolean' && (!sourceSize || (width==null && height==null)),
         'Choose either Source size or explicit dimensions.');
@@ -1991,7 +2108,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         const auto=!sourceSize && width==null && height==null;
         const track=rendered ? await wait(()=>cameraDisplay(file,job)) : review || transport || transportOutput || originalPlanes ? null :
             (await recordingDecoder(file,deviceTake,copyAudio,job,wait)).track;
-        if (hevc && !originalPlanes) check(track && !track.recording,hevcSourceHelp);
+        if (main && !originalPlanes) check(track && !track.recording,sourceHelp);
         const {rows,config}=track || {};
         if (review) {
             clock=review.clock;
@@ -2090,7 +2207,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         onStage('preparing',picture || rendered ? width+' × '+height+' · '+colorProfile : '');
         // The decoder retry uses this same File and only runs after a verified
         // native AVC source returned a different color range or transfer.
-        if (hevc) check(originalPlanes ? range709===false : eligibleForHEVC(track,clock),hevcSourceHelp);
+        if (av1) check(clock.mp4,av1SourceHelp);
+        if (main) check(originalPlanes ? range709===false : eligibleForMain(track,clock),sourceHelp);
         const settings=await encoderSettings(width,height,kbps*1000,compressorRate(clock),auto,wait,profile,codec);
         const smaller=width!==settings.width || height!==settings.height;
         const realtime=settings.latencyMode==='realtime';
@@ -2098,7 +2216,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         if (smaller || realtime) onStage('preparing',width+' × '+height+(smaller?' · Auto fit':'')+
             (realtime?' · Low latency':'')+(picture || rendered?' · '+colorProfile:''));
         const samples = [], keys = [];
-        let description, size = 0, decoded = 0, lastKey = -Infinity, color;
+        let description, sequence, size = 0, decoded = 0, lastKey = -Infinity, color;
         onProgress(0, count);
         job.throwIfAborted();
         encoder = new VideoEncoder({
@@ -2110,7 +2228,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                     check(chunk.timestamp === (review || rendered ? expected?.encoderUs : expected?.us) && (index || chunk.type === 'key'),
                         'The browser encoder dropped or reordered a frame. No file was saved.');
                     const cfg = metadata?.decoderConfig;
-                    if (cfg) {
+                    if (!av1 && cfg) {
                         // The original-plane retry can correct a decoder conversion.
                         // It cannot fix HEVC output tags. Check them on every path.
                         if (hevc) checkHEVCColor(cfg.colorSpace);
@@ -2122,13 +2240,21 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                         if (hevc && !description) checkHEVCRecord(bytes,width,height);
                         description = bytes;
                     }
-                    check(description, 'The encoder did not provide '+(hevc?'HEVC':'AVC')+' headers.');
-                    size += chunk.byteLength;
-                    check(chunk.byteLength > 0 && chunk.byteLength <= 4 * MiB && size <= cap,
+                    check(chunk.byteLength>0 && chunk.byteLength<=4*MiB && size+chunk.byteLength<=cap,
                         'The encode is too large. Try a lower bitrate or shorter clip.');
-                    const data = new Uint8Array(chunk.byteLength);
-                    chunk.copyTo(data);
-                    if (hevc) checkHEVCSample(data);
+                    let data;
+                    if (av1) {
+                        const parsed=av1Sample(chunk,width,height,sequence);
+                        sequence=parsed.sequence;
+                        description=sequence.record;
+                        data=parsed.sample;
+                    } else {
+                        check(description,'The encoder did not provide '+(hevc?'HEVC':'AVC')+' headers.');
+                        data=new Uint8Array(chunk.byteLength);
+                        chunk.copyTo(data);
+                        if (hevc) checkHEVCSample(data);
+                    }
+                    size+=data.length;
                     samples.push(data);
                     if (chunk.type === 'key') keys.push(samples.length);
                     heartbeat();
@@ -2248,7 +2374,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         await wait(() => encoder.flush());
         check(samples.length === count, 'The encoder missed a frame.');
         onStage('checking');
-        if (worker && !hevc) description=pictureHeaders(description,clock);
+        if (worker && !main) description=pictureHeaders(description,clock);
         status=audio?'copied':detail?'unsupported':'disabled';
         if (copyAudio && !transport) {
             if (track?.recording) {
@@ -2277,7 +2403,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             detail=undefined;
             output=mux(format,clock,description,samples,keys,size);
         }
-        const verify = await wait(()=>readTrack(output, job, hevc));
+        const verify = await wait(()=>readTrack(output,job,av1?'av01':hevc));
         const info=await wait(()=>renditionMetadata(output,job,container,status==='copied'?audio:null));
         check(info.hasAudio===(status==='copied') && (!info.hasAudio ||
             (info.audioHz===audio.hz && info.channels===audio.channels)),'AAC track verification failed.');
@@ -2285,10 +2411,10 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             info.videoSeconds===clock.ticks/clock.hz && verify.config.codedWidth === width &&
             verify.config.codedHeight === height, 'Movie verification failed.');
         let actualProfile;
-        if (hevc) {
+        if (main) {
             const saved=verify.config.description;
             check(saved.length===description.length && saved.every((v,i)=>v===description[i]),
-                'Saved HEVC headers changed. Both decks are unchanged.');
+                'Saved '+(av1?'AV1':'HEVC')+' headers changed. Both decks are unchanged.');
             actualProfile='main';
         } else {
             // Some encoders report a requested codec string even when the AVC
@@ -2305,6 +2431,42 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 avcSignal(avcc.subarray(pos,pos+length));
                 pos+=length;
             }
+        }
+        if (av1) {
+            // The first picture alone cannot establish that the rest of a new
+            // AV1 file is usable. Reopen the saved samples before offering B.
+            encoder.close();
+            decoder.close();
+            samples.length=0;
+            const failure='Could not decode all saved AV1 pictures. Choose H.264 MP4 or use FFmpeg. Both decks are unchanged.';
+            let seen=0;
+            decoder=new VideoDecoder({
+                error:()=>stop(Error(failure)),
+                output(frame) {
+                    try {
+                        check(frame.timestamp===verify.rows[seen]?.us &&
+                            frame.displayWidth===width && frame.displayHeight===height,failure);
+                        seen++;
+                        heartbeat();
+                        if (seen===1 || seen%15===0 || seen===count)
+                            onStage('checking','Verifying AV1 picture '+seen+' of '+count);
+                    } catch (error) {stop(error);}
+                    finally {frame.close();}
+                }
+            });
+            decoder.configure(verify.config);
+            for (let i=0;i<count;i++) {
+                while (i-seen>=48 || decoder.decodeQueueSize>=24) {
+                    try {await wait(()=>new Promise(resolve=>{wake=resolve;}));}
+                    finally {wake=undefined;}
+                }
+                const {offset,size,us,key}=verify.rows[i];
+                const data=await wait(()=>output.slice(offset,offset+size).arrayBuffer());
+                check(data.byteLength===size,failure);
+                decoder.decode(new EncodedVideoChunk({timestamp:us,type:key?'key':'delta',data}));
+            }
+            await wait(()=>decoder.flush());
+            check(seen===count,failure);
         }
         let maxGop;
         if (gop!==undefined) {
@@ -2325,6 +2487,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         const videoBps=verify.rows.reduce((bytes,r)=>bytes+r.size,0)*8/info.videoSeconds;
         onVerified?.({codec:verify.config.codec,container,profile:actualProfile,width,height,targetKbps:settings.bitrate/1000,
             videoKbps:Math.round(videoBps/1000),videoBps,fps:verify.rows.length/info.videoSeconds,
+            ...(av1?{av1Level:verify.config.description[1]}:{}),
             ...(transportOutput?{videoSeconds:info.videoSeconds}:{}),
             ...(clock.trim?{trim:clock.trim}:{}),
             ...(info.hasAudio?{audioHz:info.audioHz,channels:info.channels,audioPackets:info.audioPackets,
