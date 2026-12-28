@@ -10,8 +10,10 @@ python3 -IB tools/transport-remux/build_wasm.py -j 3 \
   --archive decoder-wasm/ffmpeg-9.0.1.tar.xz --out transport.wasm
 shasum -a 256 transport.wasm
 node tests/ui/transport-reactor.cjs transport.wasm
+# Optional generated 48-second CBR sample. Allow 150 MiB of temporary disk space.
+VIDEOBENCH_LARGE_TS=1 node tests/ui/transport-reactor.cjs transport.wasm
 ```
 
-The preview expects 759,010 bytes with SHA-256 `b347b7a2558edfb3ff586dcd128779aa5e1f0aa6afb6ee4b7093e5963b3a9d06`. The build checks the pinned source before extracting it into a temporary directory. It links libavformat, libavcodec and libavutil into a WebAssembly module with no host imports. It copies H.264 or HEVC video with optional AAC packets from indexed MP4 into a single MPEG-TS program. Keep the original MP4 for its edit list and exact audio endpoint.
+The preview expects 759,010 bytes with SHA-256 `e178b0dede3fe35baa5c10a2b05c4d326dc9f5c669106c27379b4de46100ee0b`. The build checks the pinned source before extracting it into a temporary directory. It links libavformat, libavcodec and libavutil into a WebAssembly module with no host imports. It copies H.264 or HEVC video with optional AAC packets from indexed MP4 into a single MPEG-TS program. Keep the original MP4 for its edit list and exact audio endpoint.
 
 For local experimentation, edit the adapter or build configuration and repeat the build and test with a different output path. A modified module needs separate review and new integrity pins before the preview server and worker will accept it. This kit contains no player, media, SDK, credentials or compiled module.

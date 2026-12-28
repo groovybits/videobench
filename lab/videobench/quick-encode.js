@@ -1344,9 +1344,17 @@ async function selectedAudio({file,program,pid},{originUs,duration},signal,choic
     }
 }
 
+// The TS editor needs the measured bytes even if the MP4 cannot be built.
+// Keep partial encoded video distinct from a complete mux size.
+function transportOverflow(bytes,seconds,partial=false) {
+    const error=new RangeError('The temporary MP4 exceeds 64 MiB. Try a lower bitrate or shorter clip.');
+    error.transportOverflow={bytes,seconds,partial};
+    return error;
+}
+
 // One chunk per track. Video is in presentation order. Keep the movie
 // timescale for AAC edits and the original video timebase for every picture.
-function mux({width,height,bitrate,container,codec}, {hz,ticks,deltas,range709,hlg,sdrTags}, description, samples, keys, size, audio) {
+function mux({width,height,bitrate,container,codec,transportOutput}, {hz,ticks,deltas,range709,hlg,sdrTags}, description, samples, keys, size, audio) {
     const mov=container==='mov', hevc=codec?.startsWith('hvc1.'), av1=codec?.startsWith('av01.');
     const zero = n => new Uint8Array(n);
     const text = s => new TextEncoder().encode(s);
@@ -1428,8 +1436,10 @@ function mux({width,height,bitrate,container,codec}, {hz,ticks,deltas,range709,h
     const video=box('trak',tkhd,box('mdia',mediaHeader(hz,ticks),handler('vide','Video'),minf));
     const moov=box('moov',mvhd,video,audio?sound(audio):zero(0));
     const bytes=audio?.bytes??zero(0), payload=size+bytes.length;
-    if(audio && ftyp.length+8+payload+moov.length>cap) return null;
-    check(ftyp.length + 8 + payload + moov.length <= cap, 'Output exceeds 64 MiB. Try a lower bitrate or shorter clip.');
+    const total=ftyp.length+8+payload+moov.length;
+    if (transportOutput && total>cap) throw transportOverflow(total,ticks/hz);
+    if (audio && total>cap) return null;
+    check(total<=cap, 'Output exceeds 64 MiB. Try a lower bitrate or shorter clip.');
     return new File([ftyp, words(8 + payload), text('mdat'), ...samples, bytes, moov],
         'VideoBench-' + (av1?'AV1-':hevc?'HEVC-':'') + width + 'x' + height + '-' + bitrate / 1000 + 'k.'+container,
         {type:mov?'video/quicktime':'video/mp4'});
@@ -1759,7 +1769,7 @@ export async function inspectRecordingInput(file,{deviceTake,transport},signal) 
     if (track) {
         const clock=await nativeClock(file,track,signal);
         return {source:'H.264 · WebCodecs decoder',mainSource:eligibleForMain(track,clock),
-            mp4:clock.mp4,width:track.config.codedWidth,
+            mp4:clock.mp4,videoSeconds:clock.ticks/clock.hz,width:track.config.codedWidth,
             height:track.config.codedHeight,rate:compressorRate(clock),...(clock.trim?{trim:clock.trim}:{})};
     }
     check(globalThis.Worker && globalThis.WebAssembly,
@@ -1768,7 +1778,7 @@ export async function inspectRecordingInput(file,{deviceTake,transport},signal) 
     const clock=await phoneClock(file,signal);
     const conversion=profile?'H.264 '+profile+' · Output uses 8-bit 4:2:0.':'';
     return {source:conversion?conversion+' Local decoder':codecs.get(clock.codec)+' · Local decoder',
-        conversion,hevcReason,rate:compressorRate(clock),
+        conversion,hevcReason,videoSeconds:clock.ticks/clock.hz,rate:compressorRate(clock),
         ...(clock.trim?{trim:clock.trim}:{})};
 }
 
@@ -2260,6 +2270,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                         if (hevc && !description) checkHEVCRecord(bytes,width,height);
                         description = bytes;
                     }
+                    if (transportOutput && size+chunk.byteLength>cap)
+                        throw transportOverflow(size+chunk.byteLength,clock.ticks/clock.hz,true);
                     check(chunk.byteLength>0 && chunk.byteLength<=4*MiB && size+chunk.byteLength<=cap,
                         'The encode is too large. Try a lower bitrate or shorter clip.');
                     let data;
@@ -2415,7 +2427,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 }
             }
         }
-        const format={...settings,container};
+        const format={...settings,container,transportOutput};
         let output=mux(format,clock,description,samples,keys,size,audio);
         if(!output) {
             check(!transport?.audioChoice,'The selected audio would exceed 64 MiB. Choose a lower bitrate or a shorter clip.');

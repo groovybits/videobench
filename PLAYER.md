@@ -77,7 +77,7 @@ For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bi
 3. Choose **Save TS** for the recording or **Save HLS ZIP** for a playlist and its parts. Unzip the package before using it. Keep the parts beside `index.m3u8`. The archive contains one on-demand rendition and may have just one segment. The player never publishes your files.
 4. Close ENC and inspect B in **MPEG-TS**. Later, choose **Scan B** to reopen the saved TS from disk.
 
-Keep the original for edit timing, audio trims, separate captions and metadata. The service name changes to VideoBench. The intermediate movie can use up to 32 MiB and the transport stream up to 48 MiB. Try a shorter recording if the output is too large. Some fragmented camera takes require preparation. If the playlist cannot safely include the last audio packets, keep the full TS instead. See [source and rebuild instructions](tools/transport-remux/README.md).
+Keep the original for edit timing, audio trims, separate captions and metadata. The service name changes to VideoBench. The intermediate movie can use up to 64 MiB and the transport stream up to 96 MiB. Try a shorter recording if the output is too large. Some fragmented camera takes require preparation. If the playlist cannot safely include the last audio packets, keep the full TS instead. See [source and rebuild instructions](tools/transport-remux/README.md).
 
 <a id="browser-hevc"></a>
 

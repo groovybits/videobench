@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+// Modified 2026-12-28 for larger local transport exports.
 // node tests/ui/advanced-browser-ts.cjs /path/to/transport.wasm
 // Repeat with VIDEOBENCH_WEBKIT=1. The local player verifies the supplied module.
 'use strict';
@@ -206,10 +207,16 @@ require('./local-player.cjs')(async(page,fixture)=>{
             }
         };
     },fromTS);
+    const testStops=sourceKind==='mp4' && rate===48000;
     await observe(false);
     await q('a').setInputFiles(source);
     assert.equal(await q('name-a').textContent(),name);
     assert(await q('play-b').isDisabled());
+    if(testStops) {
+        ff('-f','lavfi','-i','color=c=red:size=160x96:rate=24:duration=2','-c:v','libx264',fixture('prior.mp4'));
+        await q('b').setInputFiles(fixture('prior.mp4'));
+        await q('start-b').evaluate(el=>{el.value='0.375';});
+    }
     await q('encoder-open').click();
     assert.equal(await q('encoder-from').inputValue(),'a');
     assert.equal(await q('encoder-to').inputValue(),'b');
@@ -264,6 +271,74 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert(help.includes('AAC language · '+language),help);
         assert(help.includes('Keeps '+format+' from A.'),help);
         console.log('Advanced',help);
+        if(testStops) {
+            // Report an oversized encoded chunk once, without allocating it.
+            // The existing MP4 cap must stop the job before any TS worker.
+            await page.evaluate(()=>{
+                const NativeEncoder=VideoEncoder;
+                window.VideoEncoder=class extends NativeEncoder {
+                    constructor(init) {
+                        super({...init,output(chunk,metadata) {
+                            window.VideoEncoder=NativeEncoder;
+                            init.output({timestamp:chunk.timestamp,type:chunk.type,byteLength:64*1048576+1},metadata);
+                        }});
+                    }
+                };
+            });
+            await encode.click();
+            await q('encoder-stop').waitFor({state:'hidden',timeout:60000});
+            const sizeError=await q('encoder-status').innerText();
+            assert.match(sizeError,/67,108,865 bytes.*MP4 limit is 64 MiB.*B is unchanged.*Video kb\/s at [1-7]\d{3}/);
+            assert.equal(await q('out-bitrate').inputValue(),'8000');
+            assert.equal(await q('name-b').textContent(),'prior.mp4');
+            assert.equal(await q('start-b').inputValue(),'0.375');
+            assert.equal(await page.evaluate(()=>tsCheck.writes),0);
+            assert(await encode.isEnabled() && !await save.isVisible());
+            console.log('PASS early simulated overrun',sizeError);
+            // Damage one completed writer reply, then let a second reply
+            // arrive after Stop. The third attempt is the real saved copy.
+            await page.evaluate(()=>{
+                window.Worker=class extends Worker {
+                    constructor(url,options) {
+                        super(url,options);
+                        if(this.endpoint!=='transport-output.js') return;
+                        this.addEventListener('message',event=>{
+                            const {bytes}=event.data;
+                            if(!bytes || tsCheck.writes>2) return;
+                            event.stopImmediatePropagation();
+                            if(tsCheck.writes===1) this.onmessage({data:{bytes:bytes.slice(0,-1)}});
+                            else tsCheck.late=()=>this.onmessage(event);
+                        },{capture:true});
+                    }
+                };
+            });
+            for(const cancel of [false,true]) {
+                await encode.click();
+                if(cancel) {
+                    await page.waitForFunction(()=>!!tsCheck.late,null,{timeout:60000});
+                    await q('encoder-stop').click();
+                    await page.evaluate(()=>{tsCheck.late();delete tsCheck.late;});
+                }
+                await q('encoder-stop').waitFor({state:'hidden',timeout:60000});
+                const status=q('encoder-status');
+                const text=await status.innerText();
+                assert.match(text,cancel?/cancelled.*unchanged.*Retry/:/Encoding stopped.*incomplete.*B is unchanged.*retry/);
+                assert.equal(await status.getAttribute('aria-live'),'polite');
+                assert.match(await encode.getAttribute('aria-describedby'),/\bencoder-status\b/);
+                assert(await status.evaluate(el=>{
+                    const r=el.getBoundingClientRect();
+                    return r.top>=0 && r.bottom<=innerHeight && el.closest('.record-dock') &&
+                        document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el;
+                }));
+                assert(await encode.isEnabled() && !await save.isVisible());
+                assert.equal(await q('name-a').textContent(),name);
+                assert.equal(await q('name-b').textContent(),'prior.mp4');
+                assert.equal(await q('start-b').inputValue(),'0.375');
+                assert.equal(await page.evaluate(()=>tsCheck.starts),0);
+                assert.equal(await status.innerText(),text);
+                console.log('PASS persistent transport status',text);
+            }
+        }
         await encode.click();
         await q('encoder-stop').waitFor({state:'hidden',timeout:60000});
         await save.waitFor({timeout:15000});
@@ -306,7 +381,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
             return {writes,rejected,hash:bytes && Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')};
         });
         assert.deepEqual(receipt.rejected,[]);
-        assert.equal(receipt.writes,1);
+        assert.equal(receipt.writes,testStops?3:1);
+        assert.doesNotMatch(await encode.getAttribute('aria-describedby'),/\bencoder-status\b/);
         assert.equal(receipt.hash,saved,'B must inspect the exact downloaded transport stream');
         assert.equal(await q('name-a').textContent(),name);
         assert(await q('play-a').isEnabled());
