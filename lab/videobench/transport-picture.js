@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Inspect one picture from an already verified local recording. Packet order
 // drives the decoder, original PTS selects the frame. Never seek by frame rate.
-import {decodeWindow} from './engine/avc-clock.js?v=studio1813';
+import {decodeWindow} from './engine/avc-clock.js?v=studio1814';
 
 const packet=188, wrap=2**33, mib=1024*1024;
 const active=new WeakMap();
