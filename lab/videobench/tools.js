@@ -1,4 +1,4 @@
-import {mountQuality} from './quality.js?v=studio1812';
+import {mountQuality} from './quality.js?v=studio1813';
 import {mountFilters} from './filters.js?v=beta10';
 
 // Bring saved links from the previous guide to the current report viewer.
