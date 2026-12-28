@@ -52,6 +52,7 @@ final class RecordTransfer {
         var handle: FileHandle?
         var offset = 0
         var outputSize = 0
+        var pendingMetadata: Int?
         var encoding: Task<AppleInput.Receipt, Error>?
         init(root: URL, size: Int, codec: AppleMovie.Codec, container: AppleMovie.Container,
              bitrate: Int, keepAudio: Bool) throws {
@@ -146,7 +147,11 @@ final class RecordTransfer {
                 movie.offset += count
                 arm(45)
                 return true
-            case "encode" where data.count == 2 && movie.outputSize == 0 && movie.offset == movie.size:
+            case "encode", "omitMetadata":
+                guard data.count == 2, movie.outputSize == 0, movie.offset == movie.size,
+                      (op == "omitMetadata") == (movie.pendingMetadata != nil) else { throw Self.invalid }
+                let confirmed = movie.pendingMetadata ?? 0
+                movie.pendingMetadata = nil
                 try movie.handle?.close()
                 movie.handle = nil
                 arm(300)
@@ -154,13 +159,22 @@ final class RecordTransfer {
                     [input = movie.input, output = movie.output, codec = movie.codec,
                      container = movie.container, rate = movie.bitrate, sound = movie.keepAudio, progress = movie.progress] in
                     try await AppleInput.transcode(input, to: output, codec: codec, container: container,
-                                                   bitrateKbps: rate, keepAudio: sound) { fraction in
+                                                   bitrateKbps: rate, keepAudio: sound,
+                                                   confirmedMetadataTracks: confirmed) { fraction in
                         progress.completedUnitCount = Int64(fraction * 1000)
                     }
                 }
                 movie.encoding = task
                 defer { movie.encoding = nil }
-                let receipt = try await task.value
+                let receipt: AppleInput.Receipt
+                do {
+                    receipt = try await task.value
+                } catch let choice as AppleInput.MetadataChoice {
+                    guard active === movie, !task.isCancelled, confirmed == 0 else { throw CancellationError() }
+                    movie.pendingMetadata = choice.count
+                    arm(300)
+                    return ["metadataTracks": choice.count]
+                }
                 guard active === movie, !task.isCancelled else { throw CancellationError() }
                 let file = try FileHandle(forReadingFrom: movie.output)
                 movie.handle = file

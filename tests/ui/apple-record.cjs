@@ -57,7 +57,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
                 return {id};
             }
             assert.equal(msg.id,id);
-            assert.equal(Object.keys(msg).length,{append:4,encode:2,read:3,close:2}[msg.op]);
+            assert.equal(Object.keys(msg).length,{append:4,encode:2,omitMetadata:2,read:3,close:2}[msg.op]);
             if(msg.op==='append') {
                 assert.equal(msg.offset,job.sent);
                 const bytes=input.subarray(job.sent,job.sent+chunk);
@@ -65,7 +65,9 @@ require('./local-player.cjs')(async(page,fixture)=>{
                 job.sent+=bytes.length;
                 return true;
             }
-            if(msg.op==='encode') {
+            if(msg.op==='encode' && job.metadata) return {metadataTracks:2};
+            if(msg.op==='encode' || msg.op==='omitMetadata') {
+                if(msg.op==='omitMetadata') assert.equal(job.metadata,'accept');
                 assert.equal(job.sent,input.length);
                 if(mode==='reject') throw Error('Synthetic encoding failure');
                 if(mode==='cancel') return new Promise(resolve=>{
@@ -102,14 +104,14 @@ require('./local-player.cjs')(async(page,fixture)=>{
         }}});
     });
 
-    async function test(mode,choice,reverse=false,rate=0,legacy=false) {
+    async function test(mode,choice,reverse=false,rate=0,legacy=false,metadata='') {
         await page.reload();
         await open(rate);
         assert(await engine.isVisible());
         assert.equal(await engine.inputValue(),'browser');
         const [,codec,container]=choice.split('-');
         const input=rate?audio.get(rate):reverse?b:a,output=rate?input:container==='mov'?mov:a;
-        job={id:randomUUID().toUpperCase(),mode,codec,container,input,output,rate,legacy,keepAudio:!reverse,ops:[],sent:0,read:0};
+        job={metadata,id:randomUUID().toUpperCase(),mode,codec,container,input,output,rate,legacy,keepAudio:!reverse,ops:[],sent:0,read:0};
         if(reverse) {
             await q('encoder-from').selectOption('b');
             await q('encoder-to').selectOption('a');
@@ -121,6 +123,12 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert.deepEqual(job.ops,[],'Opening the editor must not transfer media');
         const original=await names();
         assert.deepEqual(original,['a.mp4','b.mp4']);
+        let prompt;
+        if(metadata) page.once('dialog',async d=>{
+            prompt=d.message();
+            if(metadata==='accept') await d.accept();
+            else await d.dismiss();
+        });
         await run.click();
         if(mode==='cancel') {
             await assertSoon(()=>!!job.cancel);
@@ -131,6 +139,11 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert.equal(job.ops[0],'start');
         assert(job.ops.includes('encode'));
         assert.equal(job.ops.at(-1),'close');
+        if(metadata) {
+            assert.match(prompt,/without 2 timed metadata tracks/);
+            assert.equal(job.ops.filter(op=>op==='omitMetadata').length,metadata==='accept'?1:0);
+            if(metadata==='accept') assert.match(await q('encoder-view').textContent(),/2 omitted/);
+        }
         const status=await q('encoder-status').textContent();
         if(mode==='success') {
             assert.equal(job.read,output.length,status);
@@ -164,12 +177,14 @@ require('./local-player.cjs')(async(page,fixture)=>{
         for(const id of ['auto-preview','auto-audio','auto-vmaf'])assert(!await q(id).isChecked());
         assert(await q('stop').isHidden() && await q('results').isHidden());
         assert.deepEqual(issues,[]);
-        console.log('PASS simulated Apple bridge',choice,reverse?'B → A':'A → B',mode,rate||'silent',legacy?'legacy':'');
+        console.log('PASS simulated Apple bridge',choice,reverse?'B → A':'A → B',mode,rate||'silent',metadata,legacy?'legacy':'');
     }
     async function assertSoon(predicate) {
         for(let i=0;i<100 && !predicate();i++)await new Promise(resolve=>setTimeout(resolve,40));
         assert(predicate(),JSON.stringify(issues));
     }
+    await test('metadata-cancel','apple-hevc-mov',false,0,false,'cancel');
+    await test('success','apple-h264-mp4',false,48000,false,'accept');
     await test('reject','apple-hevc-mov');
     await test('cancel','apple-hevc-mp4');
     await test('short','apple-h264-mp4');

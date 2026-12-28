@@ -7,6 +7,9 @@ import AVFoundation
 enum AppleInput {
     private typealias Failure = AppleMovie.Failure
 
+    // A retry may omit only timed metadata from the same staged input.
+    struct MetadataChoice: Error { let count: Int }
+
     struct Receipt: Sendable {
         // Samples count audio frames per channel, regardless of the layout.
         let frames, samples, width, height, bytes, videoKbps, audioChannels, audioSampleRate: Int
@@ -49,6 +52,7 @@ enum AppleInput {
 
     static func transcode(_ source: URL, to destination: URL, codec: AppleMovie.Codec,
                           container: AppleMovie.Container, bitrateKbps: Int, keepAudio: Bool,
+                          confirmedMetadataTracks: Int = 0,
                           progress: @Sendable (Double) -> Void = { _ in }) async throws -> Receipt {
         do {
             try Task.checkCancellation()
@@ -65,7 +69,8 @@ enum AppleInput {
                 throw Failure("The destination already exists. Choose another filename.")
             }
             let movie = try await inspect(source, codec: codec, container: container,
-                                          bitrateKbps: bitrateKbps, keepAudio: keepAudio)
+                                          bitrateKbps: bitrateKbps, keepAudio: keepAudio,
+                                          confirmedMetadataTracks: confirmedMetadataTracks)
             try Task.checkCancellation()
             progress(0.05)
             let temp = destination.deletingLastPathComponent()
@@ -84,6 +89,7 @@ enum AppleInput {
             return receipt
         } catch {
             if Task.isCancelled || error is CancellationError { throw CancellationError() }
+            if let choice = error as? MetadataChoice { throw choice }
             if let failure = error as? Failure { throw failure }
             throw Failure("Cannot read or write this local movie. Check the file and available storage.")
         }
@@ -104,7 +110,7 @@ enum AppleInput {
     }
 
     private static func inspect(_ source: URL, codec: AppleMovie.Codec, container: AppleMovie.Container,
-                                bitrateKbps: Int, keepAudio: Bool) async throws -> Recording {
+                                bitrateKbps: Int, keepAudio: Bool, confirmedMetadataTracks: Int) async throws -> Recording {
         let values = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard values.isRegularFile == true, values.isSymbolicLink != true, let size = values.fileSize,
               (16...256 * 1024 * 1024).contains(size) else {
@@ -116,11 +122,19 @@ enum AppleInput {
         else { throw Failure("The file has no MOV or MP4 header.") }
         let sourceAsset = asset(source)
         let tracks = try await sourceAsset.load(.tracks)
-        let audio = tracks.first { $0.mediaType == .audio }
-        guard let video = tracks.first(where: { $0.mediaType == .video }),
-              tracks.count == (audio == nil ? 1 : 2) else {
-            throw Failure("Choose one video track with at most one audio track. Extra tracks cannot be preserved.")
+        let videos = tracks.filter { $0.mediaType == .video }
+        let sounds = tracks.filter { $0.mediaType == .audio }
+        let metadata = tracks.filter { $0.mediaType == .metadata }.count
+        guard videos.count == 1, let video = videos.first else {
+            throw Failure("Found \(videos.count) video tracks. Choose a movie with one video track.")
         }
+        guard videos.count + sounds.count + metadata == tracks.count else {
+            throw Failure("This movie has other tracks, such as captions or timecode. Keep the original and choose a copy with only picture and sound.")
+        }
+        guard !keepAudio || sounds.count <= 1 else {
+            throw Failure("Found \(sounds.count) audio tracks. Choose a copy with one AAC track, or turn off audio for a silent copy.")
+        }
+        let audio = sounds.first
         let descriptions = try await video.load(.formatDescriptions)
         guard descriptions.count == 1, let desc = descriptions.first else {
             throw Failure("The video format changes within the recording.")
@@ -138,6 +152,10 @@ enum AppleInput {
         let sound = keepAudio ? audio : nil
         let format = if let sound { try await audioFormat(sound) } else { (channels: 0, rate: CMTimeScale(48_000)) }
         let timing = try await CameraTimeline.read(sourceAsset, video: video, audio: sound, sampleRate: format.rate)
+        guard metadata == confirmedMetadataTracks else {
+            if metadata > 0, confirmedMetadataTracks == 0 { throw MetadataChoice(count: metadata) }
+            throw Failure("The metadata selection changed. Reopen the source and try again.")
+        }
         let writer = AppleMovie(codec: codec, container: container,
                                 width: rotation.swapsAxes ? dims.height : dims.width,
                                 height: rotation.swapsAxes ? dims.width : dims.height, bitrateKbps: bitrateKbps,

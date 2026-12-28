@@ -9530,7 +9530,21 @@ async function recordOnApple(bridge,source,settings,signal,show,target) {
             } catch { /* The encode promise still carries the final result. */ }
         };
         if (ticket.progress===true) timer=setTimeout(progress,400);
-        try { receipt=await request({op:'encode',id},300000); }
+        let omittedMetadata=0;
+        try {
+            receipt=await request({op:'encode',id},300000);
+            signal.throwIfAborted();
+            if (receipt?.metadataTracks!==undefined) {
+                const count=receipt.metadataTracks;
+                if (!Number.isSafeInteger(count) || count<1 || Object.keys(receipt).length!==1) throw fail();
+                const tracks=count===1?'1 timed metadata track':count+' timed metadata tracks';
+                if (!window.confirm('Encode without '+tracks+'? The copy will leave out this data. Your original file stays unchanged.'))
+                    throw Error('Encoding cancelled. Both decks are unchanged.');
+                signal.throwIfAborted();
+                receipt=await request({op:'omitMetadata',id},300000);
+                omittedMetadata=count;
+            }
+        }
         finally { finished=true; clearTimeout(timer); }
         signal.throwIfAborted();
         const {bytes,frames,samples,width,height,firstVideoUs,videoEndUs,audioEndUs,hasAudio,audioChannels,videoKbps}=receipt || {};
@@ -9559,7 +9573,7 @@ async function recordOnApple(bridge,source,settings,signal,show,target) {
         const name='VideoBench-'+width+'x'+height+'-'+bitrateKbps+'k.'+container;
         const file=new File(parts,name,{type:container==='mov'?'video/quicktime':'video/mp4'});
         if (file.size!==bytes) throw fail();
-        return {file,receipt:{...receipt,audioSampleRate}};
+        return {file,receipt:{...receipt,audioSampleRate,omittedMetadata}};
     } finally {
         signal.removeEventListener('abort',close);
         await close();
@@ -10343,7 +10357,7 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     const appleLimits='One local H.264 or HEVC movie · progressive 8-bit BT.709 SDR · up to HD, 120 s, 3,600 frames and 256 MiB. '+
         'Square pixels · 0°, 90°, 180° or 270°. Continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. '+
-        '44.1 or 48 kHz mono or stereo AAC can end up to 250 ms before video. Extra tracks are unsupported. The copy may omit title, language and other tags. Keep your original. Each copy can use up to 64 MiB.';
+        '44.1 or 48 kHz mono or stereo AAC can end up to 250 ms before video. Timed metadata requires confirmation to omit. For multiple audio tracks, use a single-track copy or choose silent video. The copy may omit title, language and other tags. Keep your original. Each copy can use up to 64 MiB.';
     // Offer a local retry without transferring a byte or changing the codec
     // behind the user's back. Single-copy browser presets map exactly.
     function offerDeviceEncoder() {
@@ -11049,6 +11063,8 @@ function mountEncoderEditor(selectDeckFiles) {
                 const audio=m.hasAudio?(m.audioChannels===2?'Stereo':'Mono')+' AAC · '+(m.audioSampleRate/1000)+' kHz':keepAAC?'No source audio':'Video only';
                 sound.push({status:'checked',message:audio+'.'});
                 checks.push(outputCheck([
+                    ...(m.omittedMetadata?[{option:'Timed metadata',requested:'Omit from copy',resolved:'Confirmed',
+                        observed:m.omittedMetadata+' omitted'}]:[]),
                     {option:'Video',requested:appleCodec(apple),resolved:'On device',
                         observed:m.width+' × '+m.height+' · '+m.frames+' frames'},
                     {option:'Rate',requested:apple.bitrateKbps+' kb/s',resolved:'Target',
