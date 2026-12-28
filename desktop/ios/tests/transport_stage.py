@@ -22,7 +22,7 @@ class TransportStage(unittest.TestCase):
                     settings.update(VIDEOBENCH_TRANSPORT_TESTFLIGHT="YES", ACTION="install",
                                     CONFIGURATION="Release", CODE_SIGNING_ALLOWED="YES",
                                     PRODUCT_BUNDLE_IDENTIFIER="net.ensomnia.videobench.ios",
-                                    MARKETING_VERSION="1.8.12", CURRENT_PROJECT_VERSION="63",
+                                    MARKETING_VERSION="1.8.16", CURRENT_PROJECT_VERSION="64",
                                     PLATFORM_NAME="macosx" if mac else "iphoneos")
                 with patch.dict(os.environ, settings, clear=True):
                     check = stage["check_transport_build"]
