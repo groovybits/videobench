@@ -9158,7 +9158,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!reason && check?.stop) reason=check.text;
         // Offer a single, explicit change only when the relevant check failed.
         // A decoder failure cannot be repaired by changing the output profile.
-        const videoOnly=!takeHold && quick?.copyAudio && soundCheck?.status==='unsupported' && getSource();
+        const videoOnly=!takeHold && quick?.copyAudio && (soundCheck?.status==='unsupported' || check?.audioIssue) && getSource();
         const automatic=quick && !['av1','hevc'].includes(quick.codec) && check?.settings && quick.profile!=='auto';
         const avcInstead=['av1','hevc'].includes(quick?.codec) && check?.state==='blocked' && check.settings;
         adjust.hidden=!(videoOnly || automatic || avcInstead);
@@ -9181,6 +9181,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             'This Mac · Up to 48 MiB. B changes once the new movie plays.');
         // The browser copies the source AAC. The terminal recipe can specify
         // a different rate or layout. The completed job has its own receipt.
+        if (!reason && ['hevc','av1'].includes(quick?.codec)) {
+            if (quick.copyAudio && check?.sourceAAC?.absent)
+                why.textContent=deliveryQuickCopy(active,'absent').message;
+            why.textContent+=' Separate captions are omitted.';
+        }
         if (!reason && quick?.transportOutput && quick.copyAudio && check?.state) {
             const audio=check.sourceAAC, format=copiedAACFormat(audio);
             if (format) why.textContent+=' Keeps '+format+' from A.';
@@ -9212,6 +9217,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             !fitB.hidden?(desktop?'Save to a folder or switch to H.264 for B.':
                 tsPreset?'Use the FFmpeg command or apply H.264 TS defaults for B.':'FFmpeg command · Choose Apply browser defaults to try H.264 here.'):
             check?.state==='checking'?'Checking whether this copy can go to B…':
+            check?.audioIssue?reason:
             reason?'Cannot record to B yet. See the recording controls below.':
             hls || ts?'Save the package and review a playable copy on B.':
             (replacing?'Encoding replaces B.':'Encode directly to B.')+(desktop?' A stays unchanged.':' Keep this tab visible.');
@@ -10520,7 +10526,7 @@ function mountEncoderEditor(selectDeckFiles) {
         const target=to.value, quickCopy=!desktop && !advanced && !proposal && side!==target;
         const audio=copyAudio.checked;
         const key=side+target+(advanced && plans[0]?.transportOutput?'ts'+plans[0].copyAudio:'')+(desktop?'grant':quickCopy?JSON.stringify({audio,plans}):
-            JSON.stringify(plans,['width','height','bitrate_kbps','sourceSize','profile','codec','container']));
+            JSON.stringify(plans,['width','height','bitrate_kbps','sourceSize','profile','codec','container','copyAudio']));
         if (probe?.key!==key) {
             clearProbe();
             const control=new AbortController();
@@ -10546,6 +10552,15 @@ function mountEncoderEditor(selectDeckFiles) {
                     checkingOutput=true;
                     const outputs=quickCopy?plans.map(v=>simpleCopy(result.module,side,target,v,audio)):plans;
                     let input=result.input;
+                    if (advanced && specific && input.mainSource && (specific!=='av1' || input.mp4) && !transport && plans[0].copyAudio) {
+                        const audioInfo=await result.module.inspectMovieAudio(file,control.signal);
+                        if (control.signal.aborted) return;
+                        if (audioInfo.issue) {
+                            current.audioIssue=true;
+                            return finish('blocked',audioInfo.issue+' Choose No audio for a silent copy or use FFmpeg to convert the sound.');
+                        }
+                        current.sourceAAC=audioInfo;
+                    }
                     if (advanced && plans[0]?.transportOutput) {
                         if (plans[0].copyAudio) {
                             const audioInfo=await result.module.inspectTransportAudio(file,control.signal);
@@ -10572,7 +10587,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const {state,text}=deliveryEditor.macStatus(plans);
             return show(state,text);
         }
-        return {...show(probe.state,probe.text,probe.settings,probe.trim),sourceAAC:probe.sourceAAC};
+        return {...show(probe.state,probe.text,probe.settings,probe.trim),sourceAAC:probe.sourceAAC,audioIssue:probe.audioIssue};
     }
     function refresh() {
         const side=from.value, file=localFiles[side], origin=side.toUpperCase(), target=destination();

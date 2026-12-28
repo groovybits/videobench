@@ -1125,12 +1125,17 @@ export async function movieAudioLanguages(file,signal) {
 }
 // A sample entry can rule out passthrough. The encoder must still verify
 // the AAC configuration, edits and packet timing before anything reaches B.
-export async function inspectTransportAudio(file,signal) {
+export function inspectTransportAudio(file,signal) {
+    return inspectMovieAudio(file,signal,true);
+}
+
+export async function inspectMovieAudio(file,signal,transport=false) {
     const {moov,brand}=await movieIndex(file,signal,false,true);
     const audio=boxes(moov,'trak').map(t=>single(t,'mdia'))
         .filter(m=>single(m,'hdlr').getUint32(8)===0x736f756e);
-    if (!audio.length) return {issue:'A has no audio track.'};
-    if (audio.length!==1) return {issue:'A has multiple audio tracks. The local TS needs one AAC track.'};
+    if (!audio.length) return transport?{issue:'A has no audio track.'}:{absent:true};
+    if (audio.length!==1) return {issue:transport?'A has multiple audio tracks. The local TS needs one AAC track.':
+        'A has multiple audio tracks. This MP4 copy needs one AAC track.'};
     const table=single(single(audio[0],'minf'),'stbl'), stsd=single(table,'stsd');
     if (stsd.getUint32(4)!==1) return {issue:'The audio format could not be verified.'};
     const entry=header(stsd,8,stsd.byteLength);
@@ -1143,16 +1148,18 @@ export async function inspectTransportAudio(file,signal) {
             const {channels}=aacConfig(table,hz);
             // B has to read back the TS copy. A valid movie rate alone
             // does not imply support in the transport reader.
-            if (![32000,44100,48000].includes(hz))
+            if (transport && ![32000,44100,48000].includes(hz))
                 return {issue:'A has '+hz/1000+' kHz AAC. The local TS needs 32, 44.1 or 48 kHz.'};
             return {language,hz,channels};
         } catch (error) {
             if (!(error instanceof RangeError)) throw error;
-            return {language};
+            return transport?{language}:{issue:'Could not verify one mono or stereo AAC-LC track on A.'};
         }
     }
     const label=['twos','sowt','lpcm','in24','in32','fl32','fl64','raw '].includes(entry.type)?'PCM':'non-AAC';
-    return {issue:'A contains '+label+' audio. The local TS can copy AAC only.'};
+    if (transport) return {issue:'A contains '+label+' audio. The local TS can copy AAC only.'};
+    const type=({'ac-3':'AC-3','ec-3':'E-AC-3',alac:'ALAC',Opus:'Opus'})[entry.type];
+    return {issue:'A contains '+(type || label)+' audio. This MP4 copy needs AAC.'};
 }
 
 async function audioTrack(file,signal,clock,excerpt=false) {
@@ -2209,6 +2216,19 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         // native AVC source returned a different color range or transfer.
         if (av1) check(clock.mp4,av1SourceHelp);
         if (main) check(originalPlanes ? range709===false : eligibleForMain(track,clock),sourceHelp);
+        // An MP4 entry can look compatible while edits, channel elements
+        // or packet boundaries prevent copying it. Check the original before
+        // spending the video encode or preparing any replacement.
+        if (main && copyAudio && !transport) {
+            onStage('timing','Checking source AAC');
+            try {
+                audio=await wait(()=>audioTrack(file,job,clock));
+            } catch (error) {
+                job.throwIfAborted();
+                if (!(error instanceof RangeError)) throw error;
+                throw new RangeError('Could not keep the original AAC. Choose No audio or use FFmpeg. B is unchanged.');
+            }
+        }
         const settings=await encoderSettings(width,height,kbps*1000,compressorRate(clock),auto,wait,profile,codec);
         const smaller=width!==settings.width || height!==settings.height;
         const realtime=settings.latencyMode==='realtime';
@@ -2377,7 +2397,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         if (worker && !main) description=pictureHeaders(description,clock);
         status=audio?'copied':detail?'unsupported':'disabled';
         if (copyAudio && !transport) {
-            if (track?.recording) {
+            if (main) status=audio?'copied':'absent';
+            else if (track?.recording) {
                 audio=clock.audio;
                 status=audio?'copied':clock.hasAudio?'unsupported':'absent';
                 if (status==='unsupported') detail='Video only. Could not copy the microphone or shared audio.';

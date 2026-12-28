@@ -94,6 +94,8 @@ Before you start, the player encodes one generated gray picture locally to check
 3. Choose **Encode A → B** or **Replace B**. The browser checks the AV1 Main headers, decodes the saved pictures and verifies their times and sizes. The player opens a picture before replacing B. Review the measured level, average bitrate and GOP under **Output details**.
 4. Choose **Save AV1 MP4** and reopen the download to check playback. This file contains AV1 video. Playback capability and analyzer support vary independently.
 
+**Sound on AV1 and HEVC browser copies.** The source needs one compatible mono or stereo AAC-LC track to carry sound. If the format or number of tracks prevents copying, the player explains the problem before encoding. Use **Switch to video only** to deliberately omit sound or prepare a compatible track first. A source without an audio track stays silent. The encoder checks packet timing and data before submitting pictures. Keep the original for separate captions and other tracks.
+
 **H.264 profiles.** For High 10, High 4:2:2 and High 4:4:4 MP4 sources, Encode uses the local decoder. The browser copy is 8-bit 4:2:0. Keep the original if you need its full bit depth or chroma resolution.
 
 **QuickTime camera files.** Use a completed MOV. ENC reads additional Apple timing information for pictures stored out of display order and can keep compatible AAC audio. ENC accepts a delay of up to 250 ms before the first picture of a continuous recording at normal speed. The copy starts at the first picture and keeps the intervals between pictures, even when they vary. Copied audio keeps its timing relative to that picture.

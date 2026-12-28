@@ -156,6 +156,113 @@ async function exercise(page,folder) {
             assert(fits,id+' overflows at 320px');
         }
     }
+    // Start with one ordinary AVC MP4. Change only the source audio and
+    // keep the same filename on later selections to catch stale preflight.
+    if (process.argv.includes('--audio-check')) {
+        const feedback=q('delivery-feedback'), sound=q('out-audio'), adjust=q('delivery-adjust');
+        const fixtures=[
+            ['AC-3',['-c:a','ac3'],/AC-3/],
+            ['two tracks',['-map','0:v','-map','0:a','-map','0:a','-c:a','copy'],/multiple audio tracks/i],
+            ['5.1 AAC',['-c:a','aac','-ac','6'],/mono or stereo AAC/i],
+            ['mute',['-an'],/no audio track/i],
+        ];
+        for (const [label,args,expected] of fixtures) {
+            const file=join(folder,label+'.mp4');
+            ff('-i',source,'-c:v','copy',...args,file);
+            const tracks=probe(file,'-select_streams','a','-show_streams').streams;
+            assert.deepEqual(tracks.map(t=>[t.codec_name,t.channels]),({
+                'AC-3':[['ac3',2]],'two tracks':[['aac',2],['aac',2]],'5.1 AAC':[['aac',6]],mute:[]
+            })[label]);
+            await q('encoder-close').click();
+            const original=readFileSync(file);
+            await q('a').setInputFiles({name:'master.mp4',mimeType:'video/mp4',buffer:original});
+            await q('encoder-open').click();
+            if (await preset.isHidden()) await q('delivery-mode').click();
+            await preset.selectOption(choice);
+            const blocked=await preflight();
+            console.log(label,blocked || await q('delivery-b-help').innerText());
+            await previous();
+            assert.equal(await sound.inputValue(),'aac');
+            if (!tracks.length) {
+                assert.match(blocked || await q('delivery-b-help').innerText(),blocked?mentions:expected);
+                if (await adjust.isVisible()) assert.doesNotMatch(await adjust.innerText(),/Switch to video only/);
+                break;
+            }
+            assert.match(blocked,expected);
+            assert.match(blocked,/No audio/);
+            assert.equal(await adjust.innerText(),'Switch to video only');
+            await narrow('encoder-preflight','delivery-b-help','delivery-to-b','delivery-adjust');
+            await adjust.click();
+            assert.equal(await q('out-codec').inputValue(),codec);
+            assert.equal(await sound.inputValue(),'none');
+            const decline=await preflight();
+            if (decline) assert.match(decline,mentions);
+            else assert.match(await q('delivery-b-help').innerText(),/video only/i);
+            await sound.selectOption('aac');
+            assert.match(await preflight(),expected);
+            await previous();
+            if (!decline && label==='AC-3') {
+                await adjust.click();
+                assert.equal(await preflight(),'');
+                await run.click();
+                await feedback.filter({hasText:/Ready in B/}).waitFor({timeout:30000});
+                const [download]=await Promise.all([page.waitForEvent('download'),save.click()]);
+                const copy=join(folder,'silent.mp4');
+                await download.saveAs(copy);
+                const saved=probe(copy,'-count_frames','-show_streams').streams;
+                assert.equal(saved.length,1);
+                assert.equal(saved[0].codec_name,codec);
+                assert.equal(+saved[0].nb_read_frames,Math.round(fps*seconds));
+                assert.equal(await q('name-b').textContent(),download.suggestedFilename());
+                assert(readFileSync(file).equals(original));
+                ff('-i',copy,'-map','0:v','-f','null','-');
+                console.log('PASS explicit video-only file',codec,saved[0].nb_read_frames,'pictures, zero audio tracks');
+                await q('encoder-close').click();
+                await q('b').setInputFiles(old);
+                await q('encoder-open').click();
+                if (await preset.isHidden()) await q('delivery-mode').click();
+            }
+        }
+        await q('encoder-close').click();
+        // Keep the AAC sample description intact but remove an access unit's
+        // terminal bits. The copy must stop before any source picture is encoded.
+        const [packet]=probe(source,'-select_streams','a:0','-show_entries','packet=pos,size').packets;
+        const bad=Buffer.from(master), end=Number(packet.pos)+Number(packet.size);
+        assert(end>=2 && end<=bad.length);
+        bad.fill(0,end-2,end);
+        await q('a').setInputFiles({name:'master.mp4',mimeType:'video/mp4',buffer:bad});
+        await q('encoder-open').click();
+        if (await preset.isHidden()) await q('delivery-mode').click();
+        await preset.selectOption(choice);
+        const blocked=await preflight();
+        if (!blocked) {
+            await page.evaluate(()=>{
+                window.submitted=0;
+                const encode=VideoEncoder.prototype.encode;
+                VideoEncoder.prototype.encode=function(...args) {
+                    window.submitted++;
+                    return encode.apply(this,args);
+                };
+            });
+            await run.click();
+            await feedback.filter({hasText:/keep the original AAC|Ready in B/}).waitFor();
+            assert.match(await feedback.innerText(),/keep the original AAC/);
+            assert.equal(await page.evaluate(()=>window.submitted),0);
+            console.log('PASS failed AAC packet check before first picture submission');
+        } else assert.match(blocked,mentions);
+        await previous();
+        await q('encoder-close').click();
+        await q('a').setInputFiles(source);
+        await q('encoder-open').click();
+        if (await preset.isHidden()) await q('delivery-mode').click();
+        await preset.selectOption(choice);
+        const restored=await preflight();
+        if (restored) assert.match(restored,mentions);
+        else assert.match(await q('delivery-b-help').innerText(),/AAC/i);
+        await previous();
+        console.log('PASS explicit audio choice, AAC restore and same-name replacement');
+        return;
+    }
     // The original command still specifies an output rate. Make the
     // browser option discoverable without rewriting saved settings.
     if (av1) {
@@ -304,6 +411,62 @@ async function exercise(page,folder) {
         await q('out-gop').press('Tab');
         assert.equal(await preflight(),'');
         console.log('PASS changed AV1 sequence and incomplete delta rejected with previous B intact');
+        if (hd && process.argv.includes('--cancel')) {
+            // Delay exactly one native read during AV1 verification. Keep the real
+            // encoder, decoder, media, application stop control and next job.
+            await page.evaluate(()=>{
+                const native=Blob.prototype.arrayBuffer, original=window.VideoDecoder;
+                const state=window.cancelProbe={frames:0,waiting:false,done:false};
+                window.VideoDecoder=new Proxy(VideoDecoder,{
+                    construct(Decoder,[init]) {
+                        let outputAV1=false;
+                        const decoder=new Decoder({...init,output(frame) {
+                            if(outputAV1) state.frames++;
+                            init.output(frame);
+                        }});
+                        const configure=decoder.configure.bind(decoder);
+                        decoder.configure=cfg=>{
+                            outputAV1=cfg.codec.startsWith('av01.');
+                            return configure(cfg);
+                        };
+                        return decoder;
+                    }
+                });
+                Blob.prototype.arrayBuffer=async function(){
+                    const bytes=await native.call(this);
+                    if(state.frames>0 && !state.waiting){
+                        state.waiting=true;
+                        state.stalledAt=state.frames;
+                        Blob.prototype.arrayBuffer=native;
+                        window.VideoDecoder=original;
+                        await new Promise(resolve=>window.releaseHeldRead=resolve);
+                        state.done=true;
+                    }
+                    return bytes;
+                };
+            });
+            let downloads=0;
+            const record=()=>downloads++;
+            page.on('download',record);
+            await run.click();
+            await page.waitForFunction(()=>window.cancelProbe.waiting,null,{timeout:16000});
+            const stop=q('encoder-stop');
+            assert(await stop.isVisible() && await stop.isEnabled());
+            await stop.click({timeout:2500});
+            await feedback.filter({hasText:/cancelled|Ready in B/i}).waitFor({timeout:3500});
+            assert.match(await feedback.innerText(),/cancelled/i);
+            await previous();
+            const stopped=await page.evaluate(()=>({...window.cancelProbe}));
+            assert(!stopped.done && stopped.stalledAt>0 && stopped.frames<Math.round(fps*seconds));
+            await page.evaluate(()=>window.releaseHeldRead());
+            await page.waitForFunction(()=>window.cancelProbe.done);
+            await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r()))));
+            await previous();
+            assert.equal(downloads,0);
+            page.off('download',record);
+            assert.equal(await preflight(),'');
+            console.log('PASS Stop encoding while verifying AV1, no save or late replacement of B',stopped);
+        }
     } else if (reordered) {
         // Keep both real codecs. Change only the encoder's returned metadata.
         await page.evaluate(()=>{

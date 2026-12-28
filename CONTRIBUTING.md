@@ -112,7 +112,10 @@ npm run test:browser
 # Local MP4 delivery with generated media, FFmpeg, ffprobe and Playwright
 node tests/ui/browser-hevc.cjs
 node tests/ui/browser-hevc.cjs --av1
-VIDEOBENCH_AV1_REORDER=1 node tests/ui/browser-hevc.cjs --av1 --1080
+node tests/ui/browser-hevc.cjs --audio-check
+node tests/ui/browser-hevc.cjs --av1 --audio-check
+VIDEOBENCH_WEBKIT=1 node tests/ui/browser-hevc.cjs --av1 --audio-check
+VIDEOBENCH_AV1_REORDER=1 node tests/ui/browser-hevc.cjs --av1 --1080 --cancel
 VIDEOBENCH_WEBKIT=1 node tests/ui/browser-hevc.cjs --av1
 npm run test:signals
 npm run test:queue
