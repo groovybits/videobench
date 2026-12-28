@@ -513,6 +513,16 @@ def audio_readout(master, output):
     return f'AAC, {frequency}, {layout}, {bitrate}'
 
 
+def fit_filter(spec):
+    """Fit the input display aspect into square pixels, including on FFmpeg 7."""
+    if not spec.width:
+        return ''
+    w, h = spec.width, spec.height
+    # Round to pairs for chroma subsampling. Keep the filter receipt under 128 characters.
+    return (f"scale='clip(2*round({h}*dar/2),2,{w})':'clip(2*round({w}/dar/2),2,{h})'"
+            f":flags=lanczos,setsar=1,pad={w}:{h}:-1:-1")
+
+
 def encode_receipt(spec, master, output, start, seconds):
     """Check selected FFmpeg arguments and compare the independently decoded output.
 
@@ -576,7 +586,7 @@ def encode_receipt(spec, master, output, start, seconds):
     size = (spec.width or master['width'], spec.height or master['height'])
     require(all(type(n) is int and n > 0 for n in (output['width'], output['height']))
             and (output['width'], output['height']) == size, 'Output dimensions')
-    scale = f'scale={spec.width}:{spec.height}:flags=lanczos' if spec.width else ''
+    scale = fit_filter(spec)
     window = window_filter(start, seconds)
     # An explicit fps filter is valid on a matching grid too. Describe what
     # actually ran, checking any request to pass through the source clock.
@@ -674,7 +684,7 @@ def encode(source, directory, seconds, specs, *, start_seconds=0, byte_limit=Non
         if fps:
             filters += ',' + fps
         if spec.width:
-            filters += f',scale={spec.width}:{spec.height}:flags=lanczos'
+            filters += ',' + fit_filter(spec)
         argv = ['ffmpeg', '-nostdin', '-hide_banner', '-nostats', '-n', '-xerror',
                 *device_args(spec.codec),
                 *(['-copyts'] if spec.audio_kbps else []),

@@ -171,7 +171,8 @@ class Variants(unittest.TestCase):
         self.assertFalse(converted['same_window_pts'])
         self.assertEqual((converted['audio_codec'], converted['audio_kbps']), ('aac', 128))
         checks = {item['option']:item for item in converted['receipt']['rows']}
-        self.assertEqual(checks['Size']['resolved'], 'scale=128:80:flags=lanczos')
+        self.assertEqual(checks['Size']['resolved'], "scale='clip(2*round(80*dar/2),2,128)':'clip(2*round(128/dar/2),2,80)'"
+                         ":flags=lanczos,setsar=1,pad=128:80:-1:-1")
         self.assertEqual(checks['Timing']['status'], 'match')
         self.assertIn('fps=fps=30000/1001:round=near', checks['Timing']['resolved'])
         self.assertIn('30 frames', checks['Timing']['observed'])

@@ -5,6 +5,7 @@
 - [Camera preview](PLAYER.md#compare-a-camera-recording) shows the reported size and aspect ratio. Tape thumbnails keep the complete picture.
 - Browser copies fit the picture inside the requested frame. Check **ENC** for a side-bar or top-and-bottom bar notice when the source dimensions are known.
 - The direct H.264 reader checks for conflicting pixel shapes before converting eligible anamorphic MP4 inputs. Keep the original if the shape is uncertain.
+- When the local FFmpeg encoder has an explicit target size, it fits the display shape into a square-pixel output and records the scaling and padding in the receipt.
 
 ## VideoBench 1.8.15 · Keep the whole picture in MPEG-TS
 
