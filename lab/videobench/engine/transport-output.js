@@ -2,7 +2,7 @@
 // Modified 2026-12-28 for larger local transport exports.
 // Independent local file job. The parent owns cancellation and destroys the
 // worker. The reactor cannot read a URL or access a host filesystem.
-import {createPacketMeter} from '../transport-picture.js?v=studio1813';
+import {createPacketMeter} from '../transport-picture.js?v=studio1814';
 
 const MiB=1024*1024;
 const expected='e178b0dede3fe35baa5c10a2b05c4d326dc9f5c669106c27379b4de46100ee0b';

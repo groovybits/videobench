@@ -77,7 +77,7 @@ For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bi
 3. Choose **Save TS** for the recording or **Save HLS ZIP** for a playlist and its parts. Unzip the package before using it. Keep the parts beside `index.m3u8`. The archive contains one on-demand rendition and may have just one segment. The player never publishes your files.
 4. Close ENC and inspect B in **MPEG-TS**. Later, choose **Scan B** to reopen the saved TS from disk.
 
-Keep the original for edit timing, audio trims, separate captions and metadata. The service name changes to VideoBench. The intermediate movie can use up to 64 MiB and the transport stream up to 96 MiB. Try a shorter recording if the output is too large. Some fragmented camera takes require preparation. If the playlist cannot safely include the last audio packets, keep the full TS instead. See [source and rebuild instructions](tools/transport-remux/README.md).
+Keep the original for edit timing, audio trims, separate captions and metadata. The service name changes to VideoBench. The intermediate movie can use up to 64 MiB and the transport stream up to 96 MiB. The size estimate is advisory. If the file grows too large, check the measured size beside the retry button. Reduce **Video kb/s** or use a shorter source. The player keeps your settings and the previous B. Some fragmented camera takes require preparation. If the playlist cannot safely include the last audio packets, keep the full TS instead. See [source and rebuild instructions](tools/transport-remux/README.md).
 
 <a id="browser-hevc"></a>
 
@@ -87,7 +87,7 @@ Before you start, the player encodes one generated gray picture locally to check
 
 <a id="browser-av1"></a>
 
-**Browser AV1 in 1.8.13.** On builds with **MP4 · AV1 · 8-bit · Source**, load a short, complete H.264 MP4 on A. Use upright, progressive, limited-range BT.709 video with square pixels. Open **ENC → Advanced settings → Delivery preset** and choose that source preset. The separate **MP4 · AV1** recipe specifies an output frame rate for FFmpeg.
+**Browser AV1 since 1.8.13.** On builds with **MP4 · AV1 · 8-bit · Source**, load a short, complete H.264 MP4 on A. Use upright, progressive, limited-range BT.709 video with square pixels. Open **ENC → Advanced settings → Delivery preset** and choose that source preset. The separate **MP4 · AV1** recipe specifies an output frame rate for FFmpeg.
 
 1. Set the target video bitrate and maximum GOP length. Select **AAC** for a compatible original track or choose **No audio**. Keep the master for analysis, other tracks, captions and metadata.
 2. Wait for the local check. The browser needs both AV1 encoding and playback. When unavailable, the decks stay intact. **Switch to H.264** is an explicit choice.

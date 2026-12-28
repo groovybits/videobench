@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.14 · Larger transport copies and visible retry guidance
+
+- The [browser MPEG-TS writer](PLAYER.md#transport-delivery) accepts temporary MP4 files up to 64 MiB and checks transport output up to 96 MiB. The same media budget applies to a local HLS ZIP.
+- Check the estimated size before starting. If the output exceeds the limit, the player suggests a lower bitrate and keeps the previous deck intact. The selected bitrate stays under your control.
+- Browser recording still starts at the beginning and stops at 120 seconds or 3,600 pictures, whichever comes first. Input is limited to 256 MiB.
+
 ## VideoBench 1.8.13 · Local AV1 MP4 and clearer audio choices
 
 - Encode eligible H.264 MP4 sources to [AV1 Main on B](PLAYER.md#browser-av1) when the browser supports encoding and playback. Check the saved headers, picture times and dimensions before replacing B. Use **Save AV1 MP4** to keep the result.
