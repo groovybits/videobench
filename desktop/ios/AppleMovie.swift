@@ -93,7 +93,7 @@ struct AppleMovie: Sendable {
                     }
                     try render(frame, pixel)
                     try Task.checkCancellation()
-                    if timeline.delayed {
+                    if timeline.explicitHolds {
                         try appendTimed(pixel, at: pts, duration: timeline.hold(frame), to: input)
                     } else if !adaptor.append(pixel, withPresentationTime: pts) {
                         throw Failure("The encoder rejected a video picture.")
@@ -112,7 +112,7 @@ struct AppleMovie: Sendable {
 
         // Explicit durations preserve the last variable hold. Let a shorter
         // audio track finish on its own sample boundary without stretching it.
-        if !timeline.delayed { writer.endSession(atSourceTime: timeline.end) }
+        if !timeline.explicitHolds { writer.endSession(atSourceTime: timeline.end) }
         try Task.checkCancellation()
         await writer.finishWriting()
         try Task.checkCancellation()
