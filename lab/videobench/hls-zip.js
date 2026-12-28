@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+// Modified 2026-12-28 for larger local transport exports.
 const crcTable = new Uint32Array(256);
 for (let i = 0; i < crcTable.length; i++) {
   let c = i;
@@ -22,7 +23,7 @@ export function packHls(playlist, segments) {
   for (const segment of segments) {
     if (!(segment instanceof Uint8Array)) throw new TypeError('Each segment must be a Uint8Array.');
     mediaBytes += segment.byteLength;
-    if (mediaBytes > 48 * 1024 * 1024) throw new RangeError('Combined media exceeds 48 MiB.');
+    if (mediaBytes > 96 * 1024 * 1024) throw new RangeError('Combined media exceeds 96 MiB.');
   }
 
   const encoder = new TextEncoder();

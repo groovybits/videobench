@@ -78,7 +78,7 @@ async function run() {
         await page.goto('https://fixture.invalid/');
         const result = await page.evaluate(async () => {
             const {encodeBrowser,checkScoringFile,renditionMetadata} = await import('/quick-encode.js');
-            const {readTrack,decodeWindow} = await import('/engine/avc-clock.js?v=studio1813');
+            const {readTrack,decodeWindow} = await import('/engine/avc-clock.js?v=studio1815');
             const open = async name => new File([await (await fetch('/' + name + '.mp4')).blob()], name + '.mp4',{type:'video/mp4'});
             const control = await open('control');
             const options = {kbps:500};

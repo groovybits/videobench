@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+// Modified 2026-12-28 for larger local transport exports and portrait playback.
 // node tests/ui/advanced-browser-ts.cjs /path/to/transport.wasm
 // Repeat with VIDEOBENCH_WEBKIT=1. The local player verifies the supplied module.
 'use strict';
@@ -12,7 +13,10 @@ assert(process.argv[2],'Supply the pinned transport.wasm for the browser test');
 // AVC MOV exercises QuickTime's numeric English (zero). HEVC MOV
 // exercises numeric Spanish (six) and an actual change of video codec.
 const sourceKind=process.env.VIDEOBENCH_TS_INPUT || 'mp4';
-assert(['mp4','avc-mov','hevc-mov'].includes(sourceKind));
+// Use portrait-mov for upright pixels and rotated-mov for the same display
+// encoded sideways with a QuickTime display matrix.
+const rotated=sourceKind==='rotated-mov', portrait=rotated || sourceKind==='portrait-mov';
+assert(portrait || ['mp4','avc-mov','hevc-mov'].includes(sourceKind));
 const language=sourceKind==='hevc-mov'?'spa':'eng';
 const rate=Number(process.env.VIDEOBENCH_TS_AUDIO_HZ || 48000);
 assert([32000,44100,48000].includes(rate));
@@ -71,6 +75,30 @@ function checkOffsets(reference,output) {
     console.log('AAC first PTS relative to picture',output[0],'ticks · peak delta',max);
 }
 
+// A 320-pixel square centered on the portrait master should still be
+// square. The bright upper-left patch also detects a wrong display turn.
+function checkPortrait(file) {
+    const frame=ff('-i',file,'-frames:v','1','-pix_fmt','yuv420p','-f','rawvideo','pipe:1');
+    assert.equal(frame.length,1920*1080*3/2);
+    const y=(x,row)=>frame[row*1920+x];
+    const line=(x0,y0,dx,dy,n,threshold)=>{
+        let count=0;
+        for(let i=0;i<n;i++)count+=Number(y(x0+i*dx,y0+i*dy)>threshold);
+        return count;
+    };
+    const content=line(0,540,1,0,1920,48);
+    const w=line(0,540,1,0,1920,175), h=line(960,0,0,1,1080,175);
+    assert(Math.abs(content-608)<=2 && Math.abs(w-180)<=2 && Math.abs(h-180)<=2,
+        'Expected centered 608 × 1080 picture and a 180 × 180 square, got '+content+' columns, '+w+' × '+h);
+    assert(y(746,90)>175 && y(1174,90)<160 && y(746,990)<160,'Incorrect portrait orientation');
+    for(const x of [100,640,1280,1800]) {
+        assert(Math.abs(y(x,540)-16)<=3,'Missing black pillar');
+        for(const plane of [1920*1080,1920*1080*5/4])
+            assert(Math.abs(frame[plane+270*960+x/2]-128)<=3,'Colored pillar');
+    }
+    console.log('Portrait on B · active width',content,'· square',w,h);
+}
+
 function checkDownload(file,reference) {
     const bytes=readFileSync(file);
     assert(bytes.length>0 && bytes.length%188===0,'Incomplete TS packets');
@@ -115,12 +143,17 @@ require('./local-player.cjs')(async(page,fixture)=>{
         ['-c:v','libx265','-profile:v','main','-tag:v','hvc1','-x265-params',
             'repeat-headers=0:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited:log-level=error:pools=1:frame-threads=1']:
         ['-c:v','libx264','-x264-params','colorprim=bt709:transfer=bt709:colormatrix=bt709'];
-    ff('-f','lavfi','-i','testsrc2=size=1920x1080:rate=24:duration=2',
+    const picture=portrait?'color=c=gray:size=1080x1920:rate=24:duration=2,'+
+        'drawbox=x=380:y=800:w=320:h=320:c=white:t=fill,drawbox=x=100:y=100:w=120:h=120:c=white:t=fill':
+        'testsrc2=size=1920x1080:rate=24:duration=2';
+    const raster=rotated?fixture('sideways.mov'):source;
+    ff('-f','lavfi','-i',picture,
         '-f','lavfi','-i','aevalsrc=0.1*sin(2*PI*440*t)|0.1*sin(2*PI*880*t):s='+rate+':d=2:c=stereo',
-        '-vf','scale=in_color_matrix=bt601:out_color_matrix=bt709:in_range=tv:out_range=tv',
+        '-vf',(rotated?'transpose=clock,':'')+'scale=in_color_matrix=bt601:out_color_matrix=bt709:in_range=tv:out_range=tv',
         ...codec,'-threads:v','2','-preset','veryfast','-pix_fmt','yuv420p','-bf','0','-g','24',
         '-color_range','tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
-        '-c:a','aac','-b:a','192k','-metadata:s:a:0','language='+language,'-movflags','+write_colr',source);
+        '-c:a','aac','-b:a','192k','-metadata:s:a:0','language='+language,'-movflags','+write_colr',raster);
+    if (rotated) ff('-display_rotation','90','-i',raster,'-map','0','-c','copy','-movflags','+write_colr',source);
     const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_streams','-of','json',source]));
     assert.equal(streams[0].codec_name,sourceKind==='hevc-mov'?'hevc':'h264');
     assert.equal(streams[1].tags.language,language);
@@ -206,10 +239,16 @@ require('./local-player.cjs')(async(page,fixture)=>{
             }
         };
     },fromTS);
+    const testStops=sourceKind==='mp4' && rate===48000;
     await observe(false);
     await q('a').setInputFiles(source);
     assert.equal(await q('name-a').textContent(),name);
     assert(await q('play-b').isDisabled());
+    if(testStops) {
+        ff('-f','lavfi','-i','color=c=red:size=160x96:rate=24:duration=2','-c:v','libx264',fixture('prior.mp4'));
+        await q('b').setInputFiles(fixture('prior.mp4'));
+        await q('start-b').evaluate(el=>{el.value='0.375';});
+    }
     await q('encoder-open').click();
     assert.equal(await q('encoder-from').inputValue(),'a');
     assert.equal(await q('encoder-to').inputValue(),'b');
@@ -260,10 +299,83 @@ require('./local-player.cjs')(async(page,fixture)=>{
     const save=q('encoder-view').getByRole('button',{name:'Save TS',exact:true});
     try {
         await page.locator('#delivery-to-b:enabled').waitFor({timeout:15000});
+        const fitHint=q('delivery-reopen');
+        if (portrait) {
+            await fitHint.filter({hasText:'black bars on the sides'}).waitFor();
+            assert((await encode.getAttribute('aria-describedby')).split(/\s+/).includes('delivery-reopen'));
+        } else assert.doesNotMatch(await fitHint.innerText(),/black bars/);
         const help=await q('delivery-b-help').innerText();
         assert(help.includes('AAC language · '+language),help);
         assert(help.includes('Keeps '+format+' from A.'),help);
         console.log('Advanced',help);
+        if(testStops) {
+            // Report an oversized encoded chunk once, without allocating it.
+            // The existing MP4 cap must stop the job before any TS worker.
+            await page.evaluate(()=>{
+                const NativeEncoder=VideoEncoder;
+                window.VideoEncoder=class extends NativeEncoder {
+                    constructor(init) {
+                        super({...init,output(chunk,metadata) {
+                            window.VideoEncoder=NativeEncoder;
+                            init.output({timestamp:chunk.timestamp,type:chunk.type,byteLength:64*1048576+1},metadata);
+                        }});
+                    }
+                };
+            });
+            await encode.click();
+            await q('encoder-stop').waitFor({state:'hidden',timeout:60000});
+            const sizeError=await q('encoder-status').innerText();
+            assert.match(sizeError,/67,108,865 bytes.*MP4 limit is 64 MiB.*B is unchanged.*Video kb\/s at [1-7]\d{3}/);
+            assert.equal(await q('out-bitrate').inputValue(),'8000');
+            assert.equal(await q('name-b').textContent(),'prior.mp4');
+            assert.equal(await q('start-b').inputValue(),'0.375');
+            assert.equal(await page.evaluate(()=>tsCheck.writes),0);
+            assert(await encode.isEnabled() && !await save.isVisible());
+            console.log('PASS early simulated overrun',sizeError);
+            // Damage one completed writer reply, then let a second reply
+            // arrive after Stop. The third attempt is the real saved copy.
+            await page.evaluate(()=>{
+                window.Worker=class extends Worker {
+                    constructor(url,options) {
+                        super(url,options);
+                        if(this.endpoint!=='transport-output.js') return;
+                        this.addEventListener('message',event=>{
+                            const {bytes}=event.data;
+                            if(!bytes || tsCheck.writes>2) return;
+                            event.stopImmediatePropagation();
+                            if(tsCheck.writes===1) this.onmessage({data:{bytes:bytes.slice(0,-1)}});
+                            else tsCheck.late=()=>this.onmessage(event);
+                        },{capture:true});
+                    }
+                };
+            });
+            for(const cancel of [false,true]) {
+                await encode.click();
+                if(cancel) {
+                    await page.waitForFunction(()=>!!tsCheck.late,null,{timeout:60000});
+                    await q('encoder-stop').click();
+                    await page.evaluate(()=>{tsCheck.late();delete tsCheck.late;});
+                }
+                await q('encoder-stop').waitFor({state:'hidden',timeout:60000});
+                const status=q('encoder-status');
+                const text=await status.innerText();
+                assert.match(text,cancel?/cancelled.*unchanged.*Retry/:/Encoding stopped.*incomplete.*B is unchanged.*retry/);
+                assert.equal(await status.getAttribute('aria-live'),'polite');
+                assert.match(await encode.getAttribute('aria-describedby'),/\bencoder-status\b/);
+                assert(await status.evaluate(el=>{
+                    const r=el.getBoundingClientRect();
+                    return r.top>=0 && r.bottom<=innerHeight && el.closest('.record-dock') &&
+                        document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el;
+                }));
+                assert(await encode.isEnabled() && !await save.isVisible());
+                assert.equal(await q('name-a').textContent(),name);
+                assert.equal(await q('name-b').textContent(),'prior.mp4');
+                assert.equal(await q('start-b').inputValue(),'0.375');
+                assert.equal(await page.evaluate(()=>tsCheck.starts),0);
+                assert.equal(await status.innerText(),text);
+                console.log('PASS persistent transport status',text);
+            }
+        }
         await encode.click();
         await q('encoder-stop').waitFor({state:'hidden',timeout:60000});
         await save.waitFor({timeout:15000});
@@ -285,6 +397,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert(reference[0]<0,'Expected AAC preroll on the generated input');
         assert.throws(()=>checkOffsets(reference,reference.map(t=>t+90)),/AAC offset/);
         const saved=checkDownload(destination,reference);
+        if (portrait) checkPortrait(destination);
         if (rate!==48000) {
             const zip=fixture('saved.zip');
             const [archive]=await Promise.all([page.waitForEvent('download'),q('ts-hls-zip').click()]);
@@ -306,7 +419,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
             return {writes,rejected,hash:bytes && Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')};
         });
         assert.deepEqual(receipt.rejected,[]);
-        assert.equal(receipt.writes,1);
+        assert.equal(receipt.writes,testStops?3:1);
+        assert.doesNotMatch(await encode.getAttribute('aria-describedby'),/\bencoder-status\b/);
         assert.equal(receipt.hash,saved,'B must inspect the exact downloaded transport stream');
         assert.equal(await q('name-a').textContent(),name);
         assert(await q('play-a').isEnabled());

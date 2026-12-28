@@ -68,7 +68,7 @@ async function run(){
             localReads++;
             if(u.pathname==='/videobench/index.html'){
                 const body=readFileSync(path,'utf8').replace('</head>',
-                    '<meta name="videobench-transport" content="b347b7a2"></head>');
+                    '<meta name="videobench-transport" content="e178b0de"></head>');
                 return r.fulfill({body,contentType:'text/html; charset=utf-8'});
             }
             return r.fulfill({path});

@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
+# Modified 2026-12-28 for larger local transport exports.
 """Stage a deterministic local rebuild kit for the pinned transport preview."""
 import argparse
 from hashlib import sha256
@@ -8,7 +9,7 @@ import runpy
 from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[2]
-PIN = 'b347b7a2558edfb3ff586dcd128779aa5e1f0aa6afb6ee4b7093e5963b3a9d06'
+PIN = 'e178b0dede3fe35baa5c10a2b05c4d326dc9f5c669106c27379b4de46100ee0b'
 SOURCES = ('tools/transport-remux/REBUILD.md', 'tools/transport-remux/build_wasm.py',
            'tools/transport-remux/reactor.c', 'tools/transport-remux/remux.c',
            'tools/transport-remux/remux.h', 'decoder-wasm/build.py', 'decoder-wasm/no-host.c',

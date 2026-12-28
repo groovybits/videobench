@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+// Modified 2026-12-28 for larger local transport exports.
 // For the checked in-memory, single-service AVC writer only. No playlist
 // input, fetch, directory lookup or external file is accepted by this UI.
 import {packHls} from './hls-zip.js';
@@ -49,7 +50,7 @@ function verifyIDR(data,start) {
 // Check the actual TS before offering a ZIP. The save action runs the
 // same checks again, so preflight never grants permission to skip them.
 export function inspectLocalHls(data,track) {
-    requireShape(data instanceof Uint8Array && data.length && data.length<=48*1048576 &&
+    requireShape(data instanceof Uint8Array && data.length && data.length<=96*1048576 &&
         data.length%stride===0 && track.frames>=2 && track.frames<=3600 && track.videoSeconds>0);
     const block=at=>data.subarray(at,at+stride);
     const keys=[],times=[],audio=[];

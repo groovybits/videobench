@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Generated AVC controls only. The clock reader bounds its own sample table.
 // Do not pass the input to a second demuxer or expose this experiment to uploads.
-import {readTrack, decodeWindow, paint} from './avc-clock.js?v=studio1813';
+import {readTrack, decodeWindow, paint} from './avc-clock.js?v=studio1815';
 
 const MiB = 1024 * 1024;
 const BACKLOG = 24; // clock.mjs limits issued packets minus closed frames.

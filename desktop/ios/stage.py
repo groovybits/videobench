@@ -22,7 +22,7 @@ IOS = Path(__file__).resolve().parent
 ROOT = IOS.parents[1]
 ENGINE = "Web/lab/videobench/engine/"
 WRITER_SIZE = 759010
-WRITER_SHA256 = "b347b7a2558edfb3ff586dcd128779aa5e1f0aa6afb6ee4b7093e5963b3a9d06"
+WRITER_SHA256 = "e178b0dede3fe35baa5c10a2b05c4d326dc9f5c669106c27379b4de46100ee0b"
 SUMS = "TRANSPORT-SHA256SUMS.txt"
 PACKAGE = {"transport.wasm", "transport-source.zip", "transport-player.zip",
            "TRANSPORT-NOTICE.txt", "TRANSPORT-REBUILD.txt", SUMS}

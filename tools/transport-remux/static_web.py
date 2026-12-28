@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 from zipfile import ZipFile
 
-PIN = 'b347b7a2558edfb3ff586dcd128779aa5e1f0aa6afb6ee4b7093e5963b3a9d06'
+PIN = 'e178b0dede3fe35baa5c10a2b05c4d326dc9f5c669106c27379b4de46100ee0b'
 SUMS = 'TRANSPORT-SHA256SUMS.txt'
 LABELS = {
     'TRANSPORT-NOTICE.txt': 'Notices',
