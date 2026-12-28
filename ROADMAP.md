@@ -6,12 +6,12 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.15** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.16** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.12 (63)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-1812-63).
 
 ## In progress and next
 
-The signed and notarized standalone Mac 1.8.0 app is undergoing stability checks. The public disk image stays at 1.1.0 until those checks pass and the new download is published.
+The next standalone Mac build targets 1.8.16. The public disk image stays at 1.1.0 while we check camera framing, local exports, signing and notarization.
 
 ### First priority · Offline encoding across devices
 
@@ -24,6 +24,10 @@ Review the rights to the apps, artwork and guides alongside codec and distributi
 ### Next · Long recordings
 
 Read the source in small pieces and write checked output to disk as it becomes available. Start with H.264 and AAC in TS. Verify a recording beyond 120 seconds and 3,600 pictures, limited memory use, cancellation, low storage and reopening from disk. Check an actual video re-encode separately from a stream copy. Extend the same checks to MP4 and HLS. Device support and available storage still matter.
+
+### 1.8.16 · Camera framing and pixel shape
+
+Check the size and aspect ratio in [camera preview](PLAYER.md#compare-a-camera-recording). A 4:3 capture fits a widescreen output with bars on both sides. The player checks the declared pixel shape of eligible anamorphic H.264 inputs before encoding. The local FFmpeg queue records the fit and padding for explicit output sizes.
 
 ### 1.8.15 · Portrait video in a widescreen frame
 
