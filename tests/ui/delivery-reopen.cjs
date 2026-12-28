@@ -31,7 +31,7 @@ async function check(browser,mac,width) {
         ${review}
         ${editor}
         ${helpers}
-        const files={},localFiles={a:{}},fromURL={},recordings={},isTransportPreview=()=>false,deviceTakes=new WeakSet();
+        const files={},savedB=null,localFiles={a:{}},fromURL={},recordings={},isTransportPreview=()=>false,deviceTakes=new WeakSet();
         const deckFormat={video:()=>null},desktop=${mac}?{postMessage:async()=>({
             encoders:['libx264','libx265','prores_ks','aac','pcm_s16le','libvpx-vp9','libopus'],
             muxers:['mov','mp4','mpegts','hls','mxf','webm'],

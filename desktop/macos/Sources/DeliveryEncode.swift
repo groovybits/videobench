@@ -307,7 +307,8 @@ struct DeliveryEncode {
             if owned { try? FileManager.default.removeItem(at: path) }
         }
 
-        private func entries() throws -> [String:Entry] {
+        private func entries(in directory: URL? = nil) throws -> [String:Entry] {
+            let path = directory ?? self.path
             var directory = stat()
             guard lstat(path.path, &directory) == 0, directory.st_mode & S_IFMT == S_IFDIR,
                   directory.st_uid == geteuid() else { throw Failure.output }
@@ -385,6 +386,19 @@ struct DeliveryEncode {
             return ordered
         }
 
+        // Recheck the published inode before and after probing the saved file.
+        func savedB(master: Pick, previous: Pick?, task: VMAFJob) throws -> SavedB {
+            guard !owned, verified.count == 1, let format = DeliveryEncode.savedFormats[file],
+                  try entries(in: destination) == verified else { throw Failure.output }
+            let url = destination.appendingPathComponent(file)
+            guard let pick = Pick(url), pick.url.path == url.path, pick.size <= 9_007_199_254_740_991
+            else { throw Failure.output }
+            let facts = try DeliveryEncode.inspectSaved(pick, format: format, task: task)
+            guard try entries(in: destination) == verified, pick.current, master.current,
+                  previous?.current != false else { throw Failure.output }
+            return SavedB(master: master, previous: previous, pick: pick, facts: facts)
+        }
+
         func publish() throws -> [String:Any] {
             // Review can outlast the original encode. Never publish a changed
             // package, even if opening the review movie failed.
@@ -394,6 +408,124 @@ struct DeliveryEncode {
             owned = false
             return ["folder":destination.lastPathComponent, "file":file, "files":verified.count]
         }
+    }
+
+    // The validator accepts exactly these single-file containers, plus HLS.
+    private static let savedFormats = ["output.mp4":"mov", "output.mov":"mov", "output.ts":"mpegts",
+                                       "output.mxf":"mxf", "output.webm":"matroska"]
+    var supportsSavedB: Bool { Self.savedFormats[file] != nil }
+
+    final class SavedB {
+        private let master: Pick
+        private let previous: Pick?
+        private let pick: Pick
+        let token = UUID().uuidString
+        let payload: [String:Any]
+        private var consumed = false
+        private var selected = false
+
+        fileprivate init(master: Pick, previous: Pick?, pick: Pick, facts: [String:Any]) {
+            self.master = master
+            self.previous = previous
+            self.pick = pick
+            var fields = facts
+            fields["name"] = pick.label
+            fields["size"] = pick.size
+            fields["modified"] = Int(pick.modified.timeIntervalSince1970 * 1000)
+            fields["token"] = token
+            payload = fields
+        }
+
+        private var current: Bool {
+            var st = stat()
+            return lstat(pick.url.path, &st) == 0 && st.st_mode & S_IFMT == S_IFREG &&
+                st.st_uid == geteuid() && st.st_nlink == 1 && st.st_flags & 0x40000000 == 0 &&
+                pick.url.resolvingSymlinksInPath().path == pick.url.path && pick.current
+        }
+
+        func select(_ key: String, decks: [String:Pick]) -> Pick? {
+            guard !consumed, key == token else { return nil }
+            consumed = true
+            guard master.identity == decks["a"]?.source.identity, master.current,
+                  previous?.identity == decks["b"]?.identity, previous?.current != false,
+                  current else { return nil }
+            selected = true
+            return pick
+        }
+
+        func thumbnail(task: VMAFJob) throws -> String {
+            guard selected, current, let format = DeliveryEncode.savedFormats[pick.label] else { throw Failure.output }
+            let scratch = try Staged(parent: FileManager.default.temporaryDirectory, file: "frame.jpg")
+            let frame = scratch.path.appendingPathComponent("frame.jpg")
+            var args = [try DeliveryEncode.ffmpeg().path, "-nostdin", "-n", "-v", "error",
+                        "-protocol_whitelist", "file", "-f", format]
+            if format == "mov" { args += ["-enable_drefs", "0", "-use_absolute_path", "0"] }
+            args += ["-i", pick.url.path, "-map", "0:v:0", "-frames:v", "1", "-an", "-sn", "-dn",
+                     "-map_metadata", "-1", "-vf", "scale=640:360:force_original_aspect_ratio=decrease:force_divisible_by=2:reset_sar=1",
+                     "-vcodec", "mjpeg", "-q:v", "3", "-f", "image2", "-update", "1", frame.path]
+            try task.invoke(args, ["HOME=" + scratch.path.path, "TMPDIR=" + scratch.path.path, "LC_ALL=C"],
+                            scratch.path, timeoutSeconds: 15)
+            let (reader, size) = try DeliveryEncode.reviewFile(frame)
+            defer { try? reader.close() }
+            guard size <= 512 * 1024, let bytes = try reader.read(upToCount: size + 1), bytes.count == size,
+                  bytes.starts(with: [0xff,0xd8]), bytes.suffix(2) == Data([0xff,0xd9]), current
+            else { throw Failure.output }
+            return bytes.base64EncodedString()
+        }
+
+        func playback(_ marker: String, deck: Pick?) -> URL? {
+            guard selected, marker == "saved-b-" + token, deck?.identity == pick.identity,
+                  deck?.url == pick.url, current else { return nil }
+            return pick.url
+        }
+    }
+
+    private static func inspectSaved(_ pick: Pick, format: String, task: VMAFJob) throws -> [String:Any] {
+        struct Report: Decodable {
+            struct Stream: Decodable {
+                let codec_type: String
+                let codec_name: String?
+                let width, height: Int?
+            }
+            struct Format: Decodable { let duration, bit_rate, size: String? }
+            let streams: [Stream]
+            let format: Format
+        }
+        let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
+        guard try ffmpeg().deletingLastPathComponent() == probe.deletingLastPathComponent(),
+              pick.current else { throw Failure.probe }
+        // Never create sidecars in the user's published folder.
+        let scratch = try Staged(parent: FileManager.default.temporaryDirectory, file: "report.json")
+        let report = scratch.path.appendingPathComponent("report.json")
+        var args = [probe.path, "-v", "error", "-protocol_whitelist", "file", "-f", format]
+        if format == "mov" { args += ["-enable_drefs", "0", "-use_absolute_path", "0"] }
+        args += ["-show_entries", "stream=codec_type,codec_name,width,height:format=duration,bit_rate,size",
+                 "-of", "json", "-o", report.path, "-i", pick.url.path]
+        try task.invoke(args, ["HOME=" + scratch.path.path, "TMPDIR=" + scratch.path.path, "LC_ALL=C"],
+                        scratch.path, timeoutSeconds: 30)
+        let (reader, size) = try reviewFile(report)
+        defer { try? reader.close() }
+        guard size <= 32768, let bytes = try reader.read(upToCount: size + 1), bytes.count == size,
+              let facts = try? JSONDecoder().decode(Report.self, from: bytes),
+              facts.format.size.flatMap(Int.init) == pick.size,
+              let video = facts.streams.first(where: { $0.codec_type == "video" }) else { throw Failure.probe }
+        func codec(_ name: String?) -> String {
+            guard let name, name.range(of: #"^[a-z0-9_]{1,48}\z"#, options: .regularExpression) != nil
+            else { return "" }
+            return name
+        }
+        var result: [String:Any] = ["videoCodec":codec(video.codec_name),
+            "audioCodec":codec(facts.streams.first { $0.codec_type == "audio" }?.codec_name),
+            "width":NSNull(), "height":NSNull(), "duration":NSNull(), "bitrate":NSNull()]
+        if let width = video.width, width > 0 { result["width"] = width }
+        if let height = video.height, height > 0 { result["height"] = height }
+        if let seconds = facts.format.duration.flatMap(Double.init), seconds.isFinite, seconds > 0 {
+            result["duration"] = seconds
+        }
+        if let rate = facts.format.bit_rate.flatMap(Int.init), (1...9_007_199_254_740_991).contains(rate) {
+            result["bitrate"] = rate
+        }
+        return result
     }
 
     // Keep the finished file outside the normal picker queue. The grant

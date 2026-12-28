@@ -463,3 +463,10 @@ radial-gradient(circle at center,#0a1115 0 4px,#797963 4.5px,#fffced 5.5px,trans
   .key:enabled:active,.scrub button:enabled:active,
   :is(#quality-panel,#measurements-panel) button:is(:active,[aria-pressed=true]){transform:none}
 }
+
+/* A disk-backed delivery can be inspected with no active video decoder. */
+#saved-b-stats { display:grid;grid-template-columns:1fr 1fr;gap:6px;min-width:0;
+    padding:9px;background:var(--well,#111d25);color:var(--text,#e5eff2);border-radius:4px;font:12px/1.4 var(--mono,monospace) }
+#saved-b-stats :is(span,strong,canvas) {grid-column:1/-1;overflow-wrap:anywhere}
+#saved-b-stats canvas {max-width:100%;height:auto}
+#saved-b-stats button {min-width:0;padding:6px;white-space:normal}

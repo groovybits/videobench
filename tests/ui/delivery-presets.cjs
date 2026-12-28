@@ -62,7 +62,7 @@ async function test() {
             await page.addStyleTag({content:read('console.css')});
             await page.evaluate(async()=>{ window.deliveryPresetStorage=(await import('./result-store.js')).deliveryPresetStorage; });
             await page.addScriptTag({content:source+`
-                const files={},localFiles={},desktop=null,fromURL={},recordings={},deviceTakes=new WeakSet();
+                const files={},savedB=null,localFiles={},desktop=null,fromURL={},recordings={},deviceTakes=new WeakSet();
                 const isTransportPreview=()=>false,deckFormat={video:()=>null},q=id=>document.getElementById(id);
                 window.jobs=0;
                 const form=mountBroadcastEncoder({node,button,field,select,number,container:q('delivery-panel'),output:q('out'),

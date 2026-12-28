@@ -29,7 +29,7 @@ async function test() {
             ${review}
             ${editor}
             ${helpers}
-            const files={}, localFiles={a:{}}, recordings={}, fromURL={}, isTransportPreview=()=>false;
+            const files={},savedB=null, localFiles={a:{}}, recordings={}, fromURL={}, isTransportPreview=()=>false;
             const deckFormat={video:()=>null}, desktop={postMessage:async()=>({
                 encoders:['libx264','libx265','aac','prores_ks','pcm_s16le'],muxers:['hls','mpegts','mp4','mov','mxf'],
                 pixelFormats:{libx264:['yuv420p'],libx265:['yuv420p10le'],prores_ks:['yuv422p10le','yuv444p10le']}
@@ -57,7 +57,7 @@ async function test() {
                 select.dispatchEvent(new Event('change'));
                 const note=byID('delivery-service-scope');
                 return {message:note?.innerText||'',visible:!!note?.getClientRects().length,
-                    described:['delivery-to-b','delivery-render','delivery-copy-command','delivery-save-command']
+                    described:['delivery-to-b','delivery-file-b','delivery-render','delivery-copy-command','delivery-save-command']
                         .every(id=>byID(id).getAttribute('aria-describedby')?.split(' ').includes('delivery-service-scope')),
                     invokes:calls.length};
             },preset);

@@ -134,6 +134,16 @@ Choose **Record**. Pick a local SDR MP4, MOV or a supported recording with its v
 
 Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. Start with 336 MiB free on the temporary volume. The app keeps one to six temporary MP4s with a combined limit of 48 MiB. Choose **Save MP4** to keep the active copy. Choose **Analyze** for preview analysis or **Run VMAF** for [compatible short MP4s](../../NATIVE-VMAF.md). For larger jobs and reusable output folders, choose **File → New Encoding Experiment…**.
 
+## Save a large file and inspect it on B
+
+In the standalone Mac development build, choose a local MP4 or MOV on A. Open **ENC → Advanced settings** and pick a supported single-file MP4, MOV, MPEG-TS, MXF or WebM preset. Use **Save to file & load B…** and choose the parent folder. The app writes the result into a new delivery folder, checks it and puts file details on B. Use **Encode to folder…** if you want to keep B unchanged or deliver an HLS package.
+
+The file stays on disk. Its size does not count against the temporary deck’s 48 MiB allowance. You still need enough free space, an installed FFmpeg and FFprobe, a supported recipe and time to finish within the six-hour job limit. Stop cancels the job. It cannot save a partial recording.
+
+B shows the reported frame dimensions, video and audio codecs, duration, file size and average file bitrate when available. **Show still** asks FFmpeg for the first picture. **Open picture** checks whether the player can open the saved movie. You can keep the file and read the statistics even if neither picture option works. These figures describe the saved file. They do not establish playback, audio continuity or picture quality.
+
+To archive a local tape, first open a compatible movie on B or eject B to archive A alone. Ejecting a disk-backed file leaves it in its delivery folder. This option is under development and is absent from the 1.8.16 release.
+
 ## Select an experiment interval
 
 Choose **File → New Encoding Experiment…** and enter a start and length in whole seconds. Check **To end** to process the rest of each master. Start at zero with **To end** for the whole file. The same interval applies to every encode in the batch. If it exceeds 100,000 frames per master, choose a shorter interval. The runner rejects oversized selections without truncation.
