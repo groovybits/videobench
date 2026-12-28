@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.13 · Local AV1 MP4 and clearer audio choices
+
+- Encode eligible H.264 MP4 sources to [AV1 Main on B](PLAYER.md#browser-av1) when the browser supports encoding and playback. Check the saved headers, picture times and dimensions before replacing B. Use **Save AV1 MP4** to keep the result.
+- See incompatible audio before recording AV1 or HEVC. Choose video only explicitly or prepare a compatible AAC track. Keep the original for separate captions and other tracks.
+- Keep **Advanced settings** in place during encoder checks with either touch or keyboard focus.
+
 ## VideoBench 1.8.12 · Encode to MPEG-TS on B and save an HLS playlist
 
 - Load a short SDR MP4 on A. Open **ENC → Advanced settings → Delivery preset** and choose **MPEG-TS · H.264 · 1080p · AAC**. Check the audio and omissions before you replace B.

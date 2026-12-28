@@ -6,8 +6,8 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.12** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
-- **Internal TestFlight 1.8.10 (62)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-1810-62).
+- **Suite 1.8.13** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Internal TestFlight 1.8.12 (63)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-1812-63).
 
 ## In progress and next
 
@@ -15,11 +15,15 @@ The signed and notarized standalone Mac 1.8.0 app is undergoing stability checks
 
 ### First priority · Offline encoding across devices
 
-Use **ENC** on either deck and show what this device can encode, play or save before starting. Prioritize H.264 with AAC in MP4, MPEG-TS and HLS. Next come HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AC-3 or MP2, then AV1 in MP4. Verify each file and playback path before expanding to WebM, ProRes and MXF. Keep the original master available when playback needs a preview. Sending media to a paired computer or container will require explicit approval.
+Use **ENC** on either deck and show what this device can encode, play or save before starting. Prioritize H.264 with AAC in MP4, MPEG-TS and HLS. Next come HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 playback coverage. Verify each file and playback path before expanding to WebM, ProRes and MXF. Keep the original master available when playback needs a preview. Sending media to a paired computer or container will require explicit approval.
 
 Check picture timing, color, audio tracks, captions and metadata for each supported output. Warn before a setting would discard or convert a track. Cancel a job and verify both tapes are intact. Publish results separately for each platform, including unsupported combinations.
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
+
+### 1.8.13 · AV1 on B in compatible browsers
+
+[Encode AV1 locally](PLAYER.md#browser-av1) with source timing and an optional AAC track. Desktop Chrome saved and reopened a 1080p file. Desktop WebKit declined AV1 and allowed an explicit H.264 choice. Check each browser separately. The internal Apple beta remains 1.8.12 (63).
 
 ### 1.8.12 · Transport stream and HLS files
 
@@ -61,7 +65,7 @@ A complete direct download can become a local source after confirmation. Continu
 - Queue VMAF by default for selected local transport programs on A and B. Keep the session switch and show progress across panels. Exclude live feeds and converted previews.
 - Watch the AI activity lamp and segmented meter above the analysis tabs. A second meter in **LLM AI** follows the same request. Check automatic summaries, manual questions, cancellation, errors and reduced motion before release.
 - Show the number of audio tracks and detected formats in **Report**. Keep the full list in **Stream info**.
-- In the Apple encoder, preserve the duration and sample rate of supported 44.1 or 48 kHz AAC audio. Both rates are available in [TestFlight build 62](desktop/ios/README.md#try-the-on-device-encoder).
+- In the Apple encoder, preserve the duration and sample rate of supported 44.1 or 48 kHz AAC audio. Both rates are available in [TestFlight build 63](desktop/ios/README.md#try-the-on-device-encoder).
 - In the Mac tuner and receiver CLI, inspect multiplex and single-PID packet and payload rates. Freeze the Mac display while reception continues, then return to the latest interval. Per-program charts remain planned.
 
 ### 1.8.4 · Encoding and the Analysis report
@@ -118,7 +122,7 @@ In the web player, check [what changed](ANALYZERS.md#ask-about-a-measurement) on
 
 The web player and source package include the four updates below. Browser and local Ollama summaries remain optional. With a supported writer selected, use **LLM AI 🧠 → Auto-summary**. You can inspect the [report measurements](ANALYZERS.md#check-the-report-summary) with the writer off.
 
-In TestFlight **1.8.10 (62)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
+In TestFlight **1.8.12 (63)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
 
 ### 1.4.0 · One combined release
 

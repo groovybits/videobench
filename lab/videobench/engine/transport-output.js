@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Independent local file job. The parent owns cancellation and destroys the
 // worker. The reactor cannot read a URL or access a host filesystem.
-import {createPacketMeter} from '../transport-picture.js?v=studio1812';
+import {createPacketMeter} from '../transport-picture.js?v=studio1813';
 
 const MiB=1024*1024;
 const expected='b347b7a2558edfb3ff586dcd128779aa5e1f0aa6afb6ee4b7093e5963b3a9d06';

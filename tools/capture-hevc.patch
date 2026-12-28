@@ -1,32 +1,38 @@
 diff --git a/lab/videobench/engine/avc-clock.js b/lab/videobench/engine/avc-clock.js
-index e777c82..faf9a61 100644
 --- a/lab/videobench/engine/avc-clock.js
 +++ b/lab/videobench/engine/avc-clock.js
-@@ -170 +170,2 @@ function operation(signal,label) {
+@@ -170 +170,2 @@
 -export async function readTrack(file,signal) {
-+// Only the recording verifier opts in to hvc1. Source decoding remains AVC-only.
-+export async function readTrack(file,signal,verifyHEVC=false) {
-@@ -173 +174 @@ export async function readTrack(file,signal) {
++// Only the recording verifier opts in to hvc1 or av01. Source decoding remains AVC-only.
++export async function readTrack(file,signal,outputCodec=false) {
+@@ -173 +174 @@
 -        const track=await indexTrack(file,job);
-+        const track=await indexTrack(file,job,verifyHEVC);
-@@ -179 +180 @@ export async function readTrack(file,signal) {
++        const track=await indexTrack(file,job,outputCodec);
+@@ -179 +180 @@
 -async function indexTrack(file,job) {
-+async function indexTrack(file,job,verifyHEVC) {
-@@ -225 +226 @@ async function indexTrack(file,job) {
++async function indexTrack(file,job,outputCodec) {
+@@ -225 +226,2 @@
 -    const entry=one(children(stsd,8),'avc1');
-+    const entry=one(children(stsd,8),verifyHEVC?'hvc1':'avc1');
-@@ -228,4 +229,6 @@ async function indexTrack(file,job) {
++    const verifyHEVC=outputCodec===true, av1=outputCodec==='av01';
++    const entry=one(children(stsd,8),av1?'av01':verifyHEVC?'hvc1':'avc1');
+@@ -228,4 +230,10 @@
 -    const avcc=one(children(entry,78),'avcC');
 -    requireValue(avcc.byteLength>=7 && avcc.byteLength<=65536 && avcc.getUint8(0)===1,'AVC config');
 -    const description=new Uint8Array(avcc.buffer,avcc.byteOffset,avcc.byteLength).slice();
 -    const codec='avc1.'+Array.from(description.slice(1,4),x=>x.toString(16).padStart(2,'0')).join('');
-+    const record=one(children(entry,78),verifyHEVC?'hvcC':'avcC');
++    const record=one(children(entry,78),av1?'av1C':verifyHEVC?'hvcC':'avcC');
 +    requireValue(record.byteLength>=(verifyHEVC?23:7) && record.byteLength<=65536 &&
-+        record.getUint8(0)===1,verifyHEVC?'HEVC config':'AVC config');
++        record.getUint8(0)===(av1?129:1),av1?'AV1 config':verifyHEVC?'HEVC config':'AVC config');
 +    const description=new Uint8Array(record.buffer,record.byteOffset,record.byteLength).slice();
-+    const codec=verifyHEVC ? hevcMainCodec(description) :
++    // The writer separately checks the exact in-band sequence against av1C.
++    if (av1) requireValue([0,1,4,5,8,9].includes(description[1]) &&
++        [12,13,14].includes(description[2]) && !description[3],'Expected AV1 Main 8-bit 4:2:0.');
++    const codec=av1 ? 'av01.0.'+String(description[1]).padStart(2,'0')+'M.08' :
++        verifyHEVC ? hevcMainCodec(description) :
 +        'avc1.'+Array.from(description.slice(1,4),x=>x.toString(16).padStart(2,'0')).join('');
-@@ -248,0 +252,12 @@ async function indexTrack(file,job) {
+@@ -246,0 +255,12 @@
++}
++
 +// Derive the receipt from the HEVCDecoderConfigurationRecord in the saved MP4.
 +function hevcMainCodec(d) {
 +    requireValue((d[1]&0xdf)===1 && (d[16]&3)===1 && !(d[17]&7) && !(d[18]&7) &&
@@ -37,5 +43,3 @@ index e777c82..faf9a61 100644
 +    while (constraints.at(-1)===0) constraints.pop();
 +    return ['hvc1','1',flags.toString(16).toUpperCase(),(d[1]&32?'H':'L')+d[12],
 +        ...constraints.map(b=>b.toString(16).toUpperCase().padStart(2,'0'))].join('.');
-+}
-+

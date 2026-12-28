@@ -788,7 +788,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                     if (!program || !info) return failed();
                     hint.textContent='Opening audio · Program '+program.program;
                     const controller=pendingAudio=new AbortController();
-                    const {transportAudioPreview}=await import('./quick-encode.js?v=studio1812');
+                    const {transportAudioPreview}=await import('./quick-encode.js?v=studio1813');
                     controller.signal.throwIfAborted();
                     input=await transportAudioPreview(program,info,controller.signal,choice);
                     if (stamp!==token) return;

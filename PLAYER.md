@@ -70,7 +70,7 @@ For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bi
 
 <a id="transport-delivery"></a>
 
-**Encode to B and save an HLS download.** Use a 1.8.12 build with the transport writer. For a first try, load a short, complete H.264 MP4 with progressive BT.709 SDR pictures and stereo AAC on A.
+**Encode to B and save an HLS download.** Use a build with the transport writer, available since 1.8.12. For a first try, load a short, complete H.264 MP4 with progressive BT.709 SDR pictures and stereo AAC on A.
 
 1. Choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. Keep the original timing, service and stream IDs. Review the track information. A compatible mono or stereo AAC track keeps its original 32, 44.1 or 48 kHz sample rate. Choosing **No audio** discards sound from the copy.
 2. Choose **Encode MPEG-TS → B**. If B is occupied, save it first and choose **Replace B with MPEG-TS**. The device encodes H.264 and the local FFmpeg writer packages program 101. Video uses PID 256 and the optional AAC track uses PID 257. A stays intact.
@@ -84,6 +84,17 @@ Keep the original for edit timing, audio trims, separate captions and metadata. 
 **Browser HEVC.** Load a complete, upright H.264 MP4 in A. Open **ENC → Advanced settings · Broadcast & streaming → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. This route requires a progressive picture with limited-range BT.709 tags and a compatible WebCodecs decoder and encoder. Choose the target bitrate. Select **AAC** to copy compatible original audio, or **No audio** for a silent copy. Separate captions are omitted.
 
 Before you start, the player encodes one generated gray picture locally to check the color settings and HEVC headers. Some browsers advertise HEVC yet report a different color range. If the check fails, **Switch to H.264** keeps your size, bitrate and audio choices. It waits for you to start the encode. If it passes, choose **Encode A → B** or **Replace B**, then **Save MP4**. The player checks the HEVC Main 8-bit 4:2:0 headers and tries to open the picture before replacing B. A saved copy offered after a playback error still needs a playback check elsewhere. Keep the master for other tracks, color formats and edits.
+
+<a id="browser-av1"></a>
+
+**Browser AV1 in 1.8.13.** On builds with **MP4 · AV1 · 8-bit · Source**, load a short, complete H.264 MP4 on A. Use upright, progressive, limited-range BT.709 video with square pixels. Open **ENC → Advanced settings → Delivery preset** and choose that source preset. The separate **MP4 · AV1** recipe specifies an output frame rate for FFmpeg.
+
+1. Set the target video bitrate and maximum GOP length. Select **AAC** for a compatible original track or choose **No audio**. Keep the master for analysis, other tracks, captions and metadata.
+2. Wait for the local check. The browser needs both AV1 encoding and playback. When unavailable, the decks stay intact. **Switch to H.264** is an explicit choice.
+3. Choose **Encode A → B** or **Replace B**. The browser checks the AV1 Main headers, decodes the saved pictures and verifies their times and sizes. The player opens a picture before replacing B. Review the measured level, average bitrate and GOP under **Output details**.
+4. Choose **Save AV1 MP4** and reopen the download to check playback. This file contains AV1 video. Playback capability and analyzer support vary independently.
+
+**Sound on AV1 and HEVC browser copies.** The source needs one compatible mono or stereo AAC-LC track to carry sound. If the format or number of tracks prevents copying, the player explains the problem before encoding. Use **Switch to video only** to deliberately omit sound or prepare a compatible track first. A source without an audio track stays silent. The encoder checks packet timing and data before submitting pictures. Keep the original for separate captions and other tracks.
 
 **H.264 profiles.** For High 10, High 4:2:2 and High 4:4:4 MP4 sources, Encode uses the local decoder. The browser copy is 8-bit 4:2:0. Keep the original if you need its full bit depth or chroma resolution.
 
@@ -209,7 +220,7 @@ In the web player, choose a button under **Check against measurements**. For exa
 
 Open **LLM AI 🧠** to ask about this comparison. The Mac, iPhone and iPad apps select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**.
 
-**Automatic summaries.** In TestFlight **1.8.10 (62)**, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
+**Automatic summaries.** In TestFlight **1.8.12 (63)**, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
 
 * **Ask on iPhone or iPad in a browser.** After analysis, tap **LLM AI**. If your browser has no built-in writer and you haven’t chosen another model, **Measurements** brings **Ask about your results** into view. Tap the field to open the keyboard. You can ask about the readings without installing a model.
 * **Summarize selected text.** On a supported Apple device, choose **Model → Apple Intelligence · Writing Tools → Select report text**. Tap the selection and choose **Writing Tools → Summarize**. Tap **Ask a question with Measurements** to return to your draft.
