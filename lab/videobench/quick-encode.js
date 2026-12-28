@@ -907,6 +907,58 @@ function readPicture(worker,request,onScan) {
     });
 }
 
+// The transport decoder has already applied the display rotation. Fit its
+// upright limited-range I420 planes into the fixed square-pixel raster before
+// handing them to WebCodecs, which otherwise scales each axis independently.
+function transportFit(w,h,width,height) {
+    if (w*height===h*width) return null;
+    const scale=Math.min(width/w,height/h);
+    const even=n=>Math.max(2,2*Math.round(n*scale/2));
+    const activeW=even(w), activeH=even(h);
+    if (activeW===width && activeH===height) return null;
+    // Align the origin as well as the dimensions to the 4:2:0 chroma grid.
+    const x=2*Math.floor((width-activeW)/4), y=2*Math.floor((height-activeH)/4);
+    const pixels=width*height, source=w*h;
+    const output=new Uint8Array(pixels*3/2);
+    output.fill(16,0,pixels);
+    output.fill(128,pixels);
+    // Pixel-center sampling. Reuse the coefficients and output between pictures.
+    function axis(from,to) {
+        const lo=new Uint32Array(to), hi=new Uint32Array(to), weight=new Uint16Array(to);
+        for(let i=0;i<to;i++) {
+            const p=Math.max(0,Math.min(from-1,(i+.5)*from/to-.5));
+            lo[i]=Math.floor(p);
+            hi[i]=Math.min(lo[i]+1,from-1);
+            weight[i]=Math.round((p-lo[i])*256);
+        }
+        return {lo,hi,weight};
+    }
+    function plane(step) {
+        const stride=w/step, cols=activeW/step, rows=activeH/step;
+        const u=axis(stride,cols), v=axis(h/step,rows);
+        return (bytes,start,destination)=>{
+            for(let j=0;j<rows;j++) {
+                const a=start+v.lo[j]*stride, b=start+v.hi[j]*stride, dy=v.weight[j];
+                let at=destination+(y/step+j)*(width/step)+x/step;
+                for(let i=0;i<cols;i++) {
+                    const l=u.lo[i], r=u.hi[i], dx=u.weight[i];
+                    const top=bytes[a+l]*(256-dx)+bytes[a+r]*dx;
+                    const bottom=bytes[b+l]*(256-dx)+bytes[b+r]*dx;
+                    output[at++]=(top*(256-dy)+bottom*dy+32768)>>>16;
+                }
+            }
+        };
+    }
+    const luma=plane(1), chroma=plane(2);
+    return bytes=>{
+        check(bytes.byteLength===source*3/2,'Unexpected transport picture size.');
+        luma(bytes,0,0);
+        chroma(bytes,source,pixels);
+        chroma(bytes,source*5/4,pixels*5/4);
+        return output;
+    };
+}
+
 function fitHD(w,h,long=1920,short=1080) {
     const scale=Math.min(1,long/Math.max(w,h),short/Math.min(w,h));
     return [w,h].map(n=>Math.round(n*scale/2)*2);
@@ -2328,6 +2380,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             const colorSpace=sdr?.colorSpace ?? (clock.hlg ?
                 {primaries:'bt2020',transfer:'hlg',matrix:'bt2020-ncl',fullRange:false} :
                 {primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false});
+            const fit=transportOutput?transportFit(w,h,width,height):null;
+            if (fit) onStage('preparing','Fitting the full picture with black bars');
             while (!picture.end) {
                 await encoderReady();
                 const {bytes}=picture;
@@ -2349,7 +2403,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 else if(picture.assumed) clock.range709=null;
                 if(decoded) deltas.push(us-order.at(-1).us);
                 order.push({us});
-                const frame=new VideoFrame(bytes,{format:'I420',codedWidth:w,codedHeight:h,timestamp:us,colorSpace});
+                const frame=new VideoFrame(fit?fit(bytes):bytes,{format:'I420',
+                    codedWidth:fit?width:w,codedHeight:fit?height:h,timestamp:us,colorSpace});
                 try { submit(frame); } finally { frame.close(); }
                 if (clock.trim && decoded===count) break;
                 picture=await wait(()=>readPicture(worker,{next:true}));

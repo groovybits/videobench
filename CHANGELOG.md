@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## Unreleased · Keep the whole picture in MPEG-TS
+
+- The [1080p MPEG-TS preset](PLAYER.md#transport-delivery) now centers portrait video with black bars at the sides. Wider pictures get bars above and below. The preview on B, saved TS and HLS download use the same framing.
+- To correct a stretched copy, encode again from the original. Existing files stay unchanged.
+
 ## VideoBench 1.8.14 · Larger transport copies and visible retry guidance
 
 - The [browser MPEG-TS writer](PLAYER.md#transport-delivery) accepts temporary MP4 files up to 64 MiB and checks transport output up to 96 MiB. The same media budget applies to a local HLS ZIP.

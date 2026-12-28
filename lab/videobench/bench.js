@@ -9141,10 +9141,20 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         }
         fitB.hidden=!!takeHold || !active || edited || !reason || !!(desktop && (!capabilities || issue));
         route.hidden=!!takeHold && !soundCheck.details;
-        const help=takeHold && soundCheck.details?toBHelp+' '+route.id:toBHelp;
+        let bars='';
+        if (quick?.transportOutput && quick.width && quick.height) {
+            const input=deckFormat.video('a');
+            if (input?.width && input.height) {
+                const aspect=(input.width*quick.height)/(input.height*quick.width);
+                if (Math.abs(aspect-1)>.015)
+                    bars=aspect<1?'The full picture fits with black bars on the sides. ':
+                        'The full picture fits with black bars above and below. ';
+            }
+        }
+        const help=(takeHold?soundCheck.details:bars)?toBHelp+' '+route.id:toBHelp;
         toB.setAttribute('aria-describedby',dock.querySelector('#encoder-status')?'encoder-status '+help:help);
         const hint=takeHold?soundCheck.details || '':quick?.transportOutput?
-            'B opens the checked transport stream. Choose Save TS to keep the file.':reopenHint(active);
+            bars+'B opens the checked transport stream. Choose Save TS to keep the file.':reopenHint(active);
         if (route.textContent!==hint) route.textContent=hint;
         const replacing=!!files.b || (quick?.transportOutput && packetOnly.b);
         const tsPreset=localTS && active?.container==='ts' && !transportInput();
