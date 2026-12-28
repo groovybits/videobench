@@ -9571,7 +9571,7 @@ async function recordOnApple(bridge,source,settings,signal,show,target) {
 async function prepareBrowserTS(movie,withSound,signal,expectedAudio) {
     signal.throwIfAborted();
     if (movie.size>32*1048576) throw Error('MPEG-TS needs a smaller copy. Lower the bitrate. B is unchanged.');
-    const worker=new Worker(new URL('./engine/transport-output.js?v=studio1813',import.meta.url),{type:'module'});
+    const worker=new Worker(new URL('./engine/transport-output.js?v=b347b7a2-studio1813',import.meta.url),{type:'module'});
     let timer,abort;
     let file;
     try {
