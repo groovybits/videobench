@@ -1,6 +1,6 @@
 // Local H.264 export and opt-in HEVC and AV1 Main MP4 from eligible AVC files. No URL
 // or server. Keep the presentation clock even when frames vary.
-import {readTrack,paint} from './engine/avc-clock.js?v=studio1814';
+import {readTrack,paint} from './engine/avc-clock.js?v=studio1815';
 
 const MiB = 1024 * 1024;
 const cap = 64 * MiB;
@@ -1385,7 +1385,7 @@ async function selectedAudio({file,program,pid},{originUs,duration},signal,choic
     const ticks=Math.round(duration*1e6);
     if (!Number.isSafeInteger(originUs) || !Number.isSafeInteger(ticks) || ticks<1 || ticks>300000000) return null;
     const clock={hz:1000000,ticks,originUs};
-    const {readTransportAAC}=await import('./transport-picture.js?v=studio1814');
+    const {readTransportAAC}=await import('./transport-picture.js?v=studio1815');
     try {
         const aac=await readTransportAAC(file,program,pid,signal,choice);
         return programAudioTrack(aac,clock);
@@ -1684,7 +1684,7 @@ async function reviewSound({file,selection,originUs,startUs},clock,signal) {
     let audio, firstSample, limit;
     if (selection) {
         check(selection.file===file && Number.isSafeInteger(originUs),hint);
-        const {readTransportAAC}=await import('./transport-picture.js?v=studio1814');
+        const {readTransportAAC}=await import('./transport-picture.js?v=studio1815');
         audio=await readTransportAAC(file,selection.program,selection.pid,signal);
         const wrap=2**33;
         const delta=((Math.round(originUs*.09)-audio.pts)%wrap+wrap*1.5)%wrap-wrap/2;
@@ -2187,7 +2187,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             }
         }
         else if (!track) {
-            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio1814',import.meta.url),{type:'module'});
+            const startWorker=()=>new Worker(new URL('./engine/quality-worker.js?v=studio1815',import.meta.url),{type:'module'});
             if (transport) {
                 onStage('timing','Reading the selected TS video');
                 heartbeat(true);
@@ -2235,7 +2235,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 const {file:original,program,pid,audioChoice}=transport;
                 heartbeat(true);
                 onStage('timing','Checking AAC for the selected TS program');
-                const {readTransportAAC}=await wait(()=>import('./transport-picture.js?v=studio1814'));
+                const {readTransportAAC}=await wait(()=>import('./transport-picture.js?v=studio1815'));
                 try {
                     const aac=await wait(()=>readTransportAAC(original,program,pid,job,audioChoice));
                     audio=programAudioTrack(aac,clock);

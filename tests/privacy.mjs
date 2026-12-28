@@ -3,7 +3,7 @@ import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {parseQualityReport, qualityCommand} from '../lab/videobench/quality.js';
 const file = name => readFileSync(new URL('../lab/videobench/' + name, import.meta.url), 'utf8');
-for (const [page, entry] of [['index.html', 'bench.js?v=studio1814'], ['tools.html', 'tools.js?v=studio1814']]) {
+for (const [page, entry] of [['index.html', 'bench.js?v=studio1815'], ['tools.html', 'tools.js?v=studio1815']]) {
   const html = file(page);
   for (const rel of ['icon', 'apple-touch-icon']) {
     assert(html.split('\n').some(line => line.includes('rel="'+rel+'"') && line.includes('href="./studio-icon.png"')));
@@ -33,14 +33,14 @@ for (const [page, entry] of [['index.html', 'bench.js?v=studio1814'], ['tools.ht
     for (const network of ['twitter','og'])
       assert(html.includes('"'+network+':'+property+'" content="'+expected+'"'));
   }
-  if (page === 'index.html') assert(html.includes('./console.css?v=studio1814'));
+  if (page === 'index.html') assert(html.includes('./console.css?v=studio1815'));
   if (page === 'tools.html') {
     assert.doesNotMatch(html, /name="videobench-queue"/);
     assert.match(html, /href="\.\/tools\.css\?v=vision13"/);
   }
 }
 assert.match(file('bench.js'), /\bfrom\s+['"]\.\/result-store\.js\?v=studio186['"]/);
-assert.match(file('bench.js'), /\bfrom\s+['"]\.\/console\.js\?v=studio1814['"]/);
+assert.match(file('bench.js'), /\bfrom\s+['"]\.\/console\.js\?v=studio1815['"]/);
 assert.match(file('console.js'), /\bfrom\s+['"]\.\/audio-meter\.js\?v=studio182['"]/);
 assert.match(file('bench.js'), /\bfrom\s+['"]\.\/gsi-browser\.js\?v=studio170['"]/);
 assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=studio170['"]/);

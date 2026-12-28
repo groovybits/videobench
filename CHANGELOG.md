@@ -1,6 +1,6 @@
 # Perception Studio changes
 
-## Unreleased · Keep the whole picture in MPEG-TS
+## VideoBench 1.8.15 · Keep the whole picture in MPEG-TS
 
 - The [1080p MPEG-TS preset](PLAYER.md#transport-delivery) now centers portrait video with black bars at the sides. Wider pictures get bars above and below. The preview on B, saved TS and HLS download use the same framing.
 - To correct a stretched copy, encode again from the original. Existing files stay unchanged.
