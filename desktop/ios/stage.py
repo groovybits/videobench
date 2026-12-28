@@ -42,7 +42,7 @@ def check_transport_build(mac, testflight):
     if testflight:
         required = {"VIDEOBENCH_TRANSPORT_TESTFLIGHT": "YES", "CONFIGURATION": "Release",
                     "ACTION": "install", "CODE_SIGNING_ALLOWED": "YES",
-                    "MARKETING_VERSION": "1.8.12", "CURRENT_PROJECT_VERSION": "63",
+                    "MARKETING_VERSION": "1.8.16", "CURRENT_PROJECT_VERSION": "64",
                     "PRODUCT_BUNDLE_IDENTIFIER": "net.ensomnia.videobench.ios",
                     "PLATFORM_NAME": "macosx" if mac else "iphoneos"}
     else:
