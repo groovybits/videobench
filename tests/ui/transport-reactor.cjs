@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
+// Modified 2026-12-28 for larger local transport exports.
 // Run with node tests/ui/transport-reactor.cjs /path/to/transport.wasm
 // Only generated local media. Each job owns a fresh WASI reactor.
 'use strict';
@@ -22,8 +23,9 @@ function job() {
 
 const bounds = job();
 assert.equal(bounds.convert(),-1);
-for (const size of [0,15,32*MiB+1,-1]) assert.equal(bounds.reserve(size),0);
+for (const size of [0,15,64*MiB+1,-1]) assert.equal(bounds.reserve(size),0);
 assert.equal(bounds.result(),0);
+assert(job().reserve(64*MiB)>0,'accept the exact MP4 limit');
 console.log('PASS no imports, missing input and out-of-range reservations');
 
 function convert(label,bytes,...errors) {
@@ -41,7 +43,7 @@ function convert(label,bytes,...errors) {
         console.log('PASS rejected',label,length,'no output');
         return;
     }
-    assert(length>0 && length<=48*MiB && result>0,label+' conversion returned '+length);
+    assert(length>0 && length<=96*MiB && result>0,label+' conversion returned '+length);
     assert.equal(length%188,0);
     // Conversion can grow memory and invalidate a view taken before the call.
     const ts = Buffer.from(new Uint8Array(e.memory.buffer,result,length));
@@ -108,6 +110,19 @@ try {
     generate('-i','multi.mp4','-map','0','-map','0:a:0','-c','copy','extra.mp4');
     generate('-i','multi.mp4','-map','0','-c','copy','-c:a:2','alac','unsupported.mp4');
     verify('video.mp4',[]);
+    // Exercise actual packets beyond both former size limits on demand.
+    if (process.env.VIDEOBENCH_LARGE_TS==='1') {
+        generate('-f','lavfi','-i','color=size=640x360:rate=24:duration=48',
+            '-c:v','libx264','-threads:v','2','-preset','veryfast','-pix_fmt','yuv420p',
+            '-bf','0','-g','48','-b:v','9M','-maxrate','9M','-bufsize','18M',
+            '-x264-params','nal-hrd=cbr:scenecut=0','large.mp4');
+        const size=read('large.mp4').length;
+        assert(size>32*MiB && size<=64*MiB);
+        verify('large.mp4',[]);
+        const result=read('large.mp4.ts').length;
+        assert(result>48*MiB && result<=96*MiB);
+        console.log('PASS large MP4 and TS byte counts',size,result);
+    }
     verify('multi.mp4',['eng','spa','fra']);
     generate('-i','multi.mp4','-map','0','-c:a','copy','-c:v','libx265',
         '-x265-params','log-level=error:pools=1:frame-threads=1','-tag:v','hvc1','hevc.mp4');

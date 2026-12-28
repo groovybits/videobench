@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
+# Modified 2026-12-28 for larger local transport exports.
 """Compile a transport-only, single-use FFmpeg reactor for local testing."""
 import argparse
 import hashlib
@@ -31,7 +32,7 @@ def build(source, sdk, out, jobs):
         run("make", "-j", str(jobs), *BASE["LIBS"])
         run("clang", "--sysroot=../sdk/share/wasi-sysroot", "-Os", "-ffunction-sections",
             "-fdata-sections", "-mexec-model=reactor", "-I.", "-Icompat/stdbit",
-            "-Wl,--strip-all,-z,stack-size=4194304,--max-memory=167772160",
+            "-Wl,--strip-all,-z,stack-size=4194304,--max-memory=268435456",
             HERE / "reactor.c", HERE / "remux.c", DECODER / "no-host.c", *BASE["LIBS"],
             "-lwasi-emulated-signal", "-lwasi-emulated-process-clocks", "-lm",
             "-o", "../transport.wasm")
@@ -41,7 +42,7 @@ const mod=new WebAssembly.Module(require('node:fs').readFileSync('../transport.w
 require('node:assert/strict').deepEqual(WebAssembly.Module.imports(mod),[]);
 const e=new WebAssembly.Instance(mod).exports;
 e._initialize();
-if(e.result() || e.reserve(33554433) || e.reserve(0) || !e.reserve(16) ||
+if(e.result() || e.reserve(67108865) || e.reserve(0) || !e.reserve(16) ||
    e.reserve(16) || e.convert()>=0 || e.result()) throw Error('Reactor bounds');
 """)
         data = wasm.read_bytes()

@@ -421,11 +421,11 @@ def main():
         if args.container or not module.is_file() or module.stat().st_size != 759010:
             parser.error('Expected the verified transport module and a loopback server')
         wasm = module.read_bytes()
-        if hashlib.sha256(wasm).hexdigest() != 'b347b7a2558edfb3ff586dcd128779aa5e1f0aa6afb6ee4b7093e5963b3a9d06':
+        if hashlib.sha256(wasm).hexdigest() != 'e178b0dede3fe35baa5c10a2b05c4d326dc9f5c669106c27379b4de46100ee0b':
             parser.error('Transport module hash mismatch')
         assets['/videobench/engine/transport.wasm'] = (TYPES['.wasm'], wasm)
         kind, page = assets['/videobench/']
-        flag = b'<meta name="videobench-transport" content="b347b7a2">'
+        flag = b'<meta name="videobench-transport" content="e178b0de">'
         marker = b'<meta name="videobench-queue" content="home">'
         if page.count(marker) != 1:
             parser.error('Unexpected player metadata')

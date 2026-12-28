@@ -7856,11 +7856,19 @@ function encoderMeter(status, node, destination) {
     const line=node('div','record-line');
     line.append(lamp,status);
     panel.append(line,percent,bar,info,clock);
-    let previous=0, start=0, timer, lastStage='';
+    let previous=0, start=0, timer, lastStage='', home;
     function time(seconds) {
         return Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
     }
+    // A stopped TS job leaves this same live region beside the retry control.
+    // Restore its normal position before the next run or settings change.
+    function pin(dock) {
+        home=panel.nextElementSibling;
+        dock.prepend(panel);
+        panel.scrollIntoView({block:'nearest'});
+    }
     function reset(message='') {
+        if (home) {home.before(panel);home=null;}
         clearInterval(timer);
         previous=0;
         lastStage='';
@@ -7930,7 +7938,7 @@ function encoderMeter(status, node, destination) {
         const reason=String(error?.message || error?.name || error || 'Unknown error').slice(0,280);
         reset('Encoding stopped · '+where+'. '+reason);
     }
-    return {panel,begin,show,native,finish,reset,fail};
+    return {panel,begin,show,native,finish,reset,fail,pin};
 }
 
 // BEGIN DELIVERY ARGS
@@ -8409,7 +8417,7 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B')
 // Arbitrary edits to the displayed command never cross the native bridge.
 function mountBroadcastEncoder({node,button,field,select,number,container,output,getSource,run,done,showPlan,checkPlan,refresh,guideTarget,verifyOnly=false,transportInput=()=>false}) {
     const localTS=!desktop && !!globalThis.Worker && !!globalThis.WebAssembly &&
-        !!globalThis.crypto?.subtle && !!document.querySelector('meta[name="videobench-transport"][content="b347b7a2"]');
+        !!globalThis.crypto?.subtle && !!document.querySelector('meta[name="videobench-transport"][content="e178b0de"]');
     const route=node('p','delivery-route');
     route.id='delivery-reopen';
     route.setAttribute('role','status');
@@ -9133,7 +9141,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         }
         fitB.hidden=!!takeHold || !active || edited || !reason || !!(desktop && (!capabilities || issue));
         route.hidden=!!takeHold && !soundCheck.details;
-        toB.setAttribute('aria-describedby',takeHold && soundCheck.details?toBHelp+' '+route.id:toBHelp);
+        const help=takeHold && soundCheck.details?toBHelp+' '+route.id:toBHelp;
+        toB.setAttribute('aria-describedby',dock.querySelector('#encoder-status')?'encoder-status '+help:help);
         const hint=takeHold?soundCheck.details || '':quick?.transportOutput?
             'B opens the checked transport stream. Choose Save TS to keep the file.':reopenHint(active);
         if (route.textContent!==hint) route.textContent=hint;
@@ -9193,8 +9202,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 ' No verified language tag. AAC language may be unspecified.';
         }
         if (!reason && quick?.transportOutput)
-            why.textContent+=' Source timing. Checks three pictures before replacing B. MP4 stage up to 32 MiB, TS up to 48 MiB.'+
+            why.textContent+=' Source timing. Checks three pictures before replacing B. MP4 stage up to 64 MiB, TS up to 96 MiB.'+
                 ' Edit lists and separate captions omitted. Service name becomes VideoBench.';
+        if (!reason && check?.sizeWarning) {
+            why.dataset.state='warning';
+            why.textContent=check.sizeWarning+' '+why.textContent;
+        }
         if (hls && !reason) why.textContent='Choose a private folder for the HLS package. B changes only if the MP4 review copy from the same '+
             (active.codec==='hevc'?'fMP4':'TS')+' segments plays and fits within 48 MiB.';
         if (ts && !reason) why.textContent='Choose a private folder for output.ts. B uses a playable MP4 stream copy up to 48 MiB from that TS (up to 64 MiB). Keep the TS for transport checks.';
@@ -9294,7 +9307,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             feedback.textContent=copy;
             done.scrollIntoView({block:'nearest'});
         } catch (err) {
-            feedback.textContent=err?.message || (typeof err==='string'?err:'Unable to load B. Check the output format.');
+            feedback.textContent=dock.querySelector('#encoder-status')?'':err?.message ||
+                (typeof err==='string'?err:'Unable to load B. Check the output format.');
             if (desktop && format) feedback.scrollIntoView({block:'nearest'});
         } finally {pending=false;sync();}
     }
@@ -9451,7 +9465,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         remove.onclick=()=>manage('remove');
     }
     resetFields();
-    return {reset:resetFields,snapshot,restore,sync,summary,macStatus,checkMac,open(base){
+    return {dock,reset:resetFields,snapshot,restore,sync,summary,macStatus,checkMac,open(base){
         // Inspecting a fresh form should preserve the current preset, trim and
         // sound choices. A saved tape has its own complete set of controls.
         if (visited) showPlan(summary());
@@ -9566,12 +9580,39 @@ async function recordOnApple(bridge,source,settings,signal,show,target) {
     }
 }
 
+// The MP4 is a separate, smaller limit than the final TS. VBR can miss
+// its target. Reserve 10% headroom and allow for copied AAC when estimating.
+// Only the measured file can stop delivery. Never change the selected rate.
+const transportMovieLimit=64*1048576;
+function transportSizeAdvice(seconds,kbps,withSound,measured=0,partial=false) {
+    const known=Number.isFinite(seconds) && seconds>0 && Number.isFinite(kbps) && kbps>=100;
+    const allowance=withSound?256:0; // kb/s, independent of the terminal audio setting
+    const budget=transportMovieLimit*0.9;
+    const estimate=(kbps+allowance)*seconds*125;
+    if (!measured && (!known || estimate<budget)) return '';
+    // Show exact bytes if rounding would hide a small overrun.
+    const actual=(measured/1048576).toFixed(1);
+    const size=measured?
+        (partial?'Encoded video alone reached ':'The temporary MP4 needs ')+
+        (actual==='64.0'?measured.toLocaleString('en-US')+' bytes':actual+' MiB')+
+        '. The MP4 limit is 64 MiB. B is unchanged.':
+        'Estimated MP4 size for '+Number(seconds.toFixed(3))+' s is '+(estimate/1048576).toFixed(1)+' MiB'+
+        (withSound?' including an AAC allowance':'')+'. The temporary file may exceed 64 MiB.';
+    // A large measured overshoot can require a lower target than duration alone suggests.
+    const target=Math.floor(Math.min(kbps-1,budget/(seconds*125)-allowance,
+        measured?kbps*budget/measured:Infinity)/100)*100;
+    return size+(known && target>=100?' Try Video kb/s at '+target+' or lower.':
+        ' Try a shorter clip.');
+}
+
 // This writer accepts only the checked MP4 produced by the local encoder.
 // Keep the old B attached until the output also passes the receiver's scan.
-async function prepareBrowserTS(movie,withSound,signal,expectedAudio) {
+async function prepareBrowserTS(movie,track,signal,expectedAudio) {
+    const withSound=track.copiedAudio;
     signal.throwIfAborted();
-    if (movie.size>32*1048576) throw Error('MPEG-TS needs a smaller copy. Lower the bitrate. B is unchanged.');
-    const worker=new Worker(new URL('./engine/transport-output.js?v=b347b7a2-studio1813',import.meta.url),{type:'module'});
+    if (movie.size>transportMovieLimit)
+        throw Error(transportSizeAdvice(track.videoSeconds,track.targetKbps,withSound,movie.size));
+    const worker=new Worker(new URL('./engine/transport-output.js?v=e178b0de-studio1813',import.meta.url),{type:'module'});
     let timer,abort;
     let file;
     try {
@@ -9584,7 +9625,7 @@ async function prepareBrowserTS(movie,withSound,signal,expectedAudio) {
             worker.onmessage=({data})=>{
                 if (data?.error) return fail(data.error);
                 if (!(data?.bytes instanceof ArrayBuffer) || !data.bytes.byteLength ||
-                    data.bytes.byteLength>48*1048576 || data.bytes.byteLength%188)
+                    data.bytes.byteLength>96*1048576 || data.bytes.byteLength%188)
                     return fail('The transport stream is incomplete.');
                 resolve(new File([data.bytes],movie.name.replace(/[.]mp4$/i,'')+'.ts',{type:'video/mp2t'}));
             };
@@ -10038,7 +10079,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 localFiles.a===master && ids[0]===deckId.a && ids[1]===deckId.b &&
                 (!spec?.transportOutput || unchangedPlan());
             const guard=()=>{if (!current())throw Error('The decks changed. Your new selection was kept.');};
-            let pendingNative=false,ready=false,receipt='';
+            let pendingNative=false,ready=false,receipt='',stoppedTS=false;
             busy(true);
             if (!file) meter.begin();
             else meter.reset('Checking the finished file…');
@@ -10108,7 +10149,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (spec.copyAudio && !browserTrack.copiedAudio)
                         throw Error('No compatible AAC track. Choose No audio to make a silent TS. B is unchanged.');
                     meter.show('packaging','Program 101 · Checking packets. B stays in place until verification.');
-                    const {file:ts,install}=await prepareBrowserTS(movie,browserTrack.copiedAudio,control.signal,transportAudio);
+                    const {file:ts,install}=await prepareBrowserTS(movie,browserTrack,control.signal,transportAudio);
                     guard();
                     meter.show('loading','Checking the first three TS pictures…');
                     try {
@@ -10249,12 +10290,22 @@ function mountEncoderEditor(selectDeckFiles) {
                 if (pendingNative) desktop.postMessage({op:'cancelEncode'}).catch(()=>{});
                 if (receipt) throw Error(receipt+(control.signal.aborted?'Review cancelled. B is unchanged.':
                     error?.message || 'Could not load the MP4 review copy. B is unchanged.'));
+                if (spec?.transportOutput) {
+                    stoppedTS=true;
+                    if (error?.transportOverflow && !control.signal.aborted) {
+                        const {seconds,bytes,partial}=error.transportOverflow;
+                        error=Error(transportSizeAdvice(seconds,spec.bitrate_kbps,spec.copyAudio,bytes,partial));
+                    }
+                    if (control.signal.aborted) meter.reset('MPEG-TS encoding cancelled. B is unchanged. Retry when ready.');
+                    else meter.fail((error?.message || 'MPEG-TS could not be verified.')+' Review the settings and retry.');
+                }
                 if (control.signal.aborted) throw Error('Encoding cancelled.');
                 throw error;
             } finally {
                 job=null;
-                if (!ready || file) meter.reset();
+                if (!stoppedTS && (!ready || file)) meter.reset();
                 busy(false);
+                if (stoppedTS) meter.pin(deliveryEditor.dock);
                 if (ready) reviewRecording(receipt);
             }
         }});
@@ -10574,9 +10625,16 @@ function mountEncoderEditor(selectDeckFiles) {
                     const support=await result.module.checkRecordingEncoder(input,outputs,control.signal);
                     const {trim}=result.input;
                     current.trim=!!trim;
+                    const description=trim?(input.conversion?input.conversion+' ':'')+recordingWindow(trim):support;
+                    const plan=plans[0];
+                    if (advanced && plan?.transportOutput) {
+                        current.sizeWarning=transportSizeAdvice(trim?.seconds??input.videoSeconds,
+                            plan.bitrate_kbps,plan.copyAudio);
+                        return finish('ready',current.sizeWarning?description+' '+current.sizeWarning:description);
+                    }
                     const large=trim && plans.some(p=>p.bitrate_kbps*1000*trim.seconds/8>64*1024*1024);
-                    finish('ready',trim?(result.input.conversion?result.input.conversion+' ':'')+recordingWindow(trim)+(large?
-                        ' At this rate the copy may exceed 64 MiB. Choose a lower bitrate to keep this length.':''):support);
+                    finish('ready',description+(large?
+                        ' At this rate the copy may exceed 64 MiB. Choose a lower bitrate to keep this length.':''));
                 }
             }).catch(error=>{
                 if (error instanceof RangeError) finish('blocked',error.message,checkingOutput);
@@ -10587,7 +10645,8 @@ function mountEncoderEditor(selectDeckFiles) {
             const {state,text}=deliveryEditor.macStatus(plans);
             return show(state,text);
         }
-        return {...show(probe.state,probe.text,probe.settings,probe.trim),sourceAAC:probe.sourceAAC,audioIssue:probe.audioIssue};
+        return {...show(probe.state,probe.text,probe.settings,probe.trim),sourceAAC:probe.sourceAAC,
+            audioIssue:probe.audioIssue,sizeWarning:probe.sizeWarning};
     }
     function refresh() {
         const side=from.value, file=localFiles[side], origin=side.toUpperCase(), target=destination();

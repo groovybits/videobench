@@ -2643,8 +2643,8 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     async function prepareDelivery(side,file,withSound,signal) {
         signal?.throwIfAborted();
         check(!native && sides.includes(side) && file instanceof File && /[.]ts$/i.test(file.name) &&
-            int(file.size,188,48*mib) && !(file.size%188) && typeof withSound==='boolean',
-            'Expected a complete local MPEG-TS copy up to 48 MiB.');
+            int(file.size,188,96*mib) && !(file.size%188) && typeof withSound==='boolean',
+            'Expected a complete local MPEG-TS copy up to 96 MiB.');
         const job=await scan(side,file,null,false,{signal});
         signal?.throwIfAborted();
         const d=job.data, [p]=d.programs, audio=job.audioByProgram.get(101);
