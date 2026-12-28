@@ -67,6 +67,36 @@ import Foundation
         print("PASS four camera rotations, Y and CbCr corners, rejected mirrors, offsets and scaling")
     }
 
+    static func checkEditedTimes() throws {
+        func tick(_ n: Int64) -> CMTime { CMTime(value: n, timescale: 600) }
+        // Decode order differs from display order. The 40-tick media offset
+        // extends the raw last sample but must never prolong the picture.
+        let frames: [CameraTimeline.EditedPicture] = [
+            (tick(0), tick(20), tick(20)), (tick(41), tick(20), tick(60)),
+            (tick(20), tick(21), tick(21))
+        ]
+        let starts = try CameraTimeline.editedStarts(frames, offset: tick(40), finish: tick(61))
+        precondition(starts == [tick(0), tick(20), tick(41)])
+        func reject(_ altered: [CameraTimeline.EditedPicture]) throws {
+            do {
+                _ = try CameraTimeline.editedStarts(altered, offset: tick(40), finish: tick(61))
+                fatalError("Accepted inconsistent camera edit")
+            } catch is AppleMovie.Failure {}
+        }
+        for value: Int64 in [20, 59, 61] {
+            var shortened = frames
+            shortened[1].raw = tick(value)
+            try reject(shortened)
+        }
+        var missing = frames
+        missing[2].pts = tick(21)
+        try reject(missing)
+        var duplicate = frames
+        duplicate[1].pts = tick(20)
+        try reject(duplicate)
+        print("PASS presentation order, final media extent, gaps and duplicate timestamps")
+    }
+
     static func checkPictureTimes() throws {
         func reject(_ rate: Float, _ end: CMTime, audio: Int = 0, sampleRate: CMTimeScale = 48_000) throws {
             do {
@@ -124,6 +154,7 @@ import Foundation
     static func main() async throws {
         try checkCameraRotations()
         try checkPictureTimes()
+        try checkEditedTimes()
         let fm = FileManager.default
         let dir = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: dir, withIntermediateDirectories: false)

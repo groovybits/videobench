@@ -13,7 +13,8 @@ struct CameraTimeline: Sendable {
     let audioCount: Int
     let sampleRate: CMTimeScale
     let encoderRate: Int32
-    let delayed: Bool
+    let explicitHolds: Bool
+    var delayed: Bool { (starts.first ?? .zero) > .zero }
     let scale: CMTimeScale
     // Use a clock divisible by both track clocks, even when a picture
     // ends between audio samples. Divide first to stay within Int32.
@@ -44,6 +45,10 @@ struct CameraTimeline: Sendable {
             guard !segments[0].isEmpty, run.target == range, run.source.duration == end else {
                 throw Failure("Choose one continuous full-speed video track.")
             }
+            if rate >= 29, rate < 30, try await video.load(.naturalTimeScale) == 600 {
+                return try camera600(asset, video: video, start: run.source.start, end: end,
+                                     rate: rate, samples: samples, sampleRate: sampleRate)
+            }
             return try continuous(rate: rate, end: end, audioCount: samples, sampleRate: sampleRate)
         }
 
@@ -65,7 +70,7 @@ struct CameraTimeline: Sendable {
         }
         let starts = try delayedStarts(asset, video: video, first: lead.duration, end: end)
         return Self(starts: starts, end: end, audioCount: samples, sampleRate: sampleRate,
-                    encoderRate: Int32(rate.rounded()), delayed: true, scale: 600)
+                    encoderRate: Int32(rate.rounded()), explicitHolds: true, scale: 600)
     }
 
     // The float only selects a candidate clock. Require an exact endpoint,
@@ -97,7 +102,7 @@ struct CameraTimeline: Sendable {
         }
         let starts = (0..<(ticks.value / step)).map { CMTime(value: $0 * step, timescale: scale) }
         return Self(starts: starts, end: ticks, audioCount: audioCount, sampleRate: sampleRate,
-                    encoderRate: Int32(rate.rounded()), delayed: false, scale: scale)
+                    encoderRate: Int32(rate.rounded()), explicitHolds: false, scale: scale)
     }
 
     private static func audioSamples(_ audio: AVAssetTrack?, videoEnd: CMTime,
@@ -113,6 +118,76 @@ struct CameraTimeline: Sendable {
             throw Failure("Audio must be continuous from the start. Choose another clip or turn off audio.")
         }
         return Int(count.value)
+    }
+
+    // A single full-speed edit may remove a decode lead even though the
+    // first displayed picture is at zero. Read the *output* duration with
+    // each presentation time. Decode-order packet spacing isn't a hold.
+    private static func camera600(_ asset: AVAsset, video: AVAssetTrack, start: CMTime,
+                                  end: CMTime, rate: Float, samples: Int, sampleRate: CMTimeScale) throws -> Self {
+        let failure = Failure("This camera edit needs continuous picture times. Choose a full-speed recording.")
+        func exact(_ t: CMTime) throws -> CMTime {
+            let value = CMTimeConvertScale(t, timescale: 600, method: .default)
+            guard t.isNumeric, t.epoch == 0, value.isNumeric, value == t else { throw failure }
+            return value
+        }
+        let offset = try exact(start)
+        let finish = try exact(end)
+        let limit = CMTime(value: 1, timescale: 4)
+        let audioEnd = CMTime(value: Int64(samples), timescale: sampleRate)
+        guard offset >= .zero, offset <= limit, sampleRate == 44_100 || sampleRate == 48_000,
+              samples == 0 || (audioEnd > .zero && audioEnd <= finish && finish - audioEnd <= limit)
+        else { throw failure }
+
+        let reader = try AVAssetReader(asset: asset)
+        defer { if reader.status == .reading { reader.cancelReading() } }
+        let packets = AVAssetReaderTrackOutput(track: video, outputSettings: nil)
+        guard reader.canAdd(packets) else { throw failure }
+        reader.add(packets)
+        guard reader.startReading() else { throw failure }
+        var times = [EditedPicture]()
+        var markers = 0
+        while let sample = packets.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            let count = CMSampleBufferGetNumSamples(sample)
+            let size = CMSampleBufferGetTotalSampleSize(sample)
+            if count == 0 {
+                markers += 1
+                guard markers <= 16, size == 0 else { throw failure }
+                continue
+            }
+            guard count == 1, size > 0, times.count < maximumFrames else { throw failure }
+            let pts = try exact(CMSampleBufferGetOutputPresentationTimeStamp(sample))
+            let media = try exact(CMSampleBufferGetPresentationTimeStamp(sample))
+            let hold = try exact(CMSampleBufferGetOutputDuration(sample))
+            let raw = try exact(CMSampleBufferGetDuration(sample))
+            guard media == pts + offset else { throw failure }
+            times.append((pts, hold, raw))
+        }
+        guard reader.status == .completed else { throw failure }
+        let starts = try editedStarts(times, offset: offset, finish: finish)
+        return Self(starts: starts, end: finish, audioCount: samples, sampleRate: sampleRate,
+                    encoderRate: Int32(rate.rounded()), explicitHolds: true, scale: 600)
+    }
+
+    typealias EditedPicture = (pts: CMTime, hold: CMTime, raw: CMTime)
+
+    // Require a complete presentation timeline and account for the entire
+    // media edit. A short raw last sample can look complete after the edit.
+    static func editedStarts(_ times: [EditedPicture], offset: CMTime, finish: CMTime) throws -> [CMTime] {
+        let failure = Failure("The camera picture times do not cover this edit. Choose a continuous recording.")
+        guard times.count <= maximumFrames, times.contains(where: { $0.hold.value == 20 }),
+              times.contains(where: { $0.hold.value == 21 }) else { throw failure }
+        let ordered = times.sorted { $0.pts < $1.pts }
+        var cursor = CMTime.zero
+        for (pts, hold, raw) in ordered {
+            guard pts == cursor, hold.timescale == 600, hold.value == 20 || hold.value == 21 else { throw failure }
+            cursor = pts + hold
+            let required = cursor == finish ? hold + offset : hold
+            guard cursor <= finish, raw == required else { throw failure }
+        }
+        guard cursor == finish else { throw failure }
+        return ordered.map { $0.pts }
     }
 
     // For a delayed camera track, require each compressed sample to carry its
