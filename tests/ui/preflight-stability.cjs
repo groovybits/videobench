@@ -19,7 +19,14 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('options-open').click();
     for(const id of ['auto-preview','auto-vmaf','auto-audio','auto-mux','auto-ai']) await q(id).uncheck();
     await q('options-close').click();
-    console.log('Browser',page.context().browser().version());
+    console.log('Browser',page.context().browser().version(),'· controlled AVC capability responses');
+    // Exercise the same layout even on hosts without an AVC codec. The player
+    // still parses the MP4. See record-preflight.cjs for real capability checks.
+    await page.evaluate(()=>{
+        for(const name of ['VideoDecoder','VideoEncoder','EncodedVideoChunk','VideoFrame'])
+            window[name]??=class { constructor(){throw Error('Unexpected '+name+' during preflight');} };
+        VideoDecoder.isConfigSupported=async config=>({supported:config.codec.startsWith('avc1.'),config});
+    });
     const target=q('delivery-mode'),status=q('encoder-preflight');
     const check=async(state,label)=>{
         await q('encoder-preflight[data-state='+state+']').filter({hasText:label}).waitFor();
@@ -40,21 +47,20 @@ require('./local-player.cjs')(async(page,fixture)=>{
     for(const [width,height] of [[390,680],[390,844],[320,750],[1024,900]]) {
         await page.setViewportSize({width,height});
         for(const blocked of [false,true]) for(const keyboard of [false,true]){
-            // Hold the real capability query. Only the negative control denies support.
+            // Release the query only after pointer down or keyboard focus.
             await page.evaluate(deny=>{
-                const real=window.originalProbe??=VideoEncoder.isConfigSupported.bind(VideoEncoder);
-                const gate=new Promise(resolve=>window.finishProbe=resolve);
-                window.probing=false;
+                const probe=window.encoderProbe={pending:false};
+                const gate=new Promise(resolve=>probe.finish=resolve);
                 VideoEncoder.isConfigSupported=async config=>{
-                    window.probing=true;
+                    probe.pending=true;
                     await gate;
-                    return deny ? {supported:false} : real(config);
+                    return {supported:!deny && config.codec.startsWith('avc1.'),config};
                 };
             },blocked);
             const name=[width+'x'+height,blocked?'blocked':'ready',keyboard?'keyboard':'pointer'].join('-');
             await q('a').setInputFiles({name:name+'.mp4',mimeType:'video/mp4',buffer});
             await q('encoder-open').click();
-            await page.waitForFunction(()=>window.probing);
+            await page.waitForFunction(()=>window.encoderProbe.pending);
             await check('checking',/Checking A/);
             if(process.env.EVID && !keyboard && !blocked)
                 await page.screenshot({path:join(process.env.EVID,width+'x'+height+'-checking.png')});
@@ -72,7 +78,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
                 await page.mouse.move(x,y);
                 await page.mouse.down();
             }
-            await page.evaluate(()=>window.finishProbe());
+            await page.evaluate(()=>window.encoderProbe.finish());
             if(blocked){
                 await check('blocked',/No H.264 encoder.*lower bitrate/);
                 assert(await q('encoder-recover').isVisible());
