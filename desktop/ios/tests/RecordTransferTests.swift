@@ -206,6 +206,38 @@ import Foundation
         let source = URL(fileURLWithPath: CommandLine.arguments[1])
         let media = try Data(contentsOf: source)
         let asset = AVURLAsset(url: source, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let metadata = try await asset.loadTracks(withMediaType: .metadata)
+        if !metadata.isEmpty {
+            func stage() async throws -> String {
+                let id = try await begin(media.count)
+                for offset in stride(from: 0, to: media.count, by: n) {
+                    let packet = media.subdata(in: offset..<min(offset + n, media.count))
+                    _ = try await transfer.receive(append(id, offset, packet))
+                }
+                return id
+            }
+            let unreviewed = try await stage()
+            try await reject(["op": "omitMetadata", "id": unreviewed])
+            try empty()
+            let declined = try await stage()
+            let prompt = try await transfer.receive(["op": "encode", "id": declined]) as? [String: Int]
+            precondition(prompt == ["metadataTracks": metadata.count])
+            try await close(declined)
+            try empty()
+            let confirmed = try await stage()
+            try await reject(["op": "omitMetadata", "id": declined])
+            let fresh = try await transfer.receive(["op": "encode", "id": confirmed]) as? [String: Int]
+            precondition(fresh == prompt)
+            let result = try await transfer.receive(["op": "omitMetadata", "id": confirmed]) as! [String: Any]
+            precondition(result["hasAudio"] as? Bool == true)
+            precondition((result["frames"] as? Int ?? 0) > 0)
+            try await reject(["op": "omitMetadata", "id": confirmed])
+            try empty()
+            let unchanged = try Data(contentsOf: source)
+            precondition(unchanged == media)
+            print("PASS explicit timed metadata omission, cancellation, unchanged source, no replay or stale choice")
+            return
+        }
         guard let track = try await asset.loadTracks(withMediaType: .audio).first,
               let format = try await track.load(.formatDescriptions).first,
               let spec = CMAudioFormatDescriptionGetStreamBasicDescription(format)?.pointee else {

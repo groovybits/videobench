@@ -8299,16 +8299,21 @@ function nativeDeliveryMovies(f,settings) {
 // A paused or offscreen media element can stall on iOS even when the file
 // is complete. Independently decode the first sync sample from our writer.
 // Use the final file's index and bytes, never a frame left over from A.
-async function decodeCopyStart(file,signal,track) {
+async function decodeCopyStart(file,signal,track,appleHEVC=false) {
     const controller=new AbortController();
     const cancel=()=>controller.abort();
     const timer=setTimeout(cancel,6000);
     signal.addEventListener('abort',cancel,{once:true});
     try {
         const {readTrack,decodeWindow}=await import('./engine/avc-clock.js?v=studio1815');
-        const index=await readTrack(file,controller.signal);
+        const index=await readTrack(file,controller.signal,appleHEVC);
+        // The Apple bridge supplies the selected codec family. Inspect the
+        // saved hvcC, require a supported player type and decode its first sync sample.
+        if (appleHEVC && (track.firstVideoUs!==0 || file.type!=='video/mp4' ||
+            !index.config.codec.startsWith('hvc1.') ||
+            !document.createElement('video').canPlayType('video/mp4; codecs="'+index.config.codec+'"'))) return false;
         if (index.turn || index.config.codedWidth!==track.width || index.config.codedHeight!==track.height ||
-            index.config.codec!==track.codec || index.rows.length!==track.frames ||
+            (!appleHEVC && index.config.codec!==track.codec) || index.rows.length!==track.frames ||
             !index.rows[0]?.key || index.rows[0].us!==0) return false;
         const {result}=await decodeWindow(file,index,0,1,frame=>frame.timestamp,controller.signal);
         return result.length===1 && result[0]===0;
@@ -8390,7 +8395,9 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B')
         // Do not wait for an offscreen player, a playback permission or a
         // second media clock. Read exactly the first frame of the actual file.
         retrying('Checking the first frame without playback…');
-        if (track.codec?.startsWith('avc1.') && globalThis.VideoDecoder && globalThis.EncodedVideoChunk && await decodeCopyStart(file,signal,track)) {
+        const appleHEVC=track.appleHEVC===true;
+        if ((track.codec?.startsWith('avc1.') || appleHEVC) && globalThis.VideoDecoder && globalThis.EncodedVideoChunk &&
+            await decodeCopyStart(file,signal,track,appleHEVC)) {
             check(signal);
             return file;
         }
@@ -9498,7 +9505,7 @@ function downloadSettings(config) {
 // The bundled Apple player can pass one local file to the system encoder.
 // No source path, URL, encoder arguments, or permission to replace a deck
 // crosses this boundary. Wait for each chunk before sending another.
-async function recordOnApple(bridge,source,settings,signal,show,target) {
+async function recordOnApple(bridge,source,settings,signal,show,target,reviewMetadata) {
     const {container,bitrateKbps,keepAudio}=settings;
     const chunk=192*1024, parts=[];
     let id,closing;
@@ -9542,19 +9549,36 @@ async function recordOnApple(bridge,source,settings,signal,show,target) {
         }
         signal.throwIfAborted();
         show('encoding','Encoding and checking the movie on this device…');
-        let receipt, timer, finished=false;
+        let receipt, timer, finished=false, reviewing=false;
         const progress=async()=>{
             if (finished || signal.aborted) return;
+            if (reviewing) { timer=setTimeout(progress,400); return; }
             try {
                 const value=await request({op:'progress',id});
                 if (finished || signal.aborted || !Number.isFinite(value) || value<0 || value>1) return;
                 const verifying=value>=0.8;
-                show(verifying?'checking':'encoding',verifying?'Checking encoded pictures and timing…':'Encoding on this device…',value*0.9);
+                if (!reviewing) show(verifying?'checking':'encoding',verifying?'Checking encoded pictures and timing…':'Encoding on this device…',value*0.9);
                 timer=setTimeout(progress,400);
             } catch { /* The encode promise still carries the final result. */ }
         };
         if (ticket.progress===true) timer=setTimeout(progress,400);
-        try { receipt=await request({op:'encode',id},300000); }
+        let omittedMetadata=0;
+        try {
+            receipt=await request({op:'encode',id},300000);
+            signal.throwIfAborted();
+            if (receipt?.metadataTracks!==undefined) {
+                const count=receipt.metadataTracks;
+                if (!Number.isSafeInteger(count) || count<1 || Object.keys(receipt).length!==1) throw fail();
+                const tracks=count===1?'1 timed metadata track':count+' timed metadata tracks';
+                reviewing=true;
+                const approved=await reviewMetadata(tracks);
+                reviewing=false;
+                signal.throwIfAborted();
+                if (!approved) throw Error('Encoding cancelled. Check the current decks and try again.');
+                receipt=await request({op:'omitMetadata',id},300000);
+                omittedMetadata=count;
+            }
+        }
         finally { finished=true; clearTimeout(timer); }
         signal.throwIfAborted();
         const {bytes,frames,samples,width,height,firstVideoUs,videoEndUs,audioEndUs,hasAudio,audioChannels,videoKbps}=receipt || {};
@@ -9583,7 +9607,7 @@ async function recordOnApple(bridge,source,settings,signal,show,target) {
         const name='VideoBench-'+width+'x'+height+'-'+bitrateKbps+'k.'+container;
         const file=new File(parts,name,{type:container==='mov'?'video/quicktime':'video/mp4'});
         if (file.size!==bytes) throw fail();
-        return {file,receipt:{...receipt,audioSampleRate}};
+        return {file,receipt:{...receipt,audioSampleRate,omittedMetadata}};
     } finally {
         signal.removeEventListener('abort',close);
         await close();
@@ -10404,7 +10428,7 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     const appleLimits='One local H.264 or HEVC movie · progressive 8-bit BT.709 SDR · up to HD, 120 s, 3,600 frames and 256 MiB. '+
         'Square pixels · 0°, 90°, 180° or 270°. Continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and selected variable camera timings. '+
-        '44.1 or 48 kHz mono or stereo AAC can end up to 250 ms before video. Extra tracks are unsupported. The copy may omit title, language and other tags. Keep your original. Each copy can use up to 64 MiB.';
+        '44.1 or 48 kHz mono or stereo AAC can end up to 250 ms before video. Timed metadata requires confirmation to omit. For multiple audio tracks, use a single-track copy or choose silent video. The copy may omit title, language and other tags. Keep your original. Each copy can use up to 64 MiB.';
     // Offer a local retry without transferring a byte or changing the codec
     // behind the user's back. Single-copy browser presets map exactly.
     function offerDeviceEncoder() {
@@ -11014,6 +11038,44 @@ function mountEncoderEditor(selectDeckFiles) {
         if (desktop) desktop.postMessage({op:'cancelEncode'}).catch(()=>{});
         meter.show('stopping');
     }
+    // Each native job needs a fresh decision tied to both original deck identities.
+    function reviewMetadata(tracks,signal,current) {
+        if (!current()) return false;
+        const box=node('section','program-sound'), note=node('p','',
+            'This copy will omit '+tracks+'. Your original file stays unchanged.');
+        const decline=button('Cancel'), omit=button('Encode without metadata');
+        box.id='encoder-metadata';
+        note.id='encoder-metadata-note';
+        decline.id='encoder-metadata-cancel';
+        omit.id='encoder-metadata-omit';
+        box.setAttribute('role','group');
+        box.setAttribute('aria-label','Timed metadata');
+        for (const key of [decline,omit]) key.setAttribute('aria-describedby',note.id);
+        box.append(note,decline,document.createTextNode(' '),omit);
+        return new Promise(resolve=>{
+            const listeners=new AbortController(), options={signal:listeners.signal};
+            const watch=setInterval(()=>{if (!current()) dismiss();},250);
+            function finish(approved) {
+                if (listeners.signal.aborted) return;
+                listeners.abort();
+                clearInterval(watch);
+                box.remove();
+                meter.panel.hidden=false;
+                if (dialog.open && !stop.disabled) stop.focus({preventScroll:true});
+                resolve(approved && current());
+            }
+            function dismiss() { finish(false); }
+            signal.addEventListener('abort',dismiss,options);
+            dialog.addEventListener('close',dismiss,options);
+            for (const side of sides) $(side).addEventListener('change',dismiss,options);
+            decline.addEventListener('click',cancel,options);
+            omit.addEventListener('click',()=>finish(true),options);
+            meter.panel.hidden=true;
+            actions.before(box);
+            decline.focus({preventScroll:true});
+            box.scrollIntoView({block:'center'});
+        });
+    }
     async function encode() {
         if (job || task || planLabel || options.open || !local() || (proposal ? !runnable() : plan.checked || workerRecipe())) return;
         const input=from.value, output=to.value, target=destination();
@@ -11110,14 +11172,18 @@ function mountEncoderEditor(selectDeckFiles) {
                 }
             } else if (apple) {
                 const {file,receipt:m}=await recordOnApple(appleBridge,ref,apple,signal,
-                    (...args)=>{if(currentRun()) meter.show(...args);},target);
+                    (...args)=>{if(currentRun()) meter.show(...args);},target,
+                    tracks=>reviewMetadata(tracks,signal,()=>currentRun() && unchanged()));
                 if (!currentRun()) return;
-                outputs=[await openCopy(file,signal,m,message=>meter.show('loading',message),
+                const picture={...m,appleHEVC:apple.codec==='hevc' && apple.container==='mp4'};
+                outputs=[await openCopy(file,signal,picture,message=>meter.show('loading',message),
                     ()=>currentRun() && unchanged())];
                 if (!currentRun()) return;
                 const audio=m.hasAudio?(m.audioChannels===2?'Stereo':'Mono')+' AAC · '+(m.audioSampleRate/1000)+' kHz':keepAAC?'No source audio':'Video only';
                 sound.push({status:'checked',message:audio+'.'});
                 checks.push(outputCheck([
+                    ...(m.omittedMetadata?[{option:'Timed metadata',requested:'Omit from copy',resolved:'Confirmed',
+                        observed:m.omittedMetadata+' omitted'}]:[]),
                     {option:'Video',requested:appleCodec(apple),resolved:'On device',
                         observed:m.width+' × '+m.height+' · '+m.frames+' frames'},
                     {option:'Rate',requested:apple.bitrateKbps+' kb/s',resolved:'Target',
