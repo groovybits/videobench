@@ -70,7 +70,7 @@ For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bi
 
 <a id="transport-delivery"></a>
 
-**Encode to B and save an HLS download.** Use a 1.8.12 build with the transport writer. For a first try, load a short, complete H.264 MP4 with progressive BT.709 SDR pictures and stereo AAC on A.
+**Encode to B and save an HLS download.** Use a build with the transport writer, available since 1.8.12. For a first try, load a short, complete H.264 MP4 with progressive BT.709 SDR pictures and stereo AAC on A.
 
 1. Choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. Keep the original timing, service and stream IDs. Review the track information. A compatible mono or stereo AAC track keeps its original 32, 44.1 or 48 kHz sample rate. Choosing **No audio** discards sound from the copy.
 2. Choose **Encode MPEG-TS → B**. If B is occupied, save it first and choose **Replace B with MPEG-TS**. The device encodes H.264 and the local FFmpeg writer packages program 101. Video uses PID 256 and the optional AAC track uses PID 257. A stays intact.
@@ -87,7 +87,7 @@ Before you start, the player encodes one generated gray picture locally to check
 
 <a id="browser-av1"></a>
 
-**Browser AV1 preview in development.** On builds with **MP4 · AV1 · 8-bit · Source**, load a short, complete H.264 MP4 on A. Use upright, progressive, limited-range BT.709 video with square pixels. Open **ENC → Advanced settings → Delivery preset** and choose that source preset. The separate **MP4 · AV1** recipe specifies an output frame rate for FFmpeg.
+**Browser AV1 in 1.8.13.** On builds with **MP4 · AV1 · 8-bit · Source**, load a short, complete H.264 MP4 on A. Use upright, progressive, limited-range BT.709 video with square pixels. Open **ENC → Advanced settings → Delivery preset** and choose that source preset. The separate **MP4 · AV1** recipe specifies an output frame rate for FFmpeg.
 
 1. Set the target video bitrate and maximum GOP length. Select **AAC** for a compatible original track or choose **No audio**. Keep the master for analysis, other tracks, captions and metadata.
 2. Wait for the local check. The browser needs both AV1 encoding and playback. When unavailable, the decks stay intact. **Switch to H.264** is an explicit choice.
@@ -220,7 +220,7 @@ In the web player, choose a button under **Check against measurements**. For exa
 
 Open **LLM AI 🧠** to ask about this comparison. The Mac, iPhone and iPad apps select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**.
 
-**Automatic summaries.** In TestFlight **1.8.10 (62)**, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
+**Automatic summaries.** In TestFlight **1.8.12 (63)**, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
 
 * **Ask on iPhone or iPad in a browser.** After analysis, tap **LLM AI**. If your browser has no built-in writer and you haven’t chosen another model, **Measurements** brings **Ask about your results** into view. Tap the field to open the keyboard. You can ask about the readings without installing a model.
 * **Summarize selected text.** On a supported Apple device, choose **Model → Apple Intelligence · Writing Tools → Select report text**. Tap the selection and choose **Writing Tools → Summarize**. Tap **Ask a question with Measurements** to return to your draft.
