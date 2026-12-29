@@ -48,6 +48,19 @@ node tests/ui/advanced-directions.cjs --hevc
 node tests/ui/graph-scene-sections.cjs --encode-b --hevc
 ```
 
+For an AV1 input check, use the 480 × 288, 24 fps, three-second video-only MP4 from the browser writer and a short tagged AVC control. To test additional decode dependencies, generate the third clip below in an empty working directory. These commands used FFmpeg 9.0.1 with SVT-AV1 4.2.0. Other versions can choose a different frame layout. Run the Node command from the repository root with paths to the three generated files.
+
+```sh
+ffmpeg -v error -nostdin -n -filter_threads 1 -f lavfi -i testsrc2=size=640x360:rate=30 \
+  -frames:v 6 -an -vf setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709,setsar=1 \
+  -c:v libsvtav1 -preset 12 -crf 32 -svtav1-params lp=2:lookahead=0 -threads:v 2 \
+  -pix_fmt yuv420p -colorspace bt709 -color_range tv -color_trc bt709 -color_primaries bt709 -f obu control.obu
+ffmpeg -v error -nostdin -n -r 30 -f obu -i control.obu -c:v copy -movflags +faststart+write_colr control.mp4
+node tests/ui/check-av1-decoder.cjs generated-av1.mp4 generated-avc.mp4 control.mp4
+```
+
+The check compares original YUV data and presentation times with FFmpeg, then rejects inconsistent headers and invalid display counts. The third file is optional. The test uses the decoder alone.
+
 For chart navigation, run `node tests/ui/graph-navigation.cjs` and `node tests/ui/graph-audio-cursor.cjs` with Playwright installed. With FFmpeg and ffprobe installed, run `node tests/ui/rate-delivery.cjs` to check the stream table and service labels. Repeat the audio and stream checks with `VIDEOBENCH_WEBKIT=1`. Run `node tests/caption-delivery.mjs` with FFmpeg available. On macOS, run `sh desktop/macos/tests/arrival-alarms/check.sh` to check generated UDP and RTP reports offline.
 
 For report changes, run the synthetic evidence checks from the repository root.

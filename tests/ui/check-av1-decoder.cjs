@@ -3,6 +3,7 @@
 // browser writer and a tagged H.264 MP4 control. Never use personal footage.
 // Use a 480 × 288 three-second 24 fps output with no audio, as the
 // mutation offsets assume a single video track and the browser MP4 layout.
+// Optional third clip is the six-sample dependency control in CONTRIBUTING.md.
 const assert=require('node:assert/strict');
 const {readFileSync,lstatSync}=require('node:fs');
 const {join}=require('node:path');
@@ -62,7 +63,7 @@ function fixture(path,codec){
 }
 
 async function main(){
-    assert(process.argv.length===4,'Usage: node tests/ui/check-av1-decoder.cjs generated-av1.mp4 generated-avc.mp4');
+    assert([4,5].includes(process.argv.length),'Usage: node tests/ui/check-av1-decoder.cjs generated-av1.mp4 generated-avc.mp4 [generated-temporal.mp4]');
     const av1=fixture(process.argv[2],'av1'),avc=fixture(process.argv[3],'h264');
     const modules=new Map([['/engine/test.js',decoderModule()],['/quick-encode.js',source('quick-encode.js')],
         ['/engine/avc-clock.js',source('engine/avc-clock.js')]]);
@@ -95,6 +96,59 @@ async function main(){
             assert(!actual.error,actual.error);
             assert.deepEqual(actual,expected);
             console.log('PASS',actual.codec,hash(media),actual.frames.length,'planar frame hashes and presentation times',actual.times[0],actual.times.at(-1));
+        }
+        if (process.argv[4]) {
+            // Six-picture temporal-unit control. Confirm the supplied layout
+            // before using offsets to change the generated fixture.
+            const {media,expected}=fixture(process.argv[4],'av1');
+            const packets=JSON.parse(execFileSync('ffprobe',['-v','error','-protocol_whitelist','file',
+                '-select_streams','v:0','-show_entries','packet=pos,size','-of','json',process.argv[4]])).packets;
+            assert.equal(packets.length,6);
+            const header=Number(packets[0].pos), second=Number(packets[1].pos), show=Number(packets[2].pos);
+            assert.equal(media[header],0x0a);
+            assert(media[header+2]&2,'expected initial display delay flag');
+            assert.equal(media[second],0x32);
+            assert((media[second+1]&128) && !(media[second+2]&128),'Expected two length bytes on the first hidden frame');
+            const hidden=second+3;
+            assert.equal(media[hidden]>>3,5,'expected hidden inter picture');
+            assert.equal(Number(packets[2].size),3);
+            assert.deepEqual([...media.subarray(show,show+2)],[0x1a,1]);
+            assert.equal(media[show+2]&0x8f,0x88);
+            assert.deepEqual(await run(media),expected);
+            // Exercise the input limits independently of decoder behavior.
+            const {readTrack}=await import('../../lab/videobench/engine/avc-clock.js');
+            const {av1InputValidator}=await import('../../lab/videobench/quick-encode.js');
+            const file=new File([media],'temporal.mp4',{type:'video/mp4'});
+            const track=await readTrack(file,undefined,'av01');
+            const sample=(bytes,type='delta')=>({type,byteLength:bytes.length,copyTo:out=>out.set(bytes)});
+            const key=sample(media.subarray(header,second),'key'),inter=sample(media.subarray(second,show));
+            const hiddenOnly=media.subarray(second,hidden+(media[second+1]&127)+(media[second+2]<<7));
+            const factory=await av1InputValidator(file,track);
+            for(const invalid of [hiddenOnly,Buffer.concat(Array(8).fill(hiddenOnly).concat(media.subarray(second,show)))]) {
+                const verify=factory();
+                verify(key);
+                assert.throws(()=>verify(sample(invalid)),/Unsupported AV1 picture/);
+            }
+            // A generated full sample table leaves room for just one hidden
+            // picture. The two hidden frames in the second sample exceed it.
+            const rows=Array.from({length:3599},(_,i)=>({us:i*33333,key:i===0}));
+            const limited=(await av1InputValidator(file,{...track,rows}))();
+            limited(key);
+            assert.throws(()=>limited(inter),/including hidden frames/);
+            console.log('PASS hidden-only, per-sample and per-file dependency limits');
+            console.log('PASS temporal units',hash(media),expected.frames.length,'original planes and presentation times');
+            for (const [label,at,mask,reason] of [
+                ['second displayed frame',hidden,16,/Unsupported AV1 picture/],
+                ['hidden size override',hidden+1,128,/Unsupported AV1 picture/],
+                ['missing display',show+2,128,/Unsupported AV1 picture/],
+                ['extra frame header bits',show+2,1,/Unsupported AV1 picture/],
+                ['conflicting configuration',media.indexOf('av1C')+11,1,/sequence differs/]
+            ]) {
+                const copy=Buffer.from(media);
+                copy[at]^=mask;
+                assert.match((await run(copy)).error,reason,label);
+                console.log('PASS held',label);
+            }
         }
         // Geometry alone exercises the reader's per-file limit. No second file is read.
         assert.equal(av1.expected.frames.length,72,'Use the 72-picture generated AV1 recording.');

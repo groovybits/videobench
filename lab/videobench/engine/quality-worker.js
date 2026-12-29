@@ -200,7 +200,7 @@ async function prepareInput(file,track,reference,assume709,av1) {
         (av1 ? long>=320 && short>=180 && long<=1920 && short<=1080 :
             width>=320 && height>=180 && width<=1920 && height<=1080),
         'Use an unrotated, even 320 × 180 to 1920 × 1080 picture with aspect up to 4:1.');
-    // The AV1 reader verifies the bounded output of the browser MP4 writer.
+    // The AV1 reader also bounds hidden pictures within the per-file limit.
     // It streams both passes, retaining only timings and thumbnails between
     // them. scoringGrid applies the existing scoring budget later.
     // Keep the older AVC fast path and its fallback threshold unchanged.
