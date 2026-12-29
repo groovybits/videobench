@@ -86,7 +86,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert.equal(await q('name-'+side).textContent(),names[id-1]);
         const label=await picker.getAttribute('title');
         assert.match(label,id===1?/^Source 1/:/^Encode 2/);
-        assert(label.endsWith(names[id-1]));
+        assert(label.includes(' · '+names[id-1]+' · ') && label.endsWith(' MiB'));
     }
     const members=q('tape-members').locator('li');
     const remove=members.last().getByRole('button',{name:'Remove'});
@@ -97,7 +97,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await saved.waitFor();
         assert.deepEqual(await members.getByRole('button').allTextContents(),['Deck B','Deck A','Remove']);
         const labels=await members.locator('span').allTextContents();
-        assert(labels.every((label,i)=>label.endsWith(names[i])));
+        assert(labels.every((label,i)=>label.includes(' · '+names[i]+' · ') && label.endsWith(' MiB')));
         await layout('shelf');
         await q('shelf-b').press(tab);
         if (await q('tape-members').evaluate(el=>el===document.activeElement)) await page.keyboard.press(tab);

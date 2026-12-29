@@ -1,7 +1,10 @@
 # Perception Studio changes
 
-## VideoBench 1.8.18 · Full-file transport and local HLS exports
+## VideoBench 1.8.18 · Compact tape decks and full-file exports
 
+- Light Silver is the new default. Brushed gray panels and silver keys frame light dials with dark readings. Saved finish choices take precedence. Macroblock uses a new arrangement of colored tiles each time the player opens.
+- Choose videos from the cassette itself. The web player can preload up to six local videos on either deck. The URL bar opens in place, with link requirements under **i**.
+- Play, encode or analyze directly on A or B. On wide desktops the tapes stack to the left of the picture with analysis on the right. Phones keep both tapes above the picture. The scrub bar and shared playback keys sit together below it.
 - Keep both decks loaded while saving a full H.264 transport stream or a local HLS ZIP. On a compatible build, load an eligible 1080p MP4 or MOV, choose **ENC** on that tape and select **Full file**.
 - Review storage, picture framing, AAC track and omissions before encoding. Scan a saved TS up to 256 MiB on B or inspect a larger file up to 8 GiB as a packet summary.
 - Standalone Mac source builds can now stop a supported H.264 job early, check the partial MP4 and load the result on B. Cancel still discards unfinished work.

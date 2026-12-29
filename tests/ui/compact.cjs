@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const run = require('./browser.cjs');
 
-const laptops = [[1728,940],[1440,800],[1280,720]];
+const laptops = [[1728,940],[1440,800],[1286,690],[1280,720],[1180,800]];
 const phones = [[320,650],[390,755],[430,850]];
 
 run(async ({p, click, done, fixture, text}) => {
@@ -22,7 +22,6 @@ run(async ({p, click, done, fixture, text}) => {
               r.right > box.right+1 || r.bottom > box.bottom+1) errors.push(selector+' hidden or clipped');
         }
         if (document.documentElement.scrollWidth > innerWidth+1) errors.push('page overflow');
-        // The rack now spans the whole bench, including the monitor's grid cells.
         // On narrow displays the monitor and report can extend below the fold.
         const page = {...viewport,bottom:document.documentElement.scrollHeight};
         const a = rect('.deck-a'), b = rect('.deck-b'), monitor = rect('.review');
@@ -33,21 +32,25 @@ run(async ({p, click, done, fixture, text}) => {
         if (controller.top < rect('#screen').bottom-1) errors.push('controls overlap the picture');
         const primary=rect('#compare').width ? ['#compare'] : [];
         if (!primary.length && document.querySelector('#repeat-compare').hidden) errors.push('comparison action missing');
-        for (const key of [...primary,'#deck-more summary','#play-a','#watch','#play-b','#options-open'])
-          inside(key,controller);
+        function checkRow(keys,area) {
+          for (const key of keys) inside(key,area);
+          const row = keys.map(rect);
+          if (row.some((key,i)=>Math.abs(key.top-row[0].top)>1 || (i && row[i-1].right>key.left+1)))
+            errors.push(keys.join(' ')+' should form one row');
+        }
+        checkRow(['#watch',...primary,'#deck-more summary','#options-open'],controller);
         for (const side of ['a','b']) {
           const deck = rect('.deck-'+side);
-          inside('.deck-'+side+' .deck-encode',deck);
-          inside('#inspect-'+side,deck);
+          checkRow(['.deck-'+side+' .deck-encode','#play-'+side,'#inspect-'+side],deck);
           if (state === 'loaded') inside('#start-'+side,deck);
         }
         if (state === 'loaded') inside('#span',rect('#analysis-range'));
         if (state !== 'loaded') {
-          const transport = ['#prev','#rewind','#play','#loop','#next'];
-          for (const key of [...transport,'#sound-a','#sound-b','#sound-off','#speaker-level']) inside(key,monitor);
-          const row = transport.map(rect);
-          if (row.some((key,i)=>Math.abs(key.top-row[2].top)>1 || (i && row[i-1].right>key.left+1)))
-            errors.push('transport keys should form one row with Play in the middle');
+          inside('#timeline',monitor);
+          if (rect('#timeline').top < rect('#screen').bottom-1 || rect('#timeline').bottom > controller.top+1)
+            errors.push('scrubber should sit between the picture and controller');
+          checkRow(['#prev','#rewind','#play','#loop','#next'],monitor);
+          for (const key of ['#sound-a','#sound-b','#sound-off','#speaker-level']) inside(key,monitor);
         }
         if (phone) {
           if (a.right > b.left+1 || Math.abs(a.top-b.top) > 1) errors.push('decks not side by side');
@@ -56,7 +59,9 @@ run(async ({p, click, done, fixture, text}) => {
         } else {
           inside('#screen');
           inside('.review .controller');
-          if (a.right > monitor.left+1 || monitor.right > b.left+1) errors.push('monitor should sit between A and B');
+          if (a.bottom > b.top+1 || Math.abs(a.left-b.left) > 1 || Math.max(a.right,b.right) > monitor.left+1 ||
+              monitor.top >= a.bottom || monitor.bottom <= b.top)
+            errors.push('A should stack above B to the left of the monitor');
           if (state === 'demo') {
             for (const value of ['#count','#coverage-a','#coverage-b','#quality','#gap-analyze','#trial-drawer summary'])
               inside(value,report);
@@ -65,12 +70,17 @@ run(async ({p, click, done, fixture, text}) => {
           }
         }
         if (report.top < tabs.bottom-1) errors.push('report overlaps tabs');
-        if (innerWidth < 1560) {
+        if (innerWidth < 1180) {
           if (tabs.top < Math.max(a.bottom,b.bottom,monitor.bottom)-1) errors.push('tabs should follow the bench');
         } else {
           inside('.selector');
-          inside('#bay-report');
-          if (Math.min(tabs.left,report.left) < b.right-1) errors.push('analysis should sit beside deck B');
+          for (const tab of document.querySelectorAll('.selector [role=tab]')) {
+            inside('#'+tab.id,tabs);
+            if (tab.scrollWidth > tab.clientWidth+1) errors.push(tab.id+' label clipped');
+          }
+          if (Math.min(tabs.left,report.left) < monitor.right-1 || report.top >= Math.min(innerHeight,monitor.bottom))
+            errors.push('analysis should be visible to the right of the monitor');
+          if (innerWidth >= 1560) inside('#bay-report');
         }
         return errors;
       },{phone,state});
@@ -116,5 +126,5 @@ run(async ({p, click, done, fixture, text}) => {
   await p.setViewportSize({width:1440,height:800});
   assert(await p.locator('#start-b').isVisible(),'Desktop always shows starts');
   assert(await p.locator('#deck-setup').isHidden());
-  console.log('PASS compact console on three laptop and three phone viewports with demo, local clips and playback.');
+  console.log('PASS compact console on laptop and phone viewports with demo, local clips and playback.');
 });

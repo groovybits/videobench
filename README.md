@@ -23,7 +23,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 **Quick test card in Scopes** · [Phone view](docs/quick-card-phone.png) · [Operator guide](docs/studio/manual.md) · [Saved tapes](docs/tapedeck.png)
 
-Choose **Settings → Console finish** to use Classic Dark, Light Silver or Macroblock. Only the console changes. Select the console artwork in the header for the app version and help.
+Choose **Settings → Console finish** to switch from the Light Silver default to Classic Dark or Macroblock. Your choice changes the console without altering the video. Select the console artwork in the header for the app version and help.
 
 ## Try your first comparison
 
@@ -37,6 +37,8 @@ Choose **Settings → Console finish** to use Classic Dark, Light Silver or Macr
 Load your original in A and a copy in B. To make your own copy, choose **ENC** (Encode) on tape A, then **Balanced → Encode A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Analyze**.
 
 In the web player and TestFlight, use **ENC → From → To** to choose the decks. In TestFlight, **Encoder → On device** offers [H.264 or HEVC for eligible clips](desktop/ios/README.md#try-the-on-device-encoder). You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
+
+**Load a deck.** Click the cassette or drop videos on its slot. The web player accepts up to six local videos at a time on A or B. Use **URL** for a public link. [See the deck controls and platform differences](PLAYER.md#start-at-the-decks).
 
 **Keep your variations together.** Choose **+ Source** or make a local encode. Pick an earlier version on either deck to encode again. Open **TapeDeck → My tapes** to review the list and save it before closing the page. [How to reopen a tape](PLAYER.md#keep-and-compare-your-work).
 

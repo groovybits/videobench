@@ -105,21 +105,40 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await page.keyboard.press('f');
     assert.equal(await q('timeline').inputValue(),position);
     assert.equal(await page.locator('.review').getAttribute('data-view'),null);
-    for (const width of [320,390,960,1440,1560]) {
-        await page.setViewportSize({width,height:840});
+    for (const [width,height] of [[320,840],[390,840],[960,840],[1180,840],[1286,690],[1440,840],[1560,840]]) {
+        await page.setViewportSize({width,height});
         const issues=await page.evaluate(async()=>{
+            window.scrollTo(0,0);
             await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
             const box=s=>document.querySelector(s).getBoundingClientRect();
             const errors=[];
             const a=box('.deck-a'), b=box('.deck-b'), monitor=box('.review');
-            if (innerWidth<960 ? (a.right>b.left+1 || Math.max(a.bottom,b.bottom)>monitor.top+1)
-                               : (a.right>monitor.left+1 || monitor.right>b.left+1)) errors.push('tapes overlap');
-            for (const row of [['#play-a','#watch','#play-b','#compare','#deck-more summary','#options-open'],
-                               ['#prev','#rewind','#play','#loop','#next']]) {
-                const keys=row.map(box);
-                if (keys.some((k,i)=>!k.width || k.left<monitor.left || k.right>monitor.right ||
-                    Math.abs(k.top-keys[0].top)>1 || i && keys[i-1].right>k.left+1)) errors.push(row.join(' '));
+            if (innerWidth>=960) {
+                if (a.bottom>b.top+1 || Math.abs(a.left-b.left)>1 || Math.max(a.right,b.right)>monitor.left+1 ||
+                    monitor.top>=a.bottom || monitor.bottom<=b.top) errors.push('expected A above B on the left');
+            } else if (a.right>b.left+1 || Math.max(a.bottom,b.bottom)>monitor.top+1) errors.push('tapes overlap');
+            const scrub=box('#timeline'), controller=box('.review .controller');
+            if (!scrub.width || !scrub.height || scrub.top<box('#screen').bottom-1 ||
+                scrub.bottom>controller.top+1 || scrub.bottom>box('#play').top+1)
+                errors.push('expected timeline below the picture and above the controls');
+            if (innerWidth>=1180) {
+                const tabs=box('.selector');
+                if (!tabs.width || !tabs.height || tabs.left<monitor.right-1 || tabs.right>innerWidth+1 ||
+                    tabs.top < -1 || tabs.bottom>innerHeight+1 || tabs.top>=monitor.bottom)
+                    errors.push('expected analysis tabs visible on the right');
             }
+            const checkRow=(area,row)=>{
+                const keys=row.map(box);
+                if (keys.some((k,i)=>!k.width || !k.height || k.left<area.left-1 || k.right>area.right+1 ||
+                    k.top<area.top-1 || k.bottom>area.bottom+1 || Math.abs(k.top-keys[0].top)>1 ||
+                    i && keys[i-1].right>k.left+1)) errors.push(row.join(' '));
+            };
+            for (const side of ['a','b']) {
+                const deck='.deck-'+side;
+                checkRow(box(deck),[deck+' .deck-encode',deck+' #play-'+side,deck+' #inspect-'+side]);
+            }
+            checkRow(controller,['#watch','#compare','#deck-more summary','#options-open']);
+            checkRow(monitor,['#prev','#rewind','#play','#loop','#next']);
             if (document.documentElement.scrollWidth>innerWidth+1) errors.push('page overflow');
             return errors;
         });

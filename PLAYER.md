@@ -9,8 +9,8 @@ Start with **Test Tapes → Quick test card → Run reel**. Check for **23 match
 | Task | Web app, including Windows and Android | iPhone and iPad app | Full Mac app |
 | --- | --- | --- | --- |
 | Compare a phone recording | Choose a playable local file | Choose from Photos or Files | Choose a local file |
-| Record a camera take | **Tuner** when available | Use the phone’s Camera app first | **Camera** beside **Tuner** |
-| Capture a screen | **Tuner** if the browser offers screen sharing | Import a saved recording | Import a saved recording |
+| Record a camera take | **Capture** when available | Use the phone’s Camera app first | **Camera** beside **Tuner** |
+| Capture a screen | **Capture** if the browser offers screen sharing | Import a saved recording | Import a saved recording |
 | Make a smaller B from A | Supported H.264 encoder in the browser | Supported device encoder | [FFmpeg, FFprobe and Python 3](desktop/macos/README.md#make-a-quick-copy) |
 | Check a broadcast | Inspect a recorded TS or compatible public HLS | Try an included MPEG-TS reel | [Tune two live feeds](desktop/macos/README.md#compare-two-captures) or open a file |
 | Save a comparison | TapeDeck in this browser profile | TapeDeck in the app | [Local tape folder](desktop/macos/README.md#local-tapes-on-the-mac) |
@@ -21,8 +21,8 @@ These are the controls to look for. Device, codec and permission checks can limi
 
 **Try a slow pan.** Film five seconds of a bookshelf or a printed test chart. Hold still for a moment, then pan across the lettering. To check sound too, clap once in view with audio enabled. Compare an encode of this same take so that motion and timing match.
 
-* **Phone or saved file** — Record with the phone’s Camera app, then choose the file on A. On a small screen the button may read **Choose**. Try a short H.264 MP4 or MOV if the original cannot play. In the iPhone and iPad app the system picker handles imports.
-* **Supported browser** — Open [VideoBench over HTTPS](https://ensomnia.net/lab/videobench/) and select **Tuner** on A. Choose **Default camera or webcam**, **Front camera** or **Rear camera**. For a software demo, choose **Screen, window or tab** if offered. Check what is visible before sharing a window.
+* **Phone or saved file** — Record with the phone’s Camera app, then choose the file on A. Tap the slot itself to open the picker. Try a short H.264 MP4 or MOV if the original cannot play. In the iPhone and iPad app the system picker handles imports.
+* **Supported browser** — Open [VideoBench over HTTPS](https://ensomnia.net/lab/videobench/) and select **Capture** on A. Choose **Default camera or webcam**, **Front camera** or **Rear camera**. For a software demo, choose **Screen, window or tab** if offered. Check what is visible before sharing a window.
 * **Full Mac app** — Use **Camera** on A while the deck’s network tuner is idle. [Use Tuner for a stream](desktop/macos/README.md#monitor-a-live-transport-stream).
 
 For a live take, save any work on A before replacing it. [Capture stays on this device](SECURITY.md).
@@ -53,13 +53,20 @@ For the input formats, measured counts and expected errors, see [measurement che
 
 ## Start at the decks
 
+Click the empty slot or the loaded cassette to choose files. Dropping files on the slot works too. The name on the label identifies the current clip. Eject removes the clip from the deck and leaves the file on disk.
+
+* **A** holds the reference. In the web player, choose up to six complete videos at once. The first loads on A and the others join the working tape. Switch clips with the tape menu. Save the tape before closing the page.
+* **B** holds the encode. Choose up to six local versions and switch between them with the B selector. Each version keeps its own start time. The standalone Mac picker accepts one reference on A. Open transport recordings one at a time.
+* **URL** opens an address field in the same row. The letter shows which deck will receive the clip on a phone. **Load** contacts the host. The **i** button explains link requirements. Close the field with **×** or Escape to clear it.
+* **Capture** opens the browser camera or screen picker where supported. In the standalone Mac app, **Tuner** opens the network receiver and **Camera** opens device recording. In the iPhone and iPad apps, choose an existing recording from Photos or Files.
+
 [See the phone layout](docs/quick-card-phone.png) or [see both decks on a computer](docs/quick-card.png). The console artwork in the header opens **About Perception Studio** with your current build.
 
-Choose **Settings → Console finish** to change the casing. Classic Dark is the default. Light Silver and Macroblock use the same picture, scopes and meters. The choice stays on this device when local storage is available.
+Choose **Settings → Console finish** to change the casing. Light Silver is the default. It uses brushed gray panels, silver keys and pale dials. Select Classic Dark for dark panels and luminous readings. Macroblock draws a fresh arrangement of colored tiles when you open the player. The picture and color scopes keep their original colors. The choice stays on this device when local storage is available.
 
 * Load a master in A and choose **ENC** on A, then **Balanced**. Choose **Encode A → B** for an H.264 MP4. If B already holds a clip, save any comparison you want to keep before choosing **Replace B**. A stays unchanged.
 * In the Mac app choose **Tuner** beside A or B to watch two network feeds. The live meters keep running when you return to the decks. Stop and keep a sample to compare pictures. Timed captures also support datagram timing export.
-* In a browser choose a reference program on A from a local multiplex, then **Compare another program on B**. For supported public HLS masters, use **Load a URL** and pick the two renditions. The highest advertised bitrate is a suggestion. VideoBench checks for overlapping fragments before replacing the decks.
+* In a browser choose a reference program on A from a local multiplex, then **Compare another program on B**. For supported public HLS masters, choose **URL**, paste the link, press **Load** and pick the two renditions. The highest advertised bitrate is a suggestion. VideoBench checks for overlapping fragments before replacing the decks.
 * **Ratings** saves scores on this device for matching local clips and settings. [Share and collect scores with a tape](EXPERIMENTS.md#share-and-collect-ratings).
 
 ## Record a copy on a phone or in a browser
@@ -68,7 +75,7 @@ In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad
 
 1. Check the duration before choosing **Encode A → B** or **Replace B**. For supported long movies, the copy begins at the start and stops at 120 seconds or 3,600 frames, whichever comes first. The full original stays on A.
 2. Wait for the first picture check. The player stays paused. Choose **Save MP4** to keep a single copy. If a completed copy fails to open, [save it before closing Record](SUPPORT.md#recording-and-playback).
-3. With **Analyze on load** enabled, review the counts of paired and unpaired pictures and choose **View report** when ready. Otherwise choose **Analyze** in the encoder or **Compare A/B** on the bench. Choose **▶ B** to watch the result.
+3. With **Analyze on load** enabled, review the counts of paired and unpaired pictures and choose **View report** when ready. Otherwise choose **Analyze** in the encoder or **Compare A/B** on the bench. Choose **Play B** to watch the result.
 
 For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bitrate and audio. When you copy from A to B or B to A, the browser checks the same settings it will use to record. Some checks need the first decoded pictures. If the browser suggests [a different size or rate](SUPPORT.md#recording-and-playback), review the new settings before you start.
 
@@ -161,8 +168,10 @@ In **Cadence**, select **Gap ›** to inspect the missing picture with its neigh
 Open **TapeDeck** above the tapes to find your recordings. Load the original in A and a copy in B, or make a copy with **ENC**.
 
 * **ENC** on a tape sets **From** to that deck and **To** to the other deck. Check the destination before you confirm. Opening the settings leaves both tapes unchanged.
-* **Analyze** on a tape inspects that deck alone and replaces the current report. Use **Compare A/B** for a report on both clips.
-* The center **Play** key starts the loaded deck or both together. During playback the top row shows **A+B** for both decks. Use the large **Play** or **Pause** key below to continue or pause the current view. Choose **▶ A** or **▶ B** on either side to watch one deck at a time. Use these keys when the previews have no shared timeline.
+* Choose **Play A** on tape A or **Play B** on tape B to watch one recording at a time. Use these buttons when the previews have no shared timeline.
+* **Analyze** on a tape inspects that deck alone and replaces the current report.
+
+Use the shared controls under the scrub bar. Choose **Play** to watch both tapes together, or to start the only tape loaded. If you’re watching one tape, **A+B** returns to both. The large center **Play** or **Pause** button controls the current view. Choose **Compare A/B** for a report on both recordings.
 
 To score the files, open **Analysis → VMAF**. With two files loaded, choose **VMAF options** to check the settings, then **Run VMAF**. With an empty deck, start with **Choose VMAF clips**. The 1.1.0 apps also have a VMAF shortcut below the decks.
 
@@ -208,7 +217,7 @@ If playback stalls, VideoBench keeps the completed deck. It can keep a usable pa
 **Seek preview** uses at most ten samples per second on each side. The completed side keeps the nearest captured picture per time slot and its original timestamp. The recovered side uses seek targets or the playback clock. The CSV sets `seek_preview` to 1. Treat timing as approximate. **Partial preview** marks early stops on screen, in print and in CSV (`a_partial`, `b_partial` for pairs, `partial` per deck for signals). Inspect these results visually and use native FrameAlign or FFmpeg for frame counts, edits and precise timing.
 
 * Local files stay in the tab. No video goes to an analysis server. **Clear** releases both sources.
-* If the browser reports no picture size, leave your original on A. For a complete local MOV or MP4, open **ENC** and check whether **A → B** is available. Use an empty B and review the audio choice before encoding. Check the copy with **▶ B** and the B speaker. If the file is ineligible, try another browser or a compatible H.264 MP4.
+* If the browser reports no picture size, leave your original on A. For a complete local MOV or MP4, open **ENC** and check whether **A → B** is available. Use an empty B and review the audio choice before encoding. Check the copy with **Play B** and the B speaker. If the file is ineligible, try another browser or a compatible H.264 MP4.
 * For a local HLS export, open one standalone `.ts` recording or the complete MP4 review copy. Choosing a local playlist (`.m3u8`) or a media fragment (`.m4s`) leaves both decks and all B variants in place. For a worker delivery, open **TapeDeck → Open delivery** and select `receipt.json` with the full `VB01.ts`, `VB02.ts` or other recordings you want to inspect.
 * The optional URL loader contacts the selected host from your browser. Use trusted public HTTPS links with CORS access. The download limit is 20 MiB per direct clip. URL previews are limited to four seconds, 1080p and 240 samples. For a complete direct MP4 or WebM download, choose **Record clip** and confirm you have permission to keep it. The local copy uses the bytes already downloaded. It follows local file limits. HLS previews cannot become tape sources this way. It accepts MP4, WebM or one 1–4 second fragmented MP4 segment from an unencrypted HLS media playlist. For a supported master playlist, choose two renditions. VideoBench checks that their samples overlap. The playlists and fragments must share one origin. The host sees the requests. Redirects, credentials and continuous browser capture are unsupported. Use the two Mac tuners for ongoing monitoring, or [record a sample in a local container](HOME.md#capture-a-feed).
 * Matching uses video only. The speaker follows the selected clip's timestamps. A gap can cause an audible jump. The browser can skip presentations, so inspect a gap before classifying it as an edit.
@@ -262,13 +271,17 @@ With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **An
 
 ## Playback and reports
 
-**Play** uses the original media on your device. After comparison, replay follows the accepted pairs and their timestamps. Slow displays catch up to the latest due pair. Use the arrows to check each one individually. The browser can miss frames or take fewer samples on long clips. Report opens first. The other six tabs show measurements from your loaded clips.
+**Play** uses the original media on your device. After comparison, replay follows the accepted pairs and their timestamps. Slow displays catch up to the latest due pair. Use the arrows to check each one individually. The browser can miss frames or take fewer samples on long clips. **Report** opens first. Choose another analysis tab to inspect individual measurements.
 
 Follow an individual track in **Streams**. Open a local MP4 or MOV, choose **Inputs** if shown and move the slider. Switch to **Audio** for channel levels or **Picture** for video rates. [Read the chart scales and measurement limits](ANALYZERS.md#compare-bitrates).
 
 ## Explore the instruments
 
-The bench opens with empty decks. On wide screens the decks, monitor and report sit side by side. The selected instrument expands to show its readings. Longer reports scroll with the page. On phones, both decks sit above the monitor. Tap **Edit decks** to restore the start times and analysis length during playback or after matching. The report and graphs follow the controls. Switching instruments preserves playback position. Click **Report** to export or print the alignment map. The report describes captured samples. For decoded frame counts, use the native commands with the matching release.
+The bench opens with empty decks. In a desktop window at least 1,180 pixels wide, deck A sits above deck B on the left. The picture monitor is in the center and the selected instrument shows its readings on the right. Longer reports scroll with the page.
+
+On phones, A and B sit side by side above the monitor. Tap **Edit decks** to restore the start times and analysis length during playback or after matching. The report and graphs follow the controls.
+
+Switching instruments preserves playback position. Click **Report** to export or print the alignment map. The report describes captured samples. For decoded frame counts, use the native commands with the matching release.
 
 * **Streams** shows display size, file duration, browser presentation statistics and sample intervals. [Compare bitrates](ANALYZERS.md#compare-bitrates) for the loaded files and individual MP4 or MOV tracks. For packet rates, use **MPEG-TS → Multiplex bitrate**.
 * **Picture** switches between overview and level graphs. The [activity traces](SIGNALS.md#perceptual-activity) retain each deck’s clock, including when clips share no pairs.
