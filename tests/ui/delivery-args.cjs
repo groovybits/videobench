@@ -89,7 +89,16 @@ presets.forEach(([title, desktop], index) => {
   }
   webVariants.push(['Browser · ' + title, browser]);
 });
+const mpegTS = {container:'ts',codec:'mpeg2',fps:'25',size:'320x180',gop:25,bframes:2};
+assert.deepEqual(args(mpegTS),args({...mpegTS,keyPlacement:'target'}));
+assert(!args(mpegTS).includes('-force_key_frames:v'));
+const forced = args({...mpegTS,keyPlacement:'force'});
+assert.equal(forced[forced.indexOf('-force_key_frames:v')+1],'expr:gte(n,n_forced*25)');
+assert.equal(forced[forced.indexOf('-bf')+1],'2');
 const invalid = [
+  {...mpegTS,keyPlacement:'other'}, {container:'ts',codec:'mpeg2',keyPlacement:'force'},
+  {...mpegTS,codec:'h264',keyPlacement:'force'},
+  {...mpegTS,container:'mxf',audio:'pcm',keyPlacement:'force'},
   [],null,123,false,JSON.parse('{"__proto__":"mp4"}'),{constructor:3},{toString:'x'},
   {container:'webm'},{codec:'prores',container:'mov'},{codec:'hevc',container:'mxf'},
   {codec:'vp9',container:'webm',audio:'none',mode:'cbr'},{container:'ts',videoPid:257},
@@ -168,6 +177,7 @@ const extra = [
   ['TS tables and clock', {container:'ts',size:'640x360',fps:'25',mode:'cbr',bitrate:2000,muxrate:4000,
     service:35,videoPid:510,audioPid:511,pmtPid:520,transportId:33,networkId:441,tableVersion:12,
     pcrPeriod:15,patPeriod:65,sdtPeriod:180,trimLength:1.3}],
+  ['TS key placement', {...mpegTS,keyPlacement:'force',trimLength:2}],
   ['TS TFF mux rate', {codec:'mpeg2',container:'ts',size:'720x576',fps:'25',scan:'tff',audio:'mp2',mode:'cbr',gop:12,service:901,videoPid:513,audioPid:514,muxrate:12000,color:'bt601-pal'}],
   ['MOV trimmed', {container:'mov',mode:'crf',scan:'deinterlace',pixel:'yuv422p10le',profile:'high422',tune:'film',refs:4,sceneThreshold:30,lookahead:12,range:'limited',color:'bt709',cropLeft:16,cropTop:16,trimStart:0.01,trimLength:0.2,audio:'none'}],
   ['Baseline', {profile:'baseline',bframes:0,tune:'zerolatency',size:'source',fps:'source',color:'bt709',range:'full'}],
@@ -230,6 +240,14 @@ function verifyOutput(dir, settings, output) {
   }
   if (container === 'ts') {
     assert.equal(info.programs[0].program_id,settings.service || 1);
+    if (settings.keyPlacement==='force') {
+      const {frames} = JSON.parse(exec(dir,'ffprobe',['-v','error','-select_streams','v:0',
+        '-show_entries','frame=pts,pict_type,key_frame','-of','json',output]));
+      assert.equal(frames.length,50);
+      assert.deepEqual(frames.flatMap((f,i)=>f.key_frame?[i]:[]),[0,25]);
+      assert(frames.every((f,i)=>f.pts===frames[0].pts+i*3600));
+      assert.match(frames.map(f=>f.pict_type).join(''),/BB/);
+    }
     if (settings.pmtPid) {
       assert.equal(info.programs[0].pmt_pid,settings.pmtPid);
       assert.equal(info.programs[0].pcr_pid,settings.videoPid);

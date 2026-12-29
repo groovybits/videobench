@@ -93,6 +93,38 @@ async function test() {
         }
         const first=await mount(1200), expected=[];
         await first.page.locator('#delivery-external > summary').click();
+        const placement=first.page.locator('#out-keyPlacement');
+        const command=first.page.locator('#delivery-command');
+        await first.page.evaluate(()=>edit({preset:12,values:{gop:'25'}}));
+        await first.page.locator('#delivery-external-coding > summary').click();
+        assert.equal(await placement.inputValue(),'target');
+        assert.doesNotMatch(await command.inputValue(),/force_key_frames/);
+        await placement.selectOption('force');
+        const interval=await command.inputValue();
+        assert(interval.includes("-force_key_frames:v 'expr:gte(n,n_forced*25)'"));
+        const note=first.page.locator('#delivery-key-help');
+        assert.match(await note.innerText(),/every 25 frames from frame 0.*GOPs may remain open/);
+        await first.page.locator('#out-gop').fill('24');
+        assert.match(await note.innerText(),/every 24 frames/);
+        assert((await command.inputValue()).includes('expr:gte(n,n_forced*24)'));
+        await first.page.locator('#out-gop').fill('25');
+        await first.label.fill('Interval');
+        await first.button('Save preset').click();
+        await first.wait(/Saved .*Interval/);
+        await first.page.evaluate(()=>edit({values:{codec:'h264'}}));
+        assert(await placement.isHidden());
+        assert.doesNotMatch(await command.inputValue(),/force_key_frames/);
+        await first.saved.selectOption('Interval');
+        await first.button('Load preset').click();
+        await first.wait(/Loaded .*Interval/);
+        assert.equal(await placement.inputValue(),'force');
+        assert.equal(await command.inputValue(),interval);
+        first.page.once('dialog',d=>d.accept());
+        await first.button('Remove preset').click();
+        await first.wait(/Removed/);
+        await first.page.evaluate(()=>edit({preset:12,values:{}}));
+        assert.equal(await placement.inputValue(),'target');
+        console.log('PASS MPEG-2 TS forced key interval, save, recall and preset reset');
         for (const sample of samples) {
             await first.page.evaluate(x=>edit(x),sample);
             if (sample.preset===15) await first.page.locator('#delivery-ts-review').check();

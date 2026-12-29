@@ -8597,6 +8597,7 @@ function deliveryArgs(v, describe=false) {
     fps: "30000/1001 source 24000/1001 24 25 30 50 60000/1001 60",
     scan: "progressive deinterlace tff bff", pixel: "yuv420p yuv420p10le yuv422p yuv422p10le yuv444p yuv444p10le",
     color: "source bt709 bt601-pal bt601-ntsc bt2020-pq bt2020-hlg", range: "source limited full",
+    keyPlacement: "target force",
     audio: "aac mp2 ac3 pcm opus none", captions: "omit text", mode: "vbr cbr crf", scaler: "lanczos bicubic bilinear area",
     speed: "medium ultrafast superfast veryfast faster fast slow slower veryslow",
     tune: "none film animation grain fastdecode zerolatency psnr ssim",
@@ -8653,6 +8654,8 @@ function deliveryArgs(v, describe=false) {
   check(!pro || has("yuv422p10le yuv444p10le", pix), "Use 10-bit 4:2:2 or 4:4:4 for ProRes.");
   check(!s.color.startsWith("bt2020") || pix.endsWith("10le"), "Select a 10-bit pixel format before tagging HDR.");
   check(!interlaced || ((x264 || mpeg || pro) && has("25 30000/1001 30",s.fps)), "For interlace choose H.264, MPEG-2 or ProRes at 25, 29.97 or 30 frames/s.");
+  check(s.keyPlacement !== "force" || (mpeg && f === "ts" && Object.hasOwn(v,"gop")),
+    "To force key pictures, choose MPEG-2 in MPEG-TS and set a GOP length.");
   check(!mpeg || s.range !== "full", "Use limited range for MPEG-2.");
   check(s.mode !== "crf" || (!mpeg && !pro), "CRF needs H.264, HEVC, AV1 or VP9.");
   check(s.mode !== "cbr" || x264 || x265 || mpeg, "Choose H.264, HEVC or MPEG-2 for constant bitrate.");
@@ -8726,6 +8729,9 @@ function deliveryArgs(v, describe=false) {
     if (cap) args.push("-maxrate:v",cap + "k","-bufsize:v",(s.bufsize || 2 * cap) + "k");
     args.push("-g",String(s.gop));
     if (mpeg || x264 || x265) args.push("-bf",String(s.bframes));
+    // MPEG-2 can move an I picture to the next reference slot to fit B pictures.
+    // Anchor requests to output frame zero. Extra scene cuts do not move the grid.
+    if (s.keyPlacement === "force") args.push("-force_key_frames:v","expr:gte(n,n_forced*" + s.gop + ")");
     if (mpeg && interlaced) args.push("-flags:v","+ildct+ilme");
     if (c === "av1") args.push("-preset",String(s.avSpeed));
     // Keep closely spaced camera pictures on their own ticks in Source mode.
@@ -9371,6 +9377,13 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     panels.sound.append(node('p','','MP4 and MOV can convert the first subtitle track to timed text on an untrimmed movie. Image subtitles, embedded captions and teletext require separate checks.'));
     const coding=group('coding','GOP, prediction & buffer');
     scalar(coding,'gop','GOP (frames)',60,1,600);
+    const keyInterval=n=>+n===1?'every frame':'every '+n+' frames';
+    const keyPlacement=option(coding,'keyPlacement','Key placement','target',
+        [['target','Encoder target'],['force','Force at intervals']]);
+    const keyHelp=node('p');
+    keyHelp.id='delivery-key-help';
+    keyPlacement.setAttribute('aria-describedby',keyHelp.id);
+    panels.coding.append(keyHelp);
     scalar(coding,'bframes','B-frames',2,0,8);
     scalar(coding,'refs','References · 0 auto',0,0,16);
     scalar(coding,'lookahead','Lookahead · 0 auto',0,0,250);
@@ -9388,7 +9401,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     scalar(geom,'trimStart','Start (s)',0,0,86400,.001);
     scalar(geom,'trimLength','Length (s) · 0 to end',0,0,86400,.001);
     panels.picture.append(node('p','','Color tags describe the signal. Use matching source material. Changing tags alone cannot convert SDR to HDR.'));
-    const ffmpegOnly=new Set(['audioRate','audioHz','channels','bframes','refs',
+    const ffmpegOnly=new Set(['keyPlacement','audioRate','audioHz','channels','bframes','refs',
         'lookahead','sceneThreshold','maxrate','bufsize','speed','tune','scaler','avSpeed','captions']);
     if (!desktop) {
         // Identify options that only the full FFmpeg recipe can express.
@@ -9588,7 +9601,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         patPeriod:'pat_period program association map interval',sdtPeriod:'sdt_period service description interval',
         videoPid:'streamid',audioPid:'streamid',audio:'codec -c:a',audioRate:'bitrate -b:a',audioHz:'frequency -ar',
         channels:'layout -ac',audioIndex:'map',videoIndex:'map',gop:'keyframe interval group of pictures -g',
-        bframes:'-bf',refs:'-refs',lookahead:'rc-lookahead',sceneThreshold:'sc_threshold',maxrate:'maxrate bitrate',
+        keyPlacement:'mpeg2 gop keyframes -force_key_frames',bframes:'-bf',refs:'-refs',lookahead:'rc-lookahead',sceneThreshold:'sc_threshold',maxrate:'maxrate bitrate',
         bufsize:'buffer bufsize',speed:'preset',avSpeed:'cpu-used',scaler:'resampling interpolation',color:'primaries transfer matrix',
         trimStart:'seek -ss',trimLength:'duration -t'
     };
@@ -9607,6 +9620,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             let jump=input, reason='';
             if (group.hidden || input.parentElement.hidden) {
                 if (['width','height'].includes(key)) [jump,reason]=[size,'Choose Custom size'];
+                else if (key==='keyPlacement') [jump,reason]=[wrapper,'Choose MPEG-TS and MPEG-2'];
                 else if (key==='segment') [jump,reason]=[wrapper,'Choose HLS'];
                 else if (group===panels.mux && (key!=='audioPid' || wrapper.value!=='ts'))
                     [jump,reason]=[wrapper,'Choose MPEG-TS'];
@@ -9803,6 +9817,14 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         visible(!pro && mode.value==='crf','crf');
         panels.coding.hidden=pro;
         if (terminalGroups.coding) terminalGroups.coding.hidden=pro;
+        const mpegTS=c==='mpeg2' && fmt==='ts';
+        visible(mpegTS,'keyPlacement');
+        if (!mpegTS) keyPlacement.value=defaults.keyPlacement;
+        keyHelp.hidden=!mpegTS;
+        keyHelp.textContent=keyPlacement.value==='force'
+            ? 'Request a key picture '+(controls.gop.value && controls.gop.validity.valid
+                ? keyInterval(controls.gop.value) : 'at each GOP interval')+' from frame 0. Scene cuts can add more. GOPs may remain open.'
+            : 'B-frames can shift key pictures away from the target GOP length.';
         visible(!modern,'bframes');
         visible(x,'speed tune refs lookahead sceneThreshold');
         visible(modern,'avSpeed');
@@ -9837,6 +9859,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             if (modern) data.bframes='0';
             // Keep older tape snapshots round-trippable when new controls use defaults.
             for (const key of transportKeys.split(' ')) if (data[key]===defaults[key]) delete data[key];
+            if (data.keyPlacement==='target') delete data.keyPlacement;
             if (data.captions==='omit') delete data.captions;
             const args=deliveryArgs(data);
             const quote=v=>/^[\w.:/+=,%@-]+$/.test(v)?v:"'"+v.replaceAll("'","'\\''")+"'";
@@ -10261,6 +10284,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         return [v.container.toUpperCase(),codec.selectedOptions[0].text.split(' / ')[0],
             v.size==='source'?'Source size':v.size.replace('x',' × '),quality,
             v.audio==='none'?'No audio':!desktop && v.audio==='aac' && !toB.disabled?'Keep source AAC':v.audio.toUpperCase(),
+            v.keyPlacement==='force' && 'Force key pictures '+keyInterval(v.gop),
             v.captions==='text' && 'Timed text'].filter(Boolean).join(' · ');
     }
     function apply() {

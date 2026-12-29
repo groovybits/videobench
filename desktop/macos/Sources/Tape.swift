@@ -428,7 +428,7 @@ enum Tape {
             "color":["source","bt709","bt601-pal","bt601-ntsc","bt2020-pq","bt2020-hlg"],
             "range":["source","limited","full"], "scaler":["lanczos","bicubic","bilinear","area"],
             "audio":["aac","mp2","ac3","pcm","opus","none"],
-            "captions":["omit","text"],
+            "captions":["omit","text"], "keyPlacement":["force"],
             "audioHz":["44100","48000","96000"], "channels":["1","2","6"],
             "mode":["vbr","cbr","crf"],
             "speed":["medium","ultrafast","superfast","veryfast","faster","fast","slow","slower","veryslow"],
