@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 1.8.23 · Resume a local inspection and check an AV1 recording
+
+- **Return to a local clip.** Switch back to the same tab. The player can continue a paused read or restart from the selected start when it couldn’t keep the reader. An explicit Stop stays stopped on return. With **Analyze on load** enabled, press **Play** to retry unfinished analysis. Pause to see the report.
+- **Type seconds or a clock.** Under **Analysis length**, enter 90 for a minute and a half or fill in hours, minutes, seconds and optional frames. The field highlights an invalid entry. Choose **Full clip** to clear it.
+- **Try 15 more Test Tapes.** Choose **Scenes → Hard cuts** and look in **Graphs → Range & limits → Analysis range** for cuts at 1 and 3 seconds. Compare those with a short flash or a dissolve.
+- **Check an AV1 MP4.** On a compatible browser, try a short AV1 Main copy made by VideoBench on either deck. Open **VMAF → Run VMAF**. The reader checks the original picture data. Some browsers can play a file without providing the decoder access needed for measurement.
+
 ## VideoBench 1.8.22 · Change the frame rate of an HEVC or AV1 MP4 copy
 
 - Start with a short progressive H.264 MP4 tagged limited-range BT.709. Open **ENC** on either deck and choose an 8-bit HEVC or AV1 MP4 preset. Set **Output fps** to an available rate from 23.976 to 60. The destination stays selected.

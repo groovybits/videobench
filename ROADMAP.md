@@ -13,6 +13,10 @@
 
 Standalone Mac 1.8.19 (34.0) is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Internal TestFlight, the web player and the direct Mac download advance independently.
 
+### 1.8.23 · Resume a local inspection and check an AV1 recording
+
+Automatic local analysis can resume after you change tabs. [Time entry and playback](PLAYER.md) and [15 more diagnostic tapes](DEMO.md) help repeat an inspection. The [browser quality reader](NATIVE-VMAF.md) accepts compatible AV1 Main MP4 files from this player. Keep testing each path through export, reopening the saved file and checking a report. Track limitations separately for each device and codec.
+
 ### 1.8.22 · Change the frame rate of an HEVC or AV1 MP4 copy
 
 The browser editor can [change the frame rate](PLAYER.md#browser-hevc) of an 8-bit HEVC or AV1 MP4 copy when the device supports it. [All four deck directions](tests/ui/advanced-directions.cjs) have a generated test. The [saved-file check](tests/ui/graph-scene-sections.cjs) reopens a three-second copy at 24 fps to check the cuts at one and two seconds. [Full file](PLAYER.md#full-file) keeps source timing for TS and HLS.
