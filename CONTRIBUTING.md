@@ -40,6 +40,14 @@ With Playwright, FFmpeg and FFprobe installed, run `npm run test:streams` and `n
 
 For scene sections, run `node tests/ui/graph-scene-sections.cjs`. Add `--encode-b` on a host with H.264 WebCodecs and ffprobe to encode the generated clip at 24 fps, reopen the saved movie on B and check both cuts. Repeat with `VIDEOBENCH_WEBKIT=1` where supported.
 
+For local MP4 rate changes, use a browser with WebCodecs and support for the selected output. Run each check without a flag for H.264. Repeat with `--hevc` and `--av1` where supported. The first checks all eight rates against a generated moving picture and the original AAC packets. The second exercises all four deck directions. The last reopens a downloaded MP4 and verifies the two scene cuts.
+
+```sh
+node tests/ui/record-rate.cjs --hevc
+node tests/ui/advanced-directions.cjs --hevc
+node tests/ui/graph-scene-sections.cjs --encode-b --hevc
+```
+
 For chart navigation, run `node tests/ui/graph-navigation.cjs` and `node tests/ui/graph-audio-cursor.cjs` with Playwright installed. With FFmpeg and ffprobe installed, run `node tests/ui/rate-delivery.cjs` to check the stream table and service labels. Repeat the audio and stream checks with `VIDEOBENCH_WEBKIT=1`. Run `node tests/caption-delivery.mjs` with FFmpeg available. On macOS, run `sh desktop/macos/tests/arrival-alarms/check.sh` to check generated UDP and RTP reports offline.
 
 For report changes, run the synthetic evidence checks from the repository root.
