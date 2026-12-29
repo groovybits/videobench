@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Exercise both the real browser encoder and the native selection handshake.
+const {advanced,quick,external}=require('./encoder-panels.cjs');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 require('./local-player.cjs')(async(p,fixture)=>{
@@ -11,30 +12,33 @@ require('./local-player.cjs')(async(p,fixture)=>{
         await q('options-close').click();
         for(const side of ['a','b']) await q(side).setInputFiles(fixture(side+'.mp4'));
         await q('encoder-open').click();
-        assert.equal(await q('delivery-options').evaluate(el=>el.open),false);
-        assert.match(await q('encoder-run').textContent(),/Replace B/);
+        const native=await p.evaluate(()=>!!window.webkit?.messageHandlers?.videoBenchCapture);
+        assert.equal(await q('delivery-options').evaluate(el=>el.open),!native);
+        assert.match(await q(native?'encoder-run':'delivery-to-b').textContent(),/Replace B/);
         assert.equal(await p.locator('#encoder-view .encoder-routes').count(),0);
-        await q('delivery-mode').click();
+        await advanced(p);
         await preset.waitFor();
         await p.waitForFunction(()=>document.querySelector('#out-fps').value==='source');
-        const native=await p.evaluate(()=>!!window.webkit?.messageHandlers?.videoBenchCapture);
         assert.equal(await q(native?'out-crf':'out-bitrate').inputValue(),native?'22':'4000');
         // Advanced exposes its own destination immediately. Collapsing an
         // untouched panel preserves the simple action.
         assert(await q('encoder-run').isHidden());
         assert(await replace.isVisible());
         assert.equal(await q('delivery-render').isVisible(),native);
-        await q('delivery-mode').click();
+        if(native) await q('delivery-mode').click();
+        else await quick(p);
         assert(await q('encoder-run').isVisible());
-        await q('delivery-mode').click();
+        await advanced(p);
         await preset.selectOption('0');
         await q('out-size').selectOption('640x360');
         await q('out-bitrate').fill('1530');
         await q('delivery-mode').click();
         assert(await q('encoder-run').isHidden());
         assert.match(await replace.textContent(),/Replace B/);
-        assert.match(await q('quick-panel').innerText(),/640 × 360.*1530 kb/);
-        assert(await p.locator('.direct-profiles').isVisible());
+        assert.equal(await q('delivery-options').evaluate(el=>el.open),!native);
+        assert.equal(await q('out-bitrate').inputValue(),'1530');
+        assert.equal(await q('out-size').inputValue(),'640x360');
+        assert(await p.locator('.direct-profiles').isHidden());
     }
     await open();
     assert.match(await q('delivery-b-help').textContent(),/GOP up to 60 frames/);
@@ -54,7 +58,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
         assert.notEqual(await q('name-b').textContent(),'output.mp4');
         console.log('PASS real H.264 browser encode at 640 × 360 to B');
     } else console.log('No browser encoder, checked playable file import');
-    await q('delivery-mode').click();
+    await external(p);
     await preset.selectOption('6'); // ProRes with GOP 1
     await q('delivery-fit-b').click();
     assert.equal(await q('out-gop').inputValue(),'1');

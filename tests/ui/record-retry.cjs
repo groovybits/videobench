@@ -1,6 +1,7 @@
 // Cancel while copying the second variant. The first, unfinished batch must
 // never replace the existing comparison. Retry without re-entering settings.
 const assert=require('node:assert/strict');
+const {quick}=require('./encoder-panels.cjs');
 require('./local-player.cjs')(async(page,file)=>{
     const q=id=>page.locator('#'+id);
     await q('options-open').click();
@@ -19,7 +20,7 @@ require('./local-player.cjs')(async(page,file)=>{
     const original=await before();
     assert(Number(original[2])>0);
     await q('encoder-open').click();
-    await q('encoder-help').locator('summary').click();
+    await quick(page);
     await q('second-bitrate').fill('750');
     // Watch the real encoder instead of sleeping across a short recording.
     await q('encoder-progress').evaluate(panel=>{

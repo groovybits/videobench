@@ -1,21 +1,23 @@
 // Local settings, compatibility checks and the Mac delivery bridge.
 // Run the corresponding FFmpeg smoke tests to inspect actual media.
+const {quick,external}=require('./encoder-panels.cjs');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 require('./local-player.cjs')(async(p,fixture)=>{
     const q=id=>p.locator('#'+id);
     const open=async()=>{
         await q('encoder-open').click();
-        assert.equal(await q('delivery-options').evaluate(el=>el.open),false);
         const mode=await p.evaluate(()=>!!window.webkit?.messageHandlers?.videoBenchCapture);
+        assert.equal(await q('delivery-options').evaluate(el=>el.open),!mode);
+        await quick(p);
         assert.match(await q('quick-panel').innerText(),mode?/This Mac · H\.264.*CRF 22/:/This browser · H\.264.*4000 kb\/s/);
-        await q('delivery-mode').click();
-        await q('delivery-preset').waitFor();
         assert(await p.locator('.direct-profiles').isVisible());
+        await external(p);
+        assert(await p.locator('.direct-profiles').isHidden());
     };
     await open();
     assert(await q('delivery-render').isHidden());
-    const formats=['mp4','m3u8','m3u8','mp4','mp4','webm','mov','mov','mxf','ts','ts','ts','ts','mov','mp4','ts'];
+    const formats=['mp4','m3u8','m3u8','mp4','mp4','webm','mov','mov','mxf','ts','ts','ts','ts','mov','mp4','ts','mp4','mp4'];
     const preset=q('delivery-preset');
     const settings=q('delivery-command');
     const search=q('delivery-search'),hits=q('delivery-hits');
@@ -69,7 +71,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('out-segment').fill('4');
     assert.match(await settings.inputValue(),/-hls_time 4/);
     await preset.selectOption('0');
-    await q('delivery-sound').locator('summary').click();
+    await external(p,'sound');
     await q('out-captions').selectOption('text');
     assert.match(await settings.inputValue(),/-map 0:s:0 -c:s mov_text/);
     assert.match(await q('delivery-b-help').textContent(),/text track needs FFmpeg/);
@@ -77,7 +79,8 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('out-captions').selectOption('omit');
     await q('encoder-close').click();
     await q('encoder-open').click();
-    assert.equal(await q('delivery-options').evaluate(el=>el.open),false);
+    assert(await q('delivery-options').evaluate(el=>el.open));
+    await quick(p);
     await q('quick-panel').getByText('Smaller file').click();
     await q('encoder-defaults').click();
     assert.match(await q('quick-panel').innerText(),/H\.264.*4000 kb\/s/);

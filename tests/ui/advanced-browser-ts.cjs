@@ -4,6 +4,7 @@
 // Repeat with VIDEOBENCH_WEBKIT=1. The local player verifies the supplied module.
 'use strict';
 const assert=require('node:assert/strict');
+const {advanced,quick,external}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const {createHash}=require('node:crypto');
 const {readFileSync,writeFileSync}=require('node:fs');
@@ -20,6 +21,10 @@ assert(portrait || ['mp4','avc-mov','hevc-mov'].includes(sourceKind));
 const language=sourceKind==='hevc-mov'?'spa':'eng';
 const rate=Number(process.env.VIDEOBENCH_TS_AUDIO_HZ || 48000);
 assert([32000,44100,48000].includes(rate));
+// Optionally verify the 24 → 25 fps conversion on the default MP4 with 48 kHz AAC.
+const changeRate=process.env.VIDEOBENCH_TS_FPS==='25';
+if (changeRate) assert(sourceKind==='mp4' && rate===48000);
+const pictures=changeRate?50:48;
 const gop=rate===32000?'16':'24';
 const format=rate/1000+' kHz stereo';
 const preset='MPEG-TS · H.264 · 1080p · AAC';
@@ -52,7 +57,7 @@ function checkStereo(file) {
 // Measure against the first picture, preserving any audio lead. Subtracting
 // each track's own start would hide a constant offset. These two-second
 // fixtures have no reordered pictures and integer clocks below 1 MHz.
-function audioTicks(file) {
+function audioTicks(file,count=48) {
     const {streams,packets}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries',
         'stream=index,codec_type,time_base:packet=stream_index,pts','-of','json',file],{timeout:15000}));
     function times(type) {
@@ -65,7 +70,7 @@ function audioTicks(file) {
         });
     }
     const video=times('video');
-    assert.equal(video.length,48);
+    assert.equal(video.length,count);
     return times('audio').map(t=>t-video[0]);
 }
 function checkOffsets(reference,output) {
@@ -113,11 +118,15 @@ function checkDownload(file,reference) {
     for(const tracks of [streams,program.streams])
         assert.deepEqual(tracks.map(s=>[Number(s.id),s.codec_name]),expected);
     const [video,audio]=streams;
-    assert.deepEqual([video.width,video.height,Number(video.nb_read_frames)],[1920,1080,48]);
+    assert.deepEqual([video.width,video.height,Number(video.nb_read_frames)],[1920,1080,pictures]);
+    if (changeRate) {
+        assert.equal(video.avg_frame_rate,'25/1');
+        assert(Math.abs(Number(video.duration)-2)<0.001,'Picture duration changed');
+    }
     assert.equal(audio.sample_rate,String(rate));
     assert.equal(audio.channels,2);
     assert.equal(audio.tags?.language,language);
-    const ticks=audioTicks(file);
+    const ticks=audioTicks(file,pictures);
     checkOffsets(reference,ticks);
     assert.equal(audio.time_base,'1/90000');
     assert.equal(ticks.length,1+Math.ceil(2*rate/1024));
@@ -128,7 +137,7 @@ function checkDownload(file,reference) {
     }
     console.log('Checked',ticks.length,'AAC packets at',rate,'Hz');
     console.log('Save TS',bytes.length/188,'packets · program',program.program_id,
-        '· H.264 PID 256 · 48 pictures at 1920 × 1080 · AAC PID 257',audio.tags?.language || 'untagged');
+        '· H.264 PID 256 ·',pictures,'pictures at 1920 × 1080 · AAC PID 257',audio.tags?.language || 'untagged');
     checkStereo(file);
     return hash(bytes);
 }
@@ -239,7 +248,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
             }
         };
     },fromTS);
-    const testStops=sourceKind==='mp4' && rate===48000;
+    const testStops=sourceKind==='mp4' && rate===48000 && !changeRate;
     await observe(false);
     await q('a').setInputFiles(source);
     assert.equal(await q('name-a').textContent(),name);
@@ -252,7 +261,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('encoder-open').click();
     assert.equal(await q('encoder-from').inputValue(),'a');
     assert.equal(await q('encoder-to').inputValue(),'b');
-    await q('delivery-mode').click();
+    await advanced(page);
     await q('delivery-preset').selectOption({label:preset});
     assert.equal(await q('out-container').inputValue(),'ts');
     assert.equal(await q('out-size').inputValue(),'1920x1080');
@@ -270,12 +279,15 @@ require('./local-player.cjs')(async(page,fixture)=>{
     }
     assert.equal(await q('delivery-preset').inputValue(),'15');
     await reveal(q('out-codec'));
+    assert(await q('out-codec').locator('option[value="hevc"]').evaluate(o=>o.disabled));
+    await external(page);
     await q('out-codec').selectOption('hevc');
     assert.equal(await q('out-container').inputValue(),'ts');
     await q('delivery-b-help').filter({hasText:'For MPEG-TS on B, choose H.264'}).waitFor();
     assert(await q('delivery-to-b').isDisabled());
     assert.deepEqual(await page.evaluate(()=>[tsCheck.encodes,tsCheck.writes]),[0,0]);
     await q('delivery-preset').selectOption({label:preset});
+    await q('delivery-external').locator(':scope > summary').click();
     assert.equal(await q('out-codec').inputValue(),'h264');
     if (rate!==48000) {
         // Exercise multiple keyframe starts without changing the default-rate case.
@@ -289,12 +301,15 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert.doesNotMatch(await q('delivery-b-help').innerText(),/Keeps .*kHz|AAC language/);
         await q('out-audio').selectOption('aac');
         // A changed recipe must never be silently ignored by the local copy.
+        await external(page,'sound');
         await q('out-audioHz').selectOption('96000');
         await q('delivery-b-help').filter({hasText:'Requires FFmpeg'}).waitFor();
         assert(await q('delivery-to-b').isDisabled());
         assert(!(await q('delivery-b-help').innerText()).includes(format));
         await q('out-audioHz').selectOption('48000');
+        await q('delivery-external').locator(':scope > summary').click();
     }
+    if (changeRate) await q('out-fps').selectOption('25');
     const encode=q('delivery-to-b');
     const save=q('encoder-view').getByRole('button',{name:'Save TS',exact:true});
     try {
@@ -478,6 +493,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
                     return a.title==='Program 101 · Video PID 256' && a.textContent.includes(name);
                 },basename(path));
                 await q('encoder-open').click();
+                await quick(page);
                 await q('encoder-ts-notice').filter({hasText:'Keep '+language+' · AAC · PID 257'}).waitFor();
                 await page.locator('#encoder-run:enabled').click();
                 await q('encoder-stop').waitFor({state:'hidden',timeout:60000});

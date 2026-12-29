@@ -71,7 +71,9 @@ Choose **Settings → Console finish** to change the casing. Light Silver is the
 
 ## Record a copy on a phone or in a browser
 
-In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad app](desktop/ios/README.md), put a short local MOV or MP4 in A. Choose **ENC** on A, then **Balanced**. For two copies, open **Size, audio and two bitrates** and enter a different second target.
+**Choose ENC on the tape you want to encode.** The browser editor starts with B selected as the destination. Keep A as your reference to test several settings against the original, or choose **From B → To B** to study a second generation. Confirm a same-deck replacement before encoding. The new version becomes the selection after checks pass. Keep the working tape in TapeDeck to reopen it later.
+
+For a quick copy of a short local MOV or MP4, choose **Quick settings → Balanced**. For two target rates, choose A → B and enter the second target under **Size, audio and two bitrates**. On older players the three quick presets appear first.
 
 1. Check the duration before choosing **Encode A → B** or **Replace B**. For supported long movies, the copy begins at the start and stops at 120 seconds or 3,600 frames, whichever comes first. The full original stays on A.
 2. Wait for the first picture check. The player stays paused. Choose **Save MP4** to keep a single copy. If a completed copy fails to open, [save it before closing Record](SUPPORT.md#recording-and-playback).
@@ -83,7 +85,7 @@ For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bi
 
 **Save the whole recording without replacing B.** Try a local H.264 MP4 or MOV at 1920 × 1080 with limited-range BT.709 video and 48 kHz stereo AAC. Supported vertical MOV recordings fit between black side bars. WebCodecs encodes the pictures and a separate FFmpeg module packages the recording.
 
-1. Load either tape and choose **ENC → Full file · MPEG-TS or HLS ZIP**. Start in the simple view with one output and recipe export off. This preset reads the entire movie, regardless of deck trims.
+1. Load either tape and choose **ENC → Full file · MPEG-TS or HLS ZIP**. Use one output and leave recipe export off. This preset reads the entire movie, regardless of deck trims.
 2. Check the bitrate, available space and selected AAC track. If two tracks qualify, choose one by ID. Review omitted tracks, captions and metadata before confirming. Keep the original for exact audio trims.
 3. Choose **Encode full file**. Keep the page open. Choose **Save TS** and optionally **Verify saved file**. For local playback in an HLS player, choose **Save HLS ZIP**, extract it and keep the parts beside the playlist. No stream is published.
 4. To inspect a download later, use **MPEG-TS → Scan B**. Loading a file up to 256 MiB can replace B. Larger files up to 8 GiB get a packet summary and leave both tapes alone.
@@ -94,7 +96,7 @@ This requires a build with the [optional writer](docs/file-ts/README.md), browse
 
 **Encode to B and save an HLS download.** Use a build with the transport writer, available since 1.8.12. For a first try, load a short, complete H.264 MP4 with progressive BT.709 SDR pictures and stereo AAC on A.
 
-1. Choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. Keep the original timing, service and stream IDs. Review the track information. A compatible mono or stereo AAC track keeps its original 32, 44.1 or 48 kHz sample rate. Choosing **No audio** discards sound from the copy.
+1. Choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. Keep the preset service and stream IDs. Choose Source timing or an available H.264 output rate. Review the track information. A compatible mono or stereo AAC track keeps its original 32, 44.1 or 48 kHz sample rate. Choosing **No audio** discards sound from the copy.
 2. Choose **Encode MPEG-TS → B**. If B is occupied, save it first and choose **Replace B with MPEG-TS**. The device encodes H.264 and the local FFmpeg writer packages program 101. Video uses PID 256 and the optional AAC track uses PID 257. A stays intact.
 3. Choose **Save TS** for the recording or **Save HLS ZIP** for a playlist and its parts. Unzip the package before using it. Keep the parts beside `index.m3u8`. The archive contains one on-demand rendition and may have just one segment. The player never publishes your files.
 4. Close ENC and inspect B in **MPEG-TS**. Later, choose **Scan B** to reopen the saved TS from disk.
@@ -105,7 +107,7 @@ Keep the original for edit timing, audio trims, separate captions and metadata. 
 
 <a id="browser-hevc"></a>
 
-**Browser HEVC.** Load a complete, upright H.264 MP4 in A. Open **ENC → Advanced settings · Broadcast & streaming → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. This route requires a progressive picture with limited-range BT.709 tags and a compatible WebCodecs decoder and encoder. Choose the target bitrate. Select **AAC** to copy compatible original audio, or **No audio** for a silent copy. Separate captions are omitted.
+**Browser HEVC.** Load a complete, upright H.264 MP4 in A. Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. This route requires a progressive picture with limited-range BT.709 tags and a compatible WebCodecs decoder and encoder. Choose the target bitrate. Select **AAC** to copy compatible original audio, or **No audio** for a silent copy. Separate captions are omitted.
 
 Before you start, the player encodes one generated gray picture locally to check the color settings and HEVC headers. Some browsers advertise HEVC yet report a different color range. If the check fails, **Switch to H.264** keeps your size, bitrate and audio choices. It waits for you to start the encode. If it passes, choose **Encode A → B** or **Replace B**, then **Save MP4**. The player checks the HEVC Main 8-bit 4:2:0 headers and tries to open the picture before replacing B. A saved copy offered after a playback error still needs a playback check elsewhere. Keep the master for other tracks, color formats and edits.
 
@@ -132,9 +134,15 @@ Check the orientation of a portrait copy. If the message says the device rendere
 
 Choose **ENC** on A to check the source and selected encoder before recording. The browser reads movie metadata and asks WebCodecs about the H.264 settings when it knows the picture size and timing. For a selected TS program or a phone video that needs the local decoder, it may need to read pictures during recording to finish the check. On Mac, use **Advanced settings → Check again** to refresh the list of FFmpeg encoders. These checks leave B unchanged.
 
-Open **ENC → Advanced settings · Broadcast & streaming** on the source deck. Choose a preset or edit a field. Collapsing the section keeps your changes. The recording button stays in reach while you adjust the settings. If a format cannot go directly into B, check the message beside the button. **Use H.264 defaults for B**, when offered, changes the form. Review the settings before recording.
+### Re-encode H.264 at a different frame rate
 
-In a supported browser, leave **Frame size** at **Source** and change **Video kb/s** to try a different rate at the original display size. Under **GOP, prediction & buffer**, set the maximum number of frames between keyframes. The browser keeps source timing and can copy compatible AAC. Check the size and longest GOP under **Output details**. For settings marked **FFmpeg only**, start with a local MP4 or MOV on A. Run the generated command and choose **Load finished file into B…** for a playable movie.
+In the updated **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
+
+**Source** retains the original presentation times. Choose 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps to drop or repeat pictures. The fractional choices use 24000/1001, 30000/1001 and 60000/1001. The last picture holds until the original end, so a short clip’s average can differ slightly from the target. Compatible AAC is copied with its original timing in the movie. MPEG-TS cannot carry movie edit trims. See the note before saving a TS.
+
+To compare two encodes, keep **From A → To B** for both passes. Change only **Video kb/s**, **Frame size**, **Output fps**, profile or the keyframe interval between passes. Check **Output details** for the measured result. A 30 fps clip encoded at 60 fps can reach the 3,600-picture limit in one minute. The editor stops a conversion that would exceed the limit. A full-file job has its own settings.
+
+Dimmed choices require a different combination or encoder. Use **External FFmpeg** on A → B to generate a command for a separate computer. Use **Load finished file into B…** to open a playable output. The dedicated Apple device encoder keeps source timing. The standalone Mac app has a **Frame rate (fps)** control under codec and timing settings.
 
 **Why are Copy and Save unavailable for a transport stream?** The track numbers in a terminal command can point to a different program or soundtrack in the original file. This restriction applies to every original TS input, including a single program. To use a terminal command, open an MP4 or MOV of the intended program on A and check its picture and sound first. For a supported browser copy, choose the program and **Audio to keep** directly in VideoBench.
 

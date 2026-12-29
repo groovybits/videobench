@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Generated files, the real player and controlled device capabilities.
 const assert=require('node:assert/strict');
+const {advanced,quick,external}=require('./encoder-panels.cjs');
 const {readFileSync}=require('node:fs');
 require('./local-player.cjs')(async(p,fixture)=>{
     const q=id=>p.locator('#'+id);
@@ -19,6 +20,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
         await q('options-close').click();
         for (const side of ['a','b']) await q(side).setInputFiles(fixture(side+'.mp4'));
         await q('encoder-open').click();
+        await quick(p);
     }
     const original=readFileSync(fixture('a.mp4'));
     const mp4=buffer=>({name:'a.mp4',mimeType:'video/mp4',buffer});
@@ -31,7 +33,6 @@ require('./local-player.cjs')(async(p,fixture)=>{
     const at=changed.indexOf('avc1',changed.indexOf('stsd'));
     assert(at>0);
     changed.write('av01',at);
-    await q('encoder-help').locator('summary').click();
     await q('second-bitrate').fill('2000');
     await q('encoder-copy-audio').uncheck();
     await q('encoder-help').getByLabel('Width').fill('320');
@@ -42,19 +43,22 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert(!await q('encoder-copy-audio').isChecked());
     await q('encoder-defaults').click();
     await q('a').setInputFiles(mp4(changed));
+    await quick(p);
     await expect('blocked',/av01.*Choose a compatible/);
     const route=p.locator('#quick-panel .encoder-path');
     assert.match(await route.innerText(),/unavailable/);
     assert(await q('encoder-recover').isHidden(),'Changing the rate cannot repair unsupported input');
-    await q('delivery-mode').click();
+    await external(p);
     await expect('blocked',/av01/,toB);
     assert(await q('delivery-adjust').isHidden());
     assert(await q('delivery-copy-command').isEnabled());
     assert(await q('delivery-import').isEnabled());
-    await q('delivery-mode').click();
+    await quick(p);
     await q('a').setInputFiles(fixture('portrait.webm'));
+    await quick(p);
     await expect('blocked',/WebM or Matroska.*H.264 MP4/);
     await q('a').setInputFiles(mp4(original));
+    await quick(p);
     await expect('ready',/WebCodecs decoder/);
     await p.evaluate(()=>{
         window.codec=VideoEncoder.isConfigSupported.bind(VideoEncoder);
@@ -69,10 +73,12 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await expect('checking',/Checking A/);
     await p.waitForFunction(()=>!!window.answer);
     await q('a').setInputFiles(mp4(changed));
+    await quick(p);
     await expect('blocked',/av01/);
     await p.evaluate(()=>window.answer());
     await expect('blocked',/av01/);
     await q('a').setInputFiles(mp4(original));
+    await quick(p);
     await expect('ready',/640 × 360/);
     await preset(/Fine detail/);
     await expect('blocked',/No H.264 encoder.*lower bitrate/);
@@ -82,7 +88,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert(await q('encoder-recover').isHidden());
     await preset(/Balanced/);
     await expect('ready',/640 × 360/);
-    await q('delivery-mode').click();
+    await advanced(p);
     await q('out-profile').selectOption('high');
     await expect('blocked',/Automatic profile/,toB);
     await q('delivery-adjust').filter({hasText:'Try Automatic profile'}).click();
@@ -91,10 +97,13 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await expect('ready',/640 × 360/,toB);
     assert.match(await route.innerText(),/Encoding replaces B/);
     await q('out-fps').selectOption('25');
-    assert.match(await route.innerText(),/FFmpeg command/);
+    await expect('ready',/640 × 360/,toB);
+    assert.match(await route.innerText(),/Encoding replaces B/);
+    await external(p,'format');
+    await q('out-scan').selectOption('deinterlace');
     assert(await toB.isDisabled());
-    await q('delivery-mode').click();
-    assert.match(await route.innerText(),/FFmpeg command/,'Collapsed controls still show the destination');
+    await q('delivery-external').locator(':scope > summary').click();
+    assert.match(await route.innerText(),/FFmpeg command/,'Folded external controls still show the destination');
     assert(await q('encoder-view').evaluate(view=>view.scrollWidth<=view.clientWidth+1));
     await q('delivery-fit-b').click();
     await expect('ready',/640 × 360/,toB);
@@ -104,14 +113,17 @@ require('./local-player.cjs')(async(p,fixture)=>{
     // The worker path remains available even when native decoding is absent.
     await p.evaluate(()=>{window.VideoDecoder=undefined;});
     await q('encoder-open').click();
+    await quick(p);
     await expect('ready',/Local decoder.*during recording/);
     await q('encoder-close').click();
     await p.evaluate(()=>{window.Worker=undefined;});
     await q('encoder-open').click();
+    await quick(p);
     await expect('blocked',/Web Workers.*FFmpeg/);
     await q('encoder-close').click();
     await p.evaluate(()=>{window.VideoEncoder=undefined;});
     await q('encoder-open').click();
+    await quick(p);
     await expect('blocked',/WebCodecs.*HTTPS.*FFmpeg/);
     await q('encoder-plan').check();
     assert(await status.isHidden());
@@ -178,7 +190,6 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await p.reload();
     await start();
     await expect('blocked',/FFmpeg needs libx264/);
-    await q('encoder-help').locator('summary').click();
     await q('encoder-help').getByLabel('Codec').selectOption('libx265');
     await expect('ready',/FFmpeg reports libx265/);
     await q('encoder-help').getByLabel('Pixel format').selectOption('yuv422p');
@@ -186,6 +197,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('encoder-close').click();
     await p.evaluate(()=>{window.encoders=null;});
     await q('encoder-open').click();
+    await quick(p);
     await expect('unknown',/unverified/);
     await p.evaluate(()=>{window.encoders=['libx264'];});
     await q('encoder-recover').click();
@@ -193,9 +205,10 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert(await q('encoder-recover').isHidden(),'Rechecking keeps the selected encoder');
     await p.evaluate(()=>{window.access=false;});
     await q('a').setInputFiles(mp4(original));
+    await quick(p);
     await expect('blocked',/grant access/);
     await p.evaluate(()=>{window.access=true;window.encoders=['libx264'];});
-    await q('delivery-mode').click();
+    await advanced(p);
     await q('delivery-recheck').click();
     await expect('blocked',/grant access/,toB);
     assert(await q('delivery-render').isDisabled());

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Exercise the actual terminal recipe on a synthetic clip. The simulated
 // Mac bridge below returns that MP4. Native tests cover the real TS remux.
+const {external}=require('./encoder-panels.cjs');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const {copyFileSync,mkdirSync,readFileSync}=require('node:fs');
@@ -15,7 +16,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
         await q('a').setInputFiles(fixture('sound-a.mp4'));
         await q('b').setInputFiles(fixture('b.mp4'));
         await q('encoder-open').click();
-        await q('delivery-mode').click();
+        await external(p,'format');
         await preset.selectOption('15');
         await q('out-size').selectOption('640x360');
     }
@@ -24,7 +25,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.match(await command.inputValue(),/output\.ts$/);
     await review.check();
     assert.match(await q('delivery-b-help').innerText(),/Load finished file into B.*review\.mp4/);
-    await q('delivery-sound').locator('summary').click();
+    assert(await q('out-audio').isVisible());
     for (const [codec,pixel,audio,scan] of [
         ['h264','yuv420p','aac','progressive'],
         ['h264','yuv420p','none','progressive'],

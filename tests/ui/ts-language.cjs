@@ -2,6 +2,7 @@
 'use strict';
 // Generated H.264 and AAC transport input. Inspect the saved MP4 independently.
 const assert=require('node:assert/strict');
+const {advanced:showAdvanced,quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const fs=require('node:fs');
 const hash=path=>require('node:crypto').createHash('sha256').update(fs.readFileSync(path)).digest('hex');
@@ -57,6 +58,7 @@ require('./local-player.cjs')(async(page,file)=>{
             return deck.title==='Program 101 · Video PID 256' && deck.textContent.includes(name);
         },name);
         await page.locator('#encoder-open:visible').first().click();
+        await quick(page);
         await notice.waitFor();
     }
     async function load({name,path,languages}) {
@@ -81,11 +83,12 @@ require('./local-player.cjs')(async(page,file)=>{
         await page.waitForFunction(name=>document.querySelector('#name-a').textContent.includes(name) &&
             document.querySelector('#name-a').title==='Program 101 · Video PID 256',name);
         await page.locator('#encoder-open:visible').first().click();
+        await quick(page);
         await notice.waitFor();
         assert.match(await notice.innerText(),/None of these tracks can be copied.*eng · AC-3 · PID 257/);
         assert(await a.isHidden());
         assert(await run.isDisabled());
-        await q('encoder-help').locator('summary').click();
+        if (!await q('encoder-help').evaluate(el=>el.open)) await q('encoder-help').locator('summary').click();
         await q('encoder-copy-audio').uncheck();
         await page.locator('#encoder-run:enabled').waitFor();
         assert.match(await notice.innerText(),/Video only.*Omit eng · AC-3 · PID 257/);
@@ -121,7 +124,7 @@ require('./local-player.cjs')(async(page,file)=>{
         assert.match(await notice.innerText(),/Keep eng · AAC · PID 257/);
         await page.locator('#encoder-run:enabled').waitFor();
         if (advanced) {
-            await q('delivery-mode').click();
+            await showAdvanced(page);
             assert.match(await notice.innerText(),/Browser copy only.*Keep eng · AAC · PID 257/);
         }
         if (!surround) return encode({name,path,digest,languages:['eng']},0,advanced);
@@ -219,7 +222,7 @@ require('./local-player.cjs')(async(page,file)=>{
             // even when the next program reuses both PID numbers.
             await q('encoder-close').click();
             await load(input);
-            await q('delivery-mode').click();
+            await showAdvanced(page);
             if (format==='MOV') await q('delivery-preset').selectOption('13');
             assert(await q('delivery-to-b').isDisabled());
             assert.match(await notice.innerText(),/Browser copy only.*Choose one AAC.*No audio/);

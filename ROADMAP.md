@@ -7,11 +7,11 @@
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
 - The **[latest published suite](https://github.com/groovybits/videobench/releases/latest)** includes the player and Linux container. See [release notes](RELEASE-NOTES.md), the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
-- **Internal TestFlight 1.8.16 (64)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-1816-64).
+- **Internal TestFlight 1.8.19 (65)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the Apple app guide](desktop/ios/README.md).
 
 ## In progress and next
 
-Standalone Mac 1.8.16 is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Per-tape controls and the new file destination on B are in later source.
+Standalone Mac 1.8.19 is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Internal TestFlight, the web player and the direct Mac download advance independently.
 
 ### 1.8.19 · One Play key and a simpler tape picker
 
@@ -25,7 +25,7 @@ The [two speaker keys](PLAYER.md#choose-a-start-for-each-deck) show their mute s
 
 These are proposed patch groups. We can ship working combinations independently as each passes its checks.
 
-1. **1.8.20 target · Choose an output.** Show what this device and source can do. Dim unavailable choices and explain what is missing. Offer only applicable advanced controls in the app. Keep commands for external FFmpeg in their own section.
+1. **1.8.20 target · Change H.264 settings on either deck.** Open Advanced by default. Keep the chosen destination when changing fps, size, bitrate, profile, keyframe interval or compatible audio. Check all four directions with distinct pictures and sound, including cancel and retry. [Verify the files](tests/ui/advanced-directions.cjs) and [check each frame rate](tests/ui/record-rate.cjs). Keep external commands separate. Check the Apple apps independently.
 2. **1.8.21 target · Save and inspect.** Choosing **Encode to B** should finish a file in local working storage, verify the result, add it to the B menu and select it automatically. Keep earlier versions and offer **Save As** separately. No second file picker or manual import should be needed. Show track and packet information when playback is unavailable. Offer stills only if a picture can be decoded. Protect the original and the previous B on failure or cancellation.
 3. **In parallel · Expand broadcast delivery.** Start with H.264 and AAC in MP4, MPEG-TS and HLS. Next check HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 coverage. Check picture timing, aspect ratio, color, sound, captions and metadata independently. Warn about losses before export.
 4. **Control the delivery.** Let the operator choose a program and tracks, check audio mapping and captions, and set bitrate, buffer, GOP, field order, color and framing where supported. Reopen the saved file and verify the result. Check a local HLS package before offering adaptive variants.

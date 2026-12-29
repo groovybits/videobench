@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // node tests/ui/record-routing.cjs. Generated A has 48 pictures, B has 47.
 const assert=require('node:assert/strict');
+const {quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 require('./local-player.cjs')(async(page,fixture)=>{
     const q=id=>page.locator('#'+id);
@@ -49,13 +50,16 @@ require('./local-player.cjs')(async(page,fixture)=>{
             await q('start-'+other).fill('0.5');
         }
         await q('encoder-open').click();
+        await quick(page);
         if (solo) assert.deepEqual(await route(),['a','b'],'Empty bench should default to A → B');
         await pick(source);
+        await quick(page);
         if (solo) {
             await ready();
             await q('encoder-close').click();
             await q('encoder-view').waitFor({state:'hidden'});
             await q('encoder-open-b').click();
+            await quick(page);
             assert.deepEqual(await route(),['b','b'],'ENC on B should default to B → B');
             assert(await q('eject-a').isDisabled());
         }
@@ -112,11 +116,12 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await q('auto-preview').check();
         await q('options-close').click();
         await q('encoder-open').click();
+        await quick(page);
         assert.deepEqual(await route(),['a','b'],'Prefer A → B whenever A is loaded');
         if (pair) await from.selectOption('b');
         await to.selectOption('a');
         await ready();
-        assert(await q('delivery-mode').isHidden());
+        assert(await q('delivery-mode').isVisible(),'All browser deck routes can enter Advanced');
         assert(await q('second-bitrate').isHidden());
         assert(await q('encoder-view').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
         await page.evaluate(()=>{

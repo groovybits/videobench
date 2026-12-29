@@ -265,6 +265,7 @@ async function exercise(page,folder) {
     }
     // The original command still specifies an output rate. Make the
     // browser option discoverable without rewriting saved settings.
+    await require('./encoder-panels.cjs').external(page);
     if (av1) {
         await preset.selectOption('4');
         assert.equal(await q('out-fps').inputValue(),'30000/1001');
@@ -392,7 +393,7 @@ async function exercise(page,folder) {
                 }
             });
         });
-        await q('delivery-coding').locator('summary').click();
+        assert(await q('out-gop').isVisible());
         await q('out-gop').fill('12');
         await q('out-gop').press('Tab');
         assert.equal(await preflight(),'');

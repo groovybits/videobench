@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## In development · H.264 controls on either deck
+
+- Advanced browser settings open when you choose ENC. Set From and To directly. Changing the output frame rate keeps your destination. Quick settings remain available for automatic sizing and two-rate copies.
+- Choose Source or eight H.264 rates from 23.976 to 60 fps. The encoder drops or repeats pictures and preserves the movie duration. The browser checks the output count before replacing the destination. Existing limits apply.
+- Unavailable combinations are dimmed. External FFmpeg commands and import of finished files remain separate on A → B.
+- Stats sits beside Settings on the picture. The overlay stays readable on Light Silver and uses translucent deck labels.
+
 ## VideoBench 1.8.19 · One Play key and a simpler tape picker
 
 - The deck menu shows the filename as soon as you open a clip. Choose **Keep** in the menu to add that file to the working tape. Opening a single file leaves your collection alone.

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Keep monitor selection and file audio independent when replacing a local encode.
 const assert=require('node:assert/strict');
+const {advanced,quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const ff=(...args)=>execFileSync('ffmpeg',['-nostdin','-v','error','-n',...args]);
 const pcm=path=>ff('-i',path,'-map','0:a:0','-f','s16le','pipe:1');
@@ -34,11 +35,10 @@ require('./local-player.cjs')(async(page,fixture)=>{
     }
     async function encode(mode,expected) {
         await q('encoder-open').click();
+        if (mode==='advanced') await advanced(page);
+        else await quick(page);
         if (mode==='two') {
-            await q('encoder-help').locator('summary').click();
             await q('second-bitrate').fill('1500');
-        } else if (mode==='advanced') {
-            await q('delivery-mode').click();
         } else if (mode==='reverse') {
             await q('encoder-defaults').click(); // Clear the second bitrate to unlock routing.
             await q('encoder-from').selectOption('b');

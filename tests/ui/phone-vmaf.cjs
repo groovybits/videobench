@@ -81,6 +81,7 @@ run(async (page,fixture)=>{
     await page.locator('#a').setInputFiles(master);
     await page.locator('#b').setInputFiles(master);
     await page.locator('#encoder-open').click();
+    await require('./encoder-panels.cjs').quick(page);
     const replace=page.locator('#encoder-run');
     assert.match(await replace.innerText(),/Replace B/);
     await replace.click();

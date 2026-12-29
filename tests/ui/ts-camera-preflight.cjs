@@ -5,6 +5,7 @@
 // The TS writer is never needed or loaded for these preflight checks.
 'use strict';
 const assert=require('node:assert/strict');
+const {advanced,quick}=require('./encoder-panels.cjs');
 const {readFileSync}=require('node:fs');
 const {execFileSync}=require('node:child_process');
 const {join,resolve,sep}=require('node:path');
@@ -125,7 +126,7 @@ async function run(){
             for(const id of ['tuner-a','camera-preview','camera-record','camera-stop','camera-load'])await q(id).click();
             await p.locator('#play-a:enabled').waitFor();
             await q('encoder-open').click();
-            await q('delivery-mode').click();
+            await advanced(p);
             await q('delivery-preset').selectOption({label:preset});
         }
         const facts=sourceFacts(process.argv[2]);
@@ -167,7 +168,7 @@ async function run(){
         await p.locator('#delivery-to-b:enabled').waitFor();
         assert.equal(await q('name-a').textContent(),original);
         console.log('PASS',browser.version(),'fragmented take blocked before TS with or without audio, decks intact, MOV available');
-        await q('encoder-simple').click();
+        await quick(p);
         await q('encoder-run').click();
         await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
         assert.match(await q('encoder-status').innerText(),/Copy ready in B/);

@@ -2,6 +2,7 @@
 'use strict';
 // Generated tones only. Inspect the exact speaker input and the independent ENC download.
 const assert=require('node:assert/strict');
+const {quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const {writeFileSync}=require('node:fs');
 const ff=(...args)=>execFileSync('ffmpeg',['-nostdin','-v','error','-n',...args],{timeout:20000});
@@ -107,6 +108,7 @@ require('./local-player.cjs')(async(page,file)=>{
         assert.equal(audio.length,1);
         assert.equal(audio[0].tags?.language,'eng');
         await page.locator('#encoder-open:visible').first().click();
+        await quick(page);
         await keep.waitFor();
         assert.equal(await keep.inputValue(),'','ENC inherited the speaker PID');
         assert(await q('encoder-run').isDisabled());
@@ -118,8 +120,9 @@ require('./local-player.cjs')(async(page,file)=>{
         await q('encoder-run').click();
         await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
         assert.match(await q('encoder-status').innerText(),/Copy ready in B/);
-        const [download]=await Promise.all([page.waitForEvent('download'),
-            q('encoder-editor').getByRole('button',{name:'Save MP4',exact:true}).click()]);
+        const save=q('encoder-editor').getByRole('button',{name:'Save MP4',exact:true});
+        await save.waitFor();
+        const [download]=await Promise.all([page.waitForEvent('download',{timeout:15000}),save.click()]);
         const output=await download.path();
         const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-show_entries',
             'stream=codec_name:stream_tags=language','-of','json',output],{timeout:20000}));

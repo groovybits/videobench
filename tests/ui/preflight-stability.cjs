@@ -2,6 +2,7 @@
 // Run with Node and repeat with VIDEOBENCH_WEBKIT=1. No transport kit required.
 'use strict';
 const assert=require('node:assert/strict');
+const {quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
@@ -60,6 +61,11 @@ require('./local-player.cjs')(async(page,fixture)=>{
             const name=[width+'x'+height,blocked?'blocked':'ready',keyboard?'keyboard':'pointer'].join('-');
             await q('a').setInputFiles({name:name+'.mp4',mimeType:'video/mp4',buffer});
             await q('encoder-open').click();
+            await quick(page);
+            // Quick opens size and audio for editing. Collapse before checking
+            // the compact profile and its Advanced target at short heights.
+            const size=q('encoder-help');
+            if (await size.evaluate(el=>el.open)) await size.locator('summary').click();
             await page.waitForFunction(()=>window.encoderProbe.pending);
             await check('checking',/Checking A/);
             if(process.env.EVID && !keyboard && !blocked)

@@ -66,7 +66,12 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert(await toB.isEnabled());
     await preset.selectOption('1');
     assert.equal(await toB.innerText(),'Save HLS + review on B');
-    assert.match(await help.innerText(),/TS segments.*48 MiB.*teletext tracks are omitted.*embedded captions/);
+    assert.match(await help.innerText(),/TS segments.*48 MiB/);
+    const scope=q('delivery-service-scope');
+    assert(await scope.isVisible());
+    assert.match(await scope.innerText(),/omits SCTE-35.*subtitle and teletext tracks.*embedded captions/);
+    for(const button of [toB,render])
+        assert((await button.getAttribute('aria-describedby')).split(' ').includes('delivery-service-scope'));
     await q('out-pixel').selectOption('yuv420p10le');
     assert(await toB.isDisabled() && await render.isEnabled());
     await q('out-pixel').selectOption('yuv420p');
