@@ -20,7 +20,7 @@ Invited testers can open **TestFlight → Perception Studio** and choose **Insta
 
 ## iPhone and iPad follow-up
 
-[Simulator checks](desktop/ios/README.md#simulator-smoke-test) reopen a saved tape, restore its cue and reach the CSV share sheet. The system file picker and a completed export to another app need separate confirmation.
+[Simulator checks](desktop/ios/README.md#simulator-smoke-test) reopen a saved tape, restore its cue and reach the CSV share sheet. These checks exclude the system file picker and completed exports to other apps. Record browser results separately.
 
 * Verify recording with the keyboard open after editing a bitrate. The [hosted player](https://ensomnia.net/lab/videobench/) includes a fix after build 51. For that build, dismiss the keyboard first.
 * Check that measured results remain usable when writing is unavailable. Report on-device writing separately only when confirmed on eligible hardware with iOS or iPadOS 26 or later.

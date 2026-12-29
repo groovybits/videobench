@@ -159,7 +159,7 @@ By default the script builds the unsigned Debug app once and creates a fresh sim
 
 Only a Debug simulator build with `STUDIO_SIMULATOR_SMOKE` includes the two fixed test actions. The test supplies local files to the player’s file inputs and stops at the share sheet. It does not exercise the system file picker, a destination app, physical hardware, Apple Intelligence, signing or distribution.
 
-The earlier 1.0.0 pilot passed the [unsigned archive, iPhone and iPad checks](https://github.com/groovybits/videobench/actions/runs/51859132350). Both simulators reopened a saved tape, restored the cue and reached the CSV share sheet. Apple Intelligence responses in the separate WebKit checks were simulated. On-device writing still needs verification.
+The earlier 1.0.0 pilot passed the [unsigned archive, iPhone and iPad checks](https://github.com/groovybits/videobench/actions/runs/51859132350). Both simulators reopened a saved tape, restored the cue and reached the CSV share sheet. Apple Intelligence responses in the separate WebKit checks were simulated. Those checks did not verify on-device writing.
 
 To try your own build on a device, sign in to **Xcode → Settings → Apple Accounts** and select your development team under **Signing & Capabilities**. Use a bundle ID registered to your team. Follow [Apple’s device setup guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices) to provision and run it. The unsigned archive cannot be installed directly.
 

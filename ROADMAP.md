@@ -180,7 +180,7 @@ Choose the finish under Settings. The console artwork opens version information.
 
 In [Streams](ANALYZERS.md#compare-bitrates), compare track rates on both tapes, follow playback and read channel levels in Audio. MP4 and MOV file charts show encoded payload over time. Available waveforms and levels depend on the audio layout and decoder.
 
-The [Apple development build](desktop/ios/README.md#try-the-on-device-encoder) includes an optional local encoder. Generated Mac exports cover H.264 and HEVC in MP4 and MOV at 23.976, 29.97 and 59.94 fps. A physical camera recording on iPhone still needs verification.
+The [Apple development build](desktop/ios/README.md#try-the-on-device-encoder) includes an optional local encoder. Generated Mac exports cover H.264 and HEVC in MP4 and MOV at 23.976, 29.97 and 59.94 fps. These Mac results do not establish iPhone camera support.
 
 ### Next · Extend the monitor to live inputs
 
@@ -202,7 +202,7 @@ The [3.0 plan](https://ensomnia.net/lab/roadmap/#studio-3) covers quality checks
 
 ### 1.8.1 · Web recording and analysis controls
 
-- **Record between decks.** The browser checks and records with the same H.264 MP4 settings in either direction. [Generated QuickTime tests](PLAYER.md#what-has-been-tested) cover portrait video, variable frame intervals and compatible AAC. Physical phone checks remain open.
+- **Record between decks.** The browser checks and records with the same H.264 MP4 settings in either direction. [Generated QuickTime tests](PLAYER.md#what-has-been-tested) cover portrait video, variable frame intervals and compatible AAC. These results cover generated files only.
 - **[Analysis length](PLAYER.md#choose-a-start-for-each-deck).** Enter seconds or timecode, choose the frame rate when using frames and correct any skipped drop-frame labels. TapeDeck reopens the duration in seconds.
 - **[Questions in the iPhone browser](SUPPORT.md#where-is-the-question-box-on-iphone).** Open **LLM AI** after analysis to see the question field in **Measurements**. Choose **Writing Tools** for selected text and return to the draft when ready.
 
