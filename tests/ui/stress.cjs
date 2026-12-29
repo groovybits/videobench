@@ -128,8 +128,8 @@ run(async ({p, click, text, done, fixture, media, requests, openTools}) => {
   const invalid = (name, buffer) => ({name, mimeType:'video/mp4', buffer});
   for (const size of [0]) {
     await source('a', invalid('size.mp4', Buffer.alloc(size)));
-    assert(await p.locator('#compare').isDisabled());
-    assert.match(await text('status'), /nonempty video/);
+    assert(await p.locator('#compare').isEnabled());
+    assert.match(await text('status'), /Both decks unchanged.*nonempty video/);
     await released();
   }
   for (const file of [

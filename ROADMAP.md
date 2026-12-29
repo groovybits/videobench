@@ -6,14 +6,20 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.18** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- The **[latest published suite](https://github.com/groovybits/videobench/releases/latest)** includes the player and Linux container. See [release notes](RELEASE-NOTES.md), the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.16 (64)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-1816-64).
 
 ## In progress and next
 
 Standalone Mac 1.8.16 is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Per-tape controls and the new file destination on B are in later source.
 
-### First priority · Offline encoding across devices
+### Next update · 1.8.18 player controls
+
+[Open the file picker from the cassette](PLAYER.md#start-at-the-decks). Keep the two decks stacked on the left, the monitor in the center and the analysis panel on the right on wide desktops. Keep both tapes side by side on phones. Give each deck Play, ENC and Analyze. Keep seeking, shared playback and comparison under the picture.
+
+Before release, check empty, loaded, switched and ejected tapes, multi-file selection and cancellation on both decks. Check link entry without moving the monitor or covering controls. Verify small screens, tablets, desktop browsers and the native Apple layouts separately. The standalone Mac file picker still takes one reference at a time.
+
+### Encoding work in parallel
 
 Use **ENC** on either deck and show what this device can encode, play or save before starting. Prioritize H.264 with AAC in MP4, MPEG-TS and HLS. Next come HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 playback coverage. Verify each file and playback path before expanding to WebM, ProRes and MXF. Keep the original master available when playback needs a preview. Sending media to a paired computer or container will require explicit approval.
 

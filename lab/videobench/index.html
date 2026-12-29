@@ -197,7 +197,7 @@
     <section class="inputs" aria-labelledby="select-title">
       <div class="rack">
         <div class="bar row"><h2 id="select-title"><i aria-hidden="true"></i> Source decks</h2>
-          <button id="deck-setup" type="button" aria-expanded="true" aria-controls="cue-a cue-b analysis-range feed-a feed-b" hidden>Hide setup</button>
+          <button id="deck-setup" type="button" aria-expanded="true" aria-controls="cue-a cue-b analysis-range" hidden>Hide setup</button>
           <p class="limit" id="limits"><button type="button" aria-haspopup="dialog" id="saved-results" hidden>Saved results</button><span>Local video stays on this device.</span> <a href="./tools.html#limits-details" target="_blank" rel="noopener" title="Clip requirements">Clip limits</a></p>
         </div>
         <div class="deck-tools" role="group" aria-label="Tape controls">
@@ -212,7 +212,7 @@
           </div>
           <div class="deck-body">
             <div class="pick" id="pick-a">
-              <div class="well" aria-hidden="true"><i></i></div>
+              <div class="well" aria-hidden="true"><i></i><span><b>A</b> Choose files</span></div>
               <div class="tape">
                 <div class="shell" aria-hidden="true"><i></i><i></i></div>
                 <div class="spine">
@@ -221,14 +221,16 @@
                   <span class="ridges" aria-hidden="true"></span>
                 </div>
               </div>
-              <input id="a" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Choose a reference clip" aria-describedby="limits name-a">
+              <input id="a" type="file" accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Choose file for deck A" aria-describedby="limits name-a">
             </div>
-            <div class="feed" id="feed-a"></div>
-            <div class="tuner-pair">
-              <button type="button" id="tuner-a" class="deck-tuner" aria-label="Live tuner for deck A" title="Tune a live feed into deck A" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M12 6v8m-4 2h8M8 3q-4 4 0 8m8-8q4 4 0 8M4 1q-6 6 0 12M20 1q6 6 0 12"/><circle cx="12" cy="6" r="1.5"/></svg><span>Tuner</span></button>
-              <button type="button" class="deck-tuner local-take" id="take-a" aria-label="Record camera or screen on deck A" title="Record camera or screen on deck A" aria-haspopup="dialog" aria-controls="camera-picker" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><rect x="2" y="3" width="13" height="12" rx="2"/><path d="m15 7 7-4v12l-7-4z"/></svg><span>Camera</span></button>
+            <div class="deck-inputs" role="group" aria-label="Tuner A">
+              <span class="tuner-label" aria-hidden="true">Tuner</span>
+              <div class="feed" id="feed-a"></div>
+              <div class="tuner-pair">
+                <button type="button" id="tuner-a" class="deck-tuner" aria-label="Live tuner for deck A" title="Tune a live feed into deck A" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M12 6v8m-4 2h8M8 3q-4 4 0 8m8-8q4 4 0 8M4 1q-6 6 0 12M20 1q6 6 0 12"/><circle cx="12" cy="6" r="1.5"/></svg><span>Tuner</span></button>
+                <button type="button" class="deck-tuner local-take" id="take-a" aria-label="Record camera or screen on deck A" title="Record camera or screen on deck A" aria-haspopup="dialog" aria-controls="camera-picker" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><rect x="2" y="3" width="13" height="12" rx="2"/><path d="m15 7 7-4v12l-7-4z"/></svg><span>Camera</span></button>
+              </div>
             </div>
-            <label class="select-file" for="a">Choose<span> file</span> ↑</label>
             <button type="button" class="eject key" id="eject-a" disabled aria-label="Eject Reference tape">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 12h14L10 4Z M3 15h14v2H3Z"/></svg>
               Eject
@@ -239,6 +241,7 @@
             <button id="encoder-open" type="button" class="deck-encode key" data-enc="a" aria-label="Encode from A" aria-haspopup="dialog" aria-controls="encoder-view" title="Encode from A to B or choose a destination">
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg>ENC
             </button>
+            <button type="button" class="deck-play key" id="play-a" data-channel="A" aria-pressed="false" disabled>Play A</button>
             <button type="button" class="deck-inspect key" id="inspect-a" aria-label="Analyze A" title="Analyze only deck A and replace the current report" disabled>Analyze</button>
             <div class="signal-bank" role="group" aria-label="Deck A preview levels">
               <div class="signal-line" title="Audio sample peak in dBFS, before speaker volume"><b>PK</b><span id="peak-a" role="meter" aria-label="Deck A audio peak in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
@@ -274,7 +277,7 @@
           </div>
           <div class="deck-body">
             <div class="pick" id="pick-b">
-              <div class="well" aria-hidden="true"><i></i></div>
+              <div class="well" aria-hidden="true"><i></i><span><b>B</b> Choose files</span></div>
               <div class="tape">
                 <div class="shell" aria-hidden="true"><i></i><i></i></div>
                 <div class="spine">
@@ -283,14 +286,16 @@
                   <span class="ridges" aria-hidden="true"></span>
                 </div>
               </div>
-              <input id="b" type="file" multiple accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Choose one to six local encodes" aria-describedby="limits name-b">
+              <input id="b" type="file" multiple accept=".mp4,.mov,.webm,video/mp4,video/quicktime,video/webm" aria-label="Choose files for B, one to six local encodes" aria-describedby="limits name-b">
             </div>
-            <div class="feed" id="feed-b"></div>
-            <div class="tuner-pair">
-              <button type="button" id="tuner-b" class="deck-tuner" aria-label="Live tuner for deck B" title="Tune a live feed into deck B" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M12 6v8m-4 2h8M8 3q-4 4 0 8m8-8q4 4 0 8M4 1q-6 6 0 12M20 1q6 6 0 12"/><circle cx="12" cy="6" r="1.5"/></svg><span>Tuner</span></button>
-              <button type="button" class="deck-tuner local-take" id="take-b" aria-label="Record camera or screen on deck B" title="Record camera or screen on deck B" aria-haspopup="dialog" aria-controls="camera-picker" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><rect x="2" y="3" width="13" height="12" rx="2"/><path d="m15 7 7-4v12l-7-4z"/></svg><span>Camera</span></button>
+            <div class="deck-inputs" role="group" aria-label="Tuner B">
+              <span class="tuner-label" aria-hidden="true">Tuner</span>
+              <div class="feed" id="feed-b"></div>
+              <div class="tuner-pair">
+                <button type="button" id="tuner-b" class="deck-tuner" aria-label="Live tuner for deck B" title="Tune a live feed into deck B" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><path d="M12 6v8m-4 2h8M8 3q-4 4 0 8m8-8q4 4 0 8M4 1q-6 6 0 12M20 1q6 6 0 12"/><circle cx="12" cy="6" r="1.5"/></svg><span>Tuner</span></button>
+                <button type="button" class="deck-tuner local-take" id="take-b" aria-label="Record camera or screen on deck B" title="Record camera or screen on deck B" aria-haspopup="dialog" aria-controls="camera-picker" hidden><svg viewBox="0 0 24 18" aria-hidden="true"><rect x="2" y="3" width="13" height="12" rx="2"/><path d="m15 7 7-4v12l-7-4z"/></svg><span>Camera</span></button>
+              </div>
             </div>
-            <label class="select-file" for="b" title="Choose up to six encodes">Choose<span> files</span> ↑</label>
             <button type="button" class="eject key" id="eject-b" disabled aria-label="Eject Encode tape">
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 12h14L10 4Z M3 15h14v2H3Z"/></svg>
               Eject
@@ -301,6 +306,7 @@
             <button id="encoder-open-b" type="button" class="deck-encode key" data-enc="b" aria-label="Encode from B" aria-haspopup="dialog" aria-controls="encoder-view" title="Encode from B to A or choose a destination">
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg>ENC
             </button>
+            <button type="button" class="deck-play key" id="play-b" data-channel="B" aria-pressed="false" disabled>Play B</button>
             <button type="button" class="deck-inspect key" id="inspect-b" aria-label="Analyze B" title="Analyze only deck B and replace the current report" disabled>Analyze</button>
             <div class="signal-bank" role="group" aria-label="Deck B preview levels">
               <div class="signal-line" title="Audio sample peak in dBFS, before speaker volume"><b>PK</b><span id="peak-b" role="meter" aria-label="Deck B audio peak in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
@@ -378,29 +384,6 @@
         <div id="empty"><div id="decoding" aria-hidden="true"></div><strong id="placeholder">Starting VideoBench…</strong><span id="help">Choose a clip to begin.</span><button type="button" id="choose-track" class="primary key" hidden></button><button id="resume-deck" type="button" class="primary key" hidden>Play clip</button></div>
       </div>
       </div>
-      <div class="controller" role="group" aria-label="Deck controls">
-        <div class="deck-playback" role="group" aria-label="Playback target">
-          <button type="button" class="deck-play key" id="play-a" data-channel="A" aria-pressed="false" disabled>Play A</button>
-          <button type="button" id="watch" class="primary key" aria-pressed="false" disabled>Play</button>
-          <button type="button" class="deck-play key" id="play-b" data-channel="B" aria-pressed="false" disabled>Play B</button>
-        </div>
-        <div id="local-actions">
-          <button id="compare" type="button" class="key" disabled>Compare A/B</button>
-          <button type="button" id="inspect" class="key" hidden>Analyze</button>
-          <button id="stop" type="button" class="primary key" hidden><i aria-hidden="true"></i>Stop</button>
-        </div>
-        <details id="deck-more">
-          <summary class="key" aria-label="More deck actions">More</summary>
-          <div role="group" aria-label="More deck actions">
-            <button type="button" class="key" id="repeat-compare" hidden>Compare again</button>
-            <button type="button" class="key" id="inspect-both" title="Inspect each clip without matching pictures" disabled>Inspect separately</button>
-            <button type="button" class="key" id="clear" title="Clear both decks and the current report" disabled>Clear both decks</button>
-          </div>
-        </details>
-        <button id="options-open" class="key" type="button" aria-label="Settings for appearance and analyzers" title="Appearance and analyzers" aria-haspopup="dialog" aria-controls="options-view">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 2h5l.5 2.6 1.8.8 2.3-1.4 3 4-1.9 2v3.6l1.9 2-3 4-2.3-1.3-1.8.8-.5 2.9h-5L9 19.1l-1.8-.8-2.3 1.3-3-4 1.9-2V10L1.9 8l3-4 2.3 1.4L9 4.6Z"/><circle cx="12" cy="12" r="3.5"/></svg>
-        </button>
-      </div>
       <div class="transport">
         <div class="row">
           <div class="identity" id="identity">VideoBench</div>
@@ -419,6 +402,27 @@
         </div>
         <button type="button" class="key" id="cue-now" hidden>Set starts here</button>
         <div class="row clocks"><span id="clock-a">A &nbsp;—</span><span id="clock-b">B &nbsp;—</span></div>
+        <div class="controller" role="group" aria-label="Deck controls">
+          <div class="deck-playback" role="group" aria-label="Playback target">
+            <button type="button" id="watch" class="primary key" aria-pressed="false" disabled>Play</button>
+          </div>
+          <div id="local-actions">
+            <button id="compare" type="button" class="key" disabled>Compare A/B</button>
+            <button type="button" id="inspect" class="key" hidden>Analyze</button>
+            <button id="stop" type="button" class="primary key" hidden><i aria-hidden="true"></i>Stop</button>
+          </div>
+          <details id="deck-more">
+            <summary class="key" aria-label="More deck actions">More</summary>
+            <div role="group" aria-label="More deck actions">
+              <button type="button" class="key" id="repeat-compare" hidden>Compare again</button>
+              <button type="button" class="key" id="inspect-both" title="Inspect each clip without matching pictures" disabled>Inspect separately</button>
+              <button type="button" class="key" id="clear" title="Clear both decks and the current report" disabled>Clear both decks</button>
+            </div>
+          </details>
+          <button id="options-open" class="key" type="button" aria-label="Settings for appearance and analyzers" title="Appearance and analyzers" aria-haspopup="dialog" aria-controls="options-view">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 2h5l.5 2.6 1.8.8 2.3-1.4 3 4-1.9 2v3.6l1.9 2-3 4-2.3-1.3-1.8.8-.5 2.9h-5L9 19.1l-1.8-.8-2.3 1.3-3-4 1.9-2V10L1.9 8l3-4 2.3 1.4L9 4.6Z"/><circle cx="12" cy="12" r="3.5"/></svg>
+          </button>
+        </div>
       </div>
     </section>
   </div>

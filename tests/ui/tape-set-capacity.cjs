@@ -29,6 +29,11 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await load.click();
     await q('tape-window').waitFor({state:'hidden'});
     assert.equal(await count(),65);
+    const original=await q('name-a').textContent();
+    await q('a').setInputFiles([fixture('a.mp4'),fixture('b.mp4')]);
+    assert.match(await q('status').innerText(),/Tape full/);
+    assert.equal(await q('name-a').textContent(),original);
+    assert.equal(await count(),65);
     const camera=await q('tuner-a').isVisible();
     if (camera) {
         await q('tuner-a').click();

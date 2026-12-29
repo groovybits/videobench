@@ -25,7 +25,6 @@ const assert=require('node:assert/strict');
             });
             page.setDefaultTimeout(5000);
             await page.goto(url);
-            const button=key=>page.locator('#'+key+'-open');
             const layout=async id=>{
                 const view=page.locator(id);
                 assert(await view.isVisible(),id);
@@ -38,12 +37,23 @@ const assert=require('node:assert/strict');
             };
             await page.locator('#encoder-editor select').first().waitFor({state:'attached'});
             await layout('html');
-            for(const name of ['encoder','vmaf']){
-                const b=await button(name).boundingBox();
-                assert(b && b.y>=(await page.locator('.deck-b').boundingBox()).y && b.x>=0 && b.x+b.width<=width+1 && (!narrow || b.height>=40));
+            for(const side of ['a','b']){
+                const deck=page.locator('.deck-'+side), area=await deck.boundingBox();
+                const encode=side==='a'?'#encoder-open':'#encoder-open-b';
+                let previous;
+                for(const id of [encode,'#play-'+side,'#inspect-'+side]){
+                    const key=await deck.locator(id).boundingBox();
+                    assert(area && key && key.width>0 && key.height>0 && key.x>=0 && key.x+key.width<=width+1 &&
+                        key.x>=area.x-1 && key.x+key.width<=area.x+area.width+1 &&
+                        key.y>=area.y-1 && key.y+key.height<=area.y+area.height+1 &&
+                        (!narrow || key.height>=40),id+' missing or clipped at '+width);
+                    if(previous) assert(previous.x+previous.width<=key.x+1 && Math.abs(previous.y-key.y)<=1,
+                        id+' overlaps or wraps at '+width);
+                    previous=key;
+                }
             }
             await photo('main');
-            await button('encoder').click();
+            await page.locator('#encoder-open').click();
             await layout('#encoder-view');
             await photo('encoder');
             const editor=page.locator('#encoder-editor');
@@ -81,7 +91,11 @@ const assert=require('node:assert/strict');
             assert.equal(await editor.getByLabel('Width (px)').first().getAttribute('max'),'1920');
             if(process.env.BENCH_SHOTS && width===390)await file.saveAs(path.join(process.env.BENCH_SHOTS,'settings.json'));
             await page.locator('#encoder-close').click();
-            await button('vmaf').click();
+            await page.locator('#tab-vmaf').click();
+            const inspect=page.locator('#bay-vmaf #vmaf-inspect');
+            const button=await inspect.boundingBox();
+            assert(button && button.x>=0 && button.x+button.width<=width+1 && (!narrow || button.height>=40));
+            await inspect.click();
             await layout('#vmaf-view');
             assert(await page.locator('#vmaf-run').isDisabled());
             await page.locator('#vmaf-help summary').click();

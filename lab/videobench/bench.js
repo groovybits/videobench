@@ -175,17 +175,54 @@ const scoreFile=side=>fromURL[side] ? (!desktop && !hlsSegments.has(files[side])
 const canScore=()=>!hasLiveInput() && !(desktop && sides.some(side=>fromURL[side]));
 for (const side of sides) {
     const box = document.createElement('details'), toggle = document.createElement('summary');
-    const controls=document.createElement('div'), input=document.createElement('input'), button=document.createElement('button'), help=document.createElement('small');
-    toggle.textContent='Load a URL';
+    const controls=document.createElement('div'), input=document.createElement('input'), button=document.createElement('button');
+    const info=document.createElement('button'), help=document.createElement('dialog'), done=document.createElement('button');
+    const label='Load a URL on deck '+side.toUpperCase();
+    toggle.dataset.side=side.toUpperCase();
+    toggle.title=label;
+    toggle.setAttribute('aria-label',label);
+    const ns='http://www.w3.org/2000/svg';
+    const link=document.createElementNS(ns,'svg'), path=document.createElementNS(ns,'path');
+    link.setAttribute('aria-hidden','true');link.setAttribute('viewBox','0 0 20 20');
+    path.setAttribute('d','M9 5l2-2a4.25 4.25 0 0 1 6 6l-3 3M11 15l-2 2a4.25 4.25 0 0 1-6-6l3-3M6 14l8-8');
+    const caption=document.createElement('span');
+    caption.textContent='URL';link.append(path);toggle.append(link,caption);
     input.type='url';input.id='url-'+side;input.placeholder='https://…';input.autocomplete='off';input.spellcheck=false;
     input.maxLength=4096;
     input.setAttribute('aria-label','Public video URL for '+side.toUpperCase());
     button.type='button';button.id='load-'+side;button.textContent='Load';
-    help.textContent='Paste a public HTTPS link to an MP4, WebM or HLS playlist. Choose two variants from a master to compare overlapping fMP4 samples. Requires CORS and unencrypted media from one host. No logins or redirects.';
-    controls.append(input,button);box.append(toggle,controls,help);$('feed-'+side).append(box);
+    button.title='Load directly from the link’s host';
+    button.setAttribute('aria-label',label+' directly from its host');
+    info.type='button';info.className='url-info';info.textContent='i';
+    info.title='Supported links and privacy';info.setAttribute('aria-label',info.title);
+    info.setAttribute('aria-haspopup','dialog');
+    help.className='url-help';help.setAttribute('aria-label',info.title);
+    const heading=document.createElement('strong'), intro=document.createElement('p'), limits=document.createElement('p');
+    heading.textContent='Open a public link';
+    intro.textContent='Load contacts the host directly. Use HTTPS for an MP4, WebM or HLS playlist.';
+    limits.textContent='The host must allow browser access (CORS). Links with sign-ins, redirects, encrypted media or multiple hosts won’t work.';
+    help.append(heading,intro,limits);
+    done.type='button';done.className='key';done.textContent='Close';
+    help.append(done);document.body.append(help);
+    info.addEventListener('click',()=>help.showModal());
+    done.addEventListener('click',()=>help.close());
+    controls.append(input,button,info);box.append(toggle,controls);$('feed-'+side).append(box);
     feedState[side]={input,button,box};
     input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();button.click()}});
-    box.addEventListener('toggle',()=>{if(!box.open)input.value='';else cancelPreviewStart();});
+    box.addEventListener('keydown',e=>{
+        if(e.key==='Escape' && box.open){e.preventDefault();box.open=false;toggle.focus()}
+    });
+    box.addEventListener('toggle',()=>{
+        const action=box.open?'Close URL input on deck '+side.toUpperCase():label;
+        toggle.title=action;toggle.setAttribute('aria-label',action);
+        if(!box.open)input.value='';
+        else {
+            const other=feedState[side==='a'?'b':'a'];
+            if(other)other.box.open=false;
+            cancelPreviewStart();
+            input.focus({preventScroll:true});
+        }
+    });
     button.addEventListener('click',async()=>{
         if(task)return;
         try {validateFeedURL(input.value)}
@@ -1082,11 +1119,18 @@ for (const event of ['input','change'])
     $('variant').addEventListener(event,e=>switchVariant(Number(e.target.value),true));
 function select(side, list, {remote=false,dropped=false,automatic=false,savedMovie=false}={}) {
     if (!list.length) return;
+    const references=side==='a' && !remote && list.length>1;
+    // Recheck room if this pick resumes after an automatic preview stops.
+    if (references && !tapeSet.roomForSources(list.length)) return status(tapeSet.limit,true);
     if (automatic && interruptPreview(()=>select(side,list,{remote,dropped,automatic}))) return;
     if (task) return;
     if (!remote && !savedMovie && Array.from(list).some(f=>/\.ts$/i.test(f.name))) {
         if(list.length!==1)return status('Scan one TS recording per deck.',true);
         return scanRecording(side,list[0],{automatic});
+    }
+    if (references) {
+        for (const file of list) tapeSet.add({file});
+        list=[list[0]];
     }
     if (side === 'b') {
         if (!remote && list.length>1) {
@@ -1167,12 +1211,19 @@ for (const side of sides) {
     // discard the program selection or replace B's other encodes.
     function loadFiles(files,dropped=false) {
         const list=Array.from(files);
+        if (!list.length) return;
+        if (!dropped) chooser.value='';
         if (list.some(f=>/\.(?:m3u8?|m4s|cmfv|cmfa)$/i.test(f.name) ||
             /^(?:application|audio)\/(?:vnd\.apple\.|x-)?mpegurl$/i.test(f.type))) {
-            if (!dropped) chooser.value='';
             status('Both decks unchanged. Local HLS playlists and fragments can’t open alone. Choose one .ts recording or a complete MP4.',true);
             return;
         }
+        if (list.length>1 && list.some(f=>/\.ts$/i.test(f.name)))
+            return status('Both decks unchanged. Open one TS recording at a time.',true);
+        if (desktop && side==='a' && list.length>1)
+            return status('Both decks unchanged. Choose a single reference for A in the Mac app.',true);
+        if (list.length>6 || list.some(f=>!f.size))
+            return status('Both decks unchanged. Choose one to six nonempty video files.',true);
         select(side,list,{dropped,automatic:true});
     }
     chooser.addEventListener('change',e=>{
@@ -1831,7 +1882,13 @@ function sparse(samples, startUs, duration) {
 // The macOS shell grants a file only from its own picker. The page has no
 // path-based read API. Browser jobs retain the presentation-clock safeguards.
 const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
+if (!desktop) {
+    $('a').multiple=true;
+    $('a').setAttribute('aria-label','Choose files for A, one to six local references');
+}
 if (desktop) {
+    const door=$('pick-a').querySelector('.well span');
+    if (door) door.lastChild.textContent=' Choose file';
     $('live-pair').onchange=event=>{
         const input=event.currentTarget, clips=Array.from(input.files);
         const detail=input.arrivalReports || {a:'',b:''};
@@ -1876,6 +1933,12 @@ for (const side of sides) {
     const tuner=$('tuner-'+side);
     if (deviceInput) {
         const key=desktop?$('take-'+side):tuner;
+        // In the browser this key opens the device picker. Only Mac has
+        // a separate live network receiver and camera key.
+        if (!desktop) {
+            key.replaceChildren(...Array.from($('take-'+side).children,n=>n.cloneNode(true)));
+            key.lastElementChild.textContent='Capture';
+        }
         key.hidden=false;
         key.title=(navigator.mediaDevices.getDisplayMedia ?
             (navigator.mediaDevices.getUserMedia?'Record camera or screen':'Record screen') :
@@ -1949,8 +2012,8 @@ const tapeSet=(()=>{
     }
     const label=t=>(t.role==='encode'?'Encode ':'Source ')+t.id+
         (t.parent?' ← '+t.parent:'')+(t.program?' · P'+t.program+' PID '+t.pid:'')+
-        ' · '+(t.file.size/1048576).toFixed(2)+' MiB · '+
-        (t.file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128)||'Local file');
+        ' · '+(t.file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128)||'Local file')+
+        ' · '+(t.file.size/1048576).toFixed(2)+' MiB';
     function paint(locked,opening) {
         if (desktop) return;
         for (const side of sides) {
@@ -1978,6 +2041,11 @@ const tapeSet=(()=>{
     function room(input,count) {
         const needsSource=!savedVideoOnly(recordings[input]) && !find(forSide(input));
         return desktop || items.length+count+(needsSource?1:0)<=64;
+    }
+    function roomForSources(count) {
+        // Saving the tape also includes the active B if it hasn't been kept.
+        const b=forSide('b');
+        return items.length+count+(b && !find(b)?1:0)<=64;
     }
     function commit(input,outputs,program) {
         if (desktop) return;
@@ -2055,7 +2123,7 @@ const tapeSet=(()=>{
             container.append(row);
         }
     }
-    return {paint,commit,room,full,limit,list,restore,add,forSide,find,items:()=>items};
+    return {paint,commit,room,roomForSources,full,limit,list,restore,add,forSide,find,items:()=>items};
 })();
 
 const extraOptions=$('options-view');
@@ -6876,7 +6944,8 @@ document.addEventListener('click',event=>{
     else if (event.target.closest('button')) closeDeckMore(true);
 });
 document.addEventListener('focusin',event=>{
-    if (deckMore.open && !deckMore.contains(event.target)) closeDeckMore();
+    // WebKit may focus the enclosing panel on pointerdown before a menu button gets its click.
+    if (deckMore.open && event.target!==monitorPanel && !deckMore.contains(event.target)) closeDeckMore();
 });
 deckMore.addEventListener('keydown',event=>{
     if (event.key==='Escape' && deckMore.open) {event.preventDefault();closeDeckMore(true);}

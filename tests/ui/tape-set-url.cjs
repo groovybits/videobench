@@ -76,10 +76,14 @@ require('./browser.cjs')(async({p,click,text,done,fixture,media,requests})=>{
     await saved.waitFor({timeout:15000});
     assert.deepEqual(requests,[clip]);
 
+    await saved.locator('canvas').scrollIntoViewIfNeeded();
+    await saved.locator('canvas[data-ready="true"]').waitFor();
     await p.reload();
     await done();
     await manual();
     await click('show-tapes');
+    await saved.locator('canvas').scrollIntoViewIfNeeded();
+    await saved.locator('canvas[data-ready="true"]').waitFor();
     await saved.getByRole('button',{name:'Load',exact:true}).click();
     await q('tape-window').waitFor({state:'hidden'});
     assert.equal(await a.inputValue(),id);

@@ -5,7 +5,7 @@ const {readFileSync} = require('node:fs');
 const run = require('./browser.cjs');
 
 run(async ({p, fixture, click, done, text}) => {
-  const sizes = [[844,390],[1193,1050],[840,900],[959,900],[960,900],[1024,760],[1180,900],[1280,720],[1440,800],[1559,900],[1560,900],[390,844],[320,650]];
+  const sizes = [[844,390],[1193,1050],[840,900],[959,900],[960,900],[1024,760],[1179,800],[1180,900],[1280,720],[1286,690],[1440,800],[1559,900],[1560,900],[390,844],[320,650]];
   const prefix = 'Generated-Broadcast-Master-20261223T120000-MotionReference-'.repeat(3);
   const master = fixture('master.mov');
   execFileSync('ffmpeg',['-nostdin','-loglevel','error','-n','-i',fixture('sound-a.mp4'),'-c','copy',master]);
@@ -52,30 +52,30 @@ run(async ({p, fixture, click, done, text}) => {
             errors.push(q+' missing or clipped');
         };
         for (const side of ['a','b']) {
-          const deck='.deck-'+side, encode=deck+' .deck-encode', inspect='#inspect-'+side;
-          for (const q of ['#pick-'+side,'#format-'+side,'#eject-'+side,encode,inspect]) within(q,deck);
-          const key=box(encode), analysis=box(inspect);
-          if (key.right>analysis.left+1 || Math.abs(key.y-analysis.y)>1)
-            errors.push('Deck '+side+' ENC and Analyze should sit side by side');
-          unclipped(encode);
-          unclipped(inspect);
+          const deck='.deck-'+side, keys=[deck+' .deck-encode','#play-'+side,'#inspect-'+side];
+          for (const q of ['#pick-'+side,'#format-'+side,'#eject-'+side,...keys]) within(q,deck);
+          for (const key of keys) unclipped(key);
+          const [encode,play,inspect]=keys.map(box);
+          if (encode.right>play.left+1 || play.right>inspect.left+1 ||
+              Math.abs(encode.top-play.top)>1 || Math.abs(inspect.top-play.top)>1)
+            errors.push('Deck '+side+' should show ENC, Play and Analyze in one row');
         }
         within('#variant-switch','.deck-b');
         const controls='.review .controller';
         within(controls,'.review');
         within('#screen','.review');
         if (box(controls).top < box('#screen').bottom-1) errors.push('Deck controls cover the picture');
-        const keys=['#play-a','#watch','#play-b','#deck-more summary','#options-open'];
-        if (!checked) keys.splice(3,0,'#compare');
+        const scrub=box('#timeline');
+        if (scrub.width && (scrub.top<box('#screen').bottom-1 || scrub.bottom>box(controls).top+1))
+          errors.push('Scrubber should sit between the picture and controller');
+        const keys=['#watch','#deck-more summary','#options-open'];
+        if (!checked) keys.splice(1,0,'#compare');
         for (const [i,key] of keys.entries()) {
           within(key,controls);
           unclipped(key);
-          if (i && box(keys[i-1]).right>box(key).left+1) errors.push(key+' overlaps the previous control');
+          if (i && (box(keys[i-1]).right>box(key).left+1 || Math.abs(box(key).top-box('#watch').top)>1))
+            errors.push(key+' overlaps or wraps in the controller');
         }
-        const play=box('#watch'), left=box('#play-a'), right=box('#play-b');
-        if (left.right>play.left+1 || play.right>right.left+1 ||
-            Math.abs(left.y-play.y)>1 || Math.abs(right.y-play.y)>1)
-          errors.push('Play should sit between the A and B playback keys');
         const folded = box('#deck-setup').width && el('#deck-setup').getAttribute('aria-expanded')==='false';
         if (folded) {
           within('#deck-setup','.rack>.bar');
@@ -87,18 +87,22 @@ run(async ({p, fixture, click, done, text}) => {
         }
         const a=box('.deck-a'), b=box('.deck-b'), monitor=box('.review');
         if (innerWidth>=960) {
-          if (a.right>monitor.left+1 || monitor.right>b.left+1 ||
-              Math.max(a.top,b.top,monitor.top)>=Math.min(a.bottom,b.bottom,monitor.bottom))
-            errors.push('Picture and controls should sit between decks A and B');
+          if (a.bottom>b.top+1 || Math.abs(a.left-b.left)>1 || Math.max(a.right,b.right)>monitor.left+1 ||
+              monitor.top>=a.bottom || monitor.bottom<=b.top)
+            errors.push('A should stack above B to the left of the monitor');
         } else if (a.right>b.left+1 || Math.abs(a.top-b.top)>1 || Math.max(a.bottom,b.bottom)>monitor.top+1)
           errors.push('Two tape decks should fit above the picture');
         const tabs=box('.selector'), report=box('#bay-report');
         if (!tabs.width || !report.width || report.top<tabs.bottom-1) errors.push('Report should follow its tabs');
-        if (innerWidth<1560) {
+        if (innerWidth<1180) {
           if (tabs.top<Math.max(a.bottom,b.bottom,monitor.bottom,box('#analysis-range').bottom)-1)
             errors.push('Analysis should start below the decks and monitor');
-        } else if (Math.min(tabs.left,report.left)<b.right-1 || tabs.top>=b.bottom)
-          errors.push('Analysis should sit to the right of deck B');
+        } else {
+          unclipped('.selector');
+          if (tabs.top < -1 || tabs.bottom>innerHeight+1 || Math.min(tabs.left,report.left)<monitor.right-1 ||
+              report.right>innerWidth+1 || report.top>=Math.min(innerHeight,monitor.bottom))
+            errors.push('Analysis should be visible to the right of the monitor');
+        }
         for (const q of ['#variant','#compare','#deck-more summary','#saved-results','#eject-b','#full',
                          '#encoder-open','#encoder-open-b','#inspect-a','#inspect-b','#watch','#play-a','#play-b']) {
           const r=box(q);

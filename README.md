@@ -38,6 +38,8 @@ Load your original in A and a copy in B. To make your own copy, choose **ENC** (
 
 In the web player and TestFlight, use **ENC → From → To** to choose the decks. In TestFlight, **Encoder → On device** offers [H.264 or HEVC for eligible clips](desktop/ios/README.md#try-the-on-device-encoder). You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
 
+**Load a deck.** Click the cassette or drop videos on its slot. The web player accepts up to six local videos at a time on A or B. Use **URL** for a public link. [See the deck controls and platform differences](PLAYER.md#start-at-the-decks).
+
 **Keep your variations together.** Choose **+ Source** or make a local encode. Pick an earlier version on either deck to encode again. Open **TapeDeck → My tapes** to review the list and save it before closing the page. [How to reopen a tape](PLAYER.md#keep-and-compare-your-work).
 
 Check [Streams](ANALYZERS.md#compare-bitrates) to see when bitrate spikes, which track changed and what happened to the audio at that point. With a supported MP4 or MOV you can do this before running a comparison.
