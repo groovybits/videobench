@@ -20,11 +20,19 @@ After analysis, tap **LLM AI** in the web player. If the browser has no built-in
 
 If you’re in **Apple Intelligence · Writing Tools**, tap **Ask a question with Measurements** to return to your draft. For a written summary, [select the report text](PLAYER.md#read-the-report-and-ask-a-question) and use the system menu on a supported device.
 
+## My picture analysis stopped when I switched tabs
+
+Return to the same web tab and leave the clip and start time unchanged. With **Analyze on load** enabled, the player can continue a paused local read or start it over. If you pressed **Stop**, press **Play** to retry. Pause or let playback finish to see the report.
+
+If the browser cannot play and analyze together, turn off **Settings → Analyzers → Analyze on load**, choose **Inspect** on the deck and keep the tab visible. Try a shorter [analysis length](PLAYER.md#choose-a-start-for-each-deck) if needed. A closed or reloaded tab requires a fresh load.
+
 ## Why is my analysis length invalid?
+
+For total seconds, clear any prior timecode with **Full clip**, then type a value like `90.5` in the seconds box alone. In a clock, minutes and seconds each run from `00` to `59`. Use either decimal seconds or frames. Clear **FF** and switch the separator back to `:` before entering a fraction.
 
 For a [duration with frames](PLAYER.md#choose-a-start-for-each-deck), choose a frame rate. At 24 fps, valid frame numbers run from `00` to `23`. To enter exactly ten seconds at any rate, use `10` or `00:00:10`.
 
-For drop-frame timecode, use a semicolon before the frame number and choose **29.97 fps** or **59.94 fps**. The first frame of each minute is numbered `02` at 29.97 fps or `04` at 59.94 fps, except every tenth minute when numbering starts at `00`. At 29.97 fps, for example, use `00:01:00;02` at minute one and `00:10:00;00` at minute ten.
+For drop-frame timecode, tap the separator before **FF** until it shows `;` and choose **29.97 fps** or **59.94 fps**. The first frame of each minute is numbered `02` at 29.97 fps or `04` at 59.94 fps, except every tenth minute when numbering starts at `00`. At 29.97 fps, for example, use `00:01:00;02` at minute one and `00:10:00;00` at minute ten.
 
 ## Find a saved preset
 

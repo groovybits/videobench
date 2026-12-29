@@ -61,7 +61,12 @@ final class StaticServer {
         "express": "express-master", "lanterns": "lanterns-master",
         "orbit": "orbit-master", "pulse": "pulse-master",
         "lineart": "lineart-master", "shadows": "shadows-master", "crawl": "crawl-master",
-        "avocets": "avocets-master", "river": "river-master"
+        "avocets": "avocets-master", "river": "river-master",
+        "hardcuts": "hardcuts-master", "cutburst": "cutburst-master", "dissolve": "dissolve-master",
+        "dipblack": "dipblack-master", "spotlight": "spotlight-master", "pillar": "pillar-master",
+        "letterbox": "letterbox-master", "chroma": "chroma-master", "highlights": "highlights-master",
+        "finegrid": "finegrid-master", "pan": "pan-master", "beacon": "beacon-master",
+        "audiosides": "audiosides-master", "dropout": "dropout-master", "levelstep": "levelstep-master"
     ]
 
     // Read from the same immutable, local assets served to the web player.

@@ -2376,7 +2376,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  #signal-notes{border-block:1px solid #41545f}
  #signal-notes summary{color:#bce6dc;font:600 .88rem/1.4 system-ui;cursor:pointer;padding:9px 0}
  #tape-window #signal-recipe{color:#f1f6fa;margin-top:0}
- #signal-filters{display:grid;grid-template-columns:.65fr 1fr 1fr 1.2fr;gap:5px}
+ #signal-filters{display:grid;grid-template-columns:.65fr 1fr 1fr 1fr 1fr 1.2fr;gap:5px}
  #tape-window #signal-filters button{min-width:0;padding:5px 1px;font:600 .85rem/1.2 system-ui;min-height:36px}
  #tape-window #signal-filters button[aria-pressed=true]{background:#162e32;color:#abffea;box-shadow:inset 0 -3px #8dddc6;border-color:#69b49f}
  #signal-grid{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
@@ -2392,6 +2392,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  .deck-sleeves .tape-thumb{width:57px;height:32px;object-fit:contain;align-self:center;background:#0b1318}
 }
 @media screen and (max-width:665px){
+ #signal-filters{grid-template-columns:repeat(3,minmax(0,1fr))}
  #tape-window #signal-filters button{font-size:.77rem;min-height:44px}
  #signal-notes summary{padding-block:12px}
  #signal-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
@@ -3054,12 +3055,12 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  body[data-finish=macroblock] .selector button[aria-selected=false]:not(:hover,:focus-visible){
    background:linear-gradient(#416085,#1a2d4c);color:#eff8ff}
 
- body[data-finish=silver] :is(.cue label,#span-info,.ts-select label,.ts-select small,#avc-preview){color:#15232c}
+ body[data-finish=silver] :is(.cue label,#span-info,#span-clock,.ts-select label,.ts-select small,#avc-preview){color:#15232c}
  body[data-finish=silver] :is(.rack,.review:not([data-view],:fullscreen)) :is(.bar h2,.bar .screen-mode,.deck-name,.limit){
    color:#15232c;text-shadow:0 1px #ffffff99}
  body[data-finish=silver] :is(#saved-results,#deck-setup,.limit a,.cue label b){color:#00352f}
  body[data-finish=silver] :is(#variant-switch,.deck-b .cue label b){color:#502000}
- body[data-finish=silver] :is(.ts-select small.problem,#span:invalid~#span-info){color:#7d1405}
+ body[data-finish=silver] :is(.ts-select small.problem,#span-clock:has(:invalid)~#span-info){color:#7d1405}
  body[data-finish=silver] :is(.feed summary,.bar a,.bar button):hover{text-decoration:underline}
  body[data-finish=silver] :is(.feed button,#vmaf-cancel){background:#17272e}
  body:is([data-finish=silver],[data-finish=macroblock]) .review:not([data-view],:fullscreen)>.transport{
@@ -3481,8 +3482,10 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  body[data-finish=silver] .bench .rack .deck :is(.time-window,.tape-format span:first-child,.cue input,.signal-line b,.signal-line output),
  body[data-finish=silver] .bench .deck .tape-format:after{color:var(--ink);text-shadow:none}
  body[data-finish=silver] .bench .deck .tape-format:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px var(--ink)}
- body[data-finish=silver] .bench .rack .cue input:invalid,
+ body[data-finish=silver] .bench .rack .cue input:invalid:not([aria-invalid=false]),
+ body[data-finish=silver] #span-clock input[aria-invalid=true],
  body[data-finish=silver] .bench .rack .ts-select.needs-video select{border-color:#ac3208;box-shadow:inset 0 0 0 1px #ac3208}
+ body[data-finish=silver] #analysis-range #span-fps{color:#17272e;background:var(--dial);color-scheme:light}
  body[data-finish=silver] #analysis-range input::placeholder{color:#425560}
  body[data-finish=silver] .bench .review:not([data-view],:fullscreen)>.transport{
    background:linear-gradient(#a0adb6,#b5c0c8 65%,#9daab3);

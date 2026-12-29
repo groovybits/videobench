@@ -338,6 +338,51 @@ function pictureHeaders(avcc,{hlg,range709,sdrTags},decodeOnly=false) {
     return Uint8Array.from(result.concat(Array.from(avcc.subarray(pos))));
 }
 
+// Only accept the writer's single-picture AV1 sample layout. Check authored
+// tags even if a user has authorized an assumption for a different input.
+export async function av1InputValidator(file,track) {
+    const format='Choose a complete AV1 Main 8-bit MP4 with one progressive, square-pixel video track.';
+    const color='AV1 needs explicit limited-range BT.709 SDR in both the MP4 and the sequence header.';
+    const {moov,brand}=await movieIndex(file,undefined,true);
+    const videos=boxes(moov,'trak').filter(t=>single(single(t,'mdia'),'hdlr').getUint32(8)===0x76696465);
+    check(brand==='isom' && videos.length===1 && !track.turn,format);
+    const video=videos[0], head=single(video,'tkhd'), start=head.getUint8(0)===1?88:76;
+    const {codedWidth:w,codedHeight:h,description}=track.config;
+    check(head.getUint32(start)===w*65536 && head.getUint32(start+4)===h*65536,format);
+    const minf=single(single(video,'mdia'),'minf'), table=single(minf,'stbl');
+    const descriptions=single(table,'stsd'), entry=single(descriptions,'av01',8);
+    const dref=single(single(minf,'dinf'),'dref');
+    check(header(descriptions,8,descriptions.byteLength).end===descriptions.byteLength &&
+        entry.getUint16(6)===1 && dref.byteLength===20 && dref.getUint32(4)===1 &&
+        single(dref,'url ',8).getUint32(0)===1,format);
+    const tags=boxes(entry,'colr',78), tag=tags[0];
+    check(tags.length===1 && tag.byteLength===11 && tag.getUint32(0)===0x6e636c78 &&
+        [4,6,8].every(offset=>tag.getUint16(offset)===1) && tag.getUint8(10)===0,color);
+    // Fail closed on HDR metadata, spatial transforms and unrecognized extensions.
+    for(let pos=78,n=0;pos<entry.byteLength;n++) {
+        check(n<8,format);
+        const ext=header(entry,pos,entry.byteLength);
+        check(['av1C','colr','pasp','fiel','btrt'].includes(ext.type),format);
+        pos=ext.end;
+    }
+    const pasp=boxes(entry,'pasp',78), fields=boxes(entry,'fiel',78);
+    check(pasp.length<=1 && fields.length<=1 &&
+        pasp.every(p=>p.byteLength===8 && p.getUint32(0)>0 && p.getUint32(0)===p.getUint32(4)) &&
+        fields.every(f=>f.byteLength===2 && f.getUint8(0)===1 && !f.getUint8(1)),format);
+    check(track.rows.every((row,i)=>!i?row.key:row.us>track.rows[i-1].us),format);
+    // A fresh state for every decode verifies key headers against av1C and
+    // rejects extra hidden pictures or a later change of signal.
+    return ()=>{
+        let sequence;
+        return chunk=>{
+            try { sequence=av1Sample(chunk,w,h,sequence).sequence; }
+            catch { throw Error('Unsupported AV1 picture or sequence. Use one visible picture per sample and explicit limited BT.709 SDR.'); }
+            if(chunk.type==='key') check(sequence.record.length===description.length &&
+                sequence.record.every((v,i)=>v===description[i]),'The AV1 sequence differs from the MP4 configuration.');
+        };
+    };
+}
+
 // Call after readTrack on the same File. Check the authored MP4 color tag,
 // not a default inferred by the browser for an untagged source.
 export async function checkScoringFile(file, track, assume709=false) {

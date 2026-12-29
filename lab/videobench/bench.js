@@ -160,8 +160,35 @@ function status(text, problem = false) {
 const feedState={};
 // Direct deck loads own one pending preview. A second pick supersedes it.
 // Restores, saved results and demo reels have their own explicit workflows.
-let previewTimer, previewDeferred=false;
+let previewTimer, previewDeferred=false, interruptedPreview=null;
+// A tab can disappear during the debounce or before a decoder is ready.
+// Retry only that exact local selection. A file name is not a deck identity.
+function localPreviewAllowed() {
+    return !unloadingPlayer && $('auto-preview').checked && !hasLiveInput() &&
+        sides.some(k=>files[k]) && sides.every(k=>!fromURL[k] && !recordings[k]?.loading &&
+            !(packetOnly[k] && !files[k]) && !(recordings[k]?.options?.length && !recordings[k].video));
+}
+function previewIdentity() {
+    // The reader may relabel a Blob with its detected MIME type. Track
+    // the original file and selected program instead of that working copy.
+    const ids={...deckId}, media={...localFiles}, tracks=sides.map(k=>recordings[k]?.video);
+    const state=()=>JSON.stringify([$('span-seconds').value,...sides.map(k=>[
+        $('start-'+k).value, $('ts-video-'+k).value, scanMode(k)])]);
+    const input=state();
+    return ()=>localPreviewAllowed() && state()===input &&
+        sides.every((k,i)=>deckId[k]===ids[k] && localFiles[k]===media[k] &&
+            recordings[k]?.video===tracks[i]);
+}
+function resumeInterruptedPreview() {
+    if (document.hidden || !interruptedPreview || task || document.querySelector('dialog[open]')) return;
+    const current=interruptedPreview;
+    interruptedPreview=null;
+    if (!current() || result || !updateLength()) return;
+    if (movie) analyzeWhilePlaying(movie);
+    else previewAfterEdit();
+}
 function cancelPreviewStart() {
+    interruptedPreview=null;
     if (previewTimer===undefined && !previewDeferred) return;
     previewDeferred=false;
     clearTimeout(previewTimer);
@@ -181,6 +208,10 @@ function previewOnLoad() {
         if (task || result || movie || !$('auto-preview').checked) return;
         if (document.querySelector('dialog[open]')) { previewDeferred=true; return; }
         if (!desktop && document.hidden && (solo || !programFilePair())) {
+            if (localPreviewAllowed()) {
+                interruptedPreview=previewIdentity();
+                status('Analysis will start when you return to this tab.');
+            }
             // A mixed pair may require visible playback for its preview.
             // The full-file scorer has an independent decoder.
             if (!solo) queueScannedPair();
@@ -193,6 +224,7 @@ function previewOnLoad() {
 }
 // Native close events do not bubble. Let the sheet finish its own cleanup first.
 document.addEventListener('close',event=>{
+    if (interruptedPreview) queueMicrotask(resumeInterruptedPreview);
     if (event.target instanceof HTMLDialogElement && previewDeferred) queueMicrotask(()=>{
         if (previewDeferred && !document.querySelector('dialog[open]')) previewOnLoad();
     });
@@ -376,10 +408,17 @@ for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b','inspect
         // picture comparison that the score is waiting for.
         if ((id==='ts-quality' || id==='vmaf-inspect') && (task?.comparing || previewTimer!==undefined) &&
             (includeScore || queueVmaf.checked) && !queueVmaf.disabled) return;
+        // Play and Pause still belong to the monitor while a separate muted
+        // reader works. A change of target follows the normal interruption path.
+        if (movie && task?.monitor===movie && (id==='watch' || id==='play-'+playbackTarget())) return;
         if (interruptPreview(()=>key.click())) event.stopImmediatePropagation();
     },true);
 }
-$('auto-preview').onchange=()=>{cancelPreviewStart();sync();};
+$('auto-preview').onchange=()=>{
+    cancelPreviewStart();
+    if (!$('auto-preview').checked && task?.automatic) task.controller.abort();
+    sync();
+};
 const ratings=mountRatings($('ratings'),saveRows);
 const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
 // The review cursor is separate from the accepted pair map used by scores,
@@ -673,10 +712,9 @@ function sync() {
     const available = sides.filter(side => files[side]);
     $('inspect').disabled = !!task || opening || !available.length;
     show('analysis-range', available.some(side => !fromURL[side]));
-    $('span').disabled = $('span-fps').disabled = !!task;
+    for (const field of [...lengthFields,dropKey,$('span-fps')]) field.disabled=!!task;
     updateLength();
     $('avc-control').disabled = !!task;
-    $('full').disabled = !!task || !$('span').value;
     const solo=available.length===1;
     playbackKeys(locked || opening);
     show('inspect', !task && solo);
@@ -817,35 +855,149 @@ function choose(side, file, remote = false, disk=null) {
     $('pick-' + side).classList.toggle('picked', !!file);
     $(side).value = '';
 }
-// Keep the user's timecode visible. Only normalized seconds enter capture,
-// saved settings and TapeDeck. Recheck programmatic changes on restore too.
+// Only the seconds box accepts a total duration. Keep timecode components
+// separate while editing and use the same parser for capture and TapeDeck.
+const lengthFields=[$('span-hh'),$('span-mm'),$('span'),$('span-ff')];
+const [lengthHours,lengthMinutes,lengthSeconds,lengthFrames]=lengthFields;
+const lengthClock=$('span-clock'), dropKey=$('span-drop');
+let lengthError='', lengthChanged=false;
+function setDropFrame(on) {
+    dropKey.setAttribute('aria-pressed',String(on));
+    display('span-drop',on?';':':');
+}
+function setAnalysisLength(seconds='') {
+    lengthHours.value=lengthMinutes.value=lengthFrames.value=$('span-fps').value='';
+    lengthSeconds.value=seconds;
+    lengthError='';
+    lengthChanged=false;
+    setDropFrame(false);
+}
 function updateLength() {
-    const input=$('span'), fps=$('span-fps'), normalized=$('span-seconds');
-    const frames=/^\s*\d+:\d+:\d+[:;]/.test(input.value);
-    fps.hidden=!frames;
-    if (!frames) fps.value='';
-    const {seconds,error}=parseAnalysisLength(input.value,fps.value);
-    input.setCustomValidity(error || '');
-    input.setAttribute('aria-invalid',String(!!error));
+    const fps=$('span-fps'), normalized=$('span-seconds');
+    const [hh,mm,ss,ff]=lengthFields.map(field=>field.value);
+    const drop=dropKey.getAttribute('aria-pressed')==='true';
+    const framed=!!ff || drop, timed=!!(hh || mm || framed);
+    const pad=v=>v.padStart(2,'0');
+    const [whole,fraction]=ss.split('.');
+    const clock=pad(hh)+':'+pad(mm)+':'+pad(whole)+(fraction==null?'':'.'+fraction);
+    const text=timed?clock+(framed?(drop?';':':')+pad(ff):''):ss;
+    fps.hidden=!framed;
+    if (!framed) fps.value='';
+    const parsed=parseAnalysisLength(text,fps.value);
+    const error=lengthError || (framed && fraction!=null?'Use decimal seconds or frames, one at a time.':
+        timed && Number(whole)>59?'Use seconds 00–59 with a clock, or enter total seconds alone.':
+        Number(mm)>59?'Use minutes 00–59.':parsed.error);
+    const seconds=error?null:parsed.seconds;
+    lengthSeconds.setCustomValidity(error || '');
+    // Keep the main field's validity for existing form submission checks.
+    // Mark the displayed component that needs correction.
+    const problem=Number(mm)>59?lengthMinutes:framed && fraction==null && Number(whole)<=59?lengthFrames:lengthSeconds;
+    for (const field of lengthFields) field.setAttribute('aria-invalid',String(!!error && field===problem));
+    lengthClock.setAttribute('aria-invalid',String(!!error));
     normalized.value=seconds==null?'':String(seconds);
-    const timed=input.value.includes(':');
-    display('span-hint',error || (timed?seconds+' s · rounded to milliseconds':
-        'Seconds or HH:MM:SS. Add :FF for frames or ;FF for drop-frame.'));
-    show('span-info',!!input.value || document.activeElement===input);
+    const editing=lengthClock.contains(document.activeElement);
+    lengthSeconds.placeholder=editing || timed?'SS':'To end';
+    $('full').disabled=!!task || !(text || error);
+    display('span-hint',error || (timed?(drop?'Drop-frame · ':'')+seconds+' s':
+        'Enter seconds alone or fill the clock. Tap the key before FF for drop-frame.'));
+    show('span-info',!!error || editing || timed);
     return !error;
 }
-$('span').addEventListener('focus',updateLength);
-$('span').addEventListener('change',previewAfterEdit);
-$('span-fps').addEventListener('change',()=>{
-    $('span').dispatchEvent(new Event('input'));
-    previewAfterEdit();
-});
-$('span').addEventListener('input', () => {
+function lengthEdited() {
     if (task) return;
+    lengthChanged=true;
     cancelPreviewStart();
     invalidateComparisons();
     if (result || trial.saved) reset('Analysis range changed', 'The next report will use these settings.');
     sync();
+}
+function readLengthField(field,raw=field.value.trim().replace(',','.')) {
+    // Paste a complete clock into any part, including when the keyboard
+    // cannot enter punctuation. Never silently strip a sign or letters.
+    const clock=/^(\d{2,}):(\d{2}):(\d{2})(?:([:;])(\d{2})|(\.\d{1,3}0*))?$/.exec(raw);
+    if (clock) {
+        const [,hh,mm,ss,sep,ff,decimal]=clock;
+        lengthHours.value=hh;
+        lengthMinutes.value=mm;
+        lengthSeconds.value=ss+(decimal || '');
+        lengthFrames.value=ff || '';
+        setDropFrame(sep===';');
+        return '';
+    }
+    const allowed=field===lengthSeconds?/^\d*(?:\.\d{0,3}0*)?$/:field===lengthHours?/^\d*$/:/^\d{0,2}$/;
+    if (!allowed.test(raw)) {
+        field.value=field.dataset.previous || '';
+        return 'Use seconds with up to three decimals or paste HH:MM:SS, HH:MM:SS:FF or HH:MM:SS;FF.';
+    }
+    field.value=raw;
+    return '';
+}
+lengthClock.addEventListener('input',event=>{
+    lengthError=readLengthField(event.target);
+    lengthEdited();
+});
+lengthClock.addEventListener('paste',event=>{
+    const raw=event.clipboardData?.getData('text/plain').trim();
+    if (!raw || !/[:;]/.test(raw) || !lengthFields.includes(event.target)) return;
+    event.preventDefault();
+    event.target.dataset.previous=event.target.value;
+    lengthError=readLengthField(event.target,raw);
+    lengthEdited();
+});
+lengthClock.addEventListener('beforeinput',event=>{
+    const field=event.target;
+    field.dataset.previous=field.value;
+    if (event.inputType==='insertText' && event.data?.length===1 &&
+        !(field===lengthSeconds?/^[\d.,]$/:/^\d$/).test(event.data)) event.preventDefault();
+});
+lengthClock.addEventListener('keydown',event=>{
+    const i=lengthFields.indexOf(event.target);
+    if (i<0 || event.ctrlKey || event.altKey || event.metaKey) return;
+    const field=lengthFields[i];
+    let next;
+    if (event.key==='Enter') {
+        event.preventDefault();
+        field.blur();
+        return;
+    }
+    if (event.key===':' || event.key===';') {
+        event.preventDefault();
+        if (i===3) return;
+        if (i===2 && event.key===':' && !lengthHours.value && !lengthMinutes.value && /^\d{1,2}$/.test(field.value)) {
+            lengthHours.value=field.value;
+            field.value='';
+            next=lengthMinutes;
+        } else {
+            if (i===2) setDropFrame(event.key===';');
+            next=lengthFields[i+1];
+        }
+        lengthEdited();
+    } else if ((event.key==='ArrowLeft' && !field.selectionEnd) || (event.key==='Backspace' && !field.value)) next=lengthFields[i-1];
+    else if (event.key==='ArrowRight' && field.selectionStart===field.value.length) next=lengthFields[i+1];
+    if (next) { event.preventDefault(); next.focus(); next.select(); }
+});
+dropKey.addEventListener('click',()=>{
+    setDropFrame(dropKey.getAttribute('aria-pressed')!=='true');
+    lengthEdited();
+    lengthFrames.focus();
+});
+$('span-fps').addEventListener('change',()=>{
+    lengthEdited();
+    lengthChanged=false;
+    previewAfterEdit();
+});
+lengthClock.addEventListener('focusin',updateLength);
+lengthClock.addEventListener('focusout',event=>{
+    const field=event.target;
+    if (lengthFields.includes(field) && /^\d$/.test(field.value) &&
+        (field!==lengthSeconds || lengthHours.value || lengthMinutes.value || lengthFrames.value))
+        field.value='0'+field.value;
+    if (lengthClock.contains(event.relatedTarget)) return;
+    updateLength();
+    if (lengthChanged && event.relatedTarget!==$('full')) {
+        lengthChanged=false;
+        previewAfterEdit();
+    }
 });
 $('avc-control').addEventListener('change', () => {
     if (task) return;
@@ -856,8 +1008,9 @@ $('avc-control').addEventListener('change', () => {
     previewAfterEdit();
 });
 $('full').addEventListener('click', () => {
-    $('span').value = '';
-    $('span').dispatchEvent(new Event('input'));
+    setAnalysisLength();
+    lengthEdited();
+    lengthChanged=false;
     status('Analysis will run from each start to the end.');
     previewAfterEdit();
 });
@@ -867,7 +1020,7 @@ function clear() {
     showTransportSummary();
     clearVariants();
     ratings.clear();
-    $('span').value = '';
+    setAnalysisLength();
     for (const side of sides) choose(side, null);
     reset('Ready for a clip', 'Choose a file or open Test Tapes to try a sample.');
     sync();
@@ -1213,7 +1366,7 @@ function select(side, list, {remote=false,dropped=false,automatic=false,savedMov
     }
     deckId[side] = ++selectionId;
     const file = list[0];
-    if (!files.a && !files.b) $('span').value = '';
+    if (!files.a && !files.b) setAnalysisLength();
     const limit = remote ? URL_MIB : Infinity;
     const valid = list.length === 1 && file && file.size > 0 && file.size <= limit * 1024 * 1024;
     for(const id of sides)if(id!==side && !files[id] && !packetOnly[id] && !(id==='b' && savedB))choose(id,null);
@@ -1504,8 +1657,31 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
         const corrections = [];
         let bucketUs = 0, capacity, lastBucket = -1;
         const resume = $('resume-deck');
+        // A normal playing local decoder can retain its frame list and clock
+        // in place. Never stitch together two different decode attempts.
+        const job=task;
+        let parked=false;
+        if (job?.automatic && job.controller.signal===signal && !desktop && !seek && !remote) {
+            job.holdReader=()=>{
+                if (finished || waiting || !samples.length || video.ended || video.paused ||
+                    provisionalUs!==undefined || pendingUs!==undefined || startTimer!==undefined) return false;
+                parked=true;
+                video.pause();
+                clearTimeout(idle);
+                clearTimeout(deadline);
+                status('Analysis paused. Return to this tab to continue.');
+                return true;
+            };
+            job.continueReader=()=>{
+                if (!parked || finished || signal.aborted) return;
+                parked=false;
+                status('Continuing analysis of '+side+'…');
+                expectProgress(8000);
+                video.play().catch(stalled);
+            };
+        }
         function stalled() {
-            if (finished || waiting) return;
+            if (finished || waiting || parked) return;
             if (!remote && samples.length >= 3 && (seek || samples.at(-1).timeUs - samples[0].timeUs >= 250000)) {
                 partial = skipped = true;
                 return finish();
@@ -1543,6 +1719,7 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
         }
         deadline = setTimeout(stalled, DECK_LIMIT);
         function expectProgress(ms = IDLE_LIMIT) {
+            if (parked) return;
             clearTimeout(idle);
             idle = setTimeout(stalled, ms);
             // Limit inactivity, never the running time of a healthy local decoder.
@@ -1591,6 +1768,10 @@ function capture(file, mime, side, remote, signal, expected, seek, progress, sta
             clearTimeout(startTimer);
             clearTimeout(paintTimer);
             clearTimeout(presentationTimer);
+            if (job?.controller.signal===signal) {
+                delete job.holdReader;
+                delete job.continueReader;
+            }
             resume.onclick = null;
             show('resume-deck', false);
             signal.removeEventListener('abort', abort);
@@ -1955,7 +2136,7 @@ if (desktop) {
         if (task || clips.length!==2 || clips.some(f=>!f.size)) return;
         // A and B are two independently captured recordings, even if the
         // programs happen to contain exactly the same TS packets.
-        $('span').value='';
+        setAnalysisLength();
         select('a',[clips[0]]);
         select('b',[clips[1]]);
         window.dispatchEvent(new CustomEvent('studio-arrival-pair',{detail}));
@@ -6375,6 +6556,9 @@ function playbackChanged() {
     const active=$('play').getAttribute('aria-pressed')==='true' && playbackTarget();
     if(movie && movie.playing!==!!active){
         movie.playing=!!active;
+        const source=movie;
+        if (active) queueMicrotask(()=>analyzeWhilePlaying(source));
+        else source.reviewReady?.();
         const target=movie.sides.length===2?'both decks':'deck '+movie.sides[0].toUpperCase();
         const playing='Playing '+target+'. '+
             (Number.isFinite(PLAY_SECONDS)?'Playback limited to '+PLAY_SECONDS+' s. ':'')+
@@ -6424,7 +6608,7 @@ function playReview(target) {
     if ($('play').getAttribute('aria-pressed')!=='true') $('play').click();
 }
 async function watch(target,bookmark) {
-    if (task) return;
+    if (task && !(movie && task.monitor===movie && !bookmark && playbackTarget()===target)) return;
     if (!bookmark && playbackTarget()===target && (movie || $('play').getAttribute('aria-pressed')==='true')) {
         $('play').click();
         return;
@@ -6449,7 +6633,8 @@ async function watch(target,bookmark) {
     const controller = new AbortController(), {signal} = controller;
     reset('Opening local video…');
     status('Opening the local sources…');
-    task = {controller, background:!!desktop, openingMovie:true};
+    task = {controller, background:!!desktop, openingMovie:true,
+        sameInput:!bookmark && !joinPaused && localPreviewAllowed() ? previewIdentity() : null};
     sync();
     const clips = [];
     signal.addEventListener('abort', () => {
@@ -6476,7 +6661,7 @@ async function watch(target,bookmark) {
             finally { clearTimeout(timeout); }
         });
         check(signal);
-        movie = {...sourceSession(clips,signal), sides:loaded, dispose:() => controller.abort()};
+        movie = {...sourceSession(clips,signal), sides:loaded, analyze:!bookmark, dispose:() => controller.abort()};
         if (elapsed>0 && clips.some(c=>elapsed<c.length)) movie.seek(elapsed);
         if (loaded.length===1 && sides.every(s=>files[s] && !fromURL[s] && !recordings[s]?.video)) {
             movie.openWipe=()=>watch('both');
@@ -6498,11 +6683,40 @@ async function watch(target,bookmark) {
         reset('Playback stopped',message);
         status(message,true);
     } finally {
+        const retry=task.retryVisible;
         task = null;
         sync();
+        if (retry?.()) {
+            interruptedPreview=retry;
+            queueMicrotask(resumeInterruptedPreview);
+        }
     }
 }
-async function run(demo, inspect = false, autoplay = null, automatic = false) {
+// Play stays immediate. The original video owns the monitor until the user
+// pauses or reaches the end. Presentation of a new report must not rewind it.
+function analyzeWhilePlaying(source) {
+    if (!source.analyze || source!==movie || result || task || document.hidden ||
+        !localPreviewAllowed() || document.querySelector('dialog[open]') || !updateLength()) return;
+    void run(false,!files.a || !files.b,null,true,source);
+}
+async function handBackMonitor(source,signal) {
+    while (source.playing) {
+        check(signal);
+        compareLamps('Analysis ready · pause to review');
+        status('Analysis ready. Pause to see the report or keep playing.');
+        await new Promise((resolve,reject)=>{
+            function finish() {
+                signal.removeEventListener('abort',finish);
+                delete source.reviewReady;
+                if (signal.aborted) reject(signal.reason);
+                else resolve();
+            }
+            source.reviewReady=finish;
+            signal.addEventListener('abort',finish,{once:true});
+        });
+    }
+}
+async function run(demo, inspect = false, autoplay = null, automatic = false, monitor = null) {
     cancelPreviewStart();
     if (task || (!demo && !(inspect ? files.a || files.b : files.a && files.b))) return;
     // true inspects all loaded clips independently. A letter scopes the job
@@ -6531,9 +6745,10 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
     const keepSpeaker=automatic && !demo && sides.some(side=>localEncodes.has(localFiles[side]));
     let measured=null;
     try {
-        task = {demo, controller, automatic, analysis: !demo && !autoplay,
+        task = {demo, controller, automatic, monitor, analysis: !demo && !autoplay,
             comparing: !inspect && !demo, background: !demo && (!!desktop || (!inspect && programFilePair()))};
-        reset(demo ? 'Preparing the moving test card…' : 'Checking clips…','',keepSpeaker);
+        if (automatic && localPreviewAllowed()) task.sameInput=previewIdentity();
+        if (!monitor) reset(demo ? 'Preparing the moving test card…' : 'Checking clips…','',keepSpeaker);
         status('Preparing local previews…');
         sync();
         if (task.comparing) {
@@ -6607,8 +6822,23 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
         // Publish the report, exports and caches together after that last await.
         check(signal);
         if (endFailed) throw new ClipError('The Mac decoder could not finish. No comparison was saved.');
+        let cursor;
+        if (monitor) {
+            await handBackMonitor(monitor,signal);
+            check(signal);
+            if (movie!==monitor || !task.sameInput?.()) return;
+            const view=player.view(), side=sides.includes(view)?sides.indexOf(view):sides.indexOf(monitor.sides[0]);
+            const sequence=staged.data.sequences[side];
+            if (sequence.length) cursor={view,side,time:Math.min(sequence.at(-1).timeUs,
+                Math.max(sequence[0].timeUs,starts[sides[side]]+$('timeline').valueAsNumber*1000))};
+            reset('Opening report…','',true);
+        }
         result = staged.data;
         present(demo, staged.skipped, staged.truncated, staged.seek, staged.identical, staged.partial);
+        if (cursor) {
+            seekTime(cursor.side,cursor.time);
+            if (result.pairs.length && sides.includes(cursor.view)) player.changeMode(cursor.view);
+        }
         if (settings) {
             markComplete(settings);
             if (completed) {
@@ -6627,7 +6857,9 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
         const reason = signal.aborted ? signal.reason : e;
         const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message : signal.aborted ? 'Comparison cancelled.'
             : 'Could not compare the samples. Try a supported browser with WebAssembly enabled and two short, playable clips.';
-        if (task.next?.length) {
+        if (monitor && monitor===movie) {
+            status(task.next?.length?'Source playback.':message,!task.next?.length);
+        } else if (task.next?.length) {
             reset('Ready to analyze','Ready to play.',keepSpeaker);
             status('Ready to play.');
         } else {
@@ -6635,12 +6867,17 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
             status(message, true);
         }
     } finally {
-        const {next,scoreOnHide}=task;
+        const {next,scoreOnHide,retryVisible}=task;
         task = null;
         compareLamps();
         if (next) for (const action of next) queueMicrotask(action);
         sync();
         if (scoreOnHide && !next) queueScannedPair();
+        if (!next && retryVisible && !measured && retryVisible()) {
+            interruptedPreview=retryVisible;
+            status('Analysis interrupted. It will restart when this tab is visible.');
+            queueMicrotask(resumeInterruptedPreview);
+        }
         if (completed && !signal.aborted) document.dispatchEvent(new Event('benchmeasured'));
     }
     if (!measured) dismissQuality();
@@ -7058,6 +7295,21 @@ $('compare').addEventListener('click', () => run(false));
 // Use literal, lazy imports. A standalone master and the reference for the
 // same pair must always use the same module, including on the Mac.
 const reelMasters = {
+    'hardcuts-master':()=>import('./demo-hardcuts-master.js'),
+    'cutburst-master':()=>import('./demo-cutburst-master.js'),
+    'dissolve-master':()=>import('./demo-dissolve-master.js'),
+    'dipblack-master':()=>import('./demo-dipblack-master.js'),
+    'spotlight-master':()=>import('./demo-spotlight-master.js'),
+    'pillar-master':()=>import('./demo-pillar-master.js'),
+    'letterbox-master':()=>import('./demo-letterbox-master.js'),
+    'chroma-master':()=>import('./demo-chroma-master.js'),
+    'highlights-master':()=>import('./demo-highlights-master.js'),
+    'finegrid-master':()=>import('./demo-finegrid-master.js'),
+    'pan-master':()=>import('./demo-pan-master.js'),
+    'beacon-master':()=>import('./demo-beacon-master.js'),
+    'audiosides-master':()=>import('./demo-audiosides-master.js'),
+    'dropout-master':()=>import('./demo-dropout-master.js'),
+    'levelstep-master':()=>import('./demo-levelstep-master.js'),
     'estuary-master':()=>import('./demo-estuary-master.js'),
     'nightdrive-master':()=>import('./demo-nightdrive-master.js'),
     'express-master':()=>import('./demo-express-master.js'),
@@ -7073,7 +7325,68 @@ const reelMasters = {
 };
 const studioSource='Ensomnia Labs · Generated pictures and 48 kHz stereo test tones. Left 440 Hz, right 880 Hz. B keeps A’s audio.';
 const reelSource='Ensomnia Labs · Original test card and animation with two NASA orbital time lapses. Soundtrack generated with Sound.';
+const diagnosticSource='Ensomnia Labs · Generated graphics and stereo markers. Left 440 Hz, right 880 Hz. The picture shows the reference timing.';
 const reels = {
+    hardcuts:{group:'scenes',master:'hardcuts-master',load:()=>import('./demo-hardcuts.js'),
+        image:new URL('./signal-hardcuts.webp',import.meta.url),size:'217 kB',source:diagnosticSource,
+        hint:"Three shots. Look for changes at 1 and 3 seconds.",
+        recipe:"Open Graphs → Range & limits → Analysis range. Select each scene to see the readings on either side of the edit."},
+    cutburst:{group:'scenes',master:'cutburst-master',load:()=>import('./demo-cutburst.js'),
+        image:new URL('./signal-cutburst.webp',import.meta.url),size:'216 kB',source:diagnosticSource,
+        hint:"Four shots alternate every second. B uses heavier compression.",
+        recipe:"Compare the scene boundaries at 1, 2 and 3 seconds with the peaks in picture change."},
+    dissolve:{group:'scenes',master:'dissolve-master',load:()=>import('./demo-dissolve.js'),
+        image:new URL('./signal-dissolve.webp',import.meta.url),size:'346 kB',source:diagnosticSource,
+        hint:"The sunset blends into its reflection from 1.5 to 2.5 seconds.",
+        recipe:"Scrub through the middle. Look for a gradual change across several readings rather than one abrupt cut."},
+    dipblack:{group:'scenes',master:'dipblack-master',load:()=>import('./demo-dipblack.js'),
+        image:new URL('./signal-dipblack.webp',import.meta.url),size:'233 kB',source:diagnosticSource,
+        hint:"The picture fades to black, holds, then fades up into a new shot.",
+        recipe:"Watch the luma trace fall and rise. The frame at 2 seconds is black, while the audio continues."},
+    spotlight:{group:'scenes',master:'spotlight-master',load:()=>import('./demo-spotlight.js'),
+        image:new URL('./signal-spotlight.webp',import.meta.url),size:'225 kB',source:diagnosticSource,
+        hint:"One light pulse at 2 seconds lasts three frames.",
+        recipe:"Compare the pulse with Hard cuts. On each side the same shot continues. Sampling can miss a short pulse."},
+    pillar:{group:'picture',master:'pillar-master',load:()=>import('./demo-pillar.js'),
+        image:new URL('./signal-pillar.webp',import.meta.url),size:'223 kB',source:diagnosticSource,
+        hint:"A narrow picture sits between black side bars. B crops 5% from each edge before scaling.",
+        recipe:"Check the outer border and the circular target. Cropping should change framing without turning a circle into an oval."},
+    letterbox:{group:'picture',master:'letterbox-master',load:()=>import('./demo-letterbox.js'),
+        image:new URL('./signal-letterbox.webp',import.meta.url),size:'314 kB',source:diagnosticSource,
+        hint:"A wide picture sits between top and bottom bars. B crops 5% from each edge.",
+        recipe:"Compare the bar height and the target with the portrait tape. Both videos have square pixels."},
+    chroma:{group:'picture',master:'chroma-master',load:()=>import('./demo-chroma.js'),
+        image:new URL('./signal-chroma.webp',import.meta.url),size:'437 kB',source:diagnosticSource,
+        hint:"Moving bands narrow from 16 pixels to one. B uses heavier compression.",
+        recipe:"Check which colored stripes merge first, then compare the black and white row."},
+    highlights:{group:'picture',master:'highlights-master',load:()=>import('./demo-highlights.js'),
+        image:new URL('./signal-highlights.webp',import.meta.url),size:'166 kB',source:diagnosticSource,
+        hint:"A has sixteen bright steps. B caps the top five at the same white.",
+        recipe:"Look for the missing steps on B in Scopes. The moving pointer marks position, not level."},
+    finegrid:{group:'picture',master:'finegrid-master',load:()=>import('./demo-finegrid.js'),
+        image:new URL('./signal-finegrid.webp',import.meta.url),size:'306 kB',source:diagnosticSource,
+        hint:"B goes through 320×180 and back to 640×360.",
+        recipe:"Look at horizontal and vertical lines. Compare detail at the same output size."},
+    pan:{group:'timing',master:'pan-master',load:()=>import('./demo-pan.js'),
+        image:new URL('./signal-pan.webp',import.meta.url),size:'259 kB',source:diagnosticSource,
+        hint:"A moves every frame. B changes position ten times per second in a 30 fps file.",
+        recipe:"Step through the moving pointer. Each position in B lasts three frames even though the file reports 30 fps."},
+    beacon:{group:'audio',master:'beacon-master',load:()=>import('./demo-beacon.js'),
+        image:new URL('./signal-beacon.webp',import.meta.url),size:'177 kB',source:diagnosticSource,
+        hint:"Two circles light up half a second into each second. B delays the tone by 100 ms.",
+        recipe:"On Audio, compare the first onset at 0.5 s on A with 0.6 s on B. The picture marks the intended time."},
+    audiosides:{group:'audio',master:'audiosides-master',load:()=>import('./demo-audiosides.js'),
+        image:new URL('./signal-audiosides.webp',import.meta.url),size:'233 kB',source:diagnosticSource,
+        hint:"A alternates left and right each second. B loses the right channel.",
+        recipe:"Read both meters. During the second and fourth seconds the right target lights up but B has no tone."},
+    dropout:{group:'audio',master:'dropout-master',load:()=>import('./demo-dropout.js'),
+        image:new URL('./signal-dropout.webp',import.meta.url),size:'279 kB',source:diagnosticSource,
+        hint:"B loses both channels between 1.5 and 2 seconds. The picture continues.",
+        recipe:"Check the level history on B. A stays steady. Distinguish a quiet interval from the end of a track."},
+    levelstep:{group:'audio',master:'levelstep-master',load:()=>import('./demo-levelstep.js'),
+        image:new URL('./signal-levelstep.webp',import.meta.url),size:'263 kB',source:diagnosticSource,
+        hint:"The tone on A drops about 6 dB every second. B stays level.",
+        recipe:"Compare the four plateaus on A with B. Measure near the middle of each second to avoid transition edges."},
     compressed:{group:'picture',load:()=>import('./demo-compressed.js'),size:'8.0 MB',
         hint:'B uses heavy compression. Inspect the wipe or try another bitrate in Encode.',
         recipe:'Compare fine lines on the train. Encode the master twice at different bitrates and check the same frame.'},
@@ -7427,7 +7740,7 @@ async function startDemo(kind,encode=false) {
     showTransportSummary();
     clearVariants();
     ratings.clear();
-    $('span').value='';
+    setAnalysisLength();
     for (const [i,side] of sides.entries()) {
         deckId[side]=++selectionId;
         choose(side,pair[i] || null);
@@ -7441,10 +7754,28 @@ async function startDemo(kind,encode=false) {
     }
     return run(false);
 }
-$('stop').addEventListener('click', () => task?.controller.abort());
+$('stop').addEventListener('click', () => {
+    interruptedPreview=null;
+    if (task) {
+        delete task.retryVisible;
+        task.controller.abort();
+    }
+});
+function foregroundPreview() {
+    if (document.hidden) return;
+    task?.continueReader?.();
+    resumeInterruptedPreview();
+}
+window.addEventListener('focus',foregroundPreview);
 document.addEventListener('visibilitychange', () => {
-    if (!desktop && document.hidden && task && !task.demo && !task.background && !task.controller.signal.aborted) {
+    if (!document.hidden) return foregroundPreview();
+    if (!desktop && task && !task.demo && !task.background && !task.controller.signal.aborted) {
         task.scoreOnHide=task.comparing && queueVmaf.checked && !queueVmaf.disabled && programScoringDefault();
+        if (task.openingMovie && task.sameInput?.()) task.retryVisible=task.sameInput;
+        if (task.automatic && task.analysis && task.sameInput?.()) {
+            if (task.monitor?.reviewReady || (!task.scoreOnHide && task.holdReader?.())) return;
+            task.retryVisible=task.sameInput;
+        }
         task.controller.abort(new ClipError(task.scoreOnHide ?
             'Preview stopped while hidden. Full-file VMAF can continue independently.' :
             'Comparison stopped while the tab was hidden. Keep the tab visible and retry.'));
@@ -7454,7 +7785,9 @@ let unloadingPlayer=false;
 window.addEventListener('pageshow',()=>{unloadingPlayer=false;});
 window.addEventListener('pagehide', () => {
     unloadingPlayer=true;
+    cancelPreviewStart();
     if (task?.next) task.next.length=0;
+    if (task) delete task.retryVisible;
     task?.controller.abort();
     clear();
 });
@@ -7935,7 +8268,7 @@ function mountMacTapes() {
             return;
         }
         sides.forEach((s,i)=>{$('start-'+s).value=String(settings.startMs[i]/1000)});
-        $('span').value=settings.lengthMs==null?'':String(settings.lengthMs/1000);
+        setAnalysisLength(settings.lengthMs==null?'':String(settings.lengthMs/1000));
         if (queue) {
             await tapeShelf.bindReceipt(source[0],source.slice(1),{...queue,source:decks[0]},settings);
             sync();
@@ -8729,7 +9062,7 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B')
 function setDeliveryCues(settings) {
     $('start-a').value=String(settings?.trimStart || 0);
     $('start-b').value='0';
-    $('span').value=Number(settings?.trimLength)>0 ? String(settings.trimLength):'';
+    setAnalysisLength(Number(settings?.trimLength)>0 ? String(settings.trimLength):'');
 }
 
 // The delivery editor and the Mac runner both use the same, typed FFmpeg plan.
@@ -10564,7 +10897,7 @@ function mountEncoderEditor(selectDeckFiles) {
     function showRecordingWindow(trim) {
         if (!trim) return;
         // Keep the rest of the original out of the gap count.
-        $('span').value=String(Math.max(1,Math.floor(trim.seconds*1000))/1000);
+        setAnalysisLength(String(Math.max(1,Math.floor(trim.seconds*1000))/1000));
         const receipt=node('p');
         receipt.id='record-trim';
         receipt.textContent=recordingWindow(trim,true);
@@ -10861,7 +11194,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const setCues=()=>{
                 if (!browser) return setDeliveryCues(settings);
                 $('start-'+input).value=$('start-'+dest).value='0';
-                $('span').value='';
+                setAnalysisLength();
             };
             if (browser) {
                 checkRoom();
@@ -12159,7 +12492,7 @@ function mountEncoderEditor(selectDeckFiles) {
             done.append(...checks);
             if (input!==output) $('start-'+input).value=String(config.start_seconds || 0);
             $('start-'+output).value='0';
-            $('span').value=config.seconds==='end'?'':String(config.seconds);
+            setAnalysisLength(config.seconds==='end'?'':String(config.seconds));
             showRecordingWindow(verified[0]?.trim);
             sync();
             done.hidden=false;
@@ -12429,7 +12762,7 @@ function mountTapes() {
         dialog.close();
         showSetup(true);
         ratings.clear();
-        $('span').value='';
+        setAnalysisLength();
         for (const [i,side] of sides.entries()) {
             broadcastReels.add(pair[i]);
             pageDemos.set(pair[i],{flash:kind==='flash', initialTicks:kind==='flash' || clean || multiplex ? 135000 : null,
@@ -12719,7 +13052,7 @@ function mountTapes() {
         const b=currentBatch(),saved=b?.saved;
         if (saved) {
             $('start-a').value=String(saved.startMs/1000);
-            $('span').value=saved.lengthMs===null?'':String(saved.lengthMs/1000);
+            setAnalysisLength(saved.lengthMs===null?'':String(saved.lengthMs/1000));
             for (const [i,item] of variants.entries()) item.cue=String(saved.tracks[i].cueMs/1000);
             $('start-b').value=String(saved.tracks[0].cueMs/1000);
             if (saved.active) await switchVariant(saved.active);
@@ -13073,7 +13406,7 @@ function mountTapes() {
                 $('start-'+k).value = card[k];
             }
         }
-        $('span').value = card.span;
+        setAnalysisLength(card.span);
         sync();
         dialog.close();
         if (run) {
