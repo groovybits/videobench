@@ -291,7 +291,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                                   verifier == nil || previous?.current != false else { throw VMAFJob.Failure.cancelled }
                             return try stage.publish()
                         }
-                        let saved = try? stage.savedB(master: master, previous: previous, task: task)
+                        let saved = try? stage.savedB(master: master, previous: previous, task: task, av1Review: av1Review)
                         DispatchQueue.main.async {
                             var response = receipt
                             if av1Review { response["av1Review"] = true }
@@ -449,6 +449,36 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         return checks
     }
 
+    // Check the bytes independently of the report, even when WebKit cannot
+    // open the picture. The page supplies only the current saved-B grant.
+    private func checkSavedOriginal(_ key: String, in owner: BenchWindow, reply: @escaping (Any?, String?) -> Void) {
+        let changed = "Saved B changed or is unavailable. Select the original again."
+        guard canSwitchToLive, let page = owner.web.url,
+              owner.server.localPath(page) == "lab/videobench/index.html",
+              let saved = selectedSavedB, saved.payload["scoreOriginal"] as? Bool == true,
+              let a = decks["a"], let b = decks["b"], !a.isPreviewProxy, !b.isPreviewProxy,
+              b.original == nil, savedPlayback("saved-b-" + key) == b.url
+        else { reply(nil, changed); return }
+        let task = VMAFJob()
+        quality = task
+        let started = task.start {
+            let digest = try? PlaybackCopy.digest(b)
+            DispatchQueue.main.async { [weak owner] in
+                guard self.quality === task else { reply(nil, "Cancelled"); return }
+                self.quality = nil
+                guard let owner, !owner.isLive, owner.web.url == page, let digest,
+                      self.decks["a"]?.identity == a.identity, a.current,
+                      self.selectedSavedB === saved, self.savedPlayback("saved-b-" + key) == b.url
+                else { reply(nil, changed); return }
+                reply(digest, nil)
+            }
+        }
+        if !started {
+            quality = nil
+            reply(nil, "Another local job is running. Try again after it finishes.")
+        }
+    }
+
     // Imported reports need the same original-to-copy binding as a new score.
     // Accept no filenames, digests, or deck selectors from the page.
     private func checkPlayback(in owner: BenchWindow, reply: @escaping (Any?, String?) -> Void) {
@@ -481,6 +511,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         else { reply(nil, "Choose a local file on both decks before running VMAF."); return }
         guard !a.isPreviewProxy && !b.isPreviewProxy else {
             reply(nil, "VMAF cannot measure a TS playback preview. Choose original local video files.")
+            return
+        }
+        if let saved = selectedSavedB, savedPlayback("saved-b-" + saved.token) == nil {
+            reply(nil, "Saved B changed or is unavailable. Select the original again.")
             return
         }
         // Only declarative settings may come from the page. No file paths,
@@ -1076,6 +1110,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             selectedSavedB = renewed
             savedHistory = recent
             reply(renewed.payload, nil)
+            return
+        case "savedOriginalDigest":
+            guard data.count == 2, let key = data["token"] as? String else { reply(nil, "Unavailable"); return }
+            checkSavedOriginal(key, in: owner, reply: reply)
             return
         case "verifySavedBPicture":
             guard data.count == 5, let key = data["token"] as? String,

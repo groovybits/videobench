@@ -522,7 +522,10 @@ if report.encoders.contains("libsvtav1") {
             }
             let receipt = try stage.publish()
             precondition(receipt["file"] as? String == "output.mp4" && receipt["files"] as? Int == 1)
-            let saved = try stage.savedB(master:master, previous:reversed, task:VMAFJob())
+            let ordinary = try stage.savedB(master:master, previous:reversed, task:VMAFJob())
+            precondition(ordinary.payload["scoreOriginal"] == nil)
+            let saved = try stage.savedB(master:master, previous:reversed, task:VMAFJob(), av1Review:true)
+            precondition(saved.payload["scoreOriginal"] as? Bool == true)
             precondition(saved.payload["videoCodec"] as? String == "av1" &&
                          saved.payload["audioCodec"] as? String == (sound ? "aac" : "") &&
                          saved.payload["base64"] == nil)

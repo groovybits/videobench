@@ -908,7 +908,7 @@ const publicClips=new Map([
   [314922,'888a9fc316b67038f1d1afbaa7068d44068285193531acedf8f59e1304e0d66e'],
 ]);
 async function demoPair(pair) {
-  if (!pair.every(f=>publicClips.has(f.size))) return false;
+  if (!pair.every(f=>f instanceof File && publicClips.has(f.size))) return false;
   for(const f of pair) {
     const hash=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
     if(Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')!==publicClips.get(f.size))
@@ -917,7 +917,7 @@ async function demoPair(pair) {
   return true;
 }
 
-export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,match,onSummary,onManual,seekTime,clockOrigin=()=>0}) {
+export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isSavedOriginal=()=>false,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,match,onSummary,onManual,seekTime,clockOrigin=()=>0}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -1304,9 +1304,19 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,sav
         if (!globalThis.crypto?.subtle) problem('Use HTTPS or localhost for file verification.');
         for (const [i,f] of pair.entries()) {
           if (f.size>256*1024**2) problem('The native VMAF profile accepts up to 256 MiB per file.');
-          const digest=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
-          if (!current()) return;
-          const hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+          let hex;
+          if (desktop && i===1 && isSavedOriginal(f)) {
+            // The saved movie never crosses the bridge. Hash its current
+            // native grant independently for fresh and imported reports.
+            hex=await desktop.postMessage({op:'savedOriginalDigest',token:f.token});
+            if (!current()) return;
+            if (typeof hex!=='string' || !/^[a-f0-9]{64}$/.test(hex) || playbackChecks?.[i]?.length)
+              problem('Could not verify the saved original on B.');
+          } else {
+            const digest=await crypto.subtle.digest('SHA-256',await f.arrayBuffer());
+            if (!current()) return;
+            hex=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+          }
           const bound=playbackChecks?.[i];
           const verifiedCopy=bound?.length===2 && bound[0]===data.hashes[i] && bound[1]===hex;
           if (bound?.length || (desktop && f.name?.endsWith(' (AV1 playback).mp4')) ? !verifiedCopy : data.hashes[i]!==hex) problem('Report does not match deck '+(i?'B':'A')+'. Check the files and their order.');
@@ -1367,14 +1377,16 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,sav
     view.scrollTop=0;
     if(start && !entry && !run.disabled) return evaluate(null,guard);
   }
-  // Called only after a completed offline comparison releases its decoders.
+  // Called after an offline comparison releases its decoders, or after
+  // the Mac activates a saved AV1 original without a preview decoder.
   // Preserve both File identities, the native picker grants and score settings
   // across every await. Share manual scoring, cancellation and digest checks.
   async function runAfterCompare() {
     try {
       if (operation || !ready() || hasScan() || !complete()) return false;
       const {a,b}=localFiles;
-      if (![a,b].every(f=>f instanceof File && f.size>0 && f.size<=256*1024**2)) {
+      if (![a,b].every((f,i)=>(f instanceof File || (desktop && i===1 && isSavedOriginal(f))) &&
+          f.size>0 && f.size<=256*1024**2)) {
         note('VMAF stopped. Choose two nonempty recordings up to 256 MiB each.','error');
         sync();
         return false;

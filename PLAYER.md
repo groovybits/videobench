@@ -128,10 +128,10 @@ Before you start, the player encodes one generated gray picture locally to check
 The option disables AV1 screen content tools and checks the original MP4 before selection. Use 320 × 180 through 1920 × 1080 in either orientation, up to 120 seconds and 3,600 pictures including hidden pictures. Each video sample must fit within 4 MiB. A shorter clip can reduce total size. For a large individual sample, reduce the bitrate or picture size.
 
 - **Encode A → B** checks playback before changing B. The original AV1 movie and any H.264 playback copy must fit within 48 MiB together.
-- **Save to file & load B…** saves the checked original up to 256 MiB in a new folder. B shows file statistics first. For manual scoring, choose **Open picture**, select the saved `output.mp4` and open **VMAF → VMAF options → Run VMAF**. Once the Mac verifies the original you can request a score while playback is still opening. The Mac needs a compatible decoder for scoring.
+- **Save to file & load B…** saves the checked original up to 256 MiB in a new folder. B shows file statistics first. Close the encoder to start VMAF on the saved original with **Analyze on load** and **VMAF after analysis** enabled. For a manual run, choose **VMAF → VMAF options → Run VMAF**. You can leave **Open picture** alone. The Mac still needs a compatible decoder for scoring.
 - **Encode to folder** and terminal recipes use ordinary AV1 settings. On a Mac build that only offers direct review, turn off review to save an ordinary file.
 
-For a second version, keep the same reference on A and use **Save to file & load B…** again. The standalone Mac source build selects the new save and lists up to six recent versions on B. Choose a version to return to its statistics, then use **Open picture** for that file. [How saved versions work](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b).
+For a second version, keep the same reference on A and use **Save to file & load B…** again. The standalone Mac source build selects the new save and lists up to six recent versions on B. Choose a version to return to its statistics. A checked AV1 review MP4 or complete AV1 WebM up to 256 MiB can start scoring again on selection. Use **Open picture** for playback. [How saved versions work](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b).
 
 A saved MP4 can still exceed the scoring limits or require a decoder unavailable in another player.
 
