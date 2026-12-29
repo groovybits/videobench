@@ -38,8 +38,20 @@ async function check(browser,width) {
         const t=2500000, result={sequences:[[{timeUs:t}],[]],pairs:[],metadata:[{bytes:1250000,duration:5}]};
         streamRates(document.getElementById('rates'),result,{},new AbortController().signal);
         const points=(n,step,f)=>Array.from({length:n},(_,i)=>({timeUs:i*step,value:f(i)}));
+        const visuals=[];
+        window.sections=()=>{
+            for (const side of [0,1]) {
+                // Coverage 0.5–4.5 s inside a five-second file. B has a different cut.
+                const track=points(21,250000,i=>25+i).slice(2,-2);
+                track[side?12:8].cue='cut';
+                track[4].cue='flash';
+                result.sequences[side]=track;
+                visuals.push({name:'Picture activity',unit:'%',pictureMetric:'activity',side,points:track});
+            }
+            viewer.track(t,t,false);
+        };
         const viewer=mountGraphViewer({read:()=>result,stop(){},seekTime(){return false;},saveRows,
-            traces:()=>[
+            traces:()=>[...visuals,
                 {name:'VMAF NEG',unit:'points',quality:true,side:0,points:points(21,250000,i=>i>=8 && i<=12?null:80+i)},
                 {name:'Audio · Mono · RMS',unit:'dBFS',side:0,points:points(41,125000,i=>-40+i/2)},
                 {name:'Sample intervals',unit:'ms',side:0,points:[0,1,4,5].map(t=>({timeUs:t*1e6,value:40}))}
@@ -143,10 +155,44 @@ async function check(browser,width) {
     const rate=await page.locator('#rates').textContent();
     console.log(width,'Interval cursor',label,'Rates',rate);
     assert.match(rate,/2\.00 Mb\/s.*Average over each complete input/);
+    // Four samples on the Streams trace clamp the shared zoom from 4× to 2×.
     await open('vmaf');
+    assert.equal(await stats(),half);
+    await el('in').click();
     assert.equal(await stats(),empty);
     await el('fit').click();
     assert.equal(await stats(),full);
+    await el('close').click();
+    await page.waitForFunction(()=>!document.querySelector('#graphs-plots canvas'));
+    await page.evaluate(()=>window.sections());
+    await open('audio');
+    const plot=page.locator('.gx-frame canvas').first();
+    const count=async()=>el('scenes').locator('option').count();
+    assert.equal(await count(),3,'Entire trace, two scenes, no split on flash');
+    assert.match(await el('position').getAttribute('aria-valuetext'),/A preview scene 2 of 2/);
+    assert.equal(await plot.getAttribute('aria-valuetext'),await el('position').getAttribute('aria-valuetext'));
+    const band=()=>plot.evaluate(canvas=>{
+        const scale=canvas.width/canvas.clientWidth;
+        const left=canvas.clientWidth>485?74:56;
+        const sample=x=>Array.from(canvas.getContext('2d').getImageData(
+            Math.round((left+(canvas.clientWidth-left-12)*x)*scale),3*scale,1,1).data);
+        return [.05,.2,.4,.6,.8,.95].map(sample);
+    });
+    const colors=await band();
+    assert.deepEqual(colors[0],colors[5]);
+    assert.equal(colors[0][3],0,'No scene outside the preview');
+    assert.deepEqual(colors[1],colors[2],'Flash stays inside one scene');
+    assert.notDeepEqual(colors[1],colors[3]);
+    assert.deepEqual(colors[3],colors[4]);
+    assert.equal(colors[1][3],255);
+    assert.equal(colors[3][3],255);
+    await el('in').click();
+    assert.deepEqual(await band(),[colors[1],colors[1],colors[1],colors[3],colors[3],colors[3]]);
+    await el('fit').click();
+    await el('metric').selectOption({index:1});
+    assert.match(await plot.getAttribute('aria-valuetext'),/B preview scene 1 of 2/);
+    assert.equal(await count(),3);
+    console.log('PASS',width,'preview scene boundaries, flash, zoom and independent A/B clocks');
     assert.deepEqual(errors,[]);
     await page.close();
 }

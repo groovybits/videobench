@@ -1606,7 +1606,9 @@ const avcProfiles=new Map([['baseline',66],['main',77],['high',100]]);
 
 // Keep explicit sizes and profiles. Only Auto size may use a smaller
 // picture. Use conservative Baseline level bounds for all profiles.
-async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile,codec) {
+const constantRateHelp='This browser could not confirm a constant H.264 video rate request. Choose Target bitrate or use External FFmpeg.';
+async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile,codec,bitrateMode) {
+    check(bitrateMode===undefined || (bitrateMode==='constant' && codec==='h264'),constantRateHelp);
     if (codec==='hevc' || codec==='av1') {
         const av1=codec==='av1';
         // Realtime requests presentation order. Reject any reordered output below.
@@ -1640,9 +1642,14 @@ async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile,
         }
         for (const latencyMode of ['quality','realtime']) for (const codec of candidates) {
             const settings={codec,width:w,height:h,bitrate,framerate,avc:{format:'avc'},latencyMode};
-            // Some implementations throw for a profile instead of reporting unsupported.
+            if (bitrateMode) settings.bitrateMode=bitrateMode;
+            // Older implementations may silently discard unsupported dictionary members.
+            // Never retry a constant request in the default mode.
             const supported=await wait(async()=>{
-                try { return (await VideoEncoder.isConfigSupported(settings)).supported; }
+                try {
+                    const {supported,config}=await VideoEncoder.isConfigSupported(settings);
+                    return supported && (!bitrateMode || config?.bitrateMode===bitrateMode);
+                }
                 catch(error) {
                     if (error instanceof TypeError || error?.name==='NotSupportedError') return false;
                     throw error;
@@ -1651,6 +1658,7 @@ async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile,
             if (supported) return settings;
         }
     }
+    if (bitrateMode) throw new RangeError(constantRateHelp);
     throw new RangeError('No H.264 encoder accepted '+width+' × '+height+' at '+framerate.toFixed(1)+
         ' fps.'+(profile==='auto'?' Try a smaller size or a lower bitrate.':' Try Automatic profile or use FFmpeg.'));
 }
@@ -1996,7 +2004,7 @@ export function localRecordRecipe(request) {
 
 export async function checkRecordingEncoder(input,variants,signal) {
     const sizes=[],framing=new Set();
-    for (const {width,height,bitrate_kbps,sourceSize,profile='auto',codec='h264',fps} of variants) {
+    for (const {width,height,bitrate_kbps,sourceSize,profile='auto',codec='h264',fps,bitrateMode} of variants) {
         const rate=requestedRate(fps,codec)?.rate;
         if (rate && input.videoSeconds) outputCount(input.videoSeconds,rate);
         if (codec==='hevc') check(input.mainSource,input.hevcReason || hevcSourceHelp);
@@ -2004,10 +2012,11 @@ export async function checkRecordingEncoder(input,variants,signal) {
         checkRecordingBitrate(bitrate_kbps);
         check((width==null)===(height==null),'Set both dimensions or clear both for automatic sizing.');
         const w=width??input.width,h=height??input.height;
+        if (bitrateMode!==undefined) check(input.rate && w && h,constantRateHelp);
         if (!input.rate || !w || !h) return input.source+' · Picture size and H.264 settings checked during recording.';
         check(dimensions(w,h),'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
         const settings=await encoderSettings(w,h,bitrate_kbps*1000,rate??input.rate,!sourceSize && width==null,
-            operation=>{signal.throwIfAborted();return operation();},profile,codec);
+            operation=>{signal.throwIfAborted();return operation();},profile,codec,bitrateMode);
         if (codec==='hevc' || codec==='av1') await probeMain(settings,signal);
         if (input.width && input.height) {
             const [aw,ah]=pictureBox(input.width,input.height,settings.width,settings.height);
@@ -2272,7 +2281,7 @@ function checkHEVCSample(data) {
     check(picture,fail);
 }
 
-async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,container='mp4',profile='auto',codec='h264',
+async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,bitrateMode,container='mp4',profile='auto',codec='h264',
     onVerified,copyAudio=true,onAudio,onTransportAudio,transportOutput=false,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review, rendered=false) {
     signal?.throwIfAborted();
     checkRecordingSource(file,deviceTake,review);
@@ -2455,7 +2464,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,c
                 throw new RangeError('Could not keep the original AAC. Choose No audio or use FFmpeg. Both decks are unchanged.');
             }
         }
-        const settings=await encoderSettings(width,height,kbps*1000,rate?.rate??compressorRate(clock),auto,wait,profile,codec);
+        const settings=await encoderSettings(width,height,kbps*1000,rate?.rate??compressorRate(clock),auto,wait,profile,codec,bitrateMode);
         const smaller=width!==settings.width || height!==settings.height;
         const realtime=settings.latencyMode==='realtime';
         ({width,height}=settings);
@@ -2786,6 +2795,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,c
         // the x264 recipe that can be exported for the Mac or command line.
         const videoBps=verify.rows.reduce((bytes,r)=>bytes+r.size,0)*8/info.videoSeconds;
         onVerified?.({codec:verify.config.codec,container,profile:actualProfile,width,height,targetKbps:settings.bitrate/1000,
+            ...(settings.bitrateMode?{requestedBitrateMode:settings.bitrateMode}:{}),
             videoKbps:Math.round(videoBps/1000),videoBps,fps:verify.rows.length/info.videoSeconds,
             ...(schedule?{requestedFps:fps,dropped:schedule.dropped,repeated:schedule.repeated}:{}),
             ...(av1?{av1Level:verify.config.description[1]}:{}),

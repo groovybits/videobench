@@ -1365,19 +1365,48 @@ export function graphRange(points, first, last, low=-Infinity, high=Infinity) {
 
 // A preview can cover just part of a full-file quality trace. Keep each
 // scene inside the preview and never pull an earlier audio bin into a cut.
+function sceneBands(cues,preview) {
+    if (!preview?.length) return [];
+    const first=preview[0].timeUs,last=preview.at(-1).timeUs;
+    const cuts=cues.filter(p=>p.cue==='cut' && p.timeUs>first && p.timeUs<last);
+    if (!cuts.length) return [];
+    return [preview[0],...cuts].map(({timeUs},i)=>({
+        startUs:timeUs,endUs:cuts[i]?.timeUs??last,number:i+1,final:i===cuts.length
+    }));
+}
+
 export function graphScenes(points,cues,preview) {
-    const cuts=cues.filter(p=>p.cue==='cut');
-    if (!cuts.length || !preview.length) return [];
     let i=0;
     const ranges=[];
-    for (const [index,{timeUs}] of [preview[0],...cuts].entries()) {
-        while (i<points.length && points[i].timeUs<timeUs) i++;
+    for (const {startUs,endUs,number,final} of sceneBands(cues,preview)) {
+        while (i<points.length && points[i].timeUs<startUs) i++;
         const start=i;
-        while (i<points.length && points[i].timeUs<=preview.at(-1).timeUs &&
-            points[i].timeUs<(cuts[index]?.timeUs??Infinity)) i++;
-        if (i>start) ranges.push({start,end:i-1,number:index+1});
+        while (i<points.length && (final?points[i].timeUs<=endUs:points[i].timeUs<endUs)) i++;
+        if (i>start) ranges.push({start,end:i-1,number});
     }
     return ranges;
+}
+
+// Use preview times, not the nearest audio bin or the full file's endpoints.
+// Very short sections keep their color even when their label cannot fit.
+function drawSceneBands(ctx,bands,x,start,end,cursor) {
+    ctx.save();
+    ctx.textAlign='center';
+    ctx.font='600 11px system-ui';
+    for (const {startUs,endUs,number} of bands) {
+        if (endUs<=start || startUs>=end) continue;
+        const left=x(Math.max(start,startUs)),right=x(Math.min(end,endUs));
+        const width=right-left;
+        const active=number===cursor;
+        ctx.fillStyle=active?'#9aecd6':number%2?'#284369':'#405e80';
+        ctx.fillRect(left,1,Math.max(width-1,Math.min(width,1)),18);
+        if (width<13) continue;
+        const text=['Scene '+number,'S'+number,String(number)].find(t=>ctx.measureText(t).width+6<=width);
+        if (!text) continue;
+        ctx.fillStyle=active?'#082c2b':'#f1f7ff';
+        ctx.fillText(text,(left+right)/2,14);
+    }
+    ctx.restore();
 }
 
 // Inactive slots never supply an active B clock or an image. Re-index a
@@ -1464,7 +1493,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     let lastMetric='',lastSecond='',lastTab='',drag=null,pictureChoice;
     const scenes=ui('scenes'),jump=ui('jump'),floor=ui('low'),ceiling=ui('high');
     const ranges=new Map(),thumbs=[ui('a'),ui('b')];
-    let bounds, variants, comparisons=[], cues, anchor, events, pairIds;
+    let bounds, variants, comparisons=[], cues, bands, anchor, events, pairIds;
     const stamp=t=>t==null?'—':(t/1e6).toFixed(6)+' s';
     const label=line=>letter(line.side)+' · '+line.name;
     const units=line=>line.unit?' ('+line.unit+')':'';
@@ -1500,6 +1529,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     }
     function collect(result,lines=measurements()) {
         cues=[0,1].map(side=>lines.find(s=>s.side===side && s.pictureMetric)?.points.filter(p=>p.cue) || []);
+        bands=cues.map((list,side)=>sceneBands(list,result.sequences[side]));
         pairIds=new Map(result.pairs.map((p,i)=>[p.reference,i+1]));
         if(result.pairs.length){
             const pairs=new Map(result.pairs.map((pair,i)=>[pair.reference,{...pair,i}]));
@@ -1764,7 +1794,9 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             plot.start=limit((cursor??first)-span/2,first,last-span);
             plot.end=plot.start+span;
         }
-        const {left,right,start,end}=plot, top=15,bottom=height-25;
+        const {left,right,start,end}=plot,sections=bands[side],top=sections.length?28:15,bottom=height-25;
+        const current=cursor==null?null:sections.find(({startUs,endUs,final})=>
+            cursor>=startUs && (cursor<endUs || final && cursor===endUs));
         // The nearest endpoints may be outside the window. Count only
         // timestamps in view, including slots whose reading is unavailable.
         let slots=0,count=0,low=Infinity,high=-Infinity,sum=0;
@@ -1810,11 +1842,13 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             stamp(cursor)+(line.quality?' · No matching score':' · No reading');
         value.textContent=reading;
         canvas.setAttribute('aria-valuenow',index??0);
-        canvas.setAttribute('aria-valuetext',reading);
+        const where=current?' · '+letter(side)+' preview scene '+current.number+' of '+sections.length:'';
+        canvas.setAttribute('aria-valuetext',reading+where);
         const hasScale=Number.isFinite(low);
         if (!hasScale) {low=0;high=1;}
         if(low===high){low-=.5;high+=.5;}
         const x=t=>left+(right-left)*(t-start)/(end-start);
+        if (sections.length) drawSceneBands(ctx,sections,x,start,end,current?.number);
         const y=v=>bottom-(bottom-top)*(v-low)/(high-low);
         ctx.font='11px ui-monospace, monospace';ctx.textAlign='right';
         ctx.fillStyle='#bad0d3';ctx.strokeStyle='#284349';ctx.lineWidth=1;
@@ -1909,7 +1943,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         ui('in').disabled=zoom>=64 || zoom*2>=line.points.length;
         ui('fit').textContent=zoom===1?'Fit':zoom+'× · Fit';
         plots.forEach(paint);
-        slider.setAttribute('aria-valuetext',plots[0].value.textContent);
+        slider.setAttribute('aria-valuetext',plots[0].canvas.getAttribute('aria-valuetext')??plots[0].value.textContent);
     }
     function guide() {
         if (selected?.state==='outside') return 'Outside the preview range. The player stays on its current picture.';
@@ -2046,7 +2080,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         ui('export').onclick=ui('longest').onclick=null;
         ui('events').replaceChildren();
         releaseTrace();
-        plots=[];series=[];comparisons=[];events=[];cues=[];drag=variants=pairIds=null;
+        plots=[];series=[];comparisons=[];events=[];cues=[];bands=[];drag=variants=pairIds=null;
         host.replaceChildren();
         for (const thumb of thumbs) thumb.width=0;
     };
