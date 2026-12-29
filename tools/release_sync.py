@@ -24,7 +24,7 @@ try:
     from suite import check_browser
     from suite_assets import check_assets, check_pins
     from suite_members import component_tags, repositories
-    from verify import player_version, stamp_player
+    from verify import FILE_WRITER, player_version, stamp_player
 finally:
     sys.path.pop(0)
 
@@ -61,6 +61,19 @@ def read_public(url, limit=2_000_000):
         return data
 
 
+def exclude_file_writer(files):
+    """Check optional assets before comparing the standard distribution."""
+    found = {path for path in files if path.startswith("lab/videobench/file-ts/")}
+    if not found and b"./file-ts/panel.mjs" not in files.get("lab/videobench/bench.js", b""):
+        return  # Older source revisions have no optional writer.
+    expected = {"lab/" + path: pin for path, pin in FILE_WRITER.items()}
+    require(found == expected.keys(), "unexpected file writer inventory")
+    for path, pin in expected.items():
+        require(digest(files[path]) == pin, "unexpected file writer content " + path)
+    for path in found:
+        del files[path]
+
+
 def release_input(source, revision, ui_revision):
     for sha in (revision, ui_revision):
         require(re.fullmatch(OID, sha), "expected full commit IDs")
@@ -81,6 +94,7 @@ def release_input(source, revision, ui_revision):
         require(meta.startswith(("100644 blob ", "100755 blob ")) and all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", part)
                 for part in path.split("/")), "unsafe or non-file asset")
         files[path] = git("cat-file", "blob", meta.split()[-1])
+    exclude_file_writer(files)
     for name in ("index.html", "tools.html", "bench.js", "engine/framealign.wasm", "engine/source.zip"):
         require(files.get("lab/videobench/" + name), "missing player asset " + name)
     require(spec["release"].encode() in files["lab/videobench/index.html"], "player links another suite")
