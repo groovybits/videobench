@@ -402,9 +402,27 @@ async function* pictures(source,ids) {
     }
 }
 
-async function score(decks,pairs) {
+function validEncodeOrder(proof,pairs,times) {
+    if (!proof || proof.schema!=='videobench.encode-order.v1' || !Array.isArray(proof.sources) ||
+        !Array.isArray(times) || times.length!==2 || !times.every(row=>Array.isArray(row) && row[0]===0) ||
+        proof.sources.length!==times[1].length || proof.sources[0]!==0 ||
+        (!proof.repeated && !proof.dropped) || proof.repeated!==times[1].length-pairs.length || proof.dropped!==times[0].length-pairs.length) return false;
+    let n=0;
+    for (const [i,source] of proof.sources.entries()) {
+        if (!Number.isInteger(source) || source<0 || source>=times[0].length ||
+            times[0][source]>times[1][i] || times[0][source+1]<=times[1][i] ||
+            (i && source<proof.sources[i-1])) return false;
+        if (i && source===proof.sources[i-1]) continue;
+        const row=pairs[n++];
+        if (!Array.isArray(row) || row.length!==2 || row[0]!==source || row[1]!==i) return false;
+    }
+    return n===pairs.length && n>0;
+}
+async function score(decks,pairs,provenance) {
     const counts=decks.map(d=>d.times.length);
-    check(pairs.length && pairs.length<=Math.min(...counts) && pairs.every((p,i)=>p.length===3 &&
+    if (provenance!==undefined)
+        check(validEncodeOrder(provenance,pairs,decks.map(d=>d.times)),'Invalid encoder submission order.');
+    else check(pairs.length && pairs.length<=Math.min(...counts) && pairs.every((p,i)=>p.length===3 &&
         p.every(Number.isInteger) && p[2]>=0 && p[2]<=64 && counts.every((n,s)=>p[s]>=0 && p[s]<n &&
         (!i || p[s]>pairs[i-1][s]))),'The pair list is invalid.');
     const hashes=decks.map(d=>d.hash);
@@ -442,7 +460,7 @@ async function score(decks,pairs) {
         models:{neg:'vmaf_v0.6.1neg',v1:'vmaf_v1.0.16_3d0h',legacy:'vmaf_v0.6.1'},vmaf_alias:'neg',
         // All decoded pictures, including unpaired ones, on each deck's own
         // presentation clock. The dense scoring pass has a different clock.
-        alignment:{reference_count:counts[0],candidate_count:counts[1],pairs,times_us:decks.map(d=>d.times)}};
+        alignment:{...(provenance?{provenance}:{}),reference_count:counts[0],candidate_count:counts[1],pairs,times_us:decks.map(d=>d.times)}};
 }
 
 // A selected MPEG-TS video has no MP4 sample table. Walk decoded frames in
@@ -561,7 +579,7 @@ self.onmessage=async ({data})=>{
             self.postMessage({samples:inputs.map(d=>d.samples)});
         } else {
             self.onmessage=null;
-            self.postMessage({report:await score(inputs,data.pairs)});
+            self.postMessage({report:await score(inputs,data.pairs,data.provenance)});
         }
     } catch(e) {self.postMessage({error:String(e.message||'Scoring failed.').slice(0,220)});}
 };

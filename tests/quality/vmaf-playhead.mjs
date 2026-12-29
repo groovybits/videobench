@@ -23,6 +23,7 @@ class Element {
     append(child) { this.children.push(child); }
     replaceChildren() { this.children=[]; }
     setAttribute(key,value) { this[key]=value; }
+    getAttribute(key) { return this[key] ?? null; }
     removeAttribute(key) { delete this[key]; }
     addEventListener(key,fn) { this[key]=fn; }
     scrollIntoView() {}

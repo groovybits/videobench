@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.25 · Compare an H.264 copy after a frame rate change
+
+- **Play both pictures together.** In the Browser editor, change the frame rate of a short H.264 MP4 from A to B. When the player verifies the encoder’s picture order against both clips, A/B playback and the step keys use that order.
+- **See what counted.** The preview and VMAF use the first copy of each retained picture. The report lists repeated outputs and skipped inputs separately. Use Gaps to inspect them.
+- **Return to a take.** Switch B to an earlier take and back on the same working tape. Keep the original on A. A fresh file selection requires a fresh check.
+
 ## VideoBench 1.8.24 · Check more AV1 recordings in the browser
 
 - **Open an AV1 Main MP4 on either deck.** The VMAF reader can now handle files that decode some pictures early and display them later. The displayed pictures keep their original times.

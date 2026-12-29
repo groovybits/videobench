@@ -3,7 +3,7 @@
 // local Files can enter this job, which has a disposable worker and no storage.
 import {align} from './engine/framealign.js?v=studio110';
 
-export async function scoreBrowser(files,signal,notice,{assume709=false,match}={}) {
+export async function scoreBrowser(files,signal,notice,{assume709=false,match,schedule}={}) {
     for (const file of files) {
         if (!(file instanceof File) || !file.size || file.size>256*1024*1024)
             throw Error('Choose two completed local clips up to 256 MiB each.');
@@ -45,7 +45,16 @@ export async function scoreBrowser(files,signal,notice,{assume709=false,match}={
                     return fail(data.error);
                 }
                 if (data.status) return notice(data.status);
-                if (data.samples) {
+                if (data.samples && schedule) {
+                    if (schedule.file!==files[0] || schedule.output!==files[1] ||
+                        !schedule.times.every((times,s)=>times.length===data.samples[s]?.length &&
+                            times.every((t,i)=>t===data.samples[s][i].timeUs)))
+                        return fail('The decoded files or presentation times differ from this encode. No score was calculated.');
+                    const {provenance}=schedule;
+                    const pairs=provenance.sources.flatMap((ref,i,all)=>i && ref===all[i-1]?[]:[[ref,i]]);
+                    notice('Scoring '+pairs.length+' unique source pictures…');
+                    worker.postMessage({pairs,provenance});
+                } else if (data.samples) {
                     notice('Finding matching pictures…');
                     const rows=match ? await match(data.samples,control.signal) : await align(...data.samples,{signal:control.signal});
                     if (!rows.length) return fail('No matching pictures were found. No score was calculated.');

@@ -163,7 +163,11 @@ Choose **ENC** on A to check the source and selected encoder before recording. T
 
 ### Re-encode H.264 at a different frame rate
 
-In the 1.8.24 **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
+In the **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
+
+**Compare a rate change in 1.8.25.** For a short local Browser encode from A to B, choose H.264 MP4, set both starts to zero and leave the length at **To end**. Keep both clips on the same working tape. When the player verifies the submitted pictures and the clocks of both files, **Encoder order** appears in the report. Use **A/B**, Play and the step keys to compare the first occurrence of each retained picture. To inspect the repeats or skipped inputs, turn on **Gaps**.
+
+A ten-second 24 fps clip converted to 60 fps has 600 output pictures. With the full order verified, 240 distinct pictures contribute to the comparison and 360 repeats are listed separately. VMAF still requires a supported source and decoder. You can save the VMAF JSON or export the preview rows as CSV. The encoder order stays in this session. A saved tape or a freshly opened file does not carry that proof. To read the report on its own, clear both decks first.
 
 **Source** retains the original presentation times. Choose 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps to drop or repeat pictures. The fractional choices use 24000/1001, 30000/1001 and 60000/1001. The last picture holds until the original end, so a short clip’s average can differ slightly from the target. Compatible AAC is copied with its original timing in the movie. MPEG-TS cannot carry movie edit trims. See the note before saving a TS.
 
