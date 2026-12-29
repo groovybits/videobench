@@ -19,6 +19,7 @@ ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
 # Repeat the generated three-second clip so stopping can precede EOF.
 ffmpeg -nostdin -n -v error -stream_loop 19 -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v:0 -map 0:a:0 -c copy "$tmp/long.mp4"
+ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" -t 1 -map 0:v:0 -map 0:a:0 -c copy -tables_version 1 "$tmp/version1.ts"
 before=$(shasum -a 256 "$tmp/long.mp4")
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/MovieReader.swift Sources/QuickEncodes.swift Sources/PlaybackCopy.swift Sources/AV1ReviewFile.swift Sources/DeliveryEncode.swift \
