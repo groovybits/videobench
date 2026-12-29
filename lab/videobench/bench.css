@@ -482,8 +482,8 @@ radial-gradient(circle at center,#0a1115 0 4px,#797963 4.5px,#fffced 5.5px,trans
 #file-ts-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));gap:.65rem}
 #file-ts-settings label{display:grid;gap:.25rem;font:600 .88rem/1.4 system-ui}
 #file-ts-settings select{width:100%;min-height:44px;min-width:0;font:600 1rem/1.2 system-ui;padding:0 .5rem}
-#file-ts-tracks:not([hidden]){display:flex;align-items:center;gap:.65rem;padding:.65rem;color:var(--aqua);cursor:pointer;line-height:1.45}
-#encoder-view #file-ts-omit-timecode{flex:none;width:1.35rem;height:1.35rem;margin:0;accent-color:var(--aqua)}
+#file-ts-tracks:not([hidden]),#file-ts-load-choice:not([hidden]){display:flex;align-items:center;gap:.65rem;padding:.65rem;color:var(--aqua);cursor:pointer;line-height:1.45}
+#encoder-view #file-ts-omit-timecode,#encoder-view #file-ts-load-b{flex:none;width:1.35rem;height:1.35rem;margin:0;accent-color:var(--aqua)}
 #file-ts-actions{display:flex;gap:.5rem;flex-wrap:wrap;padding:.3rem 0}
 #encoder-view #file-ts-actions button{flex:1 1 10rem;min-height:44px}
 #encoder-view #file-ts-actions :is(#file-ts-save,#file-ts-confirm){color:#092628;background:linear-gradient(#b6ffe3,#72d7bd)}

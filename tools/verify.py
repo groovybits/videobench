@@ -50,7 +50,7 @@ FILE_WRITER = {
     'videobench/file-ts/hls.mjs': '94fe1c14e9c070da93d4d67a34b1bbcf0845e0d4bf0adca1c12eb30d08439031',
     'videobench/file-ts/load-module.js': '9432330b745296feb2e43e27b6aaa9454f05baeef1187ad1e3adb043fea2955c',
     'videobench/file-ts/long-hls.mjs': 'b893f9eccd04fd8ddabbe56115c1a593e51aad188e67effa1dcc3dd5c41b06d0',
-    'videobench/file-ts/panel.mjs': 'fda0549ac14990c8d90ae3f0bae73f517fda272fccb527d1c9b95624aedbc8ba',
+    'videobench/file-ts/panel.mjs': '2495afea35cf91d78986a7c916a6eb620493200860281da98f65c9598985116c',
     'videobench/file-ts/preflight-worker.mjs': '98a021422d923ce1c8fb2501f9dcd161cfd54bb688cbb16bb73d77cd6a3d2981',
     'videobench/file-ts/preflight.mjs': '37c1e780825c3d48394f1f9994e22f9cf653094f9c2d17c62638c81425a0f147',
     'videobench/file-ts/profile.mjs': 'a73037377f937a71e40ae3100fd5924c903003d4ca28d5a2f5a9b86cf8339685',

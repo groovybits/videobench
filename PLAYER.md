@@ -83,12 +83,15 @@ For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bi
 
 <a id="full-file"></a>
 
-**Save the whole recording without replacing B.** Try a local H.264 MP4 or MOV at 1920 × 1080 with limited-range BT.709 video and 48 kHz stereo AAC. Supported vertical MOV recordings fit between black side bars. WebCodecs encodes the pictures and a separate FFmpeg module packages the recording.
+**Encode the whole recording.** Try a local 1920 × 1080 H.264 MP4 or MOV with limited-range BT.709 video and 48 kHz stereo AAC. Supported vertical MOV recordings fit between black side bars. WebCodecs encodes the pictures and a separate FFmpeg module packages them.
 
-1. Load either tape and choose **ENC → Full file · MPEG-TS or HLS ZIP**. Use one output and leave recipe export off. This preset reads the entire movie, regardless of deck trims.
-2. Check the bitrate, available space and selected AAC track. If two tracks qualify, choose one by ID. Review omitted tracks, captions and metadata before confirming. Keep the original for exact audio trims.
-3. Choose **Encode full file**. Keep the page open. Choose **Save TS** and optionally **Verify saved file**. For local playback in an HLS player, choose **Save HLS ZIP**, extract it and keep the parts beside the playlist. No stream is published.
-4. To inspect a download later, use **MPEG-TS → Scan B**. Loading a file up to 256 MiB can replace B. Larger files up to 8 GiB get a packet summary and leave both tapes alone.
+1. Choose **ENC** on A or B. Use one output, leave recipe export off and select **Full file · MPEG-TS or HLS ZIP**. This preset uses the entire movie at its source frame rate. Deck trims and **Output fps** apply only to other modes.
+2. Review the bitrate, free space and AAC track. If two tracks qualify, choose one by ID. Check which tracks, captions or metadata may be omitted. Keep the original for exact audio trims.
+3. By default, the file is ready for download and both decks stay unchanged. To load the result without a download, choose **To B** before opening Full file, then check **Add the TS to this tape and select it on B**. This option requires a compatible browser and room on the working tape for the source, previous B and new version.
+4. Choose **Encode full file** and keep the page open. If asked, confirm switching B. A verified TS up to **96 MiB** that the browser can open becomes the selected B version. Pick an earlier version from B’s menu. To keep the set after closing the page, use **TapeDeck → My tapes → Save tape**.
+5. **Save before leaving the panel** if you chose save only, the TS exceeds 96 MiB or the browser cannot open the verified TS on B. In these cases B stays unchanged and the output is temporary. Choose **Save TS**, then optionally **Verify saved file**. For HLS playback, choose **Save HLS ZIP**, extract it and keep the parts beside the playlist. No stream is published.
+
+To inspect a download later, choose **MPEG-TS → Scan B**. Loading a file up to 256 MiB can replace B. Larger files up to 8 GiB get a packet summary and leave both tapes alone.
 
 This requires a build with the [optional writer](docs/file-ts/README.md), browser storage and compatible codecs. The standard local server and container omit it by default. A single picture track with one audio track can use up to 8 GiB of source data. A second sound track or recognized timecode track lowers the input limit to 3.5 GiB. The output limit is 8 GiB of TS data. Available storage and the per-track limit of 250,000 entries can reduce these limits. Try Chrome if your browser cannot verify the decoded color range.
 
