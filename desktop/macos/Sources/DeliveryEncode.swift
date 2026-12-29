@@ -670,6 +670,46 @@ struct DeliveryEncode {
         }
     }
 
+    // A folder export from B is read-only. Bind the visible File to its
+    // native pick. Refuse transport remuxes, reviews and playback copies.
+    // An import, eject or reselection invalidates the open sheet and job.
+    struct FolderB {
+        let master: Pick
+        private let generation: UUID
+        private let revision: Revision
+
+        init?(_ request: [String:Any], decks: [String:Pick], generation: UUID) {
+            guard request.count == 3, request["op"] as? String == "encodeDeliveryFromB",
+                  request["settings"] != nil, let file = request["source"] as? [String:Any],
+                  file.count == 3, EncodeProgress.integer(file["size"]) != nil,
+                  EncodeProgress.integer(file["modified"], minimum: 0) != nil,
+                  let b = decks["b"], b.matches(file), b.recording == nil, b.original == nil,
+                  ![b.label, b.url.lastPathComponent].contains(where: {
+                      $0.hasSuffix(" (AV1 playback).mp4") || $0.hasPrefix("VideoBench-TS-Review-") ||
+                          $0.hasPrefix("VideoBench-HLS-Review-")
+                  }),
+                  DeliveryEncode.supported(b), let revision = Revision(b.url)
+            else { return nil }
+            self.master = b
+            self.generation = generation
+            self.revision = revision
+        }
+
+        func current(_ decks: [String:Pick], generation: UUID) -> Bool {
+            guard self.generation == generation, let b = decks["b"],
+                  b.url == master.url, b.identity == master.identity,
+                  b.original == nil, b.recording == nil else { return false }
+            return DeliveryEncode.supported(master) && Revision(master.url) == revision
+        }
+
+        func publish(_ stage: Staged, decks: [String:Pick], generation: UUID) throws -> [String:Any] {
+            guard current(decks, generation: generation) else { throw Failure.master }
+            return try stage.publish()
+        }
+
+        static let unavailable = "Choose a local MP4 or MOV on B again. Playback copies and TS programs cannot be used for this export."
+    }
+
     final class SavedB {
         private let master: Pick
         private var previous: Pick?

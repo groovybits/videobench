@@ -9398,7 +9398,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     const localTS=!desktop && !!globalThis.Worker && !!globalThis.WebAssembly &&
         !!globalThis.crypto?.subtle && !!document.querySelector('meta[name="videobench-transport"][content="e178b0de"]');
     // The browser recorder follows the deck selectors. Terminal recipes, imports
-    // and native folder/review actions still have an A-to-B contract.
+    // and native review actions still have an A-to-B contract. Saving a
+    // folder from B requires a separate, explicitly supported native operation.
     function routeState() {
         const {input,output:target}=getRoute();
         const source=localFiles[input],destination=localFiles[target];
@@ -9415,7 +9416,15 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         const {input,output}=getRoute();
         return input==='a' && output==='b';
     }
-    const nativeHelp='Choose frame rate and bitrate in Mac settings. Folder delivery requires A → B.';
+    const nativeHelp='Choose frame rate and bitrate in Mac settings. Use A → B for folder delivery from A.';
+    const folderHelp='Save B to a new folder. Both decks stay loaded. To replace B, return to Mac settings.';
+    function folderB() {
+        const {input,output}=getRoute();
+        return !!desktop && capabilities?.deliveryFromB===true && input==='b' && output==='b' &&
+            !!localFiles.b && !fromURL.b && !droppedB && !transportInput() && !playbackProxy('b') &&
+            !recordings.b && !nativePrograms.b && !/^VideoBench-(?:TS|HLS)-Review-/.test(localFiles.b.name) &&
+            /\.(?:mp4|mov)$/i.test(localFiles.b.name);
+    }
     const terminalHelp='External FFmpeg and finished-file import require A → B.';
     const route=node('p','delivery-route');
     route.id='delivery-reopen';
@@ -9636,7 +9645,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     // stream orders. Output PID fields do not bind an input program.
     function terminalHold() {
         if (verifyOnly) return '';
-        if (!standardRoute()) return desktop?nativeHelp:terminalHelp;
+        if (!standardRoute()) return desktop && !folderB()?nativeHelp:terminalHelp;
         if (!transportInput()) return '';
         const r=recordings.a;
         const selected=r?.video && r.video===localFiles.a && r.selection?.file===r.file && r.selection;
@@ -10267,10 +10276,15 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         }
         boundRoute=state;
         const {input,target,source,standard}=state, src=input.toUpperCase(), dst=target.toUpperCase();
-        const blockedMac=!!desktop && !standard;
+        const fromB=folderB(), blockedMac=!!desktop && !standard;
+        // B can only write a new folder here. Keep the separate quick B → B
+        // recorder, terminal editor and all review/import handlers independent.
+        const folderLabel=fromB?'Encode B to folder…':'Encode to folder…';
+        if (render.textContent!==folderLabel) render.textContent=folderLabel;
+        copy.hidden=save.hidden=!!desktop && !standard;
         external.hidden=keep.hidden=!standard;
         loadB.hidden=!!desktop || !standard;
-        render.hidden=!desktop || blockedMac;
+        render.hidden=!desktop || (blockedMac && !fromB);
         const hold=terminalHold();
         if (hold) {
             // The editable preview is itself a copy path, even when closed.
@@ -10279,8 +10293,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             command.value='';
             edited=false;
             if (active) {
-                message.dataset.state='error';
-                message.textContent=hold;
+                message.dataset.state=fromB?'ready':'error';
+                message.textContent=fromB?folderHelp:hold;
             }
         } else if (held) {
             held=false;
@@ -10291,11 +10305,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         }
         preview.hidden=!!hold;
         updatePresets?.();
-        dock.hidden=output.hidden;
-        const warn=!!active && !edited && !hold && ['ts','hls'].includes(active.container);
+        dock.hidden=output.hidden || fromB;
+        const warn=!!active && !edited && (!hold || fromB) && ['ts','hls'].includes(active.container);
         if (scope.hidden===warn) {
             scope.hidden=!warn;
-            scope.textContent=warn?'This export omits SCTE-35 splice cues and separate subtitle and teletext tracks. Keep the original TS. Verify embedded captions separately.':'';
+            scope.textContent=warn?'This export omits SCTE-35 splice cues and separate subtitle and teletext tracks. Keep the original file. Verify embedded captions separately.':'';
             for (const [control,description] of serviceActions) {
                 if (warn) control.setAttribute('aria-describedby',[description,scope.id].filter(Boolean).join(' '));
                 else if (description) control.setAttribute('aria-describedby',description);
@@ -10325,17 +10339,17 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         }
         if (desktop) {
             availability.dataset.state=issue || (!capabilities && !checking)?'error':'ready';
-            availability.textContent=blockedMac?nativeHelp:checking?'Checking FFmpeg on this Mac…':
-                hold?'Open a verified MP4 or MOV of this program to prepare a terminal command.':
+            availability.textContent=blockedMac && !fromB?nativeHelp:checking?'Checking FFmpeg on this Mac…':
+                hold && !fromB?'Open a verified MP4 or MOV of this program to prepare a terminal command.':
                 !capabilities?'Cannot check local encoders. Check Homebrew FFmpeg and try again. You can still copy a command.':
-                issue?issue+' You can still copy this command for another computer.':
+                issue?issue+(fromB?'':' You can still copy this command for another computer.'):
                 active?'Available here · '+[requirements.video,requirements.pixel,requirements.audio,requirements.text,
                     ...(capabilities.muxers?requirements.muxers:['container unverified'])].filter(Boolean).join(' · '):
                 'Check the highlighted settings below.';
         }
-        render.disabled=blockedMac || !active || edited || !getSource() || (desktop && (!capabilities || !!issue));
+        render.disabled=render.hidden || pending || !active || edited || !getSource() || (desktop && (!capabilities || !!issue));
         let reason='',quick=null;
-        if (blockedMac) reason=nativeHelp;
+        if (blockedMac) reason=fromB?folderHelp:nativeHelp;
         else if (active && !edited) {
             if (desktop) reason=deliveryToBReason(active) || (!capabilities?availability.textContent:issue || '');
             else try {
@@ -10367,7 +10381,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         // Keep the service warning attached when the size or destination hint changes.
         toB.setAttribute('aria-describedby',[dock.querySelector('#encoder-status')?.id,help,
             warn && scope.id].filter(Boolean).join(' '));
-        const hint=blockedMac?nativeHelp:takeHold?soundCheck.details || '':quick?.transportOutput?
+        const hint=fromB?folderHelp:blockedMac?nativeHelp:takeHold?soundCheck.details || '':quick?.transportOutput?
             bars+dst+' opens the checked transport stream. Choose Save TS to keep the file.':
             !standard?'Encode '+src+' → '+dst+'. '+(input===target?'Confirm before replacing the current source.':'The source stays unchanged.'):reopenHint(active);
         if (route.textContent!==hint) route.textContent=hint;
@@ -10384,7 +10398,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             if (soundCheck.status==='unsupported') reason='Cannot copy this recording’s audio safely. Choose No audio under Audio or use FFmpeg. The original stays on '+src+'.';
             if (soundCheck.status==='unverified') reason='Could not verify this take. Save the original and try another recording.';
         }
-        const check=output.hidden || blockedMac?null:checkPlan(!desktop && quick && !reason?[quick]:[],true);
+        const check=output.hidden || (blockedMac && !fromB)?null:checkPlan(!desktop && quick && !reason?[quick]:[],true);
         if (desktop && check?.stop) render.disabled=true;
         describeDelivery(hold,check);
         fileB.hidden=diskHelp.hidden=!desktop || blockedMac || !active || !['mp4','mov','ts','mxf','webm'].includes(active.container);
@@ -10456,7 +10470,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             why.textContent=warning+' '+why.textContent;
         }
         // The same route is visible when the full editor is collapsed.
-        if (!output.hidden) guideTarget.textContent=blockedMac?nativeHelp:!active?'Check the advanced settings.':edited?'Edited command · Restore to record here.':
+        if (!output.hidden) guideTarget.textContent=fromB?(issue || folderHelp):blockedMac?nativeHelp:!active?'Check the advanced settings.':edited?'Edited command · Restore to record here.':
             takeHold?(soundCheck.status==='checking'?reason:
                 soundCheck.status==='unsupported'?'MPEG-TS unavailable. A separate MP4 copy may omit this audio.':
                 soundCheck.status==='unverified'?'MPEG-TS unavailable. Save the original recording.':
@@ -10582,10 +10596,13 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         } finally { pending=false;sync(); }
     };
     render.onclick=async()=>{
-        if (!desktop || !standardRoute() || !sameRoute(boundRoute) || render.disabled || !active || edited || !getSource())return;
+        const state=boundRoute, fromB=folderB(), revision=planRevision;
+        if (!desktop || (!standardRoute() && !fromB) || !sameRoute(state) || pending ||
+            render.hidden || render.disabled || !active || edited || !getSource())return;
+        const current=()=>sameRoute(state) && revision===planRevision && (!fromB || folderB());
         feedback.textContent='Choose a destination. FFmpeg will write a new folder.';
         try {
-            const reply=await run({...active});
+            const reply=fromB?await run({...active},'folder-b',null,null,current):await run({...active});
             feedback.textContent='Saved '+reply.file+' in '+reply.folder+' · '+reply.files+' file'+(reply.files===1?'':'s')+'.';
         } catch (err) {
             feedback.textContent=err?.message || 'Unable to encode. Check the source and FFmpeg installation.';
@@ -10733,7 +10750,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         remove.onclick=()=>manage('remove');
     }
     resetFields();
-    return {dock,reset:resetFields,snapshot,restore,sync,invalidateRoute,summary,macStatus,checkMac,open(base){
+    return {dock,reset:resetFields,snapshot,restore,sync,invalidateRoute,summary,macStatus,checkMac,folderB,open(base){
         // Inspecting a fresh form should preserve the current preset, trim and
         // sound choices. A saved tape has its own complete set of controls.
         if (visited) showPlan(summary());
@@ -11440,7 +11457,7 @@ function mountEncoderEditor(selectDeckFiles) {
     for (const box of [options,output]) {
         for(const type of ['input','change'])box.addEventListener(type,event=>event.stopPropagation());
     }
-    const deliverySource=()=> (!desktop || standard()) && local() && !isTransportPreview(localFiles[from.value]) &&
+    const deliverySource=()=> (!desktop || standard() || deliveryEditor?.folderB()) && local() && !isTransportPreview(localFiles[from.value]) &&
         (/\.(mp4|mov)$/i.test(localFiles[from.value].name) || (!desktop && selectedTS()));
     const initDelivery=()=>mountBroadcastEncoder({node,button,field,select,number,container:deliveryBox,output,getSource:deliverySource,getRoute:()=>({input:from.value,output:to.value}),done,checkPlan,refresh,guideTarget:guide,fileMode,
         transportInput(){
@@ -11456,8 +11473,10 @@ function mountEncoderEditor(selectDeckFiles) {
         },
         run:async (settings,target,file,spec,unchangedPlan,reviewAV1=false)=>{
             const input=from.value, dest=to.value, browser=!desktop && !file;
+            const folderB=target==='folder-b';
             if (task || job || !dialog.open || !sides.includes(input) || !sides.includes(dest) ||
-                (browser ? !spec || target!==dest || typeof unchangedPlan!=='function' : !standard() || !!spec || (file && target!=='b')))
+                (folderB ? !desktop || !deliveryEditor.folderB() || file || spec || reviewAV1 || typeof unchangedPlan!=='function' :
+                browser ? !spec || target!==dest || typeof unchangedPlan!=='function' : !standard() || !!spec || (file && target!=='b')))
                 throw Error('Check the source, destination and format before encoding.');
             if (!local() || (!file && !deliverySource()))
                 throw Error('Select a local MP4 or MOV on '+input.toUpperCase()+'.');
@@ -11473,7 +11492,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const unchanged=()=>from.value===input && to.value===dest && localFiles[input]===master && !fromURL[input] &&
                 sides.every(side=>deckId[side]===ids[side] && files[side]===originals[side]) &&
                 (!source || (recordings[input]===source && source.selection===program &&
-                    source.encodeAudio===tracks && tsAudio.value===audioPID)) && (!(browser || reviewAV1) || unchangedPlan());
+                    source.encodeAudio===tracks && tsAudio.value===audioPID)) && (!(browser || reviewAV1 || folderB) || unchangedPlan());
             const checkRoom=()=>{
                 if (browser && input===dest && !tapeSet.forSide(input))
                     throw Error('This source cannot stay in the tape picker. Choose the other deck for the copy.');
@@ -11501,7 +11520,8 @@ function mountEncoderEditor(selectDeckFiles) {
             stop.disabled=false;
             actions.scrollIntoView({block:'nearest'});
             try {
-                if (desktop && !await selected.a) throw Error('Choose a local MP4 or MOV on this Mac.');
+                const grant=desktop && selected[input];
+                if (desktop && (!await grant || grant!==selected[input])) throw Error('Choose a local MP4 or MOV on this Mac.');
                 guard();
                 if (target==='saved-b') {
                     const requestId=++nextId;
@@ -11570,6 +11590,10 @@ function mountEncoderEditor(selectDeckFiles) {
                 }
                 if (desktop && target!=='b') {
                     meter.show('encoding','Saving to a new folder');
+                    if (folderB) {
+                        const source={name:master.name,size:master.size,modified:master.lastModified};
+                        return await desktop.postMessage({op:'encodeDeliveryFromB',settings,source});
+                    }
                     return await desktop.postMessage({op:'encodeDelivery',settings});
                 }
                 let movie=file, original, note='', browserTrack, transportAudio;
@@ -11813,7 +11837,7 @@ function mountEncoderEditor(selectDeckFiles) {
     // Changing a destination cannot silently reset its rate or sound.
     function openDelivery() {
         if (job || proposal || plan.checked || engine.value!=='browser' ||
-            (desktop && !standard()) || workerRecipe()) return;
+            (desktop && !standard() && !deliveryEditor.folderB()) || workerRecipe()) return;
         options.open=true;
         if (planLabel) { refresh();return; }
         const v=variants[current.selectedIndex];
@@ -12192,7 +12216,8 @@ function mountEncoderEditor(selectDeckFiles) {
         source.firstChild.textContent=origin;
         source.lastChild.textContent=local() ? file.name : 'Choose source video';
         source.title=local() ? 'Replace '+file.name : 'Load deck '+origin;
-        const pro=!proposal && (!!planLabel || options.open);
+        const canEdit=!desktop || normal || deliveryEditor?.folderB();
+        const pro=!proposal && canEdit && (!!planLabel || options.open);
         const soundPlan=pro?{}:chooseProgramAudio(!!proposal || (!appleSettings() && !plan.checked && !workerRecipe()));
         const multiple=web()?!!second.value:variants.length>1;
         saveLong.hidden=!fileMode || !local() || isTransportPreview(file) || !!job || !!proposal ||
@@ -12215,7 +12240,7 @@ function mountEncoderEditor(selectDeckFiles) {
         from.parentElement.hidden=to.parentElement.hidden=!!proposal;
         from.disabled=to.disabled=!!job || !!proposal || (!pro && multiple) || plan.checked;
         recover.hidden=true;
-        options.hidden=!!apple || !!proposal || workerRecipe() || plan.checked || (desktop && !normal);
+        options.hidden=!!apple || !!proposal || workerRecipe() || plan.checked || !canEdit;
         output.hidden=!pro;
         useSimple.hidden=!pro || !!proposal;
         const quickLabel=desktop?'Return to Mac settings':'Quick settings';

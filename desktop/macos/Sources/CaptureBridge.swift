@@ -97,8 +97,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     // In creation order, including the active entry. A normal selection on
     // either side ends the run. Only a successful disk commit restores it.
     private var savedHistory = [DeliveryEncode.SavedB]()
+    private var deckGeneration = UUID()
     private var decks = [String: Pick]() {
         didSet {
+            deckGeneration = UUID()
             pendingSavedB = nil
             savedHistory.removeAll()
             if oldValue["b"]?.identity != decks["b"]?.identity { selectedSavedB = nil }
@@ -187,13 +189,24 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     private func encodeDelivery(_ settings: Any?, toB: Bool, saveB: Bool, av1Review: Bool, requestID: Int?, owner: BenchWindow,
+                                fromB: DeliveryEncode.FolderB? = nil,
                                 reply: @escaping (Any?, String?) -> Void) {
         guard canSwitchToLive, loadingReel == nil, let window = owner.window, owner.web.window === window,
               window.attachedSheet == nil, let page = owner.web.url,
               owner.server.localPath(page) == "lab/videobench/index.html"
         else { reply(nil, "Finish the current job or close the dialog first."); return }
-        guard let master = decks["a"]?.source, DeliveryEncode.supported(master)
-        else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.master)); return }
+        let master: Pick
+        if let fromB {
+            guard !toB, !saveB, !av1Review, requestID == nil,
+                  pending.isEmpty, pendingEncode == nil, pendingDelivery == nil, pendingSavedB == nil,
+                  fromB.current(decks, generation: deckGeneration)
+            else { reply(nil, DeliveryEncode.FolderB.unavailable); return }
+            master = fromB.master
+        } else {
+            guard let original = decks["a"]?.source, DeliveryEncode.supported(original)
+            else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.master)); return }
+            master = original
+        }
         guard let player = owner.server.deliveryPlayer,
               let recipe = try? DeliveryEncode(settings: settings, player: player)
         else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.settings)); return }
@@ -204,7 +217,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.av1Review))
             return
         }
-        clearPendingReplacements()
+        if fromB == nil { clearPendingReplacements() }
         let task = VMAFJob()
         guard !saveB || recipe.supportsSavedB else {
             reply(nil, "Select a single-file delivery for B.")
@@ -255,6 +268,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         panel.allowsMultipleSelection = false
         panel.prompt = "Encode Delivery"
         panel.message = "Encode deck A (\(master.label)) as \(recipe.file) in a new VideoBench Delivery folder. Choose a private destination."
+        if fromB != nil {
+            panel.prompt = "Encode B to Folder"
+            panel.message = "Encode the original on deck B (\(master.label)) as \(recipe.file) in a new VideoBench Delivery folder. Both decks stay unchanged. Choose a private destination."
+        }
         if saveB {
             panel.prompt = "Save and inspect on B"
             panel.message = av1Review
@@ -274,9 +291,14 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 reply(nil, "Delivery cancelled.")
                 return
             }
+            if let fromB, !fromB.current(self.decks, generation: self.deckGeneration) {
+                self.encoding = nil
+                reply(nil, DeliveryEncode.FolderB.unavailable)
+                return
+            }
             let started = task.start {
                 let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
-                    reason: "Encode delivery from VideoBench deck A")
+                    reason: fromB == nil ? "Encode delivery from VideoBench deck A" : "Encode delivery from VideoBench deck B")
                 defer { ProcessInfo.processInfo.endActivity(activity) }
                 if saveB {
                     // Hold the same local worker slot through publication and probing.
@@ -326,8 +348,14 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     self.encoding = nil
                     do {
                         let (staged, grant, movie) = try result.get()
-                        guard owner.web.url == page, !owner.isLive, self.decks["a"]?.source.identity == master.identity,
-                              master.current else { throw DeliveryEncode.Failure.master }
+                        guard owner.web.url == page, !owner.isLive else { throw VMAFJob.Failure.cancelled }
+                        if let fromB {
+                            let receipt = try fromB.publish(staged, decks: self.decks, generation: self.deckGeneration)
+                            reply(receipt, nil)
+                            return
+                        }
+                        guard self.decks["a"]?.source.identity == master.identity, master.current
+                        else { throw DeliveryEncode.Failure.master }
                         let receipt = try staged.publish()
                         guard let review else { reply(receipt, nil); return }
                         guard let grant, grant.file.current, var payload = movie else {
@@ -337,6 +365,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         payload[review] = receipt
                         self.pendingDelivery = grant
                         reply(payload, nil)
+                    } catch DeliveryEncode.Failure.master where fromB != nil {
+                        reply(nil, DeliveryEncode.FolderB.unavailable)
                     } catch { reply(nil, DeliveryEncode.Failure.message(error)) }
                 }
             }
@@ -901,7 +931,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         switch op {
         case "select", "begin", "openLiveInput", "demoReel", "demoSource", "openLocalTape", "saveLocalTape",
-             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "encodeAV1ReviewFileB", "selectSavedB",
+             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDeliveryFromB", "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "encodeAV1ReviewFileB", "selectSavedB",
              "encode", "cancelEncode", "playbackChecks", "vmaf", "cancelVmaf":
             take = nil
         default: break
@@ -1073,6 +1103,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     switch result {
                     case .success(let report):
                         var payload = report.payload
+                        payload["deliveryFromB"] = true
                         payload["av1ReviewFileB"] = report.av1ReviewFileB && AV1ReviewFile(server: owner.server) != nil
                         reply(payload, nil)
                     case .failure(let error): reply(nil, DeliveryEncode.Failure.message(error))
@@ -1144,6 +1175,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard data.count == 2, let stop = stopAndSave,
                   EncodeProgress.integer(data["requestId"]) == stop.requestID else { reply(false, nil); return }
             reply(op == "canStopDelivery" ? stop.available : stop.request(), nil)
+            return
+        case "encodeDeliveryFromB":
+            guard let source = DeliveryEncode.FolderB(data, decks: decks, generation: deckGeneration)
+            else { reply(nil, DeliveryEncode.FolderB.unavailable); return }
+            encodeDelivery(data["settings"], toB: false, saveB: false, av1Review: false,
+                           requestID: nil, owner: owner, fromB: source, reply: reply)
             return
         case "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "encodeAV1ReviewFileB":
             let requestID = EncodeProgress.integer(data["requestId"])
