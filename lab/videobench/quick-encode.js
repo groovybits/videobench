@@ -338,8 +338,8 @@ function pictureHeaders(avcc,{hlg,range709,sdrTags},decodeOnly=false) {
     return Uint8Array.from(result.concat(Array.from(avcc.subarray(pos))));
 }
 
-// Only accept the writer's single-picture AV1 sample layout. Check authored
-// tags even if a user has authorized an assumption for a different input.
+// Require one displayed picture per MP4 sample. An input may carry
+// bounded hidden inter frames. Never infer its color from the other deck.
 export async function av1InputValidator(file,track) {
     const format='Choose a complete AV1 Main 8-bit MP4 with one progressive, square-pixel video track.';
     const color='AV1 needs explicit limited-range BT.709 SDR in both the MP4 and the sequence header.';
@@ -370,15 +370,20 @@ export async function av1InputValidator(file,track) {
         pasp.every(p=>p.byteLength===8 && p.getUint32(0)>0 && p.getUint32(0)===p.getUint32(4)) &&
         fields.every(f=>f.byteLength===2 && f.getUint8(0)===1 && !f.getUint8(1)),format);
     check(track.rows.every((row,i)=>!i?row.key:row.us>track.rows[i-1].us),format);
-    // A fresh state for every decode verifies key headers against av1C and
-    // rejects extra hidden pictures or a later change of signal.
+    // Bound decoding work as well as presentation count. Each pass starts
+    // from the original sequence and budget, including after a cancellation.
     return ()=>{
+        const input={remaining:3600-track.rows.length};
+        check(input.remaining>=0,'Use at most 3,600 AV1 pictures.');
         let sequence;
         return chunk=>{
-            try { sequence=av1Sample(chunk,w,h,sequence).sequence; }
-            catch { throw Error('Unsupported AV1 picture or sequence. Use one visible picture per sample and explicit limited BT.709 SDR.'); }
+            try { sequence=av1Sample(chunk,w,h,sequence,input).sequence; }
+            catch {
+                if (input.remaining<0) throw Error('Too many AV1 pictures including hidden frames. Choose a shorter excerpt.');
+                throw Error('Unsupported AV1 picture or sequence. Use one visible picture per sample and explicit limited BT.709 SDR.');
+            }
             if(chunk.type==='key') check(sequence.record.length===description.length &&
-                sequence.record.every((v,i)=>v===description[i]),'The AV1 sequence differs from the MP4 configuration.');
+                sequence.record.every((v,i)=>v===description[i]),'The AV1 sequence differs from the MP4 configuration. Keep the original and choose a file with consistent AV1 headers.');
         };
     };
 }
@@ -2116,7 +2121,7 @@ function checkHEVCColor(color) {
 // from the in-band sequence header. Only one ordinary Main operating point,
 // explicit limited BT.709, no super-resolution or film grain.
 const av1HeaderHelp='Could not verify AV1 Main 8-bit BT.709 output. Choose H.264 MP4 or use FFmpeg.';
-function av1Sequence(data,width,height) {
+function av1Sequence(data,width,height,reading) {
     let at=0;
     function read(n=1) {
         check(at+n<=data.length*8,av1HeaderHelp);
@@ -2127,11 +2132,14 @@ function av1Sequence(data,width,height) {
         }
         return value;
     }
-    // Profile 0, moving pictures, no timing info or initial display delay,
-    // one operating point with idc 0. Tier is absent below level 4.0.
-    check(!read(5) && !read(2) && !read(5) && !read(12),av1HeaderHelp);
+    // Profile 0, moving pictures, no timing info, one operating point.
+    // The initial display delay is a decoder buffer hint, never a PTS offset.
+    check(!read(5) && !read(),av1HeaderHelp);
+    const delay=read();
+    check((reading || !delay) && !read(5) && !read(12),av1HeaderHelp);
     const level=read(5);
     check([0,1,4,5,8,9].includes(level) && (level<8 || !read()),av1HeaderHelp);
+    if (delay && read()) read(4);
     const w=1+read(4),h=1+read(4);
     check(1+read(w)===width && 1+read(h)===height && !read(),av1HeaderHelp);
     read(7); // superblock size and intra/inter prediction tools
@@ -2151,9 +2159,9 @@ function av1Sequence(data,width,height) {
     return {level,position,screen};
 }
 
-// Each sample is a single visible key/inter picture. A temporal delimiter is
-// optional in the encoder stream and excluded from each MP4 sample.
-function av1Sample(chunk,width,height,previous) {
+// The encoder still emits one ordinary shown picture. Only the input
+// validator passes a budget for additional decode dependencies.
+function av1Sample(chunk,width,height,previous,input) {
     check(chunk.byteLength>0 && chunk.byteLength<=4*MiB,av1HeaderHelp);
     const bytes=new Uint8Array(chunk.byteLength);
     chunk.copyTo(bytes);
@@ -2178,22 +2186,42 @@ function av1Sample(chunk,width,height,previous) {
     if (key) {
         const payload=obu(1);
         check(payload.length<=256,av1HeaderHelp);
-        const {level,position,screen}=av1Sequence(payload,width,height);
+        const {level,position,screen}=av1Sequence(payload,width,height,!!input);
         const header=bytes.subarray(start,pos);
         const record=Uint8Array.of(0x81,level,12|position,0,...header);
         if (previous) check(record.length===previous.record.length &&
             record.every((b,i)=>b===previous.record[i]),'The AV1 sequence changed. Both decks are unchanged.');
         sequence={record,screen};
     }
-    const frame=obu(6);
-    check(sequence && pos===bytes.length && frame.length>=2 && (frame[0]>>4)===(key?1:3),av1HeaderHelp);
-    // A shown key infers error resilience. Reject a frame-size override.
-    let flag=key?2:1;
-    if (sequence.screen===2) {
-        check(!(frame[0] & (1<<flag)),av1HeaderHelp);
-        flag--;
-    } else check(!sequence.screen,av1HeaderHelp);
-    check(!(frame[0]&(1<<flag)),av1HeaderHelp);
+    check(sequence,av1HeaderHelp);
+    if (input && !key && bytes[pos]===0x1a) {
+        // FRAME_HEADER with show_existing_frame, a three-bit slot and
+        // trailing bits. The decoder resolves the slot on the original clock.
+        const show=obu(3);
+        check(show.length===1 && (show[0]&0x8f)===0x88,av1HeaderHelp);
+    } else {
+        for (let i=0;;i++) {
+            const frame=obu(6);
+            check(frame.length>=2,av1HeaderHelp);
+            const hidden=!!input && !key && (frame[0]>>3)===5; // showable hidden inter
+            if (hidden) {
+                check(i<7,av1HeaderHelp);
+                input.remaining--;
+                check(input.remaining>=0,av1HeaderHelp);
+            } else check((frame[0]>>4)===(key?1:3),av1HeaderHelp);
+            // Hidden frames carry an extra showable_frame bit. Reject screen
+            // tools and frame-size overrides, including across the byte edge.
+            const prefix=(frame[0]<<8)|frame[1];
+            let flag=key?10:hidden?8:9;
+            if (sequence.screen===2) {
+                check(!(prefix & (1<<flag)),av1HeaderHelp);
+                flag--;
+            } else check(!sequence.screen,av1HeaderHelp);
+            check(!(prefix & (1<<flag)),av1HeaderHelp);
+            if (!hidden) break;
+        }
+    }
+    check(pos===bytes.length,av1HeaderHelp);
     return {sample:bytes.subarray(start),sequence};
 }
 
