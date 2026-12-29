@@ -6,7 +6,7 @@ Choose **ENC** on the tape you want to use. A starts with A → B and B starts w
 
 ## Delivery editor
 
-Start with **Smaller file**, **Balanced** or **Fine detail**. For a different output, open **Advanced settings · Broadcast & streaming**. Choose a delivery preset or change a field. Collapsing the panel keeps your changes. Pick a simple preset to switch back.
+In browser player 1.8.20, **Advanced settings** opens on either deck. Check **From** and **To**, then choose a preset or edit the fields directly. Dimmed options are unavailable for the current combination. For automatic sizing, choose **Quick settings** and select **Smaller file**, **Balanced** or **Fine detail**.
 
 Choose **Encode A → B** or **Replace B** if B already holds a clip. Read the settings beside the button before recording. If a format cannot go directly to B, choose **Apply browser defaults** on the web or **Use H.264 defaults for B** in the Mac app when offered. Review the new size, bitrate and audio choice, then start recording. Changing the recipe alone leaves B unchanged.
 
@@ -14,9 +14,9 @@ Choose **Encode A → B** or **Replace B** if B already holds a clip. Read the s
 
 **Export the entire movie.** Use [Full file](PLAYER.md#full-file) on a compatible build to save a 1080p TS or HLS ZIP without replacing either tape. The file preset uses its own settings and copies one chosen AAC track.
 
-**Save a local HLS copy in the 1.8.19 web player.** Check [format support on your device](https://ensomnia.net/lab/formats/). With the transport writer available, load a short H.264 MP4 with stereo AAC on A. Choose **MPEG-TS · H.264 · 1080p · AAC**, then **Encode MPEG-TS → B**. Choose **Save TS** for the recording or **Save HLS ZIP** for one on-demand rendition. [Unzip the archive and keep the segments beside `index.m3u8`](PLAYER.md#transport-delivery).
+**Save a local HLS copy in the 1.8.20 web player.** Check [format support on your device](https://ensomnia.net/lab/formats/). With the transport writer available, load a short H.264 MP4 with stereo AAC on A. Choose **MPEG-TS · H.264 · 1080p · AAC**, then **Encode MPEG-TS → B**. Choose **Save TS** for the recording or **Save HLS ZIP** for one on-demand rendition. [Unzip the archive and keep the segments beside `index.m3u8`](PLAYER.md#transport-delivery).
 
-**Run a separate FFmpeg recipe.** To set the segment duration yourself, choose **HLS · H.264 · 1080p · TS segments**. Use **Copy command** or **Save command**, then run the command in a terminal with FFmpeg installed. Copying or saving the recipe leaves B unchanged.
+**Run a separate FFmpeg recipe.** On A → B, expand **External FFmpeg**. To set the segment duration yourself, choose **HLS · H.264 · 1080p · TS segments**. Use **Copy command** or **Save command**, then run the command in a terminal with FFmpeg installed. Copying or saving the recipe leaves B unchanged.
 
 The full FFmpeg recipe supports these controls.
 
@@ -43,12 +43,12 @@ The full FFmpeg recipe supports these controls.
 
 **HEVC in the browser** · Choose [MP4 · HEVC · 8-bit · Source](PLAYER.md#browser-hevc) for an eligible H.264 MP4. A failed check leaves both decks alone. The 10-bit HEVC preset still needs a separate encoder.
 
-**Camera or screen recording** · For an H.264 take made in the browser, check whether the quick MP4 copy kept compatible AAC. If the player reports video only, the original sound stays on A. To use the advanced editor with incompatible audio, choose **Audio & track selection → Audio encoder → No audio**. To convert the audio, save the original and use FFmpeg. WebM takes support playback and analysis in the browser where decoding is available.
+**Camera or screen recording** · For an H.264 take made in the browser, check whether the quick MP4 copy kept compatible AAC. If the player reports video only, the original sound stays on A. To use the advanced editor with incompatible audio, choose **Audio → Audio from source → No audio**. To convert the audio, save the original and use FFmpeg. WebM takes support playback and analysis in the browser where decoding is available.
 
 - Select **Target bitrate** and enter 100–20,000 kb/s in **Video kb/s**. The target applies to video. The measured file rate includes audio and container bytes.
 - **Source** keeps the displayed dimensions after rotation. For an explicit size, choose even dimensions from 64 to 1,920 per side, up to 2,073,600 pixels. If the browser cannot encode the requested size, choose a smaller size or use FFmpeg. Only the simple **Auto** setting can step down automatically.
 - **GOP (frames)** sets a maximum of 1–600 frames per group. Keep **B-frames** below that number for a valid FFmpeg recipe. The browser requests keyframes at the selected interval and checks the finished movie. **Output details** shows the longest group, which may be shorter. Simple browser presets request a keyframe every two seconds.
-- The browser keeps source timestamps. Settings marked **FFmpeg only** include frame rate, B-frames, buffer, scaling filter and audio conversion. Use the command to apply them.
+- With H.264, leave **Output fps** at **Source** to keep presentation times or [choose a frame rate](PLAYER.md#re-encode-h264-at-a-different-frame-rate) to drop or repeat pictures. For B-frames, buffer settings, a scaling filter or audio conversion, use **External FFmpeg** on A → B.
 
 ### Check an output in B
 
@@ -72,7 +72,7 @@ Run `node tests/ui/output-check.cjs` to check these distinctions on generated mo
 
 **Browser copies of a local transport program.** Open **ENC → Advanced settings · Broadcast & streaming** and choose **Web MP4 · H.264 · 1080p**. When the program lists several tracks including AAC, choose one compatible AAC track under **Audio to keep**. Check the language, PID and omitted tracks. This choice is independent of the speaker and the track number in a terminal command. A selected AAC track that fails format or timing checks stops both quick and advanced copies and leaves both decks intact.
 
-When a program lists no audio, the quick copy shows a video-only notice. In Advanced settings choose **Audio & track selection → Audio encoder → No audio** before copying that program. If a program ends with a video-only map after advertising audio, the copy stops. Choose a stable recording or deliberately select **No audio** to proceed without sound.
+When a program lists no audio, the quick copy shows a video-only notice. In Advanced settings choose **Audio → Audio from source → No audio** before copying that program. If a program ends with a video-only map after advertising audio, the copy stops. Choose a stable recording or deliberately select **No audio** to proceed without sound.
 
 For a browser H.264 MP4 copy, keeping compatible AAC also carries its supported three-letter language tag. A browser MOV copy of the same program can keep the audio but omits that tag. The standalone Mac app checks the selected audio and language in the first TS segment or fMP4 initialization file. For MP4 review it also checks the joined input and review copy. These checks do not verify every change during playback.
 

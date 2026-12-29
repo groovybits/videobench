@@ -8,14 +8,14 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 ## Choose a way to run it
 
-[VideoBench on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Existing internal testers can install [Perception Studio 1.8.16 (64)](desktop/ios/README.md#test-1816-64) in TestFlight on iPhone, iPad and Mac Catalyst. The standalone Mac 1.8.16 installer is [undergoing stability checks](ROADMAP.md#in-progress-and-next).
+[VideoBench on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Existing internal testers can install [Perception Studio 1.8.19 (65)](desktop/ios/README.md#test-1819-65) in TestFlight on iPhone, iPad and Mac Catalyst. The signed and notarized standalone Mac 1.8.19 (34.0) installer is [undergoing stability checks](ROADMAP.md#in-progress-and-next).
 
 | Device | Start here |
 | --- | --- |
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
 | iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
-| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.19 suite locally](INSTALL.md#run-from-source). |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.20 suite locally](INSTALL.md#run-from-source). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
 
@@ -36,7 +36,7 @@ Choose **Settings → Console finish** to switch from the Light Silver default t
 
 [Follow the clocks across two graphs](PLAYER.md#follow-a-picture-across-graphs). The [keyboard walkthrough](PLAYER.md#try-a-missing-frame) also covers stepping through a gap.
 
-Load your original in A and a copy in B. To make your own copy, choose **ENC** (Encode) on tape A, then **Balanced → Encode A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Compare clips** in this source build.
+Load your original in A and a copy in B. To make your own copy, choose **ENC** (Encode) on tape A, then **Quick settings → Balanced → Encode A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Compare clips** in this source build.
 
 In the web player and TestFlight, use **ENC → From → To** to choose the decks. In TestFlight, **Encoder → On device** offers [H.264 or HEVC for eligible clips](desktop/ios/README.md#try-the-on-device-encoder). You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
 
@@ -54,9 +54,11 @@ Local files are processed on your device. [External review and URL inputs are op
 
 **Save a longer recording.** Open **ENC** on the source tape. When **Full file** is available, [save a TS or HLS ZIP without changing either deck](PLAYER.md#full-file). For an MP4 in the standalone Mac source build, [keep a partial recording](desktop/macos/README.md#keep-part-of-a-recording).
 
-**Make a transport stream or HLS download.** Check [encoding support by device](https://ensomnia.net/lab/formats/). In the 1.8.19 web player with the transport writer, load a short H.264 MP4 with stereo AAC on A and choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. [Encode to B, save the TS and download a playlist with its segments](PLAYER.md#transport-delivery). Portrait pictures keep their shape with black bars at the sides. The browser warns when the temporary MP4 approaches 64 MiB. The TS and HLS media limit is 96 MiB. The local server and container need a [separate writer build](tools/transport-remux/README.md).
+**Change the frame rate.** In browser player 1.8.20, choose **ENC** on either deck. Check **From** and **To**, select **H.264 / AVC**, then change **Output fps**. For example, to make a 25 fps copy of B, leave B selected in both fields. Choose **Replace B** and confirm. [Check the output and timing limits](PLAYER.md#re-encode-h264-at-a-different-frame-rate).
 
-**Encode AV1 to B.** In the 1.8.19 browser player, load a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → Delivery preset → MP4 · AV1 · 8-bit · Source**. Check the audio choice before replacing B. Use **Save AV1 MP4** to keep the file. [Check browser requirements and limits](PLAYER.md#browser-av1).
+**Make a transport stream or HLS download.** Check [encoding support by device](https://ensomnia.net/lab/formats/). In the 1.8.20 web player with the transport writer, load a short H.264 MP4 with stereo AAC on A and choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. [Encode to B, save the TS and download a playlist with its segments](PLAYER.md#transport-delivery). Portrait pictures keep their shape with black bars at the sides. The browser warns when the temporary MP4 approaches 64 MiB. The TS and HLS media limit is 96 MiB. The local server and container need a [separate writer build](tools/transport-remux/README.md).
+
+**Encode AV1 to B.** In the 1.8.20 browser player, load a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → Delivery preset → MP4 · AV1 · 8-bit · Source**. Check the audio choice before replacing B. Use **Save AV1 MP4** to keep the file. [Check browser requirements and limits](PLAYER.md#browser-av1).
 
 **Try HEVC in a compatible browser.** Load a progressive H.264 MP4 on A. Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. The [HEVC check](PLAYER.md#browser-hevc) explains whether this browser can make the copy.
 
@@ -69,7 +71,7 @@ Open **Advanced settings · Broadcast & streaming** under **Encode** for [more p
 - **Reuse a delivery preset.** Save your web settings in **Encode → Advanced settings → My presets**. For several renditions, see [how to run and resume a local queue](tools/VARIANT-QUEUE.md).
 - **Inspect an event.** Switch between expanded audio charts without losing the selected time. Compare [stream rates](ANALYZERS.md#compare-bitrates) across decks. The [Mac source build](desktop/macos/README.md#monitor-a-live-transport-stream) can log late arrivals, quiet periods and recovery on each tuner.
 - **Check a finding.** In [Report → What changed?](ANALYZERS.md#ask-about-a-measurement), select a reading to inspect its source. In your iPhone browser, open [LLM AI → Measurements](SUPPORT.md#where-is-the-question-box-on-iphone) to ask about the results without a writer. Under **Inspect picture difference**, try two video rates and review the predicted tradeoff before encoding.
-- **Auto-summary** runs on eligible file reports in TestFlight **1.8.16 (64)** when Apple Intelligence is ready and selected. Turn it off in **Report** for the session. In the web player, select a supported local writer and choose **Report → Enable auto-summary**. On iPhone you can also use **Writing Tools** manually on selected report text. Live inputs require a manual request. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
+- **Auto-summary** runs on eligible file reports in TestFlight **1.8.19 (65)** when Apple Intelligence is ready and selected. Turn it off in **Report** for the session. In the web player, select a supported local writer and choose **Report → Enable auto-summary**. On iPhone you can also use **Writing Tools** manually on selected report text. Live inputs require a manual request. [Read about local writing](ANALYZERS.md#automatic-explanations-by-topic).
 - **Plots only** enlarges the traces. [Find the longest excursion and export the range](ANALYZERS.md#inspect-a-limit-crossing).
 - **Report → What changed?** separates whole-file savings, unmatched preview pictures and scores from the matched frames. [Ask about a reading](ANALYZERS.md#ask-about-a-measurement) to keep a question focused on one measurement or program.
 - **Graphs → Range & limits** lets you inspect the two pictures at a spike, check a scene against a threshold or compare two encodes. [Choose the readings to export](PLAYER.md#export-graph-readings) and check the row count before saving. [See the measurement checks](MEASUREMENT-CHECKS.md) for units, test inputs and limits.
@@ -120,7 +122,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.19](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.20](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>

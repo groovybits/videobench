@@ -64,7 +64,7 @@ Click the empty slot or the loaded cassette to choose files. Dropping files on t
 
 Choose **Settings → Console finish** to change the casing. Light Silver is the default. It uses brushed gray panels, silver keys and pale dials. Select Classic Dark for dark panels and luminous readings. Macroblock draws a fresh arrangement of colored tiles when you open the player. The picture and color scopes keep their original colors. The choice stays on this device when local storage is available.
 
-* Load a master in A and choose **ENC** on A, then **Balanced**. Choose **Encode A → B** for an H.264 MP4. If B already holds a clip, save any comparison you want to keep before choosing **Replace B**. A stays unchanged.
+* Load a master in A and choose **ENC** on A, then **Quick settings → Balanced**. Choose **Encode A → B** for an H.264 MP4. If B already holds a clip, save any comparison you want to keep before choosing **Replace B**. A stays unchanged.
 * In the Mac app choose **Tuner** beside A or B to watch two network feeds. The live meters keep running when you return to the decks. Stop and keep a sample to compare pictures. Timed captures also support datagram timing export.
 * In a browser choose a reference program on A from a local multiplex, then **Compare another program on B**. For supported public HLS masters, choose **URL**, paste the link, press **Load** and pick the two renditions. The highest advertised bitrate is a suggestion. VideoBench checks for overlapping fragments before replacing the decks.
 * **Ratings** saves scores on this device for matching local clips and settings. [Share and collect scores with a tape](EXPERIMENTS.md#share-and-collect-ratings).
@@ -136,7 +136,7 @@ Choose **ENC** on A to check the source and selected encoder before recording. T
 
 ### Re-encode H.264 at a different frame rate
 
-In the updated **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
+In the 1.8.20 **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
 
 **Source** retains the original presentation times. Choose 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps to drop or repeat pictures. The fractional choices use 24000/1001, 30000/1001 and 60000/1001. The last picture holds until the original end, so a short clip’s average can differ slightly from the target. Compatible AAC is copied with its original timing in the movie. MPEG-TS cannot carry movie edit trims. See the note before saving a TS.
 
@@ -189,7 +189,7 @@ By default, VideoBench inspects the first local clip and compares the pair when 
 
 With **Analyze on load** on, recording to B starts a fresh VMAF run for each eligible copy. To skip full-file scoring, turn off **VMAF after analysis** in Analyzers. Canceling a replacement keeps the existing B and its results.
 
-To make your own B, choose **ENC** on A, select **Balanced** and start recording. Watch **ENC** and the elapsed time. **Stop encoding** cancels the job. Keep the tab visible. With **Analyze on load** enabled, VideoBench starts comparing the local pair as soon as B is ready, even with the recording window open. Choose **View report** when the comparison finishes. With automatic analysis off, choose **Analyze** in the encoder or **Compare clips** on the bench.
+To make your own B, choose **ENC** on A, select **Quick settings → Balanced** and start recording. Watch **ENC** and the elapsed time. **Stop encoding** cancels the job. Keep the tab visible. With **Analyze on load** enabled, VideoBench starts comparing the local pair as soon as B is ready, even with the recording window open. Choose **View report** when the comparison finishes. With automatic analysis off, choose **Analyze** in the encoder or **Compare clips** on the bench.
 
 **Save MP4** keeps the copy. **VMAF** scores supported full files separately and follows the comparison if enabled. Save the pair in TapeDeck after scoring to reopen the graphs later.
 
@@ -268,7 +268,7 @@ In the web player, choose a button under **Check against measurements**. For exa
 
 Open **LLM AI 🧠** to ask about this comparison. The Mac, iPhone and iPad apps select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**.
 
-**Automatic summaries.** In TestFlight **1.8.16 (64)**, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
+**Automatic summaries.** In TestFlight **1.8.19 (65)**, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
 
 * **Ask on iPhone or iPad in a browser.** After analysis, tap **LLM AI**. If your browser has no built-in writer and you haven’t chosen another model, **Measurements** brings **Ask about your results** into view. Tap the field to open the keyboard. You can ask about the readings without installing a model.
 * **Summarize selected text.** On a supported Apple device, choose **Model → Apple Intelligence · Writing Tools → Select report text**. Tap the selection and choose **Writing Tools → Summarize**. Tap **Ask a question with Measurements** to return to your draft.

@@ -14,7 +14,7 @@ The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs 
 <a id="mpeg-ts-and-hls-in-candidate-1812-63"></a>
 ## TestFlight 1.8.19 (65) · Playback and tape controls
 
-This internal build covers iPhone, iPad and Mac Catalyst. Choose **ENC** on either deck. Check **From** and **To**. Both keys start with B as the destination. The Browser encoder allows a temporary MP4 up to 64 MiB and TS media up to 96 MiB. On device offers H.264 and HEVC. Check that a portrait recording stays upright and keeps its shape on B.
+This internal build covers iPhone, iPad and Mac Catalyst. Choose **ENC** on either deck. Check **From** and **To**. Both keys start with B as the destination. This beta predates the [browser editor in 1.8.20](../../PLAYER.md#re-encode-h264-at-a-different-frame-rate). The Browser encoder allows a temporary MP4 up to 64 MiB and TS media up to 96 MiB. On device offers H.264 and HEVC. Check that a portrait recording stays upright and keeps its shape on B.
 
 In a build with **MPEG-TS source and notices** under **ENC**, open a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → MPEG-TS · H.264 · 1080p · AAC**. Keep source timing and the default program and PIDs. Choose **Encode MPEG-TS → B** or confirm replacement of B. This route uses WebCodecs for H.264 and copies one compatible mono or stereo AAC track. It needs local browser encoding support.
 
@@ -43,7 +43,7 @@ This was an earlier beta. Its encoder button reads **REC** and the on-device enc
 
 The default remains **Browser · H.264 MP4**. If the local encoder is available, choose **ENC → From → To → Encoder** and select an **On device** H.264 or HEVC output in MP4 or MOV. Choose a bitrate, check the audio choice, then record. If an eligible browser recording fails, **Try the on-device H.264 encoder** selects that option for the next attempt.
 
-In **TestFlight 1.8.16 (64)** the on-device encoder re-encodes one mono or stereo AAC track at **44.1 or 48 kHz**. It keeps the original sample rate and duration. The track must start at zero and run continuously to the last picture or end up to 250 ms earlier. Choose video only to omit the audio.
+In **TestFlight 1.8.19 (65)** the on-device encoder re-encodes one mono or stereo AAC track at **44.1 or 48 kHz**. It keeps the original sample rate and duration. The track must start at zero and run continuously to the last picture or end up to 250 ms earlier. Choose video only to omit the audio.
 
 Start with a short, progressive 8-bit BT.709 SDR H.264 or HEVC file up to HD. The encoder accepts upright video, 180° rotation and 90° turns in either direction. It rotates the pixels so the copy displays upright without a rotation tag. Mirroring, scaling and nonstandard offsets are unsupported.
 
@@ -51,7 +51,7 @@ This path supports continuous 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps and
 
 With several soundtracks, use a copy with one AAC track or turn off audio to make a silent version. Extra tracks such as captions and timecode block conversion. The new file can omit descriptive tags such as title and language. Keep the original for those fields. Use Browser for custom dimensions or two copies.
 
-**Camera checks for build 64** · Try the following cases with a copy of the recording. Check the displayed decision before encoding.
+**Camera checks for build 65** · Try the following cases with a copy of the recording. Check the displayed decision before encoding.
 
 - For a movie with timed metadata, ENC asks before encoding. Choose **Cancel** to keep both decks as they are or **Encode without metadata** to leave those tracks out of this copy.
 - For some near-30 fps camera movies, the app can preserve a mix of 20- and 21-tick pictures on a 600 Hz clock. It checks every displayed interval and the final media edit. Gaps, repeated timestamps and incomplete edits stop the job.
@@ -76,7 +76,7 @@ After encoding A to B, choose **Play B** and the **B** speaker. Repeat at a diff
 
 In **LLM AI 🧠**, the app selects Apple Intelligence when available. If the model is unavailable, choose **Model → Apple Intelligence** and tap **Check again**. If the option is missing, open **Models → Check this device**. You can switch to **Measurements** while it prepares. Use **Models** for setup. Choose a writing style, ask a question and tap **Send**. Leave the question blank for a summary.
 
-In TestFlight **1.8.16 (64)**, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. The measured overview appears even without a model. In an iPhone browser, select the report text and choose [Writing Tools → Summarize](../../SUPPORT.md#where-is-the-question-box-on-iphone).
+In TestFlight **1.8.19 (65)**, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. The measured overview appears even without a model. In an iPhone browser, select the report text and choose [Writing Tools → Summarize](../../SUPPORT.md#where-is-the-question-box-on-iphone).
 
 On-device writing requires Foundation Models, iOS or iPadOS 26 or later and an available Apple Intelligence model. The bridge takes a short question, an optional preset style and a summary of measured facts. It returns plain text. The player checks reported numbers against the evidence and falls back to measured results when an answer is unavailable or fails validation. Check the interpretation against the measurements. The app excludes clips, filenames and custom tape labels from its evidence. Leave personal details out of your question. TinyBERT searches notes. It cannot generate answers. Neither model changes scores.
 
