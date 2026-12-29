@@ -16,10 +16,19 @@ ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v -map 0:a:1 -map_metadata -1 -c copy "$tmp/untagged.mp4"
 ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v -c copy "$tmp/video-only.mp4"
+# Repeat the generated three-second clip so stopping can precede EOF.
+ffmpeg -nostdin -n -v error -stream_loop 19 -i "$tmp/Selected deck A's master.mp4" \
+    -map 0:v:0 -map 0:a:0 -c copy "$tmp/long.mp4"
+before=$(shasum -a 256 "$tmp/long.mp4")
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/MovieReader.swift Sources/QuickEncodes.swift Sources/PlaybackCopy.swift Sources/DeliveryEncode.swift \
     tests/delivery/main.swift -o "$tmp/check"
 "$tmp/check" "$tmp"
+test "$before" = "$(shasum -a 256 "$tmp/long.mp4")"
+set -- "$tmp"/VideoBench\ Delivery*/partial.mp4
+test "$#" -eq 1 && test -s "$1" || exit 1
+ffmpeg -nostdin -v error -xerror -i "$1" -map 0:v:0 -map 0:a:0 -f null -
+echo "PASS partial MP4 picture and sound decode, source unchanged"
 for extension in mp4 ts m3u8 mov; do
     set -- "$tmp"/VideoBench\ Delivery*/output."$extension"
     test "$#" -eq 1 && test -s "$1" || exit 1

@@ -163,6 +163,8 @@ To make your own B, choose **ENC** on A, select **Balanced** and start recording
 
 **Save MP4** keeps the copy. **VMAF** scores supported full files separately and follows the comparison if enabled. Save the pair in TapeDeck after scoring to reopen the graphs later.
 
+In the standalone Mac development build, **ENC → Advanced settings → Save to file & load B…** can [keep part of an H.264 MP4](desktop/macos/README.md#keep-part-of-a-recording). **Stop and save partial MP4** checks the result before replacing B. **Cancel encoding** discards unfinished work.
+
 **Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264, HEVC and ProRes 422. If B already holds a clip, choose **Replace B**. The result tells you whether compatible AAC audio was copied. **Compare A/B** reads supported local MOV and browser-encoded pairs directly from the files. If either side cannot use the decoder, both switch to playback. Check the capture note before drawing conclusions about missing pictures.
 
 ## Choose a start for each deck

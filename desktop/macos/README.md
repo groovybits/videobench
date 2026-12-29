@@ -138,11 +138,20 @@ Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. Start with 336 Mi
 
 In the standalone Mac development build, choose a local MP4 or MOV on A. Open **ENC → Advanced settings** and pick a supported single-file MP4, MOV, MPEG-TS, MXF or WebM preset. Use **Save to file & load B…** and choose the parent folder. The app writes the result into a new delivery folder, checks it and puts file details on B. Use **Encode to folder…** if you want to keep B unchanged or deliver an HLS package.
 
-The file stays on disk. Its size does not count against the temporary deck’s 48 MiB allowance. You still need enough free space, an installed FFmpeg and FFprobe, a supported recipe and time to finish within the six-hour job limit. Stop cancels the job. It cannot save a partial recording.
+The saved file is outside the temporary deck’s 48 MiB allowance. This route needs Homebrew FFmpeg and FFprobe, enough free disk space and a job that finishes within six hours.
+
+### Keep part of a recording
+
+In **Advanced settings**, choose progressive H.264 in MP4, 8-bit 4:2:0, with AAC or no audio. Omit separate captions. Choose **Save to file & load B…** and pick a folder. During encoding, you have two choices.
+
+- **Stop and save partial MP4** lets FFmpeg finish buffered frames. VideoBench checks the file and decodes it before saving `partial.mp4`. Check the duration on B. A stop close to the end can keep the whole clip. Use a trim when the endpoint matters.
+- **Cancel encoding** discards unfinished work and keeps the previous B. If the file was already saved, the message gives its folder. The file stays there even if you cancel the review.
+
+After a stop request, FFmpeg has 30 seconds to finish. VideoBench allows five minutes for the decode check. If either step fails or times out, the unfinished file is discarded and B stays unchanged. Letting this MP4 encode finish normally saves `output.mp4`.
 
 B shows the reported frame dimensions, video and audio codecs, duration, file size and average file bitrate when available. **Show still** asks FFmpeg for the first picture. **Open picture** checks whether the player can open the saved movie. You can keep the file and read the statistics even if neither picture option works. These figures describe the saved file. They do not establish playback, audio continuity or picture quality.
 
-To archive a local tape, first open a compatible movie on B or eject B to archive A alone. Ejecting a disk-backed file leaves it in its delivery folder. This option is under development and is absent from the 1.8.16 release.
+To archive a local tape, first open a compatible movie on B or eject B to archive A alone. Ejecting a disk-backed file leaves it in its delivery folder.
 
 ## Select an experiment interval
 
@@ -298,6 +307,8 @@ python3 desktop/macos/build.py
 python3 desktop/macos/scripts/test-server.py
 python3 desktop/macos/scripts/package-app.py
 ```
+
+With Homebrew FFmpeg installed, run `sh tests/delivery/check.sh` from `desktop/macos` for generated delivery checks, including Stop and save, late cancellation and independent decoding. With Playwright installed, run `node tests/ui/saved-file-b.cjs` from the repository root and repeat with `VIDEOBENCH_WEBKIT=1` to exercise the controls with a simulated Mac bridge.
 
 Run `sh desktop/macos/tests/arrival-alarms/check.sh` from the repository root to check [arrival alarms](tests/arrival-alarms/main.swift) offline with Swift. Generated UDP and RTP reports exercise threshold crossings, silence, recovery, overlapping windows and separate tuner limits. This check needs no app build or network connection.
 

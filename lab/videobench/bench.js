@@ -8481,7 +8481,8 @@ function mountSavedB(info,folder,settings) {
     clearVariants();
     deckId.b=++selectionId;
     choose('b',null,false,info);
-    setDeliveryCues(settings);
+    const partial=info.name==='partial.mp4';
+    setDeliveryCues(partial ? {...settings,trimLength:0} : settings);
     reset('Saved file on B','Statistics are available without playback.');
     display('name-b',info.name);
     $('name-b').title=folder+' / '+info.name;
@@ -8500,6 +8501,7 @@ function mountSavedB(info,folder,settings) {
     const size=positive(info.width)&&positive(info.height)?info.width+'×'+info.height:'Size unknown';
     const codec=info.videoCodec==='h264'?'H.264':info.videoCodec?.toUpperCase()||'Video unknown';
     const audio=info.audioCodec?.toUpperCase() || 'Audio unreported';
+    if(partial)row('strong','Partial recording · Stop requested');
     row('strong',size+' · '+codec+' · '+audio);
     row('span',(info.size/1048576).toFixed(1)+' MiB · '+(positive(info.duration)?info.duration.toFixed(2)+' s':'Duration unknown'));
     row('span',positive(info.bitrate)?'File rate '+(info.bitrate/1e6).toFixed(2)+' Mb/s':'File rate unavailable');
@@ -8887,7 +8889,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     adjust.hidden=true;
     const destinations=node('div','record-targets');
     let pending=false;
-    const fileB=button('Save to file & load B…'), diskHelp=node('p','record-handoff','Save the full file in a new folder. Replace B with its statistics, even without playback. The temporary 48 MiB limit does not apply.');
+    const fileB=button('Save to file & load B…'), diskHelp=node('p','record-handoff','Save in a new folder. Replace B with file statistics, even without playback. The temporary 48 MiB limit does not apply.');
     fileB.id='delivery-file-b';
     diskHelp.id='delivery-file-help';
     fileB.setAttribute('aria-describedby','delivery-file-help delivery-feedback');
@@ -9494,7 +9496,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         pending=true;
         done.hidden=true;
         const revision=planRevision;
-        feedback.textContent='Choose a folder to save the complete file and load its statistics into B.';
+        feedback.textContent='B stays unchanged until the file is saved and checked.';
         try {
             feedback.textContent=await run({...active},'saved-b',null,null,()=>revision===planRevision);
         } catch (error) {
@@ -9946,6 +9948,9 @@ function mountEncoderEditor(selectDeckFiles) {
     preflight.setAttribute('role','status');
     direct.id='encoder-run';
     direct.setAttribute('aria-describedby',preflight.id);
+    const savePartial=button('Stop and save partial MP4');
+    savePartial.id='encoder-save-partial';
+    savePartial.hidden=true;
     stop.id='encoder-stop';
     stop.hidden=true;
     note.id='encoder-status';
@@ -10195,7 +10200,7 @@ function mountEncoderEditor(selectDeckFiles) {
     done.append(handoff,back,compare,quality);
     done.classList.add('encode-done');
     done.hidden=true;
-    actions.append(direct,stop);
+    actions.append(direct,savePartial,stop);
     const options=node('details','encoder-advanced'), disclosure=node('summary','','Advanced settings · Broadcast & streaming');
     options.id='delivery-options';
     disclosure.id='delivery-mode';
@@ -10291,10 +10296,52 @@ function mountEncoderEditor(selectDeckFiles) {
                 if (desktop && !await selected.a) throw Error('Choose a local MP4 or MOV on this Mac.');
                 guard();
                 if (target==='saved-b') {
-                    meter.show('encoding','Saving a complete file for B');
-                    const reply=await desktop.postMessage({op:'encodeDeliveryFileB',settings});
+                    const requestId=++nextId;
+                    const eligible=settings.container==='mp4' && settings.codec==='h264' &&
+                        settings.pixel==='yuv420p' && ['progressive','deinterlace'].includes(settings.scan) &&
+                        ['aac','none'].includes(settings.audio) && (!settings.captions || settings.captions==='omit');
+                    meter.show('encoding','Saving a file for B');
+                    stop.textContent='Cancel encoding';
+                    if(eligible) {
+                        savePartial.disabled=true;
+                        savePartial.hidden=false;
+                    }
+                    let timer,waiting=eligible;
+                    const offer=async()=>{
+                        if(!waiting || !current())return;
+                        let available;
+                        try {available=await desktop.postMessage({op:'canStopDelivery',requestId});}
+                        catch {
+                            if(waiting && current())savePartial.hidden=true;
+                            return;
+                        }
+                        if(!waiting || !current())return;
+                        if(available!==true) {timer=setTimeout(offer,500);return;}
+                        savePartial.onclick=async()=>{
+                            if(!waiting || !current() || savePartial.disabled)return;
+                            savePartial.disabled=true;
+                            const accepted=await desktop.postMessage({op:'stopAndSaveDelivery',requestId}).catch(()=>false);
+                            if(!waiting || !current())return;
+                            meter.show(accepted?'checking':'encoding',accepted?
+                                'Finishing and checking the partial MP4. Cancel discards it before saving.':
+                                'Stop and save unavailable. Waiting for the delivery result.');
+                        };
+                        savePartial.disabled=false;
+                        meter.show('encoding','Stop and save keeps buffered frames, sometimes the whole clip. Cancel discards unfinished work.');
+                    };
+                    let reply;
+                    try {
+                        if(eligible)timer=setTimeout(offer,350);
+                        reply=await desktop.postMessage({op:'encodeDeliveryFileB',settings,requestId});
+                    } finally {
+                        waiting=false;
+                        clearTimeout(timer);
+                        savePartial.hidden=true;
+                        savePartial.onclick=null;
+                        stop.textContent='Stop encoding';
+                    }
                     if(!reply) throw Error('Save cancelled. B is unchanged.');
-                    receipt='Saved '+reply.file+' in '+reply.folder+'. ';
+                    receipt=(reply.file==='partial.mp4'?'Saved partial recording · ':'Saved ')+reply.file+' in '+reply.folder+'. ';
                     guard();
                     const info=reply.savedB;
                     if(!unchangedPlan() || !info || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(info.token) ||
@@ -11217,7 +11264,7 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     function cancel() {
         if (!job || stop.disabled) return;
-        stop.disabled=true;
+        stop.disabled=savePartial.disabled=true;
         job.abort();
         if (desktop) desktop.postMessage({op:'cancelEncode'}).catch(()=>{});
         meter.show('stopping');
