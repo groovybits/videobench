@@ -194,7 +194,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
               let recipe = try? DeliveryEncode(settings: settings, player: player)
         else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.settings)); return }
 
-        guard !av1Review || (recipe.supportsAV1Review && recipe.supportsDeckB) else {
+        let verifier = av1Review && saveB ? AV1ReviewFile(server: owner.server) : nil
+        guard !av1Review || (saveB ? verifier != nil && recipe.supportsSavedAV1Review :
+                                toB && recipe.supportsAV1Review && recipe.supportsDeckB) else {
             reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.av1Review))
             return
         }
@@ -240,7 +242,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
         let panel = NSOpenPanel()
         encoding = task
-        let stop = saveB && recipe.supportsPartial ? requestID.map(DeliveryEncode.StopAndSave.init) : nil
+        let stop = saveB && !av1Review && recipe.supportsPartial ? requestID.map(DeliveryEncode.StopAndSave.init) : nil
         stopAndSave = stop
         deliveryPanel = panel
         panel.canChooseFiles = false
@@ -251,7 +253,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         panel.message = "Encode deck A (\(master.label)) as \(recipe.file) in a new VideoBench Delivery folder. Choose a private destination."
         if saveB {
             panel.prompt = "Save and inspect on B"
-            panel.message = "Save a new delivery folder from deck A. Replace B with file details if verified. Playback is optional."
+            panel.message = av1Review
+                ? "Save a verified AV1 review MP4 from deck A. B shows the file details even if playback is unavailable."
+                : "Save a new delivery folder from deck A. Replace B with file details if verified. Playback is optional."
         }
         if let review {
             let format = review == "ts" ? "MPEG-TS" : "HLS"
@@ -274,22 +278,26 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     // Hold the same local worker slot through publication and probing.
                     // After publication even a failed probe must return the save receipt.
                     do {
-                        let stage = try recipe.run(master: master, parent: parent, task: task, stop: stop)
+                        let stage = try recipe.run(master: master, parent: parent, task: task, stop: stop,
+                                                   savedReview: verifier)
                         let receipt = try DispatchQueue.main.sync { () throws -> [String:Any] in
                             guard self.encoding === task, owner.web.url == page, !owner.isLive,
                                   self.decks["a"]?.source.identity == master.identity, master.current,
-                                  self.decks["b"]?.identity == previous?.identity else { throw VMAFJob.Failure.cancelled }
+                                  self.decks["b"]?.identity == previous?.identity,
+                                  verifier == nil || previous?.current != false else { throw VMAFJob.Failure.cancelled }
                             return try stage.publish()
                         }
                         let saved = try? stage.savedB(master: master, previous: previous, task: task)
                         DispatchQueue.main.async {
                             var response = receipt
+                            if av1Review { response["av1Review"] = true }
                             response["savedB"] = NSNull()
                             if self.encoding === task {
                                 self.encoding = nil
                                 if let saved, owner.web.url == page, !owner.isLive,
                                    self.decks["a"]?.source.identity == master.identity, master.current,
-                                   self.decks["b"]?.identity == previous?.identity {
+                                   self.decks["b"]?.identity == previous?.identity,
+                                   verifier == nil || previous?.current != false {
                                     self.pendingSavedB = saved
                                     response["savedB"] = saved.payload
                                 }
@@ -854,7 +862,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         switch op {
         case "select", "begin", "openLiveInput", "demoReel", "demoSource", "openLocalTape", "saveLocalTape",
-             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "selectSavedB",
+             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "encodeAV1ReviewFileB", "selectSavedB",
              "encode", "cancelEncode", "playbackChecks", "vmaf", "cancelVmaf":
             take = nil
         default: break
@@ -1024,7 +1032,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     self.deliveryCheck = nil
                     guard !owner.isLive, owner.web.url == page else { reply(nil, "Cancelled"); return }
                     switch result {
-                    case .success(let report): reply(report.payload, nil)
+                    case .success(let report):
+                        var payload = report.payload
+                        payload["av1ReviewFileB"] = report.av1ReviewFileB && AV1ReviewFile(server: owner.server) != nil
+                        reply(payload, nil)
                     case .failure(let error): reply(nil, DeliveryEncode.Failure.message(error))
                     }
                 }
@@ -1069,13 +1080,15 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                   EncodeProgress.integer(data["requestId"]) == stop.requestID else { reply(false, nil); return }
             reply(op == "canStopDelivery" ? stop.available : stop.request(), nil)
             return
-        case "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB":
+        case "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "encodeAV1ReviewFileB":
             let requestID = EncodeProgress.integer(data["requestId"])
-            guard let settings = data["settings"], data.count == 2 ||
-                  (data.count == 3 && op == "encodeDeliveryFileB" && requestID != nil)
+            let savedReview = op == "encodeAV1ReviewFileB"
+            guard let settings = data["settings"], (data.count == 2 && !savedReview) ||
+                  (data.count == 3 && (op == "encodeDeliveryFileB" || savedReview) && requestID != nil)
             else { reply(nil, "Unavailable"); return }
             encodeDelivery(settings, toB: op == "encodeDeliveryToB" || op == "encodeAV1ReviewToB",
-                           saveB: op == "encodeDeliveryFileB", av1Review: op == "encodeAV1ReviewToB",
+                           saveB: op == "encodeDeliveryFileB" || savedReview,
+                           av1Review: op == "encodeAV1ReviewToB" || savedReview,
                            requestID: requestID, owner: owner, reply: reply)
             return
         case "encode":

@@ -123,9 +123,15 @@ Before you start, the player encodes one generated gray picture locally to check
 3. Choose **Encode A → B** or **Replace B**. The browser checks the AV1 Main headers, decodes the saved pictures and verifies their times and sizes. The player opens a picture before replacing B. Review the measured level, average bitrate and GOP under **Output details**.
 4. Choose **Save AV1 MP4** and reopen the download to check playback. This file contains AV1 video. Playback capability and analyzer support vary independently.
 
-**Standalone Mac source builds with AV1 review for B.** To make a new MP4 for browser review, load the local master on A. Choose **ENC → Advanced settings → MP4 · AV1**. Set a fixed frame rate, progressive 8-bit 4:2:0, limited range and BT.709 for compatible footage. Omit text tracks. Choose a present soundtrack for mono or stereo AAC at 44.1 or 48 kHz, or select **No audio**. Enable **AV1 review for B** and encode to B.
+**Standalone Mac source builds with AV1 review for B.** To make a new MP4 for browser review, load the local master on A. Choose **ENC → Advanced settings → MP4 · AV1**. Set a fixed frame rate, progressive 8-bit 4:2:0, limited range and BT.709 for compatible footage. Omit text tracks. Choose a present soundtrack for mono or stereo AAC at 44.1 or 48 kHz, or select **No audio**. Enable **AV1 review for B** and choose how to load B.
 
-The option disables AV1 screen content tools and checks the original MP4 before selection. Use 320 × 180 through 1920 × 1080 in either orientation, up to 120 seconds and 3,600 pictures including hidden pictures. The AV1 movie and any H.264 playback copy must fit within 48 MiB together. Save the AV1 original for comparisons. This option applies to a new encode to B only. Folder exports and terminal recipes use the ordinary settings. The receiving browser still needs an AV1 decoder.
+The option disables AV1 screen content tools and checks the original MP4 before selection. Use 320 × 180 through 1920 × 1080 in either orientation, up to 120 seconds and 3,600 pictures including hidden pictures. Each video sample must fit within 4 MiB. A shorter clip can reduce total size. For a large individual sample, reduce the bitrate or picture size.
+
+- **Encode A → B** checks playback before changing B. The original AV1 movie and any H.264 playback copy must fit within 48 MiB together.
+- **Save to file & load B…** saves the checked original up to 256 MiB in a new folder. B shows file statistics first. For manual scoring, choose **Open picture**, select the saved `output.mp4` and open **VMAF → VMAF options → Run VMAF**. Once the Mac verifies the original you can request a score while playback is still opening. The Mac needs a compatible decoder for scoring.
+- **Encode to folder** and terminal recipes use ordinary AV1 settings. On a Mac build that only offers direct review, turn off review to save an ordinary file.
+
+A saved MP4 can still exceed the scoring limits or require a decoder unavailable in another player.
 
 **Check an AV1 recording.** Load the original MP4 on one deck and your comparison on the other. Open **VMAF** to see progress or choose **Run VMAF** if automatic analysis is off. A compatible decoder can now read a sample that holds pictures for later display. Keep the original if the player flags inconsistent headers. See [AV1 input limits](NATIVE-VMAF.md).
 

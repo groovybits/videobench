@@ -34,6 +34,6 @@ if test "${1:-}" = "--webkit"; then
 fi
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     Sources/SelectedFile.swift Sources/Tape.swift Sources/TapePair.swift Sources/RecentTapes.swift \
-    Sources/VMAFJob.swift Sources/DeliveryEncode.swift Sources/MovieReader.swift Sources/QuickEncodes.swift \
+    Sources/VMAFJob.swift Sources/StaticServer.swift Sources/AV1ReviewFile.swift Sources/DeliveryEncode.swift Sources/MovieReader.swift Sources/QuickEncodes.swift \
     Sources/PlaybackCopy.swift Sources/CameraCopy.swift tests/camera-copy/main.swift -o "$app/MacOS/check"
 "$app/MacOS/check" "$tmp"

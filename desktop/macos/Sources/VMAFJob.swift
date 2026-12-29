@@ -118,6 +118,7 @@ final class VMAFJob: @unchecked Sendable {
     }
 
     private var cancelled = false
+    var isCancelled: Bool { lock.withLock { cancelled } }
     private var group: pid_t = 0
     private static let queue = DispatchQueue(label: "net.ensomnia.videobench.vmaf", qos: .userInitiated)
 

@@ -91,6 +91,11 @@ final class StaticServer {
 
     var deliveryPlayer: Data? { files["lab/videobench/bench.js"] }
 
+    #if os(macOS)
+    var deliveryClock: Data? { files["lab/videobench/engine/avc-clock.js"] }
+    var deliveryReader: Data? { files["lab/videobench/quick-encode.js"] }
+    #endif
+
     // Desktop requests an ephemeral port. The iOS library must reclaim
     // its exact origin or fail before opening the persistent WebKit store.
     func start(preferredPort: UInt16 = 0) throws {

@@ -8938,6 +8938,10 @@ async function verifyMacAV1(file,plan,signal) {
     const [{readTrack},{av1InputValidator,inspectMovieAudio}]=await Promise.all([
         import('./engine/avc-clock.js?v=studio1815'),import('./quick-encode.js?v=studio1815')
     ]);
+    return verifyAV1Payload(file,plan,signal,readTrack,av1InputValidator,inspectMovieAudio);
+}
+// The Mac uses this same check on the private, finished file before saving it.
+async function verifyAV1Payload(file,plan,signal,readTrack,av1InputValidator,inspectMovieAudio) {
     signal.throwIfAborted();
     const track=await readTrack(file,signal,'av01');
     const {rows,config}=track;
@@ -8951,7 +8955,7 @@ async function verifyMacAV1(file,plan,signal) {
     const audio=await inspectMovieAudio(file,signal);
     if (plan.audio==='none' ? !audio.absent : audio.hz!==+plan.audioHz || audio.channels!==+plan.channels)
         throw Error('The requested audio was not verified.');
-    // The bridge already bounds the complete movie and preview together.
+    // Direct copies and staged files have separate size limits.
     // Read adjacent samples together to avoid a File read per picture.
     let bytes,first;
     for (const [i,{offset,size,key,us}] of rows.entries()) {
@@ -9123,11 +9127,23 @@ function setDeliveryCues(settings) {
     setAnalysisLength(Number(settings?.trimLength)>0 ? String(settings.trimLength):'');
 }
 
+// The Mac checks the staged original before publishing. Only grant early
+// access to that review file, never an ordinary or partial delivery.
+function savedAV1Review(reply,plan) {
+    const {videoCodec,audioCodec,width,height,size}=reply.savedB;
+    const long=Math.max(width,height),short=Math.min(width,height);
+    return reply.av1Review===true && reply.file==='output.mp4' && reply.files===1 &&
+        videoCodec==='av1' && size<=256*1024**2 && audioCodec===(plan.audio==='none'?'':'aac') &&
+        Number.isInteger(width) && Number.isInteger(height) && !(width%2 || height%2) &&
+        short>=180 && short<=1080 && long>=320 && long<=1920 && long<=4*short &&
+        (plan.size==='source' || plan.size===width+'x'+height);
+}
+
 // The delivery editor and the Mac runner both use the same, typed FFmpeg plan.
 // Arbitrary edits to the displayed command never cross the native bridge.
 // No automatic playback. The sole grant is the published native file. Only
 // an explicit click lets WebKit open it, without a base64 copy of the movie.
-function mountSavedB(info,folder,settings) {
+function mountSavedB(info,folder,settings,reviewAV1=false) {
     clearVariants();
     deckId.b=++selectionId;
     choose('b',null,false,info);
@@ -9150,12 +9166,13 @@ function mountSavedB(info,folder,settings) {
     const positive=n=>Number.isFinite(n) && n>0;
     const size=positive(info.width)&&positive(info.height)?info.width+'×'+info.height:'Size unknown';
     const codec=info.videoCodec==='h264'?'H.264':info.videoCodec?.toUpperCase()||'Video unknown';
-    const audio=info.audioCodec?.toUpperCase() || 'Audio unreported';
+    const audio=info.audioCodec?.toUpperCase() || (reviewAV1?'No audio':'Audio unreported');
     if(partial)row('strong','Partial recording · Stop requested');
     row('strong',size+' · '+codec+' · '+audio);
     row('span',(info.size/1048576).toFixed(1)+' MiB · '+(positive(info.duration)?info.duration.toFixed(2)+' s':'Duration unknown'));
     row('span',positive(info.bitrate)?'File rate '+(info.bitrate/1e6).toFixed(2)+' Mb/s':'File rate unavailable');
-    const note=row('span','Saved on disk · Stats only');
+    const savedNote=reviewAV1?'For VMAF, choose Open picture → output.mp4.':'Saved on disk · Stats only';
+    const note=row('span',savedNote);
     note.setAttribute('role','status');
     const canvas=row('canvas','Still frame from the saved file');
     canvas.hidden=true;
@@ -9192,7 +9209,7 @@ function mountSavedB(info,folder,settings) {
     const clearOriginal=()=>{
         if (!scoreOnlyB) return;
         scoreOnlyB=null;
-        note.textContent='Saved on disk · Stats only';
+        note.textContent=savedNote;
         vmaf.changed();
         sync();
     };
@@ -9216,9 +9233,9 @@ function mountSavedB(info,folder,settings) {
                 (Math.abs(ms-info.modified)>1 && ms!==Math.floor(info.modified/1000)*1000))throw Error();
             const original=()=>desktop.postMessage({op:'verifySavedBPicture',token:info.token,
                 name:f.name,size:f.size,modified:ms});
-            // A saved AV1 WebM can have working native analysis while the media
-            // element is still waiting for pixels. Keep the normal picture check.
-            if (f.name==='output.webm' && info.videoCodec==='av1' && f.size<=256*1024**2) {
+            // Verified AV1 originals can reach native analysis while the player
+            // waits for pixels. Keep the normal picture check.
+            if ((f.name==='output.webm' || reviewAV1) && info.videoCodec==='av1' && f.size<=256*1024**2) {
                 if (await original()!==true || task) throw Error();
                 if (!current()) return;
                 savedPictureCheck=picture;
@@ -9630,7 +9647,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     adjust.hidden=true;
     const destinations=node('div','record-targets');
     let pending=false;
-    const fileB=button('Save to file & load B…'), diskHelp=node('p','record-handoff','Save in a new folder. Replace B with file statistics, even without playback. The temporary 48 MiB limit does not apply.');
+    const diskDefault='Save in a new folder. Replace B with file statistics, even without playback. The temporary 48 MiB limit does not apply.';
+    const fileB=button('Save to file & load B…'), diskHelp=node('p','record-handoff',diskDefault);
     fileB.id='delivery-file-b';
     diskHelp.id='delivery-file-help';
     fileB.setAttribute('aria-describedby','delivery-file-help delivery-feedback');
@@ -10199,7 +10217,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             av1Review.disabled=blocked || pending;
             av1Hint.textContent=capabilities?.av1Review!==true?'AV1 review for B needs compatible Mac FFmpeg tools.':
                 blocked?'AV1 review for B needs 320×180 to 1920×1080 in either orientation, fixed fps, progressive 8-bit limited BT.709, no text track and mono or stereo AAC up to 48 kHz or no audio.':
-                'AV1 review for B · Disable screen tools and check the original before replacing B. Up to 120 s, 3,600 pictures and 48 MiB including playback. Folder and Terminal use ordinary AV1.';
+                'AV1 review for B · Disable screen tools and check the original. Up to 120 s and 3,600 pictures. Encode to folder and Terminal use ordinary AV1.';
         }
         if (desktop) {
             availability.dataset.state=issue || (!capabilities && !checking)?'error':'ready';
@@ -10266,7 +10284,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (desktop && check?.stop) render.disabled=true;
         describeDelivery(hold,check);
         fileB.hidden=diskHelp.hidden=!desktop || blockedMac || !active || !['mp4','mov','ts','mxf','webm'].includes(active.container);
-        fileB.disabled=fileB.hidden || render.disabled || !!hold || pending;
+        const fileReview=av1Review.checked && !av1Option.hidden;
+        const reviewHeld=fileReview && capabilities?.av1ReviewFileB!==true;
+        fileB.disabled=fileB.hidden || render.disabled || !!hold || pending || reviewHeld;
+        diskHelp.textContent=reviewHeld?'This Mac version only supports direct AV1 review. Uncheck review to save ordinary AV1.':
+            fileReview?'Save a verified AV1 MP4 up to 256 MiB. B loads file statistics. Playback depends on the decoder.':diskDefault;
         if (!reason && check?.stop) reason=check.text;
         // Offer a single, explicit change only when the relevant check failed.
         // A decoder failure cannot be repaired by changing the output profile.
@@ -10291,7 +10313,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             replacing?'Replace '+dst:'Encode '+src+' → '+dst;
         if (toB.textContent!==recordLabel) toB.textContent=recordLabel;
         why.dataset.state=reason?'blocked':'ready';
-        why.textContent=reason || (!desktop?quick.message:active.codec==='av1'?
+        why.textContent=reason || (!desktop?quick.message:fileReview?
+            'Direct to B · 48 MiB including any H.264 preview. Playback required. VMAF uses the AV1 original.':
+            active.codec==='av1'?
             'AV1 MP4 · 48 MiB total including any H.264 playback copy. Save and VMAF use the AV1 original. B changes once playback is verified.':
             'This Mac · Up to 48 MiB. B changes once the new movie plays.');
         // The browser copies the source AAC. The terminal recipe can specify
@@ -10443,10 +10467,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!desktop || !standardRoute() || !sameRoute(boundRoute) || pending || fileB.hidden || fileB.disabled || !active || edited || !getSource())return;
         pending=true;
         done.hidden=true;
-        const revision=planRevision;
+        const revision=planRevision,state=boundRoute,reviewAV1=av1Review.checked && !av1Option.hidden;
+        const current=()=>revision===planRevision && sameRoute(state) &&
+            (!reviewAV1 || (av1Review.checked && capabilities?.av1ReviewFileB===true));
         feedback.textContent='B stays unchanged until the file is saved and checked.';
         try {
-            feedback.textContent=await run({...active},'saved-b',null,null,()=>revision===planRevision);
+            feedback.textContent=await run({...active},'saved-b',null,null,current,reviewAV1);
         } catch (error) {
             feedback.textContent=error?.message || (typeof error==='string'?error:'Unable to save. Check the folder and available disk space.');
         } finally { pending=false;sync(); }
@@ -11358,7 +11384,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     'The input stays in the tape picker. Save unsaved recordings first. Files on disk stay unchanged.'))
                     throw Error('Encoding cancelled. '+label+' is unchanged.');
             }
-            if (reviewAV1) checkRoom();
+            if (reviewAV1 && target==='b') checkRoom();
             const control=job=new AbortController();
             const current=()=>!control.signal.aborted && job===control && !task && dialog.open && unchanged();
             const guard=()=>{if (!current())throw Error('The decks or settings changed. Your new selection was kept.');};
@@ -11376,7 +11402,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     const eligible=settings.container==='mp4' && settings.codec==='h264' &&
                         settings.pixel==='yuv420p' && ['progressive','deinterlace'].includes(settings.scan) &&
                         ['aac','none'].includes(settings.audio) && (!settings.captions || settings.captions==='omit');
-                    meter.show('encoding','Saving a file for B');
+                    meter.show('encoding',reviewAV1?'Encoding and checking AV1 before saving…':'Saving a file for B');
                     stop.textContent='Cancel encoding';
                     if(eligible) {
                         savePartial.disabled=true;
@@ -11408,7 +11434,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     let reply;
                     try {
                         if(eligible)timer=setTimeout(offer,350);
-                        reply=await desktop.postMessage({op:'encodeDeliveryFileB',settings,requestId});
+                        reply=await desktop.postMessage({op:reviewAV1?'encodeAV1ReviewFileB':'encodeDeliveryFileB',settings,requestId});
                     } finally {
                         waiting=false;
                         clearTimeout(timer);
@@ -11423,11 +11449,13 @@ function mountEncoderEditor(selectDeckFiles) {
                     if(!unchangedPlan() || !info || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(info.token) ||
                        info.name!==reply.file || !Number.isSafeInteger(info.size) || info.size<=0 || !Number.isSafeInteger(info.modified))
                         throw Error('File statistics unavailable. B is unchanged.');
+                    if (reviewAV1 && !savedAV1Review(reply,settings))
+                        throw Error('Could not verify the AV1 review file. B is unchanged.');
                     stop.disabled=true;
                     const accepted=await desktop.postMessage({op:'selectSavedB',token:info.token});
                     guard();
                     if(accepted!==true)throw Error('Could not open the saved file. B is unchanged.');
-                    mountSavedB(info,reply.folder,settings);
+                    mountSavedB(info,reply.folder,settings,reviewAV1);
                     changedDeck=false;
                     return receipt+'File statistics loaded on B. Close to inspect the saved file.';
                 }
