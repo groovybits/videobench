@@ -8502,8 +8502,8 @@ function deliveryQuickCopy(active,recordedAudio) {
     if (!hevc && !av1 && !['auto','baseline','main','high'].includes(v.profile))
         throw Error('For browser H.264, choose Automatic, Baseline, Main or High.');
     const fps=v.fps && v.fps!=='source'?v.fps:undefined;
-    if (fps && (v.codec!=='h264' || !['24000/1001','24','25','30000/1001','30','50','60000/1001','60'].includes(fps)))
-        throw Error('Choose H.264 and a supported frame rate, or use Source.');
+    if (fps && !['24000/1001','24','25','30000/1001','30','50','60000/1001','60'].includes(fps))
+        throw Error('Choose Source or one of the available frame rates.');
     const constant=v.codec==='h264' && v.mode==='cbr';
     if ((v.mode!=='vbr' && !constant) || !/^\d{1,6}$/.test(String(v.bitrate)) || +v.bitrate<100 || +v.bitrate>20000)
         throw Error('Choose Target bitrate from 100 to 20,000 kb/s for a browser copy.');
@@ -8878,7 +8878,6 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (plan.container==='mov' && plan.codec==='prores') return 'Open the MOV on a deck and select Stream info to inspect its headers. '+
             'Playback requires ProRes support.';
         if (!desktop && plan.codec==='av1' && plan.container==='mp4' && plan.pixel==='yuv420p') {
-            if (plan.fps!=='source') return 'To try AV1 on B, choose MP4 · AV1 · 8-bit · Source. Use FFmpeg to change the frame rate.';
             return 'For AV1 Main, use an upright progressive H.264 MP4 tagged limited-range BT.709. '+
                 'This browser checks every AV1 picture before replacing B. Keep the source for analysis, captions and other tracks.';
         }
@@ -8886,7 +8885,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             return 'For HEVC Main, start with a progressive H.264 MP4 tagged limited-range BT.709. '+
                 'A generated picture checks encoder color before you start. B changes only after the browser opens the HEVC picture.';
         return desktop?'Encode to B for comparison or save the full output to a folder.':
-            'H.264 can change the frame rate. HEVC and AV1 need an eligible MP4 at source timing and a device check.';
+            'Output fps keeps duration by dropping or repeating pictures. HEVC and AV1 require a compatible source and browser.';
     }
     const fields=node('div','delivery-fields'), profiles=node('div','delivery-top');
     const browserAVC=desktop?{}:{fps:'source',bframes:'0'};
@@ -9020,10 +9019,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     scalar(geom,'trimStart','Start (s)',0,0,86400,.001);
     scalar(geom,'trimLength','Length (s) · 0 to end',0,0,86400,.001);
     panels.picture.append(node('p','','Color tags describe the signal. Use matching source material. Changing tags alone cannot convert SDR to HDR.'));
-    const ffmpegOnly=new Set(['fps','audioRate','audioHz','channels','bframes','refs',
+    const ffmpegOnly=new Set(['audioRate','audioHz','channels','bframes','refs',
         'lookahead','sceneThreshold','maxrate','bufsize','speed','tune','scaler','avSpeed','captions']);
     if (!desktop) {
-        // The H.264 path can also choose a new frame rate.
         // Identify options that only the full FFmpeg recipe can express.
         for (const key of ffmpegOnly) controls[key].parentElement.classList.add('ffmpeg-only');
     }
@@ -9525,7 +9523,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         const quick=deliveryQuickCopy(ts?{...data,container:'mp4'}:data,soundCheck?.status);
         // A recipe can specify settings WebCodecs cannot enforce. Never
         // drop a changed value when recording, even after restoring a tape.
-        const changed=Object.keys(data).filter(k=>ffmpegOnly.has(k) && !(k==='fps' && data.codec==='h264') &&
+        const changed=Object.keys(data).filter(k=>ffmpegOnly.has(k) &&
             data[k]!==(browserAVC[k]??defaults[k])).map(k=>controls[k].getAttribute('aria-label'));
         if (changed.length) throw Error('Requires FFmpeg · '+changed.join(', ')+
             (terminalHold()?'. Apply browser defaults for a compatible copy.':'. Use the command or apply browser defaults.'));
@@ -9543,7 +9541,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     function describeDelivery(hold,check) {
         if (desktop || verifyOnly) return;
         const local=!external.open || external.hidden, ts=localTS && !transportInput();
-        controls.fps.parentElement.classList.toggle('ffmpeg-only',codec.value!=='h264' && controls.fps.value!=='source');
+        const localTiming=codec.value==='h264' || wrapper.value==='mp4' && ['hevc','av1'].includes(codec.value);
+        controls.fps.parentElement.classList.toggle('ffmpeg-only',!localTiming && controls.fps.value!=='source');
         container.toggleAttribute('data-local',local);
         const unavailable=local && !(globalThis.isSecureContext && globalThis.VideoEncoder?.isConfigSupported && globalThis.VideoFrame)
             ?'Browser encoding needs WebCodecs on HTTPS or localhost. Use External FFmpeg below.':'';
@@ -9558,14 +9557,14 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             container:codec.value==='h264'?['mp4','mov',...(ts?['ts']:[])]:['mp4'],
             codec:wrapper.value==='mp4'?['h264','hevc','av1']:['h264'],
             profile:codec.value==='h264'?['auto','baseline','main','high']:['auto','main'],
-            fps:codec.value==='h264'?[...controls.fps.options].map(o=>o.value):['source'],
+            fps:localTiming?[...controls.fps.options].map(o=>o.value):['source'],
             pixel:['yuv420p'],mode:codec.value==='h264' && check?.constant?['vbr','cbr']:['vbr'],audio:['aac','none']
         };
         const reasons={
             container:codec.value!=='h264'?'Choose H.264 before changing the container.':'This browser recorder writes MP4 or MOV'+(ts?' and H.264 TS.':'.'),
             codec:'HEVC and AV1 require MP4. Other encoders require FFmpeg.',
             profile:'Use an 8-bit profile for this encoder.',
-            fps:'Choose H.264 to change the frame rate in this browser.',
+            fps:'For HEVC or AV1, choose MP4. Other local frame-rate changes require H.264.',
             pixel:'The browser recorder writes 8-bit 4:2:0.',
             mode:'Constant bitrate requires confirmed H.264 support for these settings. Constant quality requires FFmpeg.',
             size:'Use even dimensions up to 1920 per side and 2,073,600 pixels.',
@@ -9585,7 +9584,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 const incompatible=item.hasAttribute('data-incompatible');
                 const blocked=local && menu===codec && item.selected && check?.state==='blocked' &&
                     check.settings && !check.audioIssue && ['hevc','av1'].includes(item.value);
-                limit(item,unavailable || (blocked?check.text:incompatible?'Unavailable for the selected format or encoder.':
+                const rateLimit=local && key==='fps' && check?.rateLimits?.get(item.value);
+                limit(item,unavailable || rateLimit || (blocked?check.text:incompatible?'Unavailable for the selected format or encoder.':
                     local && disabled?reasons[key]:''));
             }
         }
@@ -9600,8 +9600,10 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             }
             limit(choose.options[i],reason);
         }
+        const rates=check?.rateLimits;
+        const timing=rates?.size?'Dimmed frame rates exceed this clip’s picture limit or the encoder’s capabilities. ':'';
         const notice=local?
-            (standardRoute()?'Dimmed settings need a different format or External FFmpeg below. '+formats:'Dimmed settings are unavailable for this route. ')+
+            timing+(standardRoute()?'Dimmed settings need a different format or External FFmpeg below. '+formats:'Dimmed settings are unavailable for this route. ')+
             (check?.state==='blocked'?check.text:'The recorder checks each file and encoder separately.'):
             'External FFmpeg options are unlocked. Both sections edit the same recipe.';
         const guideText=(standardRoute()?hold:'') || unavailable || (!active?message.textContent:notice);
@@ -9763,10 +9765,6 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         route.hidden=!desktop && active?.codec==='h264' && ['mp4','mov'].includes(active.container) && !takeHold && !bars && standard;
         const replacing=!!files[target] || (target==='b' && !!savedB) || (quick?.transportOutput && packetOnly[target]);
         const tsPreset=localTS && active?.container==='ts' && !transportInput();
-        // The older AV1 recipe specifies an output rate. Offer the local
-        // preset by name without changing the command or switching codecs.
-        const av1Timing=!desktop && !edited && active?.codec==='av1' && active.container==='mp4' &&
-            active.pixel==='yuv420p' && active.fps!=='source';
         fitB.textContent=desktop?'Use H.264 defaults for B':tsPreset?'Apply H.264 TS defaults':'Apply browser defaults';
         if (!reason && !getSource()) reason=source?
             'Use a local MP4, MOV or a supported program from a transport stream in '+src+'.':'Load a local master in '+src+' first.';
@@ -9851,7 +9849,6 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             !standard && reason?reason:
             hold && reason?'Terminal export unavailable for this transport stream. See the copy options below.':
             statsOnly?'Save to file & load B shows statistics. Playback depends on the format.':
-            av1Timing?'To keep AV1 on B, choose MP4 · AV1 · 8-bit · Source.':
             !fitB.hidden?(desktop?'Save to a folder or switch to H.264 for B.':
                 tsPreset?'Use the FFmpeg command or apply H.264 TS defaults for B.':'FFmpeg command · Choose Apply browser defaults to try H.264 here.'):
             check?.state==='checking'?'Checking whether this copy can go to '+dst+'…':
@@ -11508,6 +11505,13 @@ function mountEncoderEditor(selectDeckFiles) {
                         // Never overwrite the cached preflight for the simple MP4 route.
                         input={...input,source};
                     }
+                    if (advanced && outputs.length===1 && result.module.recordingRateLimits) {
+                        result.module.recordingRateLimits(input,outputs[0],control.signal).then(limits=>{
+                            if (probe!==current || control.signal.aborted || !dialog.open || job || !done.hidden) return;
+                            current.rateLimits=limits;
+                            if (limits.size) refresh();
+                        },()=>{}); // The selected rate still requires its own check.
+                    }
                     const support=await result.module.checkRecordingEncoder(input,outputs,control.signal);
                     if (control.signal.aborted) return;
                     if (constant) current.constant=true;
@@ -11544,7 +11548,7 @@ function mountEncoderEditor(selectDeckFiles) {
             return show(state,text);
         }
         return {...show(probe.state,probe.text,probe.settings,probe.trim),sourceAAC:probe.sourceAAC,
-            audioIssue:probe.audioIssue,sizeWarning:probe.sizeWarning,constant:probe.constant};
+            audioIssue:probe.audioIssue,sizeWarning:probe.sizeWarning,constant:probe.constant,rateLimits:probe.rateLimits};
     }
     function refresh() {
         const side=from.value, file=localFiles[side], origin=side.toUpperCase(), target=destination();

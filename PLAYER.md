@@ -110,18 +110,24 @@ Keep the original for edit timing, audio trims, separate captions and metadata. 
 
 <a id="browser-hevc"></a>
 
-**Browser HEVC.** Load a complete, upright H.264 MP4 in A. Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. This route requires a progressive picture with limited-range BT.709 tags and a compatible WebCodecs decoder and encoder. Choose the target bitrate. Select **AAC** to copy compatible original audio, or **No audio** for a silent copy. Separate captions are omitted.
+**Browser HEVC.** Load a complete, upright H.264 MP4 on the source deck. Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. This route requires a progressive picture with limited-range BT.709 tags and a compatible WebCodecs decoder and encoder. Choose the target bitrate. Select **AAC** to copy compatible original audio, or **No audio** for a silent copy. Separate captions are omitted.
 
 Before you start, the player encodes one generated gray picture locally to check the color settings and HEVC headers. Some browsers advertise HEVC yet report a different color range. If the check fails, **Switch to H.264** keeps your size, bitrate and audio choices. It waits for you to start the encode. If it passes, choose **Encode A → B** or **Replace B**, then **Save MP4**. The player checks the HEVC Main 8-bit 4:2:0 headers and tries to open the picture before replacing B. A saved copy offered after a playback error still needs a playback check elsewhere. Keep the master for other tracks, color formats and edits.
 
 <a id="browser-av1"></a>
 
-**Browser AV1 since 1.8.13.** On builds with **MP4 · AV1 · 8-bit · Source**, load a short, complete H.264 MP4 on A. Use upright, progressive, limited-range BT.709 video with square pixels. Open **ENC → Advanced settings → Delivery preset** and choose that source preset. The separate **MP4 · AV1** recipe specifies an output frame rate for FFmpeg.
+**Browser AV1 since 1.8.13.** On builds with **MP4 · AV1 · 8-bit · Source**, load a short, complete H.264 MP4 on the source deck. Use upright, progressive, limited-range BT.709 video with square pixels. Open **ENC → Advanced settings → Delivery preset** and choose that source preset.
 
 1. Set the target video bitrate and maximum GOP length. Select **AAC** for a compatible original track or choose **No audio**. Keep the master for analysis, other tracks, captions and metadata.
 2. Wait for the local check. The browser needs both AV1 encoding and playback. When unavailable, the decks stay intact. **Switch to H.264** is an explicit choice.
 3. Choose **Encode A → B** or **Replace B**. The browser checks the AV1 Main headers, decodes the saved pictures and verifies their times and sizes. The player opens a picture before replacing B. Review the measured level, average bitrate and GOP under **Output details**.
 4. Choose **Save AV1 MP4** and reopen the download to check playback. This file contains AV1 video. Playback capability and analyzer support vary independently.
+
+**Changing the frame rate in the development build.** On the source deck, choose **ENC → Browser → Advanced settings** and one of the 8-bit MP4 presets above. The preset starts at **Source**. Change **Output fps** to an available rate from 23.976 to 60. Check the destination, picture size, bitrate, keyframe interval and audio before starting. To re-encode a compatible H.264 recording already on B, keep **From B → To B** and confirm replacement. Cancel to keep the current version.
+
+The browser drops or repeats pictures to keep the original duration. A 30 fps source at 60 fps repeats pictures. It cannot add motion detail. A dimmed rate may exceed the 3,600-picture limit or be unavailable for that encoder. The player checks again before it commits the file. If a check fails, choose another rate or codec explicitly. **Full file** and the dedicated Apple encoder keep source timing.
+
+Check **Output details** for picture count and average rate. Save the MP4 and open the download on an empty deck. After the picture scan, open [Graphs](#see-scenes-on-a-graph) and inspect the same cut. A browser preview samples pictures and can start later than the movie.
 
 **Sound on AV1 and HEVC browser copies.** The source needs one compatible mono or stereo AAC-LC track to carry sound. If the format or number of tracks prevents copying, the player explains the problem before encoding. Use **Switch to video only** to deliberately omit sound or prepare a compatible track first. A source without an audio track stays silent. The encoder checks packet timing and data before submitting pictures. Keep the original for separate captions and other tracks.
 

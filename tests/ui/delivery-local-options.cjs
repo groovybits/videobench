@@ -9,7 +9,8 @@ require('./local-player.cjs')(async(page,file)=>{
         if (process.env.ENCODER_SHOTS) await page.screenshot({path:process.env.ENCODER_SHOTS+'/'+name+'.png'});
     };
     const source=file('in.mp4');
-    execFileSync('ffmpeg',['-nostdin','-v','error','-n','-f','lavfi','-i','testsrc2=size=320x192:rate=24:duration=1',
+    execFileSync('ffmpeg',['-nostdin','-v','error','-n','-f','lavfi','-i','testsrc2=size=320x192:rate=24:duration=1,'+
+        'setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
         '-f','lavfi','-i','sine=f=440:r=48000:d=1','-threads','1','-bf','0','-c:v','libx264','-pix_fmt','yuv420p',
         '-color_range','tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac',source]);
     const master=readFileSync(source);
@@ -45,12 +46,35 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('encoder-preflight[data-state=ready]').waitFor({timeout:15000});
     assert(await record.isEnabled());
     await q('out-fps').selectOption('source');
+    // Refuse 60 and simulate a browser silently ignoring 50. Keep the
+    // selected Source check, the 25 fps answer and actual encoders real.
+    await page.evaluate(()=>{
+        const check=VideoEncoder.isConfigSupported.bind(VideoEncoder);
+        window.restoreRates=()=>{VideoEncoder.isConfigSupported=check;};
+        VideoEncoder.isConfigSupported=config=>{
+            if(/^(hvc1|av01)[.]/i.test(config.codec)) {
+                if(config.framerate===60)return Promise.resolve({supported:false});
+                if(config.framerate===50)return check({...config,framerate:30});
+            }
+            return check(config);
+        };
+    });
     for(const codec of ['hevc','av1']){
         await q('out-codec').selectOption(codec);
-        await option('out-fps','25',false);
+        await page.waitForFunction(()=>document.querySelector('#out-fps option[value="60"]').disabled);
+        for(const value of ['50','60'])await option('out-fps',value,false);
         await option('out-fps','source',true);
+        assert.equal(await q('out-fps').inputValue(),'source');
+        await q('encoder-preflight:is([data-state=blocked],[data-state=ready])').waitFor({timeout:15000});
+        if(await record.isEnabled())await option('out-fps','25',true);
+        await toggle(true);
+        await option('out-fps','60',true);
+        await toggle(false);
+        await option('out-fps','60',false);
+        await q('out-codec').selectOption('h264');
+        await option('out-fps','60',true);
     }
-    await q('out-codec').selectOption('h264');
+    await page.evaluate(()=>window.restoreRates());
     assert(await q('delivery-copy-command').isHidden());
     await q('out-container').selectOption('mov');
     await option('out-codec','hevc',false);

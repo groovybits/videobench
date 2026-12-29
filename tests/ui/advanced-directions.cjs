@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Browser H.264 across all routes. No external encoder, playback or automatic analysis in the player.
+// Browser MP4 across all routes. Add --hevc or --av1 on a supported encoder. No external encoder, playback or automatic analysis in the player.
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const {readFileSync}=require('node:fs');
+const codec=process.argv.includes('--hevc')?'hevc':process.argv.includes('--av1')?'av1':'h264';
 const masters={a:{color:'red',frames:24,fps:24,hz:440},b:{color:'blue',frames:30,fps:30,hz:880}};
 function make(path,{color,frames,fps,hz}) {
     const d=frames/fps;
-    execFileSync('ffmpeg',['-nostdin','-v','error','-n','-f','lavfi','-i','color=c='+color+':size=320x192:rate='+fps+':duration='+d,
+    execFileSync('ffmpeg',['-nostdin','-v','error','-n','-f','lavfi','-i','color=c='+color+':size=320x192:rate='+fps+':duration='+d+
+        ',setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
         '-f','lavfi','-i','sine=f='+hz+':r=48000:d='+d,'-threads','1','-bf','0','-g','60','-c:v','libx264','-pix_fmt','yuv420p',
         '-color_range','tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-c:a','aac',path]);
     return readFileSync(path);
@@ -15,7 +17,8 @@ function inspect(path,{color,frames:count,fps:original,hz},gop,rate) {
     const fps=rate || original,duration=count/original,frames=duration*fps;
     const probe=(...args)=>JSON.parse(execFileSync('ffprobe',['-v','error','-of','json',...args,path]));
     const {streams}=probe('-count_frames','-show_streams');
-    assert.deepEqual(streams.map(s=>s.codec_name),['h264','aac']);
+    assert.deepEqual(streams.map(s=>s.codec_name),[codec,'aac']);
+    if(codec!=='h264') assert.equal(streams[0].profile,'Main');
     assert.equal(+streams[0].nb_read_frames,frames);
     assert.deepEqual([streams[0].width,streams[0].height],[160,96]);
     const [num,den]=streams[0].avg_frame_rate.split('/').map(Number);
@@ -82,7 +85,13 @@ require('./local-player.cjs')(async(page,file)=>{
         assert.equal(await q('out-codec').inputValue(),'h264');
         await q('out-container').selectOption('mp4');
         assert.equal(await q('out-fps').inputValue(),'source');
+        if(codec!=='h264'){
+            await q('delivery-preset').selectOption(codec==='hevc'?'16':'17');
+            assert.equal(await q('out-codec').inputValue(),codec);
+            assert.equal(await q('out-fps').inputValue(),'source');
+        }
         if(rate) {
+            assert.ok(await q('out-fps').locator('option[value="'+rate+'"]').isEnabled());
             await q('out-fps').selectOption(String(rate));
             await to.selectOption(t==='a'?'b':'a');
             await to.selectOption(t);
@@ -99,7 +108,10 @@ require('./local-player.cjs')(async(page,file)=>{
         await q('out-gop').fill(String(gop));
         await q('out-gop').press('Tab');
         assert.equal(await q('out-fps').inputValue(),rate?String(rate):'source');
-        await q('encoder-preflight[data-state=ready]').waitFor({timeout:15000});
+        await q('encoder-preflight[data-state=ready]').waitFor({timeout:15000}).catch(async e=>{
+            throw Error(label+' · '+await q('encoder-preflight').textContent()+' · '+await q('delivery-b-help').textContent(),{cause:e});
+        });
+        assert.equal(await q('out-codec').inputValue(),codec);
         await q('delivery-to-b:enabled').waitFor({timeout:15000});
         assert.match(await run.innerText(),new RegExp('\\b'+t.toUpperCase()+'\\b'));
         if(process.env.ENCODER_SHOTS) {
@@ -122,9 +134,37 @@ require('./local-player.cjs')(async(page,file)=>{
             assert.equal(await q('out-gop').inputValue(),String(gop));
             prompts.length=0;
         }
+        // Losing support between preflight and commit cannot silently switch
+        // to the source rate, another codec or a different destination.
+        if(codec!=='h264' && s==='b' && t==='b' && rate===24) {
+            await page.evaluate(()=>{
+                const check=VideoEncoder.isConfigSupported.bind(VideoEncoder);
+                window.restoreEncoder=()=>{VideoEncoder.isConfigSupported=check;};
+                VideoEncoder.isConfigSupported=config=>config.framerate===24 && /^(av01|hvc1)[.]/.test(config.codec)?
+                    check({...config,framerate:30}):check(config);
+            });
+            approve=true;
+            await run.click();
+            await q('delivery-feedback').filter({hasText:/24 fps.*Both decks are unchanged/}).waitFor({timeout:8000})
+                .catch(async err=>{throw Error(await q('encoder-view').innerText().then(t=>t.slice(-550)),{cause:err});});
+            assert.deepEqual(await names(),before);
+            assert.equal(await otherCue.inputValue(),'0.5');
+            assert.equal(downloads,start);
+            assert(await q('record-handoff').isHidden());
+            assert.equal(await q('out-codec').inputValue(),codec);
+            assert.equal(await q('out-fps').inputValue(),'24');
+            await page.evaluate(()=>window.restoreEncoder());
+            await q('out-fps').selectOption('source');
+            await q('encoder-preflight[data-state=ready]').waitFor();
+            await q('out-fps option[value="24"]:enabled').waitFor({state:'attached'});
+            await q('out-fps').selectOption('24');
+            await q('encoder-preflight[data-state=ready]').waitFor();
+            await q('delivery-to-b:enabled').waitFor();
+            prompts.length=0;
+        }
         approve=true;
         await run.click();
-        const save=q('encoder-view').getByRole('button',{name:'Save MP4',exact:true});
+        const save=q('encoder-view').getByRole('button',{name:codec==='av1'?'Save AV1 MP4':'Save MP4',exact:true});
         await save.waitFor({timeout:20000}).catch(async e=>{
             throw Error(label+': '+await q('delivery-feedback').textContent()+' '+await q('encoder-status').textContent(),{cause:e});
         });
@@ -144,10 +184,12 @@ require('./local-player.cjs')(async(page,file)=>{
         await q('encoder-view').waitFor({state:'hidden'});
         console.log('PASS',label,width,JSON.stringify(inspect(saved,masters[s],gop,rate)));
     }
-    await route('b','b',320,10);
-    await route('b','a',1200,15);
-    await route('a','a',390,8);
-    await route('a','b',1200,12);
+    if(codec==='h264'){
+        await route('b','b',320,10);
+        await route('b','a',1200,15);
+        await route('a','a',390,8);
+        await route('a','b',1200,12);
+    }
     await route('b','b',390,12,24);
     await route('a','b',320,10,30);
     await route('b','a',390,15,60);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// node tests/ui/browser-hevc.cjs [--av1 [--1080]]  (repeat with VIDEOBENCH_WEBKIT=1)
+// node tests/ui/browser-hevc.cjs [--av1 [--1080]]  (repeat with VIDEOBENCH_WEBKIT=1, optionally --desktop)
 // Generated files and intercepted static player requests only. No local server.
 'use strict';
 const assert=require('node:assert/strict');
@@ -263,14 +263,35 @@ async function exercise(page,folder) {
         console.log('PASS explicit audio choice, AAC restore and same-name replacement');
         return;
     }
-    // The original command still specifies an output rate. Make the
-    // browser option discoverable without rewriting saved settings.
-    await require('./encoder-panels.cjs').external(page);
+    // The original AV1 preset and an explicit HEVC rate use the same
+    // timing in both panels. A device refusal must preserve the recipe.
+    const {external}=require('./encoder-panels.cjs');
+    await external(page);
+    await preset.selectOption(av1?'4':choice);
+    const rate='30000/1001', outputRate=q('out-fps'), command=q('delivery-command');
+    if (!av1) await outputRate.selectOption(rate);
+    const recipe=await command.inputValue();
+    assert.match(recipe,/fps=30000\/1001/);
+    assert.match(recipe,av1?/-c:v libsvtav1/:/-c:v libx265/);
+    assert.match(recipe,/-pix_fmt yuv420p -b:v 4000k/);
+    await q('delivery-external').locator(':scope > summary').click();
+    await q('delivery-panel[data-local]').waitFor();
+    const rateBlock=await preflight();
+    assert.equal(await q('out-codec').inputValue(),codec);
+    assert.equal(await q('out-size').inputValue(),av1?'1920x1080':'source');
+    assert.equal(await outputRate.inputValue(),rate);
+    assert.equal(await command.inputValue(),recipe);
+    assert.match(await q('delivery-reopen').innerText(),new RegExp(name+' Main.*BT.709'));
+    if (rateBlock) assert.match(rateBlock,new RegExp(name+'|WebCodecs','i'));
+    else {
+        assert(await outputRate.locator('option:checked').isEnabled());
+        assert.match(await q('delivery-b-help').innerText(),/30000\/1001 fps/);
+    }
+    await previous();
+    await external(page);
+    assert.equal(await command.inputValue(),recipe);
+    console.log(name,rate,'fps, unchanged FFmpeg command.',rateBlock || 'Ready for local recording.');
     if (av1) {
-        await preset.selectOption('4');
-        assert.equal(await q('out-fps').inputValue(),'30000/1001');
-        assert(await run.isDisabled());
-        assert.match(await q('delivery-reopen').innerText(),/MP4 · AV1 · 8-bit · Source/);
         await preset.selectOption(choice);
         await q('out-pixel').selectOption('yuv420p10le');
     } else await preset.selectOption('3');
@@ -629,8 +650,9 @@ async function run() {
             await chromium.launch({executablePath:process.env.CHROME_PATH,args:['--disable-background-networking',
                 '--mute-audio','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND']});
         console.log(browser.browserType().name(),browser.version());
-        const page=await browser.newPage({viewport:apple?{width:390,height:844}:{width:1360,height:960},
-            isMobile:apple,hasTouch:apple,serviceWorkers:'block'});
+        const mobile=apple && !process.argv.includes('--desktop');
+        const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1360,height:960},
+            isMobile:mobile,hasTouch:mobile,serviceWorkers:'block'});
         const issues=[];
         page.on('pageerror',e=>issues.push(e.message));
         page.setDefaultTimeout(10000);

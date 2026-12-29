@@ -1,5 +1,5 @@
 // Local H.264 export and opt-in HEVC and AV1 Main MP4 from eligible AVC files. No URL
-// or server. Keep the source presentation clock unless H.264 conversion is requested.
+// or server. Keep the source presentation clock unless Output fps is requested.
 import {readTrack,paint} from './engine/avc-clock.js?v=studio1815';
 
 const MiB = 1024 * 1024;
@@ -1607,7 +1607,7 @@ const avcProfiles=new Map([['baseline',66],['main',77],['high',100]]);
 // Keep explicit sizes and profiles. Only Auto size may use a smaller
 // picture. Use conservative Baseline level bounds for all profiles.
 const constantRateHelp='This browser could not confirm a constant H.264 video rate request. Choose Target bitrate or use External FFmpeg.';
-async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile,codec,bitrateMode) {
+async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile,codec,bitrateMode,explicitRate=false) {
     check(bitrateMode===undefined || (bitrateMode==='constant' && codec==='h264'),constantRateHelp);
     if (codec==='hevc' || codec==='av1') {
         const av1=codec==='av1';
@@ -1615,14 +1615,18 @@ async function encoderSettings(width,height,bitrate,framerate,auto,wait,profile,
         const settings={width,height,bitrate,framerate,latencyMode:'realtime',
             ...(av1?{codec:'av01.0.09M.08'}:{codec:'hvc1.1.6.L123.B0',hevc:{format:'hevc'}})};
         const supported=await wait(async()=>{
-            try {return (await VideoEncoder.isConfigSupported(settings)).supported;}
+            try {
+                const result=await VideoEncoder.isConfigSupported(settings);
+                return result.supported && (!explicitRate || result.config?.framerate===framerate);
+            }
             catch(error) {
                 if (error instanceof TypeError || error?.name==='NotSupportedError') return false;
                 throw error;
             }
         });
         check(supported,(av1?'AV1':'HEVC')+' Main encoding is unavailable here at '+width+' × '+height+
-            '. Choose H.264 MP4 or use FFmpeg. Both decks are unchanged.');
+            (explicitRate?' at '+Number(framerate.toFixed(3))+' fps. Try Source or a lower rate.':'. Choose H.264 MP4 or use FFmpeg.')+
+            ' Both decks are unchanged.');
         return settings;
     }
     const id=avcProfiles.get(profile)??66;
@@ -1920,7 +1924,8 @@ function compressorRate({count,hz,ticks,deltas}) {
 const browserRates=new Set(['24000/1001','24','25','30000/1001','30','50','60000/1001','60']);
 function requestedRate(fps,codec) {
     if (fps==null || fps==='source') return;
-    check(codec==='h264' && browserRates.has(fps),'Choose Source or a supported H.264 frame rate.');
+    check(['h264','hevc','av1'].includes(codec) && browserRates.has(fps),
+        'Choose Source or a supported frame rate for H.264, HEVC or AV1.');
     const [numerator,denominator=1]=fps.split('/').map(Number);
     // Every supported interval, including 1001/60000, is integral on this clock.
     const hz=3000000, step=hz*denominator/numerator;
@@ -2002,6 +2007,28 @@ export function localRecordRecipe(request) {
         ...(width===undefined?{}:{width,height})});
 }
 
+// Menu hints only. Do not open encoders for unselected rates. A selected
+// plan still has to pass the normal preflight and saved-file checks.
+export async function recordingRateLimits(input,variant,signal) {
+    const {codec='h264',bitrate_kbps,profile='auto'}=variant;
+    const w=variant.width??input.width,h=variant.height??input.height;
+    const main=codec==='hevc' || codec==='av1';
+    const limits=new Map();
+    await Promise.all([...browserRates].map(async fps=>{
+        const {rate}=requestedRate(fps,codec);
+        try {
+            if (input.videoSeconds) outputCount(input.videoSeconds,rate);
+            if (main && input.mainSource && w && h)
+                await encoderSettings(w,h,bitrate_kbps*1000,rate,false,
+                    operation=>{signal.throwIfAborted();return operation();},profile,codec,undefined,true);
+        } catch(error) {
+            signal.throwIfAborted();
+            if (error instanceof RangeError) limits.set(fps,error.message);
+        }
+    }));
+    return limits;
+}
+
 export async function checkRecordingEncoder(input,variants,signal) {
     const sizes=[],framing=new Set();
     for (const {width,height,bitrate_kbps,sourceSize,profile='auto',codec='h264',fps,bitrateMode} of variants) {
@@ -2016,7 +2043,7 @@ export async function checkRecordingEncoder(input,variants,signal) {
         if (!input.rate || !w || !h) return input.source+' · Picture size and H.264 settings checked during recording.';
         check(dimensions(w,h),'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
         const settings=await encoderSettings(w,h,bitrate_kbps*1000,rate??input.rate,!sourceSize && width==null,
-            operation=>{signal.throwIfAborted();return operation();},profile,codec,bitrateMode);
+            operation=>{signal.throwIfAborted();return operation();},profile,codec,bitrateMode,!!rate);
         if (codec==='hevc' || codec==='av1') await probeMain(settings,signal);
         if (input.width && input.height) {
             const [aw,ah]=pictureBox(input.width,input.height,settings.width,settings.height);
@@ -2464,7 +2491,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
                 throw new RangeError('Could not keep the original AAC. Choose No audio or use FFmpeg. Both decks are unchanged.');
             }
         }
-        const settings=await encoderSettings(width,height,kbps*1000,rate?.rate??compressorRate(clock),auto,wait,profile,codec,bitrateMode);
+        const settings=await encoderSettings(width,height,kbps*1000,rate?.rate??compressorRate(clock),auto,wait,profile,codec,bitrateMode,!!rate);
         const smaller=width!==settings.width || height!==settings.height;
         const realtime=settings.latencyMode==='realtime';
         ({width,height}=settings);
