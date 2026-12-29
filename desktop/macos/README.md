@@ -140,6 +140,10 @@ Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. Start with 336 Mi
 
 In the standalone Mac development build, choose a local MP4 or MOV on A. Open **ENC → Advanced settings** and pick a supported single-file MP4, MOV, MPEG-TS, MXF or WebM preset. Use **Save to file & load B…** and choose the parent folder. The app writes the result into a new delivery folder, checks it and puts file details on B. Use **Encode to folder…** if you want to keep B unchanged or deliver an HLS package.
 
+**Compare saved versions.** Keep A in place and use **Save to file & load B…** twice. The picker on B shows the last six successful saves in this window, newest selected. B1 and B2 refer to the order you saved them, even if both files are named `output.mp4`. Selecting one checks it again and shows its file details. Use **Open picture** and pick the file from that delivery folder. An eligible local movie can then start automatic analysis if enabled. Check the selected original again before requesting a score.
+
+If the file has changed or moved, B keeps its current selection. Replacing or ejecting either deck outside this workflow, reloading the player or closing the window clears the list. The files stay on disk, including older saves that leave the list.
+
 The saved file is outside the temporary deck’s 48 MiB allowance. This route needs Homebrew FFmpeg and FFprobe, enough free disk space and a job that finishes within six hours.
 
 ### Keep part of a recording

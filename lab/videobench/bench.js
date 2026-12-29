@@ -124,6 +124,9 @@ function reelKind() {
 const packetOnly = {a:false, b:false};
 // A saved disk file may have metadata but no browser File or video decoder.
 let savedB=null;
+// The native session owns the actual files. Keep only their display facts
+// and one-use identifiers here, even after a saved picture opens for playback.
+let savedTakes=[], currentTake=null, savedTakeNumber=0;
 // The Mac picker can verify an original even when WebKit cannot display it.
 // Keep this File out of playback, recording, previews and tape persistence.
 let scoreOnlyB=null;
@@ -824,7 +827,7 @@ function reset(message, help = '', keepSpeaker = false) {
     display('identity', 'VideoBench');
     display('position', 'Pair —');
 }
-function choose(side, file, remote = false, disk=null) {
+function choose(side, file, remote = false, disk=null, savedMovie=false) {
     if (side==='b') {
         savedPictureCheck?.abort();
         savedPictureCheck=null;
@@ -845,7 +848,7 @@ function choose(side, file, remote = false, disk=null) {
     // A fresh selection invalidates even a same-name, same-size replacement.
     if (side === 'a') referenceSelection = !remote && file instanceof File ? {file} : null;
     if (desktop && remote) $('picture-on').checked=false;
-    selectLocal(side,remote ? null : file,disk);
+    selectLocal(side,remote ? null : file,disk,savedMovie);
     forgetVideo(side);
     packetOnly[side]=false;
     recordings[side]=null;
@@ -1343,7 +1346,7 @@ function select(side, list, {remote=false,dropped=false,automatic=false,savedMov
     const references=side==='a' && !remote && list.length>1;
     // Recheck room if this pick resumes after an automatic preview stops.
     if (references && !tapeSet.roomForSources(list.length)) return status(tapeSet.limit,true);
-    if (automatic && interruptPreview(()=>select(side,list,{remote,dropped,automatic}))) return;
+    if (automatic && interruptPreview(()=>select(side,list,{remote,dropped,automatic,savedMovie}))) return;
     if (task) return;
     if (!remote && !savedMovie && Array.from(list).some(f=>/\.ts$/i.test(f.name))) {
         if(list.length!==1)return status('Scan one TS recording per deck.',true);
@@ -1381,7 +1384,7 @@ function select(side, list, {remote=false,dropped=false,automatic=false,savedMov
     const limit = remote ? URL_MIB : Infinity;
     const valid = list.length === 1 && file && file.size > 0 && file.size <= limit * 1024 * 1024;
     for(const id of sides)if(id!==side && !files[id] && !packetOnly[id] && !(id==='b' && savedB))choose(id,null);
-    choose(side, valid ? file : null, remote);
+    choose(side, valid ? file : null, remote,null,savedMovie && valid);
     const ready = files.a && files.b;
     const local = !fromURL.a && !fromURL.b;
     reset(ready ? 'Ready to compare' : 'Deck loaded',
@@ -2285,7 +2288,7 @@ const tapeSet=(()=>{
     const canKeepLocal=(side,source)=>!!source && !recordings[side]?.loading &&
         (!task || task.analysis || task.automatic || task.openingMovie);
     function paint(locked,opening) {
-        if (desktop) return;
+        if (desktop) return paintSavedTakes(locked || opening);
         for (const side of sides) {
             const select=$('tape-take-'+side), source=forSide(side);
             const current=find(source);
@@ -4827,8 +4830,9 @@ $('vmaf-view').addEventListener('close',()=>{
 // A delivery is selected natively before its File replaces B in the player.
 // Consume this once by object identity, never by filename or picker metadata.
 const acceptedDeliveries=new WeakSet(), acceptedRecordings=new WeakSet();
-function selectLocal(side, file,disk=null) {
+function selectLocal(side, file,disk=null,savedMovie=false) {
     if (desktop) {
+        if (!disk && !(side==='b' && savedMovie && acceptedDeliveries.has(file))) clearSavedTakes();
         $('scan-'+side).value = 'off';
         $('range-'+side).value = 'auto';
         $('crop-'+side).value = '0,0,0,0';
@@ -9143,12 +9147,81 @@ function savedAV1Review(reply,plan) {
 // Arbitrary edits to the displayed command never cross the native bridge.
 // No automatic playback. The sole grant is the published native file. Only
 // an explicit click lets WebKit open it, without a base64 copy of the movie.
-function mountSavedB(info,folder,settings,reviewAV1=false) {
+function clearSavedTakes() {
+    savedTakes=[];
+    currentTake=null;
+    savedTakeNumber=0;
+}
+function rememberSavedTake(info,folder,reviewAV1) {
+    currentTake={info,folder,reviewAV1,number:++savedTakeNumber};
+    savedTakes.push(currentTake);
+    if (savedTakes.length>6) savedTakes.shift();
+}
+function paintSavedTakes(disabled) {
+    const menu=$('tape-take-b');
+    const hidden=savedTakes.length<2;
+    show('takes-b',!hidden);
+    show('tape-take-b',!hidden);
+    if (hidden) {
+        menu.onchange=null;
+        if (menu.options.length) menu.replaceChildren();
+        menu.removeAttribute('title');
+        delete menu.dataset.last;
+        return;
+    }
+    menu.disabled=disabled;
+    const last=String(savedTakeNumber);
+    if (menu.dataset.last!==last) {
+        menu.dataset.last=last;
+        menu.setAttribute('aria-label','Saved versions on B for this reference');
+        menu.replaceChildren(...savedTakes.map(({number,info})=>{
+            const format=(info.videoCodec || 'Video').toUpperCase();
+            const size=(info.size/1048576).toFixed(1);
+            return new Option('B'+number+' · '+format+' · '+size+' MiB · '+info.name,String(number));
+        }));
+        menu.onchange=function changeSavedVersion() {
+            const requested=savedTakes[menu.selectedIndex];
+            const from=currentTake;
+            if (!from || !requested || menu.onchange!==changeSavedVersion) return;
+            menu.value=String(from.number);
+            if (!menu.disabled && requested!==from) void recallSavedTake(from,requested);
+        };
+    }
+    menu.value=String(currentTake.number);
+    menu.title='Saved versions · Last six for this reference · '+currentTake.folder+' / '+currentTake.info.name;
+}
+async function recallSavedTake(from,to) {
+    if (!from || currentTake!==from || !savedTakes.includes(to) ||
+        interruptPreview(()=>recallSavedTake(from,to)) || task) return;
+    const previous=to.info, source=deckId.a, destination=deckId.b;
+    const current=()=>currentTake===from && deckId.a===source && deckId.b===destination;
+    const job={controller:new AbortController(),background:true};
+    task=job;
+    sync();
+    try {
+        const info=await desktop.postMessage({op:'recallSavedB',current:from.info.token,token:previous.token});
+        if (!current() || task!==job) return;
+        // Only a fresh native selection can change B. Do not reuse File
+        // objects, preview pixels or scoring permission from the old selection.
+        if (!info || typeof info.token!=='string' || !info.token ||
+            savedTakes.some(t=>t.info.token===info.token) ||
+            ['name','size','modified','videoCodec','audioCodec','width','height'].some(k=>info[k]!==previous[k]))
+            throw Error();
+        to.info=info;
+        currentTake=to;
+        mountSavedB(info,to.folder,null,to.reviewAV1,true);
+    } catch {
+        if (current()) status('Could not reopen B'+to.number+'. Check the saved file and reference. B is unchanged.',true);
+    } finally {
+        if (task===job) {task=null;sync();}
+    }
+}
+function mountSavedB(info,folder,settings,reviewAV1=false,recalled=false) {
     clearVariants();
     deckId.b=++selectionId;
     choose('b',null,false,info);
     const partial=info.name==='partial.mp4';
-    setDeliveryCues(partial ? {...settings,trimLength:0} : settings);
+    if (!recalled) setDeliveryCues(partial ? {...settings,trimLength:0} : settings);
     reset('Saved file on B','Statistics are available without playback.');
     display('name-b',info.name);
     $('name-b').title=folder+' / '+info.name;
@@ -9277,7 +9350,9 @@ function mountSavedB(info,folder,settings,reviewAV1=false) {
                 return;
             }
             acceptedDeliveries.add(f);
-            select('b',[f],{savedMovie:true});
+            const automatic=!!currentTake && !!localFiles.a && !fromURL.a && !hasLiveInput() &&
+                /^output\.(mp4|mov|webm)$/.test(f.name) && f.size<=256*1024**2;
+            select('b',[f],{savedMovie:true,automatic});
         } catch {
             if (current()) {clearOriginal();note.textContent=unchanged;}
         } finally {
@@ -9287,7 +9362,8 @@ function mountSavedB(info,folder,settings,reviewAV1=false) {
     };
     $('format-b').after(box);
     sync();
-    status('Saved '+info.name+' in '+folder+'. B shows file statistics. Playback is optional.');
+    status(recalled?'B'+currentTake.number+' · '+info.name+' selected. Open picture for playback or VMAF.':
+        'Saved '+info.name+' in '+folder+'. B shows file statistics. Playback is optional.');
 }
 
 function mountBroadcastEncoder({node,button,field,select,number,container,output,getSource,run,done,showPlan,checkPlan,refresh,guideTarget,getRoute=()=>({input:'a',output:'b'}),verifyOnly=false,fileMode=false,transportInput=()=>false}) {
@@ -11455,6 +11531,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     const accepted=await desktop.postMessage({op:'selectSavedB',token:info.token});
                     guard();
                     if(accepted!==true)throw Error('Could not open the saved file. B is unchanged.');
+                    if (reply.recallSavedB===true) rememberSavedTake(info,reply.folder,reviewAV1);
+                    else clearSavedTakes();
                     mountSavedB(info,reply.folder,settings,reviewAV1);
                     changedDeck=false;
                     return receipt+'File statistics loaded on B. Close to inspect the saved file.';

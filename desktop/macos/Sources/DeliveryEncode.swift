@@ -505,9 +505,11 @@ struct DeliveryEncode {
             guard let pick = Pick(url), pick.url.path == url.path, pick.size <= 9_007_199_254_740_991
             else { throw Failure.output }
             let facts = try DeliveryEncode.inspectSaved(pick, format: format, task: task)
-            guard try entries(in: destination) == verified, pick.current, master.current,
+            guard let source = Revision(master.url), let fileRevision = Revision(pick.url),
+                  try entries(in: destination) == verified, pick.current, master.current,
                   previous?.current != false else { throw Failure.output }
-            return SavedB(master: master, previous: previous, pick: pick, facts: facts)
+            return SavedB(master: master, previous: previous, pick: pick, facts: facts,
+                          sourceChange: source, fileChange: fileRevision)
         }
 
         func publish() throws -> [String:Any] {
@@ -526,16 +528,41 @@ struct DeliveryEncode {
                                        "output.mxf":"mxf", "output.webm":"matroska"]
     var supportsSavedB: Bool { Self.savedFormats[file] != nil }
 
+    // A metadata update can advance ctime without changing the movie.
+    // Read a fresh URL to avoid cached resource values. On volumes without
+    // content generations, conservatively refuse any change of status time.
+    fileprivate enum Revision: Equatable {
+        case content(AnyHashable)
+        case status(Int, Int)
+
+        init?(_ url: URL) {
+            let file = URL(fileURLWithPath: url.path)
+            if let values = try? file.resourceValues(forKeys: [.generationIdentifierKey]),
+               let id = values.generationIdentifier as? AnyHashable {
+                self = .content(id)
+            } else {
+                var st = stat()
+                guard lstat(file.path, &st) == 0 else { return nil }
+                self = .status(st.st_ctimespec.tv_sec, st.st_ctimespec.tv_nsec)
+            }
+        }
+    }
+
     final class SavedB {
         private let master: Pick
-        private let previous: Pick?
+        private var previous: Pick?
         private let pick: Pick
+        private let sourceChange: Revision
+        private let fileChange: Revision
         let token = UUID().uuidString
         let payload: [String:Any]
         private var consumed = false
         private var selected = false
 
-        fileprivate init(master: Pick, previous: Pick?, pick: Pick, facts: [String:Any]) {
+        fileprivate init(master: Pick, previous: Pick?, pick: Pick, facts: [String:Any],
+                         sourceChange: Revision, fileChange: Revision) {
+            self.sourceChange = sourceChange
+            self.fileChange = fileChange
             self.master = master
             self.previous = previous
             self.pick = pick
@@ -551,17 +578,36 @@ struct DeliveryEncode {
             var st = stat()
             return lstat(pick.url.path, &st) == 0 && st.st_mode & S_IFMT == S_IFREG &&
                 st.st_uid == geteuid() && st.st_nlink == 1 && st.st_flags & 0x40000000 == 0 &&
+                Revision(pick.url) == fileChange &&
                 pick.url.resolvingSymlinksInPath().path == pick.url.path && pick.current
         }
 
         func select(_ key: String, decks: [String:Pick]) -> Pick? {
             guard !consumed, key == token else { return nil }
             consumed = true
+            defer { previous = nil }
             guard master.identity == decks["a"]?.source.identity, master.current,
                   previous?.identity == decks["b"]?.identity, previous?.current != false,
                   current else { return nil }
             selected = true
             return pick
+        }
+
+        // Only the bridge's bounded history can present a committed grant.
+        // Recheck both exact outputs and the unchanged source, including
+        // edits that preserved size and modification time. Reissuing the
+        // token prevents an old picker or thumbnail from following a recall.
+        func recall(from active: SavedB, decks: [String:Pick]) -> (Pick, SavedB)? {
+            guard selected, active.selected, pick.identity != active.pick.identity,
+                  active.pick.identity == decks["b"]?.identity, active.pick.url == decks["b"]?.url,
+                  active.current, master.identity == active.master.identity,
+                  master.url == decks["a"]?.source.url, decks["a"]?.current == true,
+                  active.sourceChange == sourceChange, Revision(master.url) == sourceChange else { return nil }
+            let next = SavedB(master: master, previous: active.pick, pick: pick, facts: payload,
+                              sourceChange: sourceChange, fileChange: fileChange)
+            guard let verified = next.select(next.token, decks: decks) else { return nil }
+            selected = false
+            return (verified, next)
         }
 
         func thumbnail(task: VMAFJob) throws -> String {
