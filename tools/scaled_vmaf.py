@@ -172,6 +172,23 @@ def supported_clock(rate, times, tolerance):
     return all(b-a+tolerance >= Fraction(span, 60) for a, b in zip(times, times[span:]))
 
 
+def input_rate(path, header, stream, frames, side):
+    # Some ProRes MXF writers leave the average unknown (0/0). Accept only
+    # a complete fixed clock that also agrees with the container duration.
+    if header.get('avg_frame_rate') != '0/0':
+        return Fraction(header['avg_frame_rate'])
+    require(path.suffix.lower() == '.mxf' and header['codec_name'] == 'prores', 'profile-' + side)
+    problem = 'cadence-' + side
+    require(len(frames) >= 2 and stream.get('avg_frame_rate') == '0/0' and
+            header.get('time_base') == stream['time_base'], problem)
+    step = frames[0].get('duration')
+    require(type(step) is int and step > 0 and
+            type(header.get('duration_ts')) is int and header['duration_ts'] == len(frames) * step and
+            all(type(f.get('duration')) is int and f['duration'] == step and
+                f['pts'] == frames[0]['pts'] + i * step for i, f in enumerate(frames)), problem)
+    return 1 / (step * Fraction(stream['time_base']))
+
+
 def inspect(media, path, settings, assume, side):
     profile = 'profile-' + side
     try:
@@ -182,7 +199,7 @@ def inspect(media, path, settings, assume, side):
     # before decoding and require exactly one decoded picture per packet.
     info = json.loads(media.run('ffprobe', '-v', 'error', *args, '-select_streams', 'v',
                                '-read_intervals', f'%+#{MAX_PICTURES+1}', '-count_packets',
-                               '-show_entries', 'stream=width,height,nb_frames,nb_read_packets,codec_name,avg_frame_rate:stream_side_data=side_data_type,dv_profile,dv_bl_signal_compatibility_id,displaymatrix,rotation',
+                               '-show_entries', 'stream=width,height,nb_frames,nb_read_packets,codec_name,avg_frame_rate,time_base,duration_ts:stream_side_data=side_data_type,dv_profile,dv_bl_signal_compatibility_id,displaymatrix,rotation',
                                '-of', 'json', str(path)).stdout)
     require(len(info.get('streams', [])) == 1, 'track-' + side)
     header = info['streams'][0]
@@ -202,7 +219,7 @@ def inspect(media, path, settings, assume, side):
     times = [Fraction(p['presentation_seconds']) for p in recipe['pictures']]
     # Matroska can quantize a 30 fps source to alternating 33/34 ms steps.
     tolerance = min(Fraction(1, 1000), Fraction(stream['time_base']))
-    rate = Fraction(header['avg_frame_rate'])
+    rate = input_rate(path, header, stream, frames, side)
     require(supported_clock(rate, times, tolerance), 'cadence-' + side)
     # The browser's FFmpeg decoder rebases after rounding, once per deck.
     origin_us = presentation_us(times[0])
