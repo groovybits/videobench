@@ -40,7 +40,7 @@ for (const [page, entry] of [['index.html', 'bench.js?v=studio1815'], ['tools.ht
   }
 }
 assert.match(file('bench.js'), /\bfrom\s+['"]\.\/result-store\.js\?v=studio186['"]/);
-assert.match(file('bench.js'), /\bfrom\s+['"]\.\/console\.js\?v=studio1815['"]/);
+assert.match(file('bench.js'), /\bfrom\s+['"]\.\/console\.js\?v=studio1821['"]/);
 assert.match(file('console.js'), /\bfrom\s+['"]\.\/audio-meter\.js\?v=studio182['"]/);
 assert.match(file('bench.js'), /\bfrom\s+['"]\.\/gsi-browser\.js\?v=studio170['"]/);
 assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=studio170['"]/);
