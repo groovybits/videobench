@@ -6293,7 +6293,8 @@ function sourceSession(clips,signal) {
         player.stop();
         seek(elapsed);
     }
-    return {play, pause, speed, listen, seek, render, seekDeck};
+    const hasLevel=value=>clips.every(c=>Math.abs(c.video.volume-value)<=.001);
+    return {play, pause, speed, listen, seek, render, seekDeck, hasLevel};
 }
 function openSource(clip, controller) {
     const {video, side, start, url} = clip;

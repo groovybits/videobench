@@ -136,9 +136,15 @@ require('./local-player.cjs')(async(p,file)=>{
     assert(await q('results').isHidden());
     // Reproduce a media backend with a read-only device volume, preserving
     // the real mute flags and Play controls.
-    await videos.evaluateAll(vs=>vs.forEach(v=>Object.defineProperty(v,'volume',{get:()=>1,set:()=>{}})));
+    await videos.evaluateAll(vs=>vs.forEach(v=>{
+        let level=1;
+        Object.defineProperty(v,'volume',{get:()=>level,set:value=>{
+            level=value;
+            setTimeout(()=>{level=1},30);
+        }});
+    }));
     await click('sound-b');
-    assert(!await q('speaker-level').isVisible());
+    await q('speaker-level').waitFor({state:'hidden'});
     assert(!await p.locator('.speaker-percent').isVisible());
     assert(await p.locator('.device-volume').isVisible());
     assert((await videos.evaluateAll(vs=>vs.every(v=>v.muted))));

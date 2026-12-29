@@ -629,12 +629,26 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         volume.hidden=percent.hidden=!adjustable;
         deviceVolume.hidden=adjustable;
     }
+    // A device may accept the write synchronously, then revert to system
+    // volume. Recheck only the most recent request on the same source.
+    let levelCheck=null;
     function routeSource(){
-        showVolumeControl(source.listen(selection,level())!==false);
+        const target=source, requested=level();
+        clearTimeout(levelCheck);
+        const adjustable=target.listen(selection,requested)!==false;
+        if(!adjustable)showVolumeControl(false);
+        else if(target.hasLevel)levelCheck=setTimeout(()=>{
+            if(source===target && requested===level() && !target.hasLevel(requested))showVolumeControl(false);
+        },220);
     }
     function setMediaLevel(element){
         try { element.volume=level(); } catch { showVolumeControl(false);return; }
-        if(Math.abs(element.volume-level())>.001)showVolumeControl(false);
+        const requested=level();
+        if(Math.abs(element.volume-requested)>.001)showVolumeControl(false);
+        else setTimeout(()=>{
+            if(channels.some(c=>c.audio===element) && requested===level() &&
+                Math.abs(element.volume-requested)>.001)showVolumeControl(false);
+        },220);
     }
     percent.setAttribute('for',volume.id);
     volume.oninput=()=>{
@@ -1185,7 +1199,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         if (autoplay) toggle();
     }
     function reset(keepSpeaker=false){
-        stop();source=null;labelControls();releaseAudioURLs();showVolumeControl(true);
+        clearTimeout(levelCheck);stop();source=null;labelControls();releaseAudioURLs();showVolumeControl(true);
         // A new encode can keep the selected deck, never its old decoder or audio URL.
         // Playback still waits for Play. Explicit mute survives every replacement.
         if(!keepSpeaker || selection==='both' || !files[selection])selection='off';
