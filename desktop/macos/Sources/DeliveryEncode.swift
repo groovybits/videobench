@@ -7,7 +7,7 @@ import JavaScriptCore
 // as the player in a new context without a DOM, native bridge or file access.
 struct DeliveryEncode {
     enum Failure: Error {
-        case av1Review, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
+        case av1Review, savedReviewCheck, savedReviewLimit, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
 
         static func message(_ error: Error) -> String {
             switch error {
@@ -15,6 +15,9 @@ struct DeliveryEncode {
             case VMAFJob.Failure.timeout: return "Delivery timed out. Try a shorter interval."
             case VMAFJob.Failure.missing: return "Install Homebrew FFmpeg on this Mac to encode a delivery."
             case Failure.av1Review: return "AV1 review needs a fixed rate, 8-bit limited BT.709 and compatible FFmpeg. Choose AAC with a present track or switch audio off. B is unchanged."
+            case Failure.savedReviewCheck:
+                return "The AV1 MP4 did not pass review. Use up to HD, 120 s, 3,600 pictures, 4 MiB per video sample and 256 MiB in total. Try a shorter clip or lower bitrate. Nothing saved. B is unchanged."
+            case Failure.savedReviewLimit: return "Saved AV1 review needs a file up to 256 MiB. Shorten the clip or lower the bitrate. Nothing saved. B is unchanged."
             case Failure.partial: return "Could not finish and verify a partial MP4. Nothing saved. B is unchanged."
             case Failure.deckFormat: return "For B, choose progressive MP4, MOV, supported HLS or MPEG-TS (H.264 or HEVC). Other formats can go to a folder."
             case Failure.deckLimit: return "The delivery and any playback copy for B exceed 48 MiB total. Shorten the trim, lower the bitrate or use Encode to folder."
@@ -34,6 +37,45 @@ struct DeliveryEncode {
     private let arguments: [String]
     let file: String
     let supportsAV1Review: Bool
+    private let savedReviewPlan: SavedReview?
+    var supportsSavedAV1Review: Bool { savedReviewPlan != nil }
+
+    // The application owns these requirements. A page cannot supply a file
+    // path, a verification result or a command to run on the finished movie.
+    private struct SavedReview {
+        static let limit = 256 * 1024 * 1024
+        let width, height: Int?
+        let fps: String
+        let audioChannels, audioHz: Int?
+
+        init?(_ values: [String:String]) {
+            guard let fps = values["fps"] else { return nil }
+            self.fps = fps
+            let size = values["size"] ?? "1920x1080"
+            if size == "source" {
+                // Rotation and crop can change the size. Validate the actual
+                // dimensions after encoding instead of guessing from A.
+                width = nil
+                height = nil
+            } else {
+                let sides = size.split(separator: "x")
+                guard sides.count == 2, let w = Int(sides[0]), let h = Int(sides[1]),
+                      (320...1920).contains(max(w,h)), (180...1080).contains(min(w,h)),
+                      max(w,h) <= 4 * min(w,h) else { return nil }
+                width = w
+                height = h
+            }
+            if values["audio"] == "none" {
+                audioChannels = nil
+                audioHz = nil
+            } else {
+                guard let count = Int(values["channels"] ?? "2"),
+                      let rate = Int(values["audioHz"] ?? "48000") else { return nil }
+                audioChannels = count
+                audioHz = rate
+            }
+        }
+    }
 
     init(settings: Any?, player: Data) throws {
         guard let values = settings as? [String:String], values.count <= 64,
@@ -70,6 +112,7 @@ struct DeliveryEncode {
             (values["pixel"] ?? "yuv420p") == "yuv420p" && values["captions"] != "text" &&
             (values["audio"] == "none" || ((values["audio"] ?? "aac") == "aac" &&
               ["1","2"].contains(values["channels"] ?? "2") && ["44100","48000"].contains(values["audioHz"] ?? "48000")))
+        savedReviewPlan = supportsAV1Review ? SavedReview(values) : nil
     }
 
     // Classify the resolved recipe, including defaults chosen by deliveryArgs.
@@ -168,9 +211,13 @@ struct DeliveryEncode {
         let muxers: [String]
         let pixelFormats: [String:[String]]
         let av1Review: Bool
+        // Advertise this operation independently. Older hosts can review a
+        // direct B encode but cannot verify a staged file before saving.
+        var av1ReviewFileB: Bool { av1Review }
         var payload: [String:Any] {
             ["schema":"videobench.delivery-capabilities.v1", "encoders":encoders,
-             "pixelFormats":pixelFormats, "muxers":muxers, "av1Review":av1Review]
+             "pixelFormats":pixelFormats, "muxers":muxers, "av1Review":av1Review,
+             "av1ReviewFileB":av1ReviewFileB]
         }
 
         init(listing: String, formats: String, filters: () -> String = { "" }, help: (String) throws -> String) throws {
@@ -381,8 +428,15 @@ struct DeliveryEncode {
             return snapshot
         }
 
-        func verify() throws {
+        func verify(validate: ((URL) throws -> Void)? = nil) throws {
+            guard owned, verified.isEmpty else { throw Failure.output }
             let snapshot = try entries()
+            if let validate {
+                try validate(path.appendingPathComponent(file))
+                // Bind the contents checked by the reader to the snapshot
+                // that publish() will check again just before the rename.
+                guard try entries() == snapshot else { throw Failure.output }
+            }
             if file == "output.m3u8" {
                 let names = snapshot.keys
                 let playlist = path.appendingPathComponent(file)
@@ -609,7 +663,7 @@ struct DeliveryEncode {
         let ext = file == "output.mov" ? "mov" : "mp4"
         let name = "VideoBench-B-" + UUID().uuidString + "." + ext
         let stage = try encode(master: master, parent: FileManager.default.temporaryDirectory,
-                               task: task, deckName: name, av1Review: av1Review)
+                               task: task, deckName: name, reviewToB: av1Review)
         return try preparedMovie(master: master, stage: stage, name: name, task: task)
     }
 
@@ -676,8 +730,20 @@ struct DeliveryEncode {
                 "modified":Int(pick.modified.timeIntervalSince1970 * 1000), "base64":bytes.base64EncodedString()]
     }
 
-    func run(master: Pick, parent: URL, task: VMAFJob, stop: StopAndSave? = nil) throws -> Staged {
-        guard stop == nil || supportsPartial else { throw Failure.settings }
+    func run(master: Pick, parent: URL, task: VMAFJob, stop: StopAndSave? = nil,
+             savedReview: AV1ReviewFile? = nil) throws -> Staged {
+        guard stop == nil || (savedReview == nil && supportsPartial) else { throw Failure.settings }
+        if let savedReview {
+            guard let plan = savedReviewPlan else { throw Failure.av1Review }
+            return try encode(master: master, parent: parent, task: task, deckName: nil) { url in
+                do {
+                    try savedReview.validate(url: url, width: plan.width, height: plan.height, fps: plan.fps,
+                                             audioChannels: plan.audioChannels, audioHz: plan.audioHz, task: task)
+                } catch Failure.av1Review {
+                    throw Failure.savedReviewCheck
+                }
+            }
+        }
         do {
             return try encode(master: master, parent: parent, task: task, deckName: nil, stop: stop)
         } catch VMAFJob.Failure.cancelled {
@@ -773,15 +839,18 @@ struct DeliveryEncode {
     }
 
     private func encode(master: Pick, parent: URL, task: VMAFJob, deckName: String?,
-                        stop: StopAndSave? = nil, av1Review: Bool = false) throws -> Staged {
+                        stop: StopAndSave? = nil, reviewToB: Bool = false,
+                        validateSaved: ((URL) throws -> Void)? = nil) throws -> Staged {
         guard Self.supported(master) else { throw Failure.master }
         let tool = try Self.ffmpeg()
         // FFmpeg can silently substitute a different pixel format. Check the
         // actual encoder before making a destination or opening the master.
         let capabilities = try Self.probe(tool, refresh: false)
         guard capabilities.supports(self) else { throw Failure.encoder }
+        let av1Review = reviewToB || validateSaved != nil
         if av1Review {
-            guard deckName != nil, stop == nil, supportsAV1Review, capabilities.av1Review,
+            guard stop == nil, supportsAV1Review, capabilities.av1Review,
+                  reviewToB ? deckName != nil : capabilities.av1ReviewFileB,
                   arguments.suffix(5).elementsEqual(["-movflags","+faststart","-f","mp4","output.mp4"])
             else { throw Failure.av1Review }
         }
@@ -821,9 +890,11 @@ struct DeliveryEncode {
             // tee does not enforce the outer -fs. Monitor the private file
             // during encoding and check again after the writer has closed it.
             let review = stage.path.appendingPathComponent("review.mp4")
+            let limit = deckName == nil ? SavedReview.limit : QuickEncodes.limit
+            let sizeFailure: Failure = deckName == nil ? .savedReviewLimit : .deckLimit
             func tooLarge() -> Bool {
                 var info = stat()
-                return lstat(review.path, &info) == 0 && info.st_size > QuickEncodes.limit
+                return lstat(review.path, &info) == 0 && info.st_size > limit
             }
             do {
                 try task.invoke(command + output, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
@@ -832,14 +903,14 @@ struct DeliveryEncode {
                                     av1Review && tooLarge() ? .now() : stop?.deadline
                                 })
             } catch VMAFJob.Failure.timeout where av1Review && tooLarge() {
-                throw Failure.deckLimit
+                throw sizeFailure
             } catch VMAFJob.Failure.unsupported where av1Review {
                 throw Failure.av1Review
             }
             if av1Review {
-                guard !tooLarge() else { throw Failure.deckLimit }
-                guard let deckName, master.current,
-                      renamex_np(review.path, stage.path.appendingPathComponent(deckName).path,
+                guard !tooLarge() else { throw sizeFailure }
+                guard master.current,
+                      renamex_np(review.path, stage.path.appendingPathComponent(deckName ?? file).path,
                                  UInt32(RENAME_EXCL)) == 0 else { throw Failure.output }
             }
         }
@@ -847,7 +918,11 @@ struct DeliveryEncode {
         // If q raced the natural end, conservatively identify it as partial.
         let partial = stop?.deadline != nil
         if partial { try stage.markPartial() }
-        try stage.verify()
+        try stage.verify(validate: validateSaved)
+        if validateSaved != nil {
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard master.current else { throw Failure.master }
+        }
         if partial { try checkPartial(stage, master: master, tool: tool, task: task) }
         if transport {
             guard let first = stage.parts.first else { throw Failure.output }

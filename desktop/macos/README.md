@@ -153,6 +153,8 @@ After a stop request, FFmpeg has 30 seconds to finish. VideoBench allows five mi
 
 B shows the reported frame dimensions, video and audio codecs, duration, file size and average file bitrate when available. **Show still** asks FFmpeg for the first picture. **Open picture** checks whether the player can open the saved movie. You can keep the file and read the statistics even if neither picture option works. These figures describe the saved file. They do not establish playback, audio continuity or picture quality.
 
+**Save a checked AV1 MP4 in a standalone Mac source build.** Choose [AV1 review for B](../../PLAYER.md) and **Save to file & load B…**. This uses the local FFmpeg tools and checks the private file before saving. B opens with file statistics. Choose **Open picture** and pick the resulting `output.mp4` to make the verified original available for manual VMAF. No playback copy is required for this step. The 256 MiB file limit is separate from the 48 MiB direct playback limit. Review still requires up to HD, 120 seconds, 3,600 pictures and 4 MiB per video sample. A failed file check leaves B intact. Keep the master if the source uses an audio or caption track you did not select.
+
 **Which file does VMAF use?** When the Mac delivers an AV1 MP4 to B with a separate H.264 playback copy, the VMAF dialog identifies the original as the measurement source. Keep both decks selected. The note applies to that delivery and clears when you eject B or choose another file.
 
 **Saved AV1 WebM in a standalone Mac source build.** Choose **Open picture** and select the original `output.webm`. Keep a local reference on A. Once the Mac verifies the file, you can open **VMAF → VMAF options → Run VMAF** while the first picture is pending. Starting the check stops the pending playback attempt. You can try **Open picture** again later. This shortcut applies to complete saved AV1 WebM files up to 256 MiB. The usual VMAF input checks still apply.
@@ -305,6 +307,8 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 * **6.4** includes the shared capture changes at `fbc35ed`. The suite version remains Beta 6 until the coordinated release. The experimental MP4 reader stays in the test harness. The native window uses WebKit playback.
 
 ## Build from a checkout or source archive
+
+**Local build defaults** · VideoBench 1.8.24 · Mac build 33.0 (from `build.py`). These values identify an unsigned development checkout. See the top of this page for the separately signed candidate and public download. Assign a fresh build number before signing any replacement.
 
 Use macOS 14 or later, Apple Command Line Tools with Swift, Python 3.12 or newer, CMake, pkg-config and Rust 1.74 or newer. The universal build needs both Rust targets. With rustup, use `rustup target add aarch64-apple-darwin x86_64-apple-darwin`. A single-architecture preview only needs the matching Rust target. Start at the repository root. No player downloads, website credentials or Git history are needed.
 

@@ -3,6 +3,7 @@
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const {readFileSync}=require('node:fs');
+const {randomUUID}=require('node:crypto');
 const {advanced}=require('./encoder-panels.cjs');
 
 require('./local-player.cjs')(async(p,fixture)=>{
@@ -25,13 +26,34 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert(end>at+14 && end<=file.indexOf('mdat'));
     file[end-5]^=4;
     const view=readFileSync(fixture('view.mp4')).toString('base64');
-    await p.addInitScript(({good,bad,view})=>{
+    const saved={name:'output.mp4',size:file.length,modified:Date.now(),token:randomUUID(),
+        videoCodec:'av1',audioCodec:'aac',width:320,height:180,duration:2};
+    await p.addInitScript(({good,bad,view,saved})=>{
         const part=(name,base64)=>({name,mime:'video/mp4',size:atob(base64).length,base64,modified:Date.now()});
         window.sent=[];
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(msg) {
             if(msg.op==='modelAvailability') return 'unsupported';
             if(msg.op==='deliveryCapabilities') return {encoders:['libx264','libsvtav1','aac'],
-                pixelFormats:{libx264:['yuv420p'],libsvtav1:['yuv420p']},...(window.legacy?{}:{av1Review:true})};
+                pixelFormats:{libx264:['yuv420p'],libsvtav1:['yuv420p']},...(window.legacy?{}:{av1Review:true}),
+                ...(window.saveReview?{av1ReviewFileB:true}:{})};
+            if(['encodeDeliveryFileB','encodeAV1ReviewFileB'].includes(msg.op)) {
+                window.sent.push(msg);
+                if(msg.op==='encodeDeliveryFileB')return null;
+                if(window.late)await new Promise(resolve=>window.finish=resolve);
+                return {folder:'VideoBench Delivery',file:saved.name,files:1,av1Review:true,savedB:saved,...window.reply};
+            }
+            if(msg.op==='selectSavedB') {
+                window.sent.push(msg);
+                return msg.token===(window.reply?.savedB || saved).token && !window.refuse;
+            }
+            if(msg.op==='verifySavedBPicture') {
+                window.sent.push(msg);
+                return msg.token===saved.token && msg.name===saved.name && msg.modified===saved.modified && msg.size===saved.size;
+            }
+            if(msg.op==='vmaf') {
+                window.sent.push(msg);
+                throw Error('Stopped at native request');
+            }
             if(['encodeAV1ReviewToB','encodeDeliveryToB'].includes(msg.op)) {
                 window.sent.push(msg);
                 return {...part('Result (AV1 playback).mp4',view),original:part('Result.mp4',window.stale?bad:good)};
@@ -39,7 +61,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
             if(msg.source==='delivery'||msg.op==='cancelEncode') window.sent.push(msg);
             return true;
         }}}};
-    },{good,bad:file.toString('base64'),view});
+    },{good,bad:file.toString('base64'),view,saved});
     const q=id=>p.locator('#'+id),review=q('delivery-av1-review'),toB=q('delivery-to-b');
     const feedback=q('delivery-feedback'),fps=q('out-fps');
     const ops=()=>p.evaluate(()=>window.sent.map(m=>m.op));
@@ -94,8 +116,18 @@ require('./local-player.cjs')(async(p,fixture)=>{
         await q('format-b').filter({hasText:'320×180'}).waitFor({state:'attached'});
     }
     await open(false);
+    const fileB=q('delivery-file-b'),help=q('delivery-file-help');
+    // A direct-review Mac without the separate save capability must never
+    // silently substitute ordinary AV1 when the operator requested review.
     await review.check();
-    await p.evaluate(()=>window.stale=true);
+    assert(await fileB.isDisabled() && await toB.isEnabled());
+    assert.match(await help.innerText(),/Uncheck review/);
+    await review.uncheck();
+    await fileB.click();
+    await feedback.filter({hasText:'Save cancelled'}).waitFor();
+    assert.deepEqual(await ops(),['encodeDeliveryFileB']);
+    await p.evaluate(()=>{window.stale=true;window.sent=[];});
+    await review.check();
     await toB.click();
     await feedback.filter({hasText:/B is unchanged|Ready in B/}).waitFor();
     assert.match(await feedback.textContent(),/sequence differs.*B is unchanged/);
@@ -127,12 +159,12 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.equal(await q('name-b').textContent(),'Result (AV1 playback).mp4');
     await q('encoder-view').getByRole('button',{name:'Save AV1 MP4'}).click();
     assert.equal(await p.evaluate(()=>window.downloadName),'Result.mp4');
-    const saved=await p.evaluate(()=>new Promise(resolve=>{
+    const download=await p.evaluate(()=>new Promise(resolve=>{
         const reader=new FileReader();
         reader.onload=()=>resolve(reader.result.split(',')[1]);
         reader.readAsDataURL(window.download);
     }));
-    assert.equal(saved,good);
+    assert.equal(download,good);
     await q('encoder-close').click();
     await q('tab-vmaf').click();
     await q('vmaf-inspect').click();
@@ -145,4 +177,112 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert(await original.evaluate(el=>el.hidden));
     assert.equal(await q('vmaf-run').getAttribute('aria-describedby'),null);
     console.log('PASS Mac AV1 review opt-in, legacy defaults, stale header refusal and exact original save');
+
+    await open(false);
+    await p.evaluate(()=>window.saveReview=true);
+    await q('delivery-recheck').click();
+    await review.check();
+    assert(await fileB.isEnabled());
+    assert.match(await help.innerText(),/256 MiB.*Playback depends/);
+    assert.match(await q('delivery-b-help').innerText(),/Direct to B .*48 MiB/);
+    assert.match(await fileB.getAttribute('aria-describedby'),/delivery-file-help/);
+    const saveOp='encodeAV1ReviewFileB';
+    // Refuse a receipt from a different path and preserve the save location
+    // when publication succeeded but its statistics or file grant failed.
+    for (const reply of [{av1Review:false},{file:'partial.mp4',savedB:{...saved,name:'partial.mp4'}},
+                         {savedB:{...saved,width:640}},{savedB:{...saved,audioCodec:''}},
+                         {savedB:{...saved,size:256*1024**2+1}},{savedB:null}]) {
+        await p.evaluate(value=>{window.reply=value;window.sent=[];},reply);
+        await fileB.click();
+        await feedback.filter({hasText:/Saved .*VideoBench Delivery.*B is unchanged/}).waitFor();
+        assert.deepEqual(await ops(),[saveOp]);
+        assert.equal(await q('name-b').textContent(),'b.mp4');
+    }
+    await p.evaluate(()=>{window.reply={};window.sent=[];window.late=true;});
+    await fileB.click();
+    await p.waitForFunction(()=>!!window.finish);
+    assert(await q('encoder-save-partial').isHidden());
+    assert.equal(await q('encoder-stop').textContent(),'Cancel encoding');
+    await q('encoder-stop').click();
+    await p.evaluate(()=>{window.finish();window.finish=null;});
+    await feedback.filter({hasText:/Saved .*cancelled.*B is unchanged/}).waitFor();
+    assert.deepEqual(await ops(),[saveOp,'cancelEncode']);
+    assert.equal(await q('name-b').textContent(),'b.mp4');
+    await p.evaluate(()=>window.sent=[]);
+    await fileB.click();
+    await p.waitForFunction(()=>!!window.finish);
+    await fps.evaluate(el=>{el.value='30';el.dispatchEvent(new Event('change',{bubbles:true}));});
+    await p.evaluate(()=>{window.late=false;window.finish();});
+    await feedback.filter({hasText:/Saved .*settings changed/}).waitFor();
+    assert.deepEqual(await ops(),[saveOp]);
+    assert.equal(await q('name-b').textContent(),'b.mp4');
+    await fps.selectOption('25');
+    await p.evaluate(()=>{window.sent=[];window.refuse=true;});
+    await fileB.click();
+    await feedback.filter({hasText:/Saved .*Could not open the saved file/}).waitFor();
+    assert.deepEqual(await ops(),[saveOp,'selectSavedB']);
+    assert.equal(await q('name-b').textContent(),'b.mp4');
+    await p.evaluate(()=>{window.sent=[];window.refuse=false;});
+    await fileB.click();
+    const stats=q('saved-b-stats');
+    await stats.waitFor({state:'attached'});
+    assert.deepEqual(await ops(),[saveOp,'selectSavedB']);
+    const command=await p.evaluate(()=>window.sent[0]);
+    assert.deepEqual(Object.keys(command).sort(),['op','requestId','settings']);
+    assert(Number.isSafeInteger(command.requestId));
+    assert.equal(command.settings.fps,'25');
+    await q('encoder-close').click();
+    assert.equal(await q('name-a').textContent(),'source.mp4');
+    assert.equal(await q('name-b').textContent(),saved.name);
+    assert.match(await stats.innerText(),/AV1.*AAC/);
+    assert.match(await stats.innerText(),/Open picture .*output.mp4/);
+    // Hold playback open. The verified original can still be submitted to
+    // the Mac bridge, without sending a preview or running a quality job.
+    await p.evaluate(({saved,good})=>{
+        const src=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'src');
+        Object.defineProperty(HTMLMediaElement.prototype,'src',{...src,set(value){
+            if(this.closest('#encoder-view') && value.startsWith('blob:')) {window.picture=this;return;}
+            src.set.call(this,value);
+        }});
+        const load=HTMLMediaElement.prototype.load;
+        HTMLMediaElement.prototype.load=function(...args){if(this!==window.picture)return load.apply(this,args);};
+        const picker=document.getElementById('saved-b-picker'),transfer=new DataTransfer();
+        const bytes=Uint8Array.from(atob(good),c=>c.charCodeAt(0));
+        transfer.items.add(new File([bytes],saved.name,{type:'video/mp4',lastModified:saved.modified}));
+        picker.files=transfer.files;
+        window.pending=picker.onchange();
+    },{saved,good});
+    await stats.getByRole('status').filter({hasText:'original now'}).waitFor();
+    assert(await p.evaluate(()=>window.picture.isConnected));
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
+    assert(await original.isHidden());
+    await q('vmaf-run').click();
+    await q('vmaf-state').filter({hasText:'Stopped at native request'}).waitFor();
+    await p.evaluate(()=>window.pending);
+    assert.deepEqual(await ops(),[saveOp,'selectSavedB','verifySavedBPicture','vmaf']);
+    assert(await p.evaluate(()=>!window.picture.isConnected));
+    console.log('PASS saved AV1 review capability, cancellation, stale settings, receipts, exact grant and pending preview');
+
+    // A verified omission is different from a probe that did not report audio.
+    await q('vmaf-close').click();
+    await q('eject-b').click();
+    await open(false);
+    await p.evaluate(()=>window.saveReview=true);
+    await q('delivery-recheck').click();
+    await q('delivery-sound').evaluate(el=>el.open=true);
+    await q('out-audio').selectOption('none');
+    await review.check();
+    await fileB.click();
+    await feedback.filter({hasText:/Saved .*B is unchanged/}).waitFor();
+    assert.deepEqual(await ops(),[saveOp]);
+    encode('-i','review.mp4','-an','-c:v','copy','silent.mp4');
+    const silent={...saved,size:readFileSync(fixture('silent.mp4')).length,audioCodec:'',token:randomUUID()};
+    await p.evaluate(savedB=>window.reply={savedB},silent);
+    await fileB.click();
+    await stats.waitFor({state:'attached'});
+    await q('encoder-close').click();
+    assert.match(await stats.innerText(),/AV1.*No audio/);
+    assert.deepEqual(await ops(),[saveOp,saveOp,'selectSavedB']);
+    console.log('PASS saved review with explicit No audio and unexpected audio refusal');
 },'video');

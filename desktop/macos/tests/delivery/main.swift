@@ -76,7 +76,9 @@ print("PASS exact delivery encoder and pixel-format matching, missing audio and 
 
 let report = try DeliveryEncode.capabilities()
 let payload = try JSONSerialization.data(withJSONObject: report.payload)
-precondition(!String(decoding: payload, as: UTF8.self).contains("/") && report.payload.count == 5 && report.payload["av1Review"] as? Bool == report.av1Review)
+precondition(!String(decoding: payload, as: UTF8.self).contains("/") && report.payload.count == 6)
+precondition(report.payload["av1Review"] as? Bool == report.av1Review &&
+             report.payload["av1ReviewFileB"] as? Bool == report.av1ReviewFileB && !limited.av1ReviewFileB)
 precondition(report.supports(missingText) && report.supports(missingMuxer))
 precondition(report.supports(defaultRecipe) && report.encoders.contains("pcm_s16le") &&
              report.pixelFormats["prores_ks"]?.contains("yuv422p10le") == true)
@@ -435,7 +437,101 @@ if report.encoders.contains("libsvtav1") {
     for change in [["fps":"source"], ["range":"source"], ["color":"source"], ["codec":"h264"],
                    ["pixel":"yuv420p10le"], ["audio":"ac3"], ["captions":"text"], ["channels":"6"]] {
         let invalid = try recipe(review.merging(change) { _, value in value })
-        precondition(!invalid.supportsAV1Review)
+        precondition(!invalid.supportsAV1Review && !invalid.supportsSavedAV1Review)
+    }
+    if report.av1ReviewFileB {
+        let verifier = AV1ReviewFile(server:server)!
+        let candidate = try recipe(review)
+        let large = try recipe(review.merging(["size":"3840x2160"]) { _,v in v })
+        precondition(candidate.supportsSavedAV1Review && !candidate.supportsPartial)
+        precondition(!large.supportsSavedAV1Review && large.supportsSavedB)
+        let initial = try entries()
+        let cancelled = VMAFJob()
+        cancelled.cancel()
+        do {
+            _ = try candidate.run(master:master, parent:temp, task:cancelled, savedReview:verifier)
+            fatalError("Cancelled saved review returned a stage")
+        } catch VMAFJob.Failure.cancelled {}
+        do {
+            _ = try candidate.run(master:master, parent:temp, task:VMAFJob(),
+                                  stop:DeliveryEncode.StopAndSave(requestID:2), savedReview:verifier)
+            fatalError("Saved review accepted Stop and Save")
+        } catch DeliveryEncode.Failure.settings {}
+        do {
+            _ = try candidate.run(master:videoOnly, parent:temp, task:VMAFJob(), savedReview:verifier)
+            fatalError("Saved review dropped requested audio")
+        } catch DeliveryEncode.Failure.av1Review {}
+        // Make only the test writer emit 44.1 kHz despite the selected 48 kHz.
+        // A successful FFmpeg exit must not make the wrong file publishable.
+        let script = String(decoding:player, as:UTF8.self)
+        let marker = "String(s.audioHz)"
+        precondition(script.components(separatedBy:marker).count == 2)
+        let broken = script.replacingOccurrences(of:marker, with:"String(44100)")
+        var requested = common.merging(review) { _,v in v }
+        requested["audioHz"] = "48000"
+        let wrongRate = try DeliveryEncode(settings:requested, player:Data(broken.utf8))
+        do {
+            _ = try wrongRate.run(master:master, parent:temp, task:VMAFJob(), savedReview:verifier)
+            fatalError("Saved review returned a stage with the wrong audio rate")
+        } catch DeliveryEncode.Failure.savedReviewCheck {}
+        let final = try entries()
+        precondition(initial == final && videoOnly.current && master.current)
+        print("PASS saved AV1 review refused missing or wrong-rate AAC before publication")
+
+        for sound in [true, false] {
+            let options = sound ? ["audioIndex":"1", "audioHz":"44100", "channels":"1"] :
+                                  ["audio":"none", "size":"source"]
+            let plan = try recipe(review.merging(options) { _,v in v })
+            let parent = temp.appendingPathComponent(sound ? "av1-aac" : "av1-silent")
+            try FileManager.default.createDirectory(at:parent, withIntermediateDirectories:false)
+            let stage = try plan.run(master:master, parent:parent, task:VMAFJob(), savedReview:verifier)
+            let output = stage.path.appendingPathComponent("output.mp4")
+            let bytes = try Data(contentsOf:output)
+            if sound {
+                // As in the browser test, change only av1C in a separate copy.
+                // All samples, including the key picture sequence, stay identical.
+                let at = bytes.range(of:Data("av1C".utf8))!.lowerBound
+                let end = at - 4 + bytes[(at-4)..<at].reduce(0) { $0 * 256 + Int($1) }
+                precondition(end > at + 14 && end <= bytes.range(of:Data("mdat".utf8))!.lowerBound)
+                var changed = bytes
+                changed[end - 5] ^= 4
+                let scratch = try DeliveryEncode.Staged(parent:parent, file:"output.mp4")
+                let copy = scratch.path.appendingPathComponent("output.mp4")
+                func check(_ url: URL, task: VMAFJob = VMAFJob()) throws {
+                    try verifier.validate(url:url, width:320, height:180, fps:"24",
+                                          audioChannels:1, audioHz:44100, task:task)
+                }
+                try bytes.write(to:copy, options:.withoutOverwriting)
+                do {
+                    try check(copy, task:cancelled)
+                    fatalError("Saved review ignored cancellation during verification")
+                } catch VMAFJob.Failure.cancelled {}
+                do {
+                    try scratch.verify { url in
+                        try check(url)
+                        try changed.write(to:url, options:.atomic)
+                    }
+                    fatalError("Replacement during verification went unnoticed")
+                } catch DeliveryEncode.Failure.output {}
+                do {
+                    try scratch.verify { try check($0) }
+                    fatalError("Saved review accepted a changed AV1 header")
+                } catch DeliveryEncode.Failure.av1Review {}
+                precondition((try? scratch.publish()) == nil)
+            }
+            let receipt = try stage.publish()
+            precondition(receipt["file"] as? String == "output.mp4" && receipt["files"] as? Int == 1)
+            let saved = try stage.savedB(master:master, previous:reversed, task:VMAFJob())
+            precondition(saved.payload["videoCodec"] as? String == "av1" &&
+                         saved.payload["audioCodec"] as? String == (sound ? "aac" : "") &&
+                         saved.payload["base64"] == nil)
+            let decks = ["a":master, "b":reversed]
+            let selected = saved.select(saved.token, decks:decks)!
+            let delivered = try Data(contentsOf:selected.url)
+            precondition(selected.original == nil && delivered == bytes && master.current && reversed.current)
+            precondition(saved.select(saved.token, decks:decks) == nil)
+        }
+        print("PASS saved AV1 review, selected audio, silent output, cancellation and header-only change")
     }
     if report.av1Review {
         let candidate = try recipe(review)

@@ -21,7 +21,7 @@ ffmpeg -nostdin -n -v error -stream_loop 19 -i "$tmp/Selected deck A's master.mp
     -map 0:v:0 -map 0:a:0 -c copy "$tmp/long.mp4"
 before=$(shasum -a 256 "$tmp/long.mp4")
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
-    Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/MovieReader.swift Sources/QuickEncodes.swift Sources/PlaybackCopy.swift Sources/DeliveryEncode.swift \
+    Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/MovieReader.swift Sources/QuickEncodes.swift Sources/PlaybackCopy.swift Sources/AV1ReviewFile.swift Sources/DeliveryEncode.swift \
     tests/delivery/main.swift -o "$tmp/check"
 "$tmp/check" "$tmp"
 test "$before" = "$(shasum -a 256 "$tmp/long.mp4")"
@@ -59,6 +59,35 @@ if test -f "$tmp/review-av1.mp4"; then
     test "$video" = "av1,yuv420p,tv,bt709,24" || exit 1
     ffmpeg -nostdin -v error -xerror -protocol_whitelist file -i "$tmp/review-av1.mp4" -map 0:v:0 -map 0:a:0 -f null -
     echo "PASS AV1 review picture and AAC decode"
+fi
+
+if test -d "$tmp/av1-aac"; then
+    python3 -IB - "$tmp" <<'PY'
+import array, json, subprocess, sys
+from pathlib import Path
+
+for kind in ("aac", "silent"):
+    movie, = (Path(sys.argv[1]) / ("av1-" + kind)).glob("VideoBench Delivery */output.mp4")
+    data = subprocess.check_output([
+        "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-count_frames",
+        "-show_entries", "stream=codec_name,width,height,nb_read_frames,sample_rate,channels", "-of", "json", movie])
+    video, *audio = json.loads(data)["streams"]
+    assert video["codec_name"] == "av1" and video["nb_read_frames"] == "72", video
+    size = (320, 180) if kind == "aac" else (480, 270)
+    assert (video["width"], video["height"]) == size, video
+    if kind == "silent":
+        assert not audio, audio
+        continue
+    track, = audio
+    assert (track["codec_name"], track["sample_rate"], track["channels"]) == ("aac", "44100", 1), track
+    pcm = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
+        "-i", movie, "-map", "0:a:0", "-f", "s16le", "-"])
+    samples = array.array("h", pcm)[44100:88200]
+    crossings = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
+    assert len(samples) == 44100 and abs(crossings - 880) <= 1, crossings
+print("PASS saved AV1 files decoded 72 frames each, track 1 at 880 Hz and audio off")
+PY
 fi
 
 # Read only fixed segment paths for the generated review cases. FFmpeg never
