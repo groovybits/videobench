@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // One local job per worker, either an encode input or a VMAF pair.
 import {readTrack} from './avc-clock.js?v=studio1815';
-import {checkScoringFile} from '../quick-encode.js?v=studio1815';
+import {checkScoringFile,av1InputValidator} from '../quick-encode.js?v=studio1815';
 import {createScorer} from './vmaf-wasm.js?v=phone132';
 
 const budget=134217728;
@@ -161,33 +161,67 @@ async function loadScorer(width,height) {
     return createScorer(bytes,width,height);
 }
 
-function checkFrame(frame,{width,height,assumed}) {
+function checkFrame(frame,{width,height,assumed,codec}) {
     const c=frame.colorSpace;
+    if(codec==='av1') check(!frame.visibleRect?.x && !frame.visibleRect?.y && !frame.rotation && !frame.flip,
+        'Choose an upright AV1 MP4 without cropping or mirroring.');
     check(frame.visibleRect?.width===width && frame.visibleRect?.height===height &&
         frame.displayWidth===width && frame.displayHeight===height && ['I420','NV12'].includes(frame.format),
+        codec==='av1'?'This AV1 decoder must return unscaled 8-bit I420 or NV12.':
         'Use progressive AVC with 8-bit 4:2:0. This decoder must return I420 or NV12.');
     check(c.fullRange!==true && (assumed || (c.fullRange===false && ['primaries','transfer','matrix'].every(k=>c[k]==='bt709'))),
         'VMAF needs limited-range BT.709 SDR video on both decks.');
 }
 
-async function read(file,assume709,reference) {
+class AV1InputError extends Error {}
+const av1Unavailable='AV1 input decoding is unavailable here. Use a compatible browser or a supported original.';
+
+async function webInput(file,assume709,reference) {
     let track;
-    try {track=await readTrack(file);} catch {throw Error('Choose a self-contained H.264 MP4 with one video track.');}
+    try { track=await readTrack(file); }
+    catch(error) {
+        if(error.message!=='avc1') throw error;
+        try { track=await readTrack(file,undefined,'av01'); }
+        catch(second) {
+            if(second.message==='av01') throw error;
+            throw new AV1InputError('Cannot verify this AV1 MP4. Choose a complete, upright Main 8-bit recording.');
+        }
+        try { return await prepareInput(file,track,reference,false,true); }
+        catch(failure) { throw new AV1InputError(failure.message); }
+    }
+    return prepareInput(file,track,reference,assume709,false);
+}
+
+async function prepareInput(file,track,reference,assume709,av1) {
     const {rows,config}=track;
     const {codedWidth:width,codedHeight:height}=config;
-    check(!track.turn && width%2===0 && height%2===0 && width>=320 && height>=180 &&
-        width<=1920 && height<=1080 && Math.max(width,height)<=4*Math.min(width,height),
+    const long=Math.max(width,height), short=Math.min(width,height);
+    check(!track.turn && width%2===0 && height%2===0 && long<=4*short &&
+        (av1 ? long>=320 && short>=180 && long<=1920 && short<=1080 :
+            width>=320 && height>=180 && width<=1920 && height<=1080),
         'Use an unrotated, even 320 × 180 to 1920 × 1080 picture with aspect up to 4:1.');
-    const max=Math.min(limit(width,height),reference?limit(reference.width,reference.height):2048);
+    // The AV1 reader verifies the bounded output of the browser MP4 writer.
+    // It streams both passes, retaining only timings and thumbnails between
+    // them. scoringGrid applies the existing scoring budget later.
+    // Keep the older AVC fast path and its fallback threshold unchanged.
+    const max=av1?3600:Math.min(limit(width,height),reference?limit(reference.width,reference.height):2048);
     check(rows.length>0 && rows.length<=max,'This file has '+rows.length+' frames. At this size use up to '+max+' per file. Choose a shorter excerpt.');
     const times=rows.map(r=>r.us).sort((a,b)=>a-b);
-    check(times[0]===0 && times.at(-1)<300000000 && times.every((v,i)=>!i || v-times[i-1]>=33332),
-        'Use a clip at 30 fps or less with distinct presentation times.');
-    const assumed=await checkScoringFile(file,track,assume709);
-    const source={width,height,assumed};
+    const rate=av1?60:30;
+    check(times[0]===0 && times.at(-1)<(av1?120000000:300000000) &&
+        times.every((v,i)=>!i || v-times[i-1]>=(av1?16666:33332)),
+        'Use a clip at '+rate+' fps or less with distinct presentation times'+(av1?' and up to 120 seconds':'')+'.');
+    const validate=av1?await av1InputValidator(file,track):null;
+    const assumed=av1?false:await checkScoringFile(file,track,assume709);
     config.hardwareAcceleration='prefer-software';
-    check((await VideoDecoder.isConfigSupported(config)).supported,'This browser cannot decode the selected AVC profile.');
-    const deck={file,track,times,...source,samples:[]};
+    check((await VideoDecoder.isConfigSupported(config)).supported,
+        av1?av1Unavailable:'This browser cannot decode the selected AVC profile.');
+    return {file,track,times,width,height,assumed,...(av1?{codec:'av1',validate}:{}),samples:[]};
+}
+
+async function read(file,assume709,reference) {
+    const deck=await webInput(file,assume709,reference);
+    const {width,height,times}=deck;
     const sample=signature(width,height);
     for await (const buffer of pictures(deck,times.map((_,i)=>i))) {
         deck.samples.push({thumbnail:sample(buffer),timeUs:times[deck.samples.length]});
@@ -300,6 +334,7 @@ function fit({width:w,height:h},{width,height}) {
 // next selected frame only when both decks can advance. No canvas conversions.
 async function* pictures(source,ids) {
     const {file,track,times,width,height}=source, area=width*height;
+    const validate=source.validate?.();
     const i420=[{offset:0,stride:width},{offset:area,stride:width/2},{offset:area*5/4,stride:width/2}];
     const nv12=[{offset:0,stride:width},{offset:area,stride:width}];
     let uv;
@@ -349,13 +384,18 @@ async function* pictures(source,ids) {
                 const {key,offset,size,us}=track.rows[issued++];
                 const data=await file.slice(offset,offset+size).arrayBuffer();
                 check(data.byteLength===size,'An input changed during the second pass.');
-                decoder.decode(new EncodedVideoChunk({timestamp:us,type:key?'key':'delta',data}));
+                const chunk=new EncodedVideoChunk({timestamp:us,type:key?'key':'delta',data});
+                validate?.(chunk);
+                decoder.decode(chunk);
             } else if (!flushed) {
                 await decoder.flush();
                 flushed=true;
             } else break;
         }
         check(out===times.length && selected===ids.length,'Not all matched pictures were decoded.');
+    } catch(error) {
+        if(validate) throw new AV1InputError(error instanceof DOMException?av1Unavailable:error.message);
+        throw error;
     } finally {
         if(decoder.state!=='closed')decoder.close();
         ready.forEach(f=>f.close());
@@ -491,12 +531,22 @@ self.onmessage=async ({data})=>{
                         continue;
                     }
                     const assume=data.assume709===true;
-                    let deck;
+                    let deck,detail;
                     if(self.VideoDecoder) {
                         try { deck=await read(file,assume,inputs[0]); }
-                        catch { /* A different container, codec or profile may be readable by FFmpeg. */ }
+                        catch(error) { if(error instanceof AV1InputError) detail=error; }
                     }
-                    if(!deck) deck=await decodeLocal(file,assume,'AB'[i]);
+                    if(!deck) {
+                        try { deck=await decodeLocal(file,assume,'AB'[i]); }
+                        catch(error) {
+                            if(error.message===reasons[4]) {
+                                if(detail) throw detail;
+                                if(!self.VideoDecoder && await readTrack(file,undefined,'av01').catch(()=>null))
+                                    throw new AV1InputError(av1Unavailable);
+                            }
+                            throw error;
+                        }
+                    }
                     deck.hash=hash;
                     inputs.push(deck);
                 }

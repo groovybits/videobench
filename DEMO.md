@@ -12,7 +12,36 @@
 
 Select **Test Tapes**. To try your own bitrate or frame size, start with **Encode master**. Keep A fixed and switch between encodes. **Encode copy** lets you see how a second round of compression affects a previously processed picture.
 
-Use **Picture**, **Timing** or **MPEG-TS** to narrow the shelf. Open **Source and experiment** for a suggested check and the source of the selected signal. For captions, use **MPEG-TS** and the caption reel. Check CC1 and 708 service 1 against the flashes, then compare the 500 ms delay and the separate interrupted signal.
+Filter the shelf by **Scenes**, **Picture**, **Audio**, **Timing** or **MPEG-TS**. Choose **All** to see every tape. Open **Source and experiment** for a suggested check and the source of the selected signal. For captions, use **MPEG-TS** and the caption reel. Check CC1 and 708 service 1 against the flashes, then compare the 500 ms delay and the separate interrupted signal.
+
+## Four-second exercises
+
+In the web player, open **Test Tapes**, choose a filter and a tape, then press **Run reel**. Each of these 15 exercises has a master on A and a copy on B. The times below describe the files. Preview sampling can miss a short event.
+
+| Filter | Tape | What to look for |
+| --- | --- | --- |
+| Scenes | Hard cuts · 1 s and 3 s | Three shots. In [Graphs](PLAYER.md#see-scenes-on-a-graph), check the readings on either side of each cut. |
+| Scenes | One cut per second | Four shots with cuts at 1, 2 and 3 s. B uses heavier compression. |
+| Scenes | Cross dissolve | Watch the sunset blend into its reflection from 1.5 to 2.5 s. |
+| Scenes | Fade through black | At 2 s the picture is black. The audio continues. |
+| Scenes | Brief exposure lift | A three-frame pulse starts at 2 s. The same shot continues afterward. |
+| Picture | Portrait · Pillars | B crops 5% from each edge. Compare the side bars and the round target. |
+| Picture | Wide · Letterbox | The same crop changes the bars above and below the picture. |
+| Picture | Color edges | Follow the moving stripes from 16 pixels wide down to one. Which colors merge first on B? |
+| Picture | White steps | A has 16 bright steps. B clips the brightest five to one level. |
+| Picture | Line resolution | B goes down to 320 × 180 and back to 640 × 360. Compare the finest lines. |
+| Timing | Stepped pan | Both files run at 30 fps. B holds each position for three frames, giving ten moves per second. |
+| Audio | Sync · 100 ms late | The circles flash at 0.5, 1.5, 2.5 and 3.5 s. The first tone starts at 0.5 s on A and 0.6 s on B. |
+| Audio | Missing right channel | A alternates sides each second. B is silent from 1 to 2 s and 3 to 4 s. |
+| Audio | Half-second dropout | B loses both channels from 1.5 to 2 s while the picture continues. |
+| Audio | Level staircase | A drops about 6 dB at 1, 2 and 3 s. Compare the middle of each second with steady B. |
+
+**Rebuild or check locally.** Use Python 3.11+, FFmpeg and ffprobe. The [generator](tests/ui/build-bench-reels.py) also needs Pillow and libx264. Give it a new directory. The [checker](tests/ui/check-bench-reels.py) reads the bundled movies and thumbnails in `lab/videobench/`.
+
+```sh
+python3 -IB tests/ui/build-bench-reels.py NEW_DIRECTORY
+python3 -IB tests/ui/check-bench-reels.py
+```
 
 ## Motion and rate conversion
 

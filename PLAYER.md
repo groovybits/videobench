@@ -163,6 +163,8 @@ On Mac, **Encode A → B** or **Replace B** uses FFmpeg for supported MP4 and MO
 
 Open **Test Tapes → Heavy compression → Run reel**. Deck A loads a 720p MP4 master with sound. B uses heavy compression. Drag the wipe to compare detail, then open **Audio** and **VMAF**. Both checks run on the actual files after picture matching. Turn either off in **Analyzers** to skip it. The demo files load on demand.
 
+For a four-second exercise, try **Test Tapes → Scenes → Hard cuts · 1 s and 3 s → Run reel**. After picture analysis, open **Graphs → Range & limits → Analysis range**. Look for scene starts at 0, 1 and 3 seconds. The preview can miss brief changes. [Choose among 15 exercises](DEMO.md#four-second-exercises) for cuts, framing, motion and sound.
+
 In **Test Tapes**, choose **6 missing frames** to see an edit at four seconds, **Audio 200 ms late** to investigate a soundtrack delay or **720p to 360p** to check scaling. Press **Run reel**. The menu describes the edits we made. The graphs show what the analyzers measured.
 
 Use **Encode master** or **Encode copy** in Test Tapes to load either source into A without first comparing. You can also start on an empty bench with **ENC → Load demo master** on A. Set a bitrate, create a new B and compare it. For a reusable FFmpeg plan, open the recipe settings and export the configuration.
@@ -196,7 +198,13 @@ The center **Play/Pause** keeps the current view. After you select **Δ×8**, pl
 
 To score the files, open **Analysis → VMAF**. With two files loaded, choose **VMAF options** to check the settings, then **Run VMAF**. With an empty deck, start with **Choose VMAF clips**. The 1.1.0 apps also have a VMAF shortcut below the decks.
 
-By default, VideoBench inspects the first local clip and compares the pair when you add the second. Replacing either recording clears the old report. Use **Settings** on the picture to turn off **Analyzers → Analyze on load** for this session. In that manual mode, use **Inspect** for one recording, **Compare clips** for the pair or **Report → Compare again** to run a previous comparison again.
+By default, VideoBench inspects the first local clip and compares the pair when you add the second. Replacing either recording clears the old report.
+
+**Returning to the web player.** If automatic picture analysis pauses when you switch tabs, return to the same tab without changing the clip or settings. The player can keep sampled pictures when one local video is being read continuously. If the file was still opening, the player was seeking or it couldn’t pause safely, analysis may restart from the selected start. Reloading the page loses this progress.
+
+**Stop** cancels the inspection. Returning to the tab leaves it stopped. With **Analyze on load** enabled, press **Play** or the deck’s **Play A** or **Play B** to watch the original and retry unfinished analysis. Pause or let playback finish to see the report when it’s ready. [Trouble resuming?](SUPPORT.md#my-picture-analysis-stopped-when-i-switched-tabs)
+
+**Manual mode.** On the picture, open **Settings → Analyzers** and turn off **Analyze on load** for this session. Play now controls playback alone. Use **Inspect** for one recording, **Compare clips** for the pair or **Report → Compare again** to run a previous comparison again.
 
 With **Analyze on load** on, recording to B starts a fresh VMAF run for each eligible copy. To skip full-file scoring, turn off **VMAF after analysis** in Analyzers. Canceling a replacement keeps the existing B and its results.
 
@@ -218,16 +226,16 @@ For simultaneous listening on a shared timeline, enable **Settings → Advanced 
 
 Playback continues to the end by default. [Self-hosted playback limit](RELEASE.md#what-to-try-in-the-player). Scrub, loop, adjust speed, switch the A/B speakers or drag the wipe. Both decks follow elapsed time from their chosen starts. A shorter deck holds its last picture and goes silent while the other continues. This view uses native playback and can show unrelated footage. It does not establish correspondence or compute a score. After you pause or scrub, **Play** resumes there. **↺** returns to the chosen starts. The **1×** dropdown beside Play changes speed. The oval arrows light up when looping. **⏏** on the far right offers to eject both decks. Use the gear, expand and full-screen controls on the picture to change settings or screen size.
 
-Reports run from each local start to the end by default. On the web, **Analysis length** sets the same duration from each start. Allow at least three pictures per loaded deck.
+**Analysis length** defaults to **To end** from each local start. To limit both decks to the same duration on the web, tap **To end** and type total seconds, even above 59. Leave the other boxes empty. For a clock, fill **HH**, **MM** and **SS**, or paste a complete timecode into any box. Allow at least three pictures per loaded deck.
 
 | Enter | What it means |
 | --- | --- |
 | `1.5` or `00:00:01.500` | One and a half seconds. Use up to three decimal places. |
-| `00:02:30` | Two minutes and 30 seconds. |
+| `150` or `00:02:30` | Two minutes and 30 seconds. |
 | `00:00:01:12` | One second and 12 frames. Choose **24 fps** for a duration of 1.5 seconds. |
 | `00:01:00;02` | Drop-frame timecode. At **29.97 fps** this is the first valid label at the one-minute mark. |
 
-For an entry ending in frames, choose the timecode rate from the menu that appears. Check the duration shown in seconds, rounded to the nearest millisecond. [TapeDeck](#keep-and-compare-your-work) reopens the saved duration in seconds. If a frame number is invalid, [correct the timecode](SUPPORT.md#why-is-my-analysis-length-invalid) before analyzing or saving. Clear the field or choose **Full clip** to use the rest of each clip from its selected start.
+For frames, enter the frame number in **FF** and choose the timecode rate. Tap the separator before **FF** to switch between `:` and drop-frame `;`. Check the duration in seconds, rounded to the nearest millisecond. [TapeDeck](#keep-and-compare-your-work) reopens that duration in seconds. [Fix invalid entries](SUPPORT.md#why-is-my-analysis-length-invalid) before analyzing or saving. **Full clip** clears all boxes and restores **To end** from each selected start.
 
 The browser captures presented pictures and adjusts preview resolution to fit memory. For long selections, **Overview** samples across the interval, up to 16,000 pictures per deck. Match and timing reports describe the captured samples. Use native decode to check exact frame numbers.
 

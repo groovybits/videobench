@@ -340,8 +340,16 @@
           </div>
         </div>
         <div id="analysis-range" class="cue" hidden>
-          <label for="span">Analysis length</label>
-          <input id="span" type="text" aria-describedby="span-hint" placeholder="To end" spellcheck="false" autocomplete="off">
+          <label id="span-label" for="span">Analysis length</label>
+          <div id="span-clock" role="group" aria-labelledby="span-label">
+            <input id="span-hh" type="text" inputmode="numeric" aria-label="Hours" aria-describedby="span-hint" placeholder="HH" autocomplete="off">
+            <span aria-hidden="true">:</span>
+            <input id="span-mm" type="text" inputmode="numeric" aria-label="Minutes" aria-describedby="span-hint" placeholder="MM" autocomplete="off">
+            <span aria-hidden="true">:</span>
+            <input id="span" type="text" inputmode="decimal" aria-label="Analysis length in seconds" aria-describedby="span-hint" placeholder="To end" spellcheck="false" autocomplete="off">
+            <button type="button" id="span-drop" aria-label="Drop-frame timecode" aria-pressed="false" title="Switch between frames (:) and drop-frame (;)">:</button>
+            <input id="span-ff" type="text" inputmode="numeric" aria-label="Frames" aria-describedby="span-hint" placeholder="FF" autocomplete="off">
+          </div>
           <input id="span-seconds" type="number" min="0.001" step="0.001" hidden>
           <div id="span-info" hidden>
             <select id="span-fps" aria-label="Timecode frame rate" autocomplete="off" hidden>
@@ -351,7 +359,7 @@
               <option value="30">30 fps</option><option value="50">50 fps</option>
               <option value="59.94">59.94 fps</option><option value="60">60 fps</option>
             </select>
-            <small id="span-hint" role="status">Seconds or HH:MM:SS. Add :FF for frames or ;FF for drop-frame.</small>
+            <small id="span-hint" role="status">Enter seconds alone or fill the clock. Tap the key before FF for drop-frame.</small>
           </div>
           <button type="button" id="full">Full clip</button>
         </div>
@@ -1477,6 +1485,29 @@
           <option value="scale">720p to 360p</option>
           <option value="card">Quick test card</option>
         </optgroup>
+        <optgroup label="Scene changes">
+          <option value="hardcuts">Hard cuts · 1 s and 3 s</option>
+          <option value="cutburst">One cut per second</option>
+          <option value="dissolve">Cross dissolve</option>
+          <option value="dipblack">Fade through black</option>
+          <option value="spotlight">Brief exposure lift</option>
+        </optgroup>
+        <optgroup label="Framing and detail">
+          <option value="pillar">Portrait · Pillars</option>
+          <option value="letterbox">Wide · Letterbox</option>
+          <option value="chroma">Color edges</option>
+          <option value="highlights">White steps</option>
+          <option value="finegrid">Line resolution</option>
+        </optgroup>
+        <optgroup label="Motion">
+          <option value="pan">Stepped pan</option>
+        </optgroup>
+        <optgroup label="Audio markers">
+          <option value="beacon">Sync · 100 ms late</option>
+          <option value="audiosides">Missing right channel</option>
+          <option value="dropout">Half-second dropout</option>
+          <option value="levelstep">Level staircase</option>
+        </optgroup>
         <optgroup label="Nature">
           <option value="estuary">Water cut · 30 to 15 fps</option>
           <option value="river">River · Aerial motion</option>
@@ -1550,7 +1581,9 @@
       </details>
       <div id="signal-filters" role="group" aria-label="Filter test tapes">
         <button type="button" value="all" aria-pressed="true">All</button>
+        <button type="button" value="scenes" aria-pressed="false">Scenes</button>
         <button type="button" value="picture" aria-pressed="false">Picture</button>
+        <button type="button" value="audio" aria-pressed="false">Audio</button>
         <button type="button" value="timing" aria-pressed="false">Timing</button>
         <button type="button" value="ts" aria-pressed="false">MPEG-TS</button>
       </div>

@@ -6,6 +6,89 @@ run(async ({p,click,text})=>{
     await p.locator('#auto-preview').evaluate(el=>el.checked=false);
     await p.locator('#a').setInputFiles({name:'range.mp4',mimeType:'video/mp4',buffer:Buffer.from('mock')});
     const field=p.locator('#span'), seconds=p.locator('#span-seconds'), rate=p.locator('#span-fps');
+    const hours=p.locator('#span-hh'), minutes=p.locator('#span-mm'), frames=p.locator('#span-ff');
+    const key=p.locator('#span-drop'), range=p.locator('#analysis-range');
+    const original=p.viewportSize();
+    async function layout(kind) {
+        const rects=await range.evaluate(box=>{
+            const {left,right}=box.getBoundingClientRect();
+            return [...box.querySelectorAll('input:not([hidden]), button, select:not([hidden]), small')]
+                .filter(el=>el.getBoundingClientRect().width)
+                .map(el=>{const r=el.getBoundingClientRect();return [el.id,r.left>=left-1 && r.right<=right+1,r.width,r.height];});
+        });
+        const style=await p.locator('#span-hint').evaluate(el=>[document.body.dataset.finish,getComputedStyle(el).color]);
+        assert.equal(style[0],'silver');
+        assert.equal(style[1],kind==='error'?'rgb(125, 20, 5)':'rgb(21, 35, 44)');
+        assert.ok(rects.length>=7 && rects.every(([,inside,width,height])=>inside && width>=23 && height>=16),JSON.stringify(rects));
+        assert.ok(await range.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }
+    for(const width of [320,1400]){
+        await p.setViewportSize({width,height:930});
+        await field.click();
+        assert.equal(await field.getAttribute('inputmode'),'decimal');
+        await field.pressSequentially('90.125');
+        assert.equal(await seconds.inputValue(),'90.125');
+        await layout('seconds');
+        await field.pressSequentially('xyz');
+        assert.equal(await field.inputValue(),'90.125');
+        await field.evaluate(el=>el.setSelectionRange(1,2));
+        await p.keyboard.insertText('4');
+        assert.equal(await seconds.inputValue(),'94.125');
+        await field.fill('.5');
+        assert.equal(await seconds.inputValue(),'0.5');
+        await field.fill('1e3');
+        assert.equal(await seconds.inputValue(),'');
+        assert.ok(!(await field.evaluate(el=>el.checkValidity())));
+        await click('full');
+        await field.pressSequentially('00:01:00;02');
+        assert.equal(await key.getAttribute('aria-pressed'),'true');
+        await rate.selectOption('29.97');
+        assert.equal(await seconds.inputValue(),'60.06');
+        await layout('drop');
+        await frames.fill('01');
+        assert.match(await text('span-hint'),/skips/);
+        await layout('error');
+        assert.equal(await frames.getAttribute('aria-invalid'),'true');
+        await click('span-drop');
+        assert.equal(await key.getAttribute('aria-pressed'),'false');
+        await frames.fill('00');
+        assert.equal(await seconds.inputValue(),'60.06');
+        await click('full');
+        await hours.fill('1');
+        await minutes.fill('2');
+        await field.fill('3.25');
+        assert.equal(await seconds.inputValue(),'3723.25');
+        assert.equal(await hours.inputValue(),'01');
+        await minutes.fill('60');
+        assert.equal(await seconds.inputValue(),'');
+        assert.equal(await minutes.getAttribute('aria-invalid'),'true');
+        await minutes.fill('02');
+        await field.fill('90');
+        assert.equal(await seconds.inputValue(),'');
+        await field.fill('03');
+        await frames.fill('12');
+        await rate.selectOption('24');
+        assert.equal(await seconds.inputValue(),'3723.5');
+        await click('full');
+        assert.equal(await field.getAttribute('placeholder'),'To end');
+        assert.ok(await rate.isHidden());
+        await minutes.focus();
+        await p.keyboard.insertText('00:01:00;04');
+        await rate.selectOption('59.94');
+        assert.equal(await seconds.inputValue(),'60.06');
+        // A complete pasted clock replaces all fields, even mid-edit.
+        await hours.evaluate(el=>{
+            const event=new Event('paste',{bubbles:true,cancelable:true});
+            Object.defineProperty(event,'clipboardData',{value:{getData:()=> '01:02:03.125'}});
+            el.dispatchEvent(event);
+        });
+        assert.equal(await seconds.inputValue(),'3723.125');
+        assert.ok(await rate.isHidden());
+        await click('full');
+        for(const item of [hours,minutes,field,frames,seconds])assert.equal(await item.inputValue(),'');
+        assert.ok(!(await p.locator('#auto-preview').isChecked()));
+    }
+    await p.setViewportSize(original);
     await field.fill('1.25');
     assert.equal(await seconds.inputValue(),'1.25');
     await field.fill('00:00:01.500');
@@ -57,5 +140,5 @@ run(async ({p,click,text})=>{
     assert.equal(await field.inputValue(),'1.5');
     assert.equal(await seconds.inputValue(),'1.5');
     assert.ok(await rate.isHidden());
-    console.log('Analysis length controls, invalid Analyze and Save, Full clip and TapeDeck round trip passed.');
+    console.log('Analysis length at 320 and 1400, seconds, keyboard, paste, drop-frame, Light Silver, invalid Analyze and Save, Full clip and TapeDeck round trip passed.');
 },{reels:true});
