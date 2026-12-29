@@ -115,7 +115,7 @@ require('./browser.cjs')(async({p,fixture,media,clips,requests,click,done,text})
         monitor.element.currentTime>t+.12,clock);
     assert.match(await text('speaker-note'),/Source A/);
     await click('play-a');
-    await click('sound-off');
+    await click('sound-a');
     assert(await p.evaluate(()=>monitor.element.paused));
     const input=Buffer.from(await p.evaluate(()=>new Promise((resolve,reject)=>{
         const reader=new FileReader();

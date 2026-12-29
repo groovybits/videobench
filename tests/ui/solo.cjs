@@ -103,7 +103,7 @@ run(async ({p, click, text, done, fixture, requests}) => {
   await listen('b',.6);
   await listen('a',.3);
   assert(await p.evaluate(() => window.soloAudio.length>=2));
-  await click('sound-off');
+  await click('sound-a');
   assert(await silent());
   await click('play');
   await el('timeline').press('End');

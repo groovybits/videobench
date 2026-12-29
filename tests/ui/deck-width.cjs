@@ -11,7 +11,7 @@ run(async ({p, fixture, click, done, text}) => {
   execFileSync('ffmpeg',['-nostdin','-loglevel','error','-n','-i',fixture('sound-a.mp4'),'-c','copy',master]);
   const file = (name,buffer,mimeType='video/mp4')=>({name,buffer,mimeType});
   await click('clear');
-  // Hold the loaded state across resizes. Otherwise Stop can replace Compare A/B
+  // Hold the loaded state across resizes. Otherwise Stop can replace Analyze both
   // mid-measurement when the automatic preview starts on a slower browser.
   await click('options-open');
   await p.locator('#auto-preview').uncheck();
@@ -43,7 +43,7 @@ run(async ({p, fixture, click, done, text}) => {
         within('#variant','#variant-switch');
         const checked=!el('#repeat-compare').hidden;
         if (checked) {
-          if (box('#compare').width || !box('#watch').width) errors.push('Expected Play after comparison');
+          if (box('#compare').width || box('#watch').width || !box('#play').width) errors.push('Expected Play after comparison');
         }
         const unclipped = q => {
           const r=box(q), e=el(q);
@@ -58,22 +58,32 @@ run(async ({p, fixture, click, done, text}) => {
           const [encode,play,inspect]=keys.map(box);
           if (encode.right>play.left+1 || play.right>inspect.left+1 ||
               Math.abs(encode.top-play.top)>1 || Math.abs(inspect.top-play.top)>1)
-            errors.push('Deck '+side+' should show ENC, Play and Analyze in one row');
+            errors.push('Deck '+side+' should show ENC, Play and Inspect in one row');
         }
         within('#variant-switch','.deck-b');
         const controls='.review .controller';
-        within(controls,'.review');
+        if (!checked) within(controls,'.review');
+        else if (box(controls).width) errors.push('Unexpected controller after comparison');
         within('#screen','.review');
-        if (box(controls).top < box('#screen').bottom-1) errors.push('Deck controls cover the picture');
+        if (!checked && box(controls).top < box('#screen').bottom-1) errors.push('Deck controls cover the picture');
         const scrub=box('#timeline');
-        if (scrub.width && (scrub.top<box('#screen').bottom-1 || scrub.bottom>box(controls).top+1))
+        if (scrub.width && (scrub.top<box('#screen').bottom-1 || scrub.bottom>box(box('#play').width?'#play':'#watch').top+1))
           errors.push('Scrubber should sit between the picture and controller');
-        const keys=['#watch','#deck-more summary','#options-open'];
-        if (!checked) keys.splice(1,0,'#compare');
+        within('#options-open','#screen');
+        within('#clear','.review');
+        unclipped('#clear');
+        const delta=box('#mode-delta'), eject=box('#clear');
+        const last=box(box('#next').width?'#next':'#speed');
+        if (!delta.width || delta.top<eject.bottom-1 || Math.abs(delta.right-eject.right)>1 ||
+            !last.width || last.right>eject.left+1 || Math.abs(last.top-eject.top)>1)
+          errors.push('Eject both decks should end the playback row above Delta');
+        const keys=[];
+        if (!checked) keys.unshift('#compare');
+        if (box('#watch').width) keys.unshift('#watch');
         for (const [i,key] of keys.entries()) {
           within(key,controls);
           unclipped(key);
-          if (i && (box(keys[i-1]).right>box(key).left+1 || Math.abs(box(key).top-box('#watch').top)>1))
+          if (i && (box(keys[i-1]).right>box(key).left+1 || Math.abs(box(key).top-box(keys[0]).top)>1))
             errors.push(key+' overlaps or wraps in the controller');
         }
         const folded = box('#deck-setup').width && el('#deck-setup').getAttribute('aria-expanded')==='false';
@@ -103,7 +113,7 @@ run(async ({p, fixture, click, done, text}) => {
               report.right>innerWidth+1 || report.top>=Math.min(innerHeight,monitor.bottom))
             errors.push('Analysis should be visible to the right of the monitor');
         }
-        for (const q of ['#variant','#compare','#deck-more summary','#saved-results','#eject-b','#full',
+        for (const q of ['#variant','#compare','#clear','#saved-results','#eject-b','#full',
                          '#encoder-open','#encoder-open-b','#inspect-a','#inspect-b','#watch','#play-a','#play-b']) {
           const r=box(q);
           if (!r.width || r.top<0 || r.bottom>innerHeight) continue;

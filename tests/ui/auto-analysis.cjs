@@ -18,7 +18,7 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('auto-audio').uncheck();
     await q('options-close').click();
     await load('a','a');
-    assert.equal(await q('inspect').innerText(),'Analyze');
+    for (const id of ['inspect','inspect-a','inspect-b','compare']) assert(await q(id).isHidden(),id);
     await q('stop').waitFor();
     assert(await q('play-a').isEnabled());
     // Load B while A is being inspected. The old job releases its decoder.
@@ -27,7 +27,7 @@ require('./local-player.cjs')(async(page,file)=>{
     assert.equal(await q('count').textContent(),'47',await q('status').textContent());
     assert.equal(await counts(),1);
     assert(await q('offer-add').isVisible());
-    assert.equal(await q('compare').innerText(),'Analyze');
+    assert(await q('compare').isHidden() && await page.locator('.review .controller').isHidden());
     await page.setViewportSize({width:390,height:844});
     await load('b','b');
     assert(await q('results').isHidden());
@@ -36,7 +36,7 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('watch').click();
     await page.waitForFunction(()=>document.querySelector('#play').getAttribute('aria-pressed')==='true');
     assert.equal(await page.locator('#originals video').count(),2);
-    await q('watch').click();
+    await q('play').click();
     assert.equal(await counts(),1);
     // Rapid B and A changes collapse into a single fresh comparison.
     await load('b','b');
@@ -55,10 +55,13 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('stop').click();
     await q('stop').waitFor({state:'hidden'});
     await page.waitForTimeout(1050);
-    assert(await q('results').isHidden() && await q('compare').isEnabled());
+    assert(await q('results').isHidden() && await q('compare').isHidden());
     await q('options-open').click();
     await q('auto-preview').uncheck();
     await q('options-close').click();
+    assert(await q('compare').isVisible() && await q('compare').isEnabled());
+    assert.equal(await q('compare').innerText(),'Compare clips');
+    for (const id of ['inspect-a','inspect-b']) assert(await q(id).isVisible(),id);
     await load('b','b');
     await page.waitForTimeout(1050);
     assert(await q('stop').isHidden() && await q('results').isHidden());

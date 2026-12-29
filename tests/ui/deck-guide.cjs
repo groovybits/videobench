@@ -10,6 +10,10 @@ require('./local-player.cjs')(async(page, fixture) => {
         assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
     };
     await q('report-action').waitFor();
+    for (const id of ['inspect-a','inspect-b','compare']) assert(await q(id).isHidden(),id);
+    await q('options-open').click();
+    await q('auto-preview').uncheck();
+    await q('options-close').click();
     for(const [width,height] of [[375,812],[1280,800],[1440,900]]) {
         await page.setViewportSize({width,height});
         await check('Add reference','Add encode','Choose reference');
@@ -54,9 +58,9 @@ require('./local-player.cjs')(async(page, fixture) => {
         for (const side of ['a','b']) {
             const tag=side.toUpperCase(), deck=page.locator('.deck-'+side);
             const encode=deck.getByRole('button',{name:'Encode from '+tag,exact:true});
-            const inspect=deck.getByRole('button',{name:'Analyze '+tag,exact:true});
+            const inspect=deck.getByRole('button',{name:'Inspect '+tag+' only',exact:true});
             assert.equal((await encode.textContent()).trim(),'ENC');
-            assert.equal((await inspect.textContent()).trim(),'Analyze');
+            assert.equal((await inspect.textContent()).trim(),'Inspect');
             assert(await encode.isEnabled() && await inspect.isDisabled());
             await encode.focus();
             await page.keyboard.press('Enter');
@@ -67,7 +71,7 @@ require('./local-player.cjs')(async(page, fixture) => {
         }
         assert(await q('watch').isDisabled());
         assert(await q('compare').isDisabled());
-        assert.equal(await q('compare').innerText(),'Compare A/B');
+        assert.equal(await q('compare').innerText(),'Compare clips');
         assert.equal((await q('camera-record').textContent()).trim(),'Record');
         assert.equal(await page.locator('.rack [aria-controls="vmaf-view"]').count(),0);
         assert.equal(await page.locator('#options-open svg').count(),1);
@@ -78,12 +82,12 @@ require('./local-player.cjs')(async(page, fixture) => {
         const [chooser]=await Promise.all([page.waitForEvent('filechooser'),q('report-action').click()]);
         assert.equal(await chooser.element().getAttribute('id'),'a');
         await chooser.setFiles(fixture('sound-a.mp4'));
-        await check('File loaded','Add encode','Analyze');
+        await check('File loaded','Add encode','Inspect');
         await q('b').setInputFiles(fixture('sound-b.mp4'));
-        await check('File loaded','File loaded','Compare A/B');
+        await check('File loaded','File loaded','Compare clips');
         await q('eject-a').click();
-        await check('Add reference','File loaded','Analyze');
-        await q('deck-more').locator('summary').click(); await q('clear').click();
+        await check('Add reference','File loaded','Inspect');
+        await q('clear').click();
     }
     await q('a').setInputFiles(fixture('sound-a.mp4'));
     await q('b').setInputFiles(fixture('sound-b.mp4'));

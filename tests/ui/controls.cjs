@@ -36,7 +36,7 @@ run(async ({p, click, text, done, media, requests, clips}) => {
   await click('sound-a');
   await click('play');
   await click('sound-b');
-  await click('sound-off');
+  await click('sound-b');
   await click('play');
   const tones=await p.evaluate(()=>window.tones);
   assert.deepEqual(tones.map(row=>row[0]),[400,600]);
@@ -101,7 +101,7 @@ run(async ({p, click, text, done, media, requests, clips}) => {
   assert(await p.evaluate(() => window.testAudio[0].paused && !window.testAudio[1].paused));
   await p.waitForFunction(() => document.querySelector('#speaker-note').textContent.includes('timing jump'));
   const silent = () => p.evaluate(() => window.testAudio.every(a => a.paused && !a.hasAttribute('src')));
-  await click('sound-off');
+  await click('sound-b');
   assert(await silent());
   await click('sound-a');
   await p.waitForFunction(() => window.testAudio.length >= 3 && !window.testAudio.at(-1).paused);

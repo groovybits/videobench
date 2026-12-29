@@ -19,13 +19,15 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
 
-[![The Quick test card in VideoBench. The first pair after the gap shows 1.250 seconds on A and 1.125 on B, with waveform and vectorscope on the right.](docs/quick-card.png)](https://ensomnia.net/lab/videobench/)
+[![Two H.264 files paused at 4.250 seconds with A/B split view, separate deck speakers, stream bitrates and audio levels.](docs/monitor-decks.png)](docs/monitor-decks.png)
 
-**Quick test card in Scopes** · [Phone view](docs/quick-card-phone.png) · [Operator guide](docs/studio/manual.md) · [Saved tapes](docs/tapedeck.png)
+**Player in this source build** · [Phone view](docs/monitor-phone.png) · [Operator guide](docs/studio/manual.md) · [Saved tapes](docs/tapedeck.png)
 
 Choose **Settings → Console finish** to switch from the Light Silver default to Classic Dark or Macroblock. Your choice changes the console without altering the video. Select the console artwork in the header for the app version and help.
 
 ## Try your first comparison
+
+[See the Quick test card in Scopes](docs/quick-card.png) · [Earlier phone layout](docs/quick-card-phone.png)
 
 1. Open **Test Tapes → Quick test card → Run reel**. The example comes with the player.
 2. Open **Scopes**. You should see **23 matched pairs**. On pair 10, deck A shows 1.250 seconds and B shows 1.125 seconds. B skipped one sample.
@@ -34,13 +36,15 @@ Choose **Settings → Console finish** to switch from the Light Silver default t
 
 [Follow the clocks across two graphs](PLAYER.md#follow-a-picture-across-graphs). The [keyboard walkthrough](PLAYER.md#try-a-missing-frame) also covers stepping through a gap.
 
-Load your original in A and a copy in B. To make your own copy, choose **ENC** (Encode) on tape A, then **Balanced → Encode A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Analyze**.
+Load your original in A and a copy in B. To make your own copy, choose **ENC** (Encode) on tape A, then **Balanced → Encode A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Compare clips** in this source build.
 
 In the web player and TestFlight, use **ENC → From → To** to choose the decks. In TestFlight, **Encoder → On device** offers [H.264 or HEVC for eligible clips](desktop/ios/README.md#try-the-on-device-encoder). You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
 
+**Listen while you watch.** In this source build, **▶** resumes the selected view. Use **A/B** to return to the split picture. Tap a speaker to listen, tap it again to mute or tap the other one to switch. Enable [both speakers](PLAYER.md#choose-a-start-for-each-deck) under Advanced playback for independent monitoring on a shared timeline.
+
 **Load a deck.** Click the cassette or drop videos on its slot. The web player accepts up to six local videos at a time on A or B. Use **URL** for a public link. [See the deck controls and platform differences](PLAYER.md#start-at-the-decks).
 
-**Keep your variations together.** Choose **+ Source** or make a local encode. Pick an earlier version on either deck to encode again. Open **TapeDeck → My tapes** to review the list and save it before closing the page. [How to reopen a tape](PLAYER.md#keep-and-compare-your-work).
+**Keep your variations together.** The deck menu shows the first local filename. Choose **Keep … in working tape** from that menu or make a local encode. Pick an earlier version on either deck to encode again. Open **TapeDeck → My tapes** to review the list and save it before closing the page. [How to reopen a tape](PLAYER.md#keep-and-compare-your-work).
 
 Check [Streams](ANALYZERS.md#compare-bitrates) to see when bitrate spikes, which track changed and what happened to the audio at that point. With a supported MP4 or MOV you can do this before running a comparison.
 

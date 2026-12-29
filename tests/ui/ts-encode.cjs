@@ -54,6 +54,6 @@ require('./local-player.cjs')(async(page,fixture)=>{
         console.log('PASS',name,title,'→',frames,'H.264 frames in B with original AAC, A preserved.');
     }
     await encode('both.ts',2,513,47);
-    await q('deck-more').locator('summary').click(); await q('clear').click();
+    await q('clear').click();
     await encode('single.ts',1,257,48);
 });

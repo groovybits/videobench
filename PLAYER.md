@@ -35,7 +35,7 @@ For a live take, save any work on A before replacing it. [Capture stays on this 
 
 Some recordings use rectangular pixels. The direct H.264 MP4 reader can convert supported upright progressive material to square pixels when the movie and video headers agree. A 720 × 576 picture can represent 4:3 or 16:9. If the player cannot verify the shape, check the original recording and export a square-pixel copy with the correct display ratio. To repair an older stretched copy, start from the original.
 
-With the recording on A, [make a copy on B](#record-a-copy-on-a-phone-or-in-a-browser), use the [Mac encoder](desktop/macos/README.md#make-a-quick-copy) or load your own encode. Choose **Compare A/B** if needed. Pause on a matched picture while the camera is moving and drag the wipe across the letters. Open **Audio** to inspect the clap if both files have sound. Check that you have the same scene on both decks before interpreting a gap or low score.
+With the recording on A, [make a copy on B](#record-a-copy-on-a-phone-or-in-a-browser), use the [Mac encoder](desktop/macos/README.md#make-a-quick-copy) or load your own encode. The report starts automatically for supported local files. Pause on a matched picture while the camera is moving and drag the wipe across the letters. Open **Audio** to inspect the clap if both files have sound. Check that you have the same scene on both decks before interpreting a gap or low score.
 
 ## What has been tested?
 
@@ -75,7 +75,7 @@ In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad
 
 1. Check the duration before choosing **Encode A → B** or **Replace B**. For supported long movies, the copy begins at the start and stops at 120 seconds or 3,600 frames, whichever comes first. The full original stays on A.
 2. Wait for the first picture check. The player stays paused. Choose **Save MP4** to keep a single copy. If a completed copy fails to open, [save it before closing Record](SUPPORT.md#recording-and-playback).
-3. With **Analyze on load** enabled, review the counts of paired and unpaired pictures and choose **View report** when ready. Otherwise choose **Analyze** in the encoder or **Compare A/B** on the bench. Choose **Play B** to watch the result.
+3. With **Analyze on load** enabled, review the counts of paired and unpaired pictures and choose **View report** when ready. Otherwise choose **Analyze** in the encoder or **Compare clips** on the bench. Choose **Play B** to watch the result.
 
 For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bitrate and audio. When you copy from A to B or B to A, the browser checks the same settings it will use to record. Some checks need the first decoded pictures. If the browser suggests [a different size or rate](SUPPORT.md#recording-and-playback), review the new settings before you start.
 
@@ -169,31 +169,37 @@ Open **TapeDeck** above the tapes to find your recordings. Load the original in 
 
 * **ENC** starts with **A → B** on tape A and **B → B** on tape B. Change **To** to **A** to send a copy there instead. Encoding back to the same tape asks for confirmation and leaves the source file on disk unchanged. Opening the settings leaves both tapes unchanged.
 * Choose **Play A** on tape A or **Play B** on tape B to watch one recording at a time. Use these buttons when the previews have no shared timeline.
-* **Analyze** on a tape inspects that deck alone and replaces the current report.
+* Load one clip to inspect it. Add a second for a comparison. Open **Report** to see the readings.
 
-Use the shared controls under the scrub bar. Choose **Play** to watch both tapes together, or to start the only tape loaded. If you’re watching one tape, **A+B** returns to both. The large center **Play** or **Pause** button controls the current view. Choose **Compare A/B** for a report on both recordings.
+The center **Play/Pause** keeps the current view. After you select **Δ×8**, playback stays in the difference view. Choose **A/B** to return to the split picture. With two local movies loaded, you can also switch from a single deck to **A/B** while paused. Drag the divider to adjust the split.
+
+**⏏** at the right end of the playback row clears both decks, the current report and the working tape. If the working tape has entries, confirm the prompt or cancel to keep them. Saved tapes and the original files stay intact. Use a deck’s own Eject key to unload just that deck.
 
 To score the files, open **Analysis → VMAF**. With two files loaded, choose **VMAF options** to check the settings, then **Run VMAF**. With an empty deck, start with **Choose VMAF clips**. The 1.1.0 apps also have a VMAF shortcut below the decks.
 
-By default, VideoBench inspects the first local clip and compares the pair when you add the second. Replacing either recording clears the old report. Choose **More → Compare again** to repeat a completed comparison. Changing the analysis window brings **Compare A/B** back. To work manually, open the gear and turn off **Analyzers → Analyze on load**.
+By default, VideoBench inspects the first local clip and compares the pair when you add the second. Replacing either recording clears the old report. Use **Settings** on the picture to turn off **Analyzers → Analyze on load** for this session. In that manual mode, use **Inspect** for one recording, **Compare clips** for the pair or **Report → Compare again** to run a previous comparison again.
 
 With **Analyze on load** on, recording to B starts a fresh VMAF run for each eligible copy. To skip full-file scoring, turn off **VMAF after analysis** in Analyzers. Canceling a replacement keeps the existing B and its results.
 
-To make your own B, choose **ENC** on A, select **Balanced** and start recording. Watch **ENC** and the elapsed time. **Stop encoding** cancels the job. Keep the tab visible. With **Analyze on load** enabled, VideoBench starts comparing the local pair as soon as B is ready, even with the recording window open. Choose **View report** when the comparison finishes. With automatic analysis off, choose **Analyze** in the encoder or **Compare A/B** on the bench.
+To make your own B, choose **ENC** on A, select **Balanced** and start recording. Watch **ENC** and the elapsed time. **Stop encoding** cancels the job. Keep the tab visible. With **Analyze on load** enabled, VideoBench starts comparing the local pair as soon as B is ready, even with the recording window open. Choose **View report** when the comparison finishes. With automatic analysis off, choose **Analyze** in the encoder or **Compare clips** on the bench.
 
 **Save MP4** keeps the copy. **VMAF** scores supported full files separately and follows the comparison if enabled. Save the pair in TapeDeck after scoring to reopen the graphs later.
 
 In the standalone Mac development build, **ENC → Advanced settings → Save to file & load B…** can [keep part of an H.264 MP4](desktop/macos/README.md#keep-part-of-a-recording). **Stop and save partial MP4** checks the result before replacing B. **Cancel encoding** discards unfinished work.
 
-**Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264, HEVC and ProRes 422. If B already holds a clip, choose **Replace B**. The result tells you whether compatible AAC audio was copied. **Compare A/B** reads supported local MOV and browser-encoded pairs directly from the files. If either side cannot use the decoder, both switch to playback. Check the capture note before drawing conclusions about missing pictures.
+**Recording on a phone?** The web preview [makes upright copies from supported MOV files](EXPERIMENTS.md#plan-encodes-from-a-phone-or-browser), including rotated H.264, HEVC and ProRes 422. If B already holds a clip, choose **Replace B**. The result tells you whether compatible AAC audio was copied. The player reads supported local MOV and browser-encoded pairs directly from the files. If either side cannot use the decoder, both switch to playback. Check the capture note before drawing conclusions about missing pictures.
 
 ## Choose a start for each deck
 
 Load a local MP4, MOV or WebM on A, B or both. The browser must support the codecs. Local files can be up to 4K UHD, with no fixed file size or duration limit. Enter **Start A** and **Start B** in seconds, with up to three decimal places. The buttons move one second at a time or reset to zero. Keep the tab visible. Changing a start clears the previous result. Your files stay intact.
 
-**Play** starts muted for newly imported files. Choose **Speaker A** or **Speaker B** to listen. Encoding a replacement keeps your speaker choice, including mute. Press **Play** to hear it. Playback continues to the end by default. [Self-hosted playback limit](RELEASE.md#what-to-try-in-the-player). Scrub, loop, adjust speed, switch the A/B speakers or drag the wipe. Both decks follow elapsed time from their chosen starts. A shorter deck holds its last picture and goes silent while the other continues. This view uses native playback and can show unrelated footage. It does not establish correspondence or compute a score. **Set starts here** copies the monitor clocks into the start fields while both loaded decks still have footage.
+Newly opened files start muted. Tap the **A** or **B** speaker to listen. The lit key shows your choice and a crossed-out speaker means muted. Tap the lit key again to mute it, or tap the other key to switch. A new encode keeps a single speaker choice or mute. Press **▶** to start.
 
-**Analyze** and **Compare A/B** run from each local start to the end by default. On the web, **Analysis length** sets the same duration from each start. Allow at least three pictures per loaded deck.
+For simultaneous listening on a shared timeline, enable **Settings → Advanced playback → Allow both speakers**. Each speaker toggles independently. With both on, the player requests half the volume for each deck. If the player says **Use device volume**, lower the device volume before mixing. The device controls the output level in that case. Tap each lit key to mute both. Disabling the setting while both are on silences them. Opening a new source clears the mix. This session setting affects monitoring only. The track you export is chosen separately in ENC.
+
+Playback continues to the end by default. [Self-hosted playback limit](RELEASE.md#what-to-try-in-the-player). Scrub, loop, adjust speed, switch the A/B speakers or drag the wipe. Both decks follow elapsed time from their chosen starts. A shorter deck holds its last picture and goes silent while the other continues. This view uses native playback and can show unrelated footage. It does not establish correspondence or compute a score. After you pause or scrub, **Play** resumes there. **↺** returns to the chosen starts. The **1×** dropdown beside Play changes speed. The oval arrows light up when looping. **⏏** on the far right offers to eject both decks. Use the gear, expand and full-screen controls on the picture to change settings or screen size.
+
+Reports run from each local start to the end by default. On the web, **Analysis length** sets the same duration from each start. Allow at least three pictures per loaded deck.
 
 | Enter | What it means |
 | --- | --- |
@@ -206,8 +212,8 @@ For an entry ending in frames, choose the timecode rate from the menu that appea
 
 The browser captures presented pictures and adjusts preview resolution to fit memory. For long selections, **Overview** samples across the interval, up to 16,000 pictures per deck. Match and timing reports describe the captured samples. Use native decode to check exact frame numbers.
 
-* **Analyze** on A or B opens a single source. With two loaded, **More → Inspect separately** skips matching. Select A or B to play, step, scrub or loop that deck. Each keeps its own position. Sound starts muted. Choosing a speaker also selects that deck in independent mode. **Save readings** exports each loaded timeline to `videobench-signals.csv`.
-* **Compare A/B** looks for the same pictures in both excerpts. For example, if B has a five-second introduction, try A at `0` and B at `5`. The paired CSV retains each source clock in `a_time_us` and `b_time_us`. The difference `b_minus_a_us` includes the chosen offset. The page, printout and CSV (`a_truncated`, `b_truncated`) flag excerpts separately from capture problems.
+* In manual mode **Inspect** on A or B checks a single source. With two loaded, **Report → Inspect separately** skips matching. Select A or B to play, step, scrub or loop that deck. Each keeps its own position. Sound starts muted. Choosing a speaker also selects that deck in independent mode. **Save readings** exports each loaded timeline to `videobench-signals.csv`.
+* The comparison looks for the same pictures in both excerpts. For example, if B has a five-second introduction, try A at `0` and B at `5`. The paired CSV retains each source clock in `a_time_us` and `b_time_us`. The difference `b_minus_a_us` includes the chosen offset. The page, printout and CSV (`a_truncated`, `b_truncated`) flag excerpts separately from capture problems.
 * **Zero pairs** means the matcher found no reliable correspondence in these excerpts. Both decks remain playable independently. A dash means matching was skipped, including for incompatible display aspect ratios or too few samples. In analysis mode, wipe, difference, pair scores and pair CSV require accepted pairs.
 
 **Identical local files with the same start** can share one decode. VideoBench checks equal-sized files up to 256 MiB byte for byte. Larger files and inconclusive checks use independent decodes. In comparison mode the matcher still runs. In a paired CSV, `identical_files=1` records that both decks share one decode. This is a self-comparison and cannot test whether independent decodes dropped different pictures.
@@ -357,7 +363,7 @@ These are local recordings. A transport clock can show PCR spacing. Measuring pa
 
 [Compare recorded MPEG-TS files](transport/COMPARE.md) with the optional local tools. Open the report in **Streams** to trace a picture to its packet, inspect clocks and splices, or compare supported captions.
 
-**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Compare A/B** for pictures and **MPEG-TS** for the full packet map. **VMAF after program selection** is on by default. Both decks need a video. You can switch panels while the monitor shows progress. Turn it off in **MPEG-TS** to skip automatic scoring for this session.
+**Comparing two transport streams?** Choose a local .ts on each deck. The browser selects a single video automatically or asks for the program and video PID. Use **Report** for pictures and **MPEG-TS** for the full packet map. **VMAF after program selection** is on by default. Both decks need a video. You can switch panels while the monitor shows progress. Turn it off in **MPEG-TS** to skip automatic scoring for this session.
 
 **Listen to a program.** In this browser build, the player selects AAC automatically only when it is the sole listed track. For several tracks including AAC, choose an audio PID under **Listen A** or **Listen B**. Press **Play** and choose **A** or **B** under **Speaker**. To save a copy, choose the track separately under **ENC → Audio to keep**. Check the language, PID and list of omitted tracks before saving an MP4. See [recording limits](ANALYZERS.md#choose-a-transport-program). Use **LLM AI 🧠 → Models** for optional help with [report notes](ANALYZERS.md#local-model-setup).
 
@@ -373,7 +379,7 @@ Choose **TapeDeck** to open the VideoBench archive. The web player can save and 
 
 **Save a tape in the browser.** With a local clip on either deck, open **TapeDeck → My tapes**, enter a name and choose **Save tape**. Check the confirmation for what was saved. Keep your original files. Clearing site data can erase your tapes.
 
-**Keep more than one version.** On the web, choose **+ Source** on either deck to keep the loaded file before replacing it. You can keep a movie from Test Tapes while its preview runs. When the source is already on the working tape, its entry appears in the picker. The Quick test card generates pictures and tones in memory. Choose a movie reel for a file you can keep. Completed camera takes and local encodes join the working tape automatically. Each deck’s **On this tape…** menu lists sources and copies, with the parent number when available. Load any version into A or B, choose **ENC** on that tape, then check **From** and **To**. Save the tape before clearing the bench or closing the page. The set holds up to 64 entries, subject to storage and file limits. The report covers the selected comparison.
+**Keep more than one version.** On the web, the first local clip appears by name in the deck menu immediately. Open that menu and choose **Keep … in working tape** if you want to keep the file before replacing it. You can keep a movie from Test Tapes while its preview runs. When the source is already on the working tape, its entry appears in the picker. The Quick test card generates pictures and tones in memory. Choose a movie reel for a file you can keep. Completed camera takes and local encodes join the working tape automatically. Each deck’s **On this tape…** menu lists sources and copies, with the parent number when available. Load any version into A or B, choose **ENC** on that tape, then check **From** and **To**. Save the tape before clearing the bench or closing the page. The set holds up to 64 entries, subject to storage and file limits. The report covers the selected comparison.
 
 Open **TapeDeck** to check the list before saving. **Remove** takes an inactive item out of both menus. It leaves the original file and previous saves intact. For a selected local broadcast program the tape keeps the full source, including other services. Older saves labeled **Selected video only** can replay only the stream they kept.
 

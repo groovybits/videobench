@@ -105,7 +105,6 @@ run(async ({p, click, text, done, fixture, requests, openTools}) => {
       return {totalVideoFrames:actual.totalVideoFrames, droppedVideoFrames:1};
     };
   });
-  await p.locator('#deck-more summary').click();
   await click('repeat-compare');
   await done();
   assert.match(await text('sampling-note'), /on B\./);

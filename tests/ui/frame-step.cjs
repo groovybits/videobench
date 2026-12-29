@@ -17,7 +17,7 @@ run(async ({p,click,fixture})=>{
     for(const [key,id] of [['1','a'],['2','b'],['d','delta'],['w','wipe']]){
         await p.keyboard.press(key);
         assert.equal(await q('mode-'+id).getAttribute('aria-pressed'),'true');
-        assert.equal(await q('sound-off').getAttribute('aria-pressed'),'true');
+        for(const deck of ['a','b'])assert.equal(await q('sound-'+deck).getAttribute('aria-pressed'),'false');
     }
     await p.keyboard.press('h');
     assert.equal(await monitor.evaluate(n=>n.classList.contains('quiet')),true);
@@ -103,7 +103,7 @@ run(async ({p,click,fixture})=>{
     await click('clear');
     await q('a').setInputFiles(fixture('a.mp4'));
     await click('play-a');
-    await q('cue-now').waitFor();
+    await p.locator('#originals video').first().waitFor();
     assert.equal(await q('next').textContent(),'+1 s');
     await q('rewind').evaluate(el=>el.click());
     await click('next');

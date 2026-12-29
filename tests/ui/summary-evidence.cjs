@@ -71,7 +71,6 @@ require('./local-player.cjs')(async page=>{
     await old.evaluate(el=>el.click());
     assert(await q('bay-report').isVisible());
     await inspect(0,'a',/packet 65 .*byte 12220/);
-    await q('deck-more').locator('summary').click();
     await q('clear').click();
     assert.equal(await links.count(),0);
     assert.equal(await answers(),1);

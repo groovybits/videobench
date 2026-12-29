@@ -20,15 +20,11 @@ run(async ({p,click,done,fixture,text,requests}) => {
   // A generated test card has no source files. Its remaining deck still plays.
   await click('eject-a');
   assert(await el('play-a').isDisabled() && await el('play-b').isEnabled());
-  await click('watch');
+  await click('play');
   await active('play-b');
-  await click('watch');
-  const more=p.locator('#deck-more summary');
-  await more.click();
+  await click('play');
   assert(await el('clear').isVisible());
-  await more.press('Escape');
-  assert(await el('clear').isHidden());
-  assert(await more.evaluate(n=>n===document.activeElement));
+  assert.equal(await el('deck-more').count(),0);
   await click('clear');
   assert(await el('play-a').isDisabled() && await el('play-b').isDisabled());
   await el('a').setInputFiles(fixture('sound-a.mp4'));
@@ -36,7 +32,7 @@ run(async ({p,click,done,fixture,text,requests}) => {
   assert(await el('watch').isVisible());
   await start('watch');
   await active('play-a');
-  await click('watch');
+  await click('play');
   await active(null);
   await el('b').setInputFiles(fixture('sound-b.mp4'));
   await p.setViewportSize({width:390,height:844});
@@ -44,7 +40,7 @@ run(async ({p,click,done,fixture,text,requests}) => {
   await active('play-a');
   assert.equal(await videos.count(),1);
   assert(await pressed('mode-a') && await el('mode-b').isDisabled());
-  assert(await el('sound-b').isDisabled() && await el('mode-wipe').isDisabled());
+  assert(await el('sound-b').isDisabled() && await el('mode-wipe').isEnabled());
   await click('sound-a');
   assert.deepEqual(await audio(),[true]);
   await click('play-a');
@@ -60,18 +56,18 @@ run(async ({p,click,done,fixture,text,requests}) => {
   assert(await pressed('mode-b') && await el('mode-a').isDisabled());
   assert(await pressed('sound-b') && await el('sound-a').isDisabled());
   assert.notEqual(await videos.evaluate(v=>v.src),src);
-  await start('watch');
+  await start('mode-wipe');
   await active('watch');
   assert.equal(await videos.count(),2);
   assert(await pressed('mode-wipe'));
   assert.deepEqual(await audio(),[false,true]);
-  await click('watch');
+  await click('play');
   await active(null);
-  await click('watch');
+  await click('play');
   await active('watch');
   await click('rewind');
   await active(null);
-  await click('sound-off');
+  await click('sound-b');
   await start('play-a');
   assert.deepEqual(await audio(),[false]);
   await click('play');
@@ -80,7 +76,7 @@ run(async ({p,click,done,fixture,text,requests}) => {
   const count=await text('count');
   assert(Number(count)>1,await text('status'));
   for (const key of ['play-a','play-b','watch']) {
-    await click(key);
+    await click(key==='watch'?'mode-wipe':key);
     await active(key);
     assert.equal(await text('count'), count);
     assert.equal(await videos.count(),0);
@@ -100,10 +96,11 @@ run(async ({p,click,done,fixture,text,requests}) => {
   assert.equal(await text('unpaired-a'),'Not inspected');
   assert.equal(await text('name-a'),'sound-a.mp4');
   assert(await el('play-a').isEnabled());
-  await start('watch');
+  await start('play-a');
+  await start('mode-wipe');
   await active('watch');
   assert.equal(await videos.count(),2);
-  await click('watch');
+  await click('play');
   await start('inspect-a');
   assert.match(await text('unpaired-a'),/samples/);
   assert.equal(await text('unpaired-b'),'Not inspected');
@@ -119,7 +116,7 @@ run(async ({p,click,done,fixture,text,requests}) => {
   await click('eject-a');
   await active(null);
   assert(await el('play-a').isDisabled() && await el('play-b').isEnabled());
-  await start('watch');
+  await start('play-b');
   await active('play-b');
   assert(await el('sound-a').isDisabled());
   await click('clear');

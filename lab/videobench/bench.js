@@ -166,21 +166,20 @@ function cancelPreviewStart() {
     previewDeferred=false;
     clearTimeout(previewTimer);
     previewTimer=undefined;
-    status('Ready. Choose Play or Analyze.');
+    status('Ready to play.');
 }
 function previewOnLoad() {
     cancelPreviewStart();
     if (!$('auto-preview').checked || hasLiveInput() ||
         sides.some(k=>packetOnly[k] && !files[k]) || (!files.a && !files.b)) return;
-    // Editing the analyzer selection must not discard a pending comparison.
-    // Keep it cancellable by a deck change or an explicit opt-out.
-    if (extraOptions.open || $('vmaf-view').open) { previewDeferred=true; return; }
-    if (document.querySelector('dialog[open]')) return;
+    // A picker or settings sheet may still be open when a local clip arrives.
+    // A replacement, Play or an explicit opt-out cancels the deferred job.
+    if (document.querySelector('dialog[open]')) { previewDeferred=true; return; }
     const solo=!files.a || !files.b;
     previewTimer=setTimeout(()=>{
         previewTimer=undefined;
-        if (extraOptions.open || $('vmaf-view').open) { previewDeferred=true; return; }
-        if (task || result || movie || document.querySelector('dialog[open]') || !$('auto-preview').checked) return;
+        if (task || result || movie || !$('auto-preview').checked) return;
+        if (document.querySelector('dialog[open]')) { previewDeferred=true; return; }
         if (!desktop && document.hidden && (solo || !programFilePair())) {
             // A mixed pair may require visible playback for its preview.
             // The full-file scorer has an independent decoder.
@@ -191,6 +190,18 @@ function previewOnLoad() {
     },solo ? 900 : 550);
     status(solo?'Analysis starts automatically. Add another clip to compare.':
         'Analyzing both decks automatically. Choose Play to watch both.');
+}
+// Native close events do not bubble. Let the sheet finish its own cleanup first.
+document.addEventListener('close',event=>{
+    if (event.target instanceof HTMLDialogElement && previewDeferred) queueMicrotask(()=>{
+        if (previewDeferred && !document.querySelector('dialog[open]')) previewOnLoad();
+    });
+},true);
+function previewAfterEdit(){
+    if (task || movie || result || !$('auto-preview').checked || !updateLength()) return;
+    if (sides.some(s=>files[s] && !fromURL[s] && (!$('start-'+s).validity.valid ||
+        !Number.isFinite($('start-'+s).valueAsNumber)))) return;
+    previewOnLoad();
 }
 // The queue and native decoder must release the old job before the next
 // selection takes over. Preserve both picks if A and B arrive during cleanup.
@@ -336,7 +347,7 @@ function pickHlsPair(address,options) {
                 display('name-'+side,label);
                 $('name-'+side).title=label;
             }
-            status('HLS · A is your reference. Choose Compare A/B for these two samples.');
+            status('HLS · A is your reference. Choose Compare clips for these two samples.');
         } catch (error) {
             if (!signal.aborted) {
                 job=null;
@@ -368,7 +379,7 @@ for (const id of ['eject-a','eject-b','clear','watch','play-a','play-b','inspect
         if (interruptPreview(()=>key.click())) event.stopImmediatePropagation();
     },true);
 }
-$('auto-preview').onchange=cancelPreviewStart;
+$('auto-preview').onchange=()=>{cancelPreviewStart();sync();};
 const ratings=mountRatings($('ratings'),saveRows);
 const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
 // The review cursor is separate from the accepted pair map used by scores,
@@ -570,8 +581,8 @@ function updateGuide(opening, available) {
         guide='B is saved on disk. View its statistics or choose Show still. Open picture to try playback.';
         control=$('saved-b-stats');
     } else if (available.length===2) {
-        guide=encodePair ? 'B'+(activeVariant+1)+' selected. Choose Compare A/B to refresh its preview. Save both copies in TapeDeck.' :
-            'Compare A/B checks both clips together. For unrelated footage, choose More → Inspect separately.';
+        guide=encodePair ? 'B'+(activeVariant+1)+' selected. Choose Compare clips to refresh its preview. Save both copies in TapeDeck.' :
+            'Compare clips checks both clips together. For unrelated footage, choose Inspect separately in Report.';
         control=$('compare');
     } else if (available.length===1) {
         guide='Analyze this clip or add '+(available[0]==='a'?'an encode in B':'a reference in A')+' to compare.';
@@ -583,8 +594,13 @@ function updateGuide(opening, available) {
         guide='Load an original in A and a copy in B. Each new selection replaces the current report.';
         control=$('a');
     }
+    const automatic=$('auto-preview').checked && !hasLiveInput();
+    if (automatic && (control===$('compare') || control===$('inspect')))
+        guide=available.length===2 ? 'The report uses A as the reference and B as the copy.' :
+            'One recording is loaded. Add another to compare.';
     display('report-guide',guide);
-    action.hidden=!control || control.disabled || !!result || !!movie;
+    action.hidden=!control || control.disabled || !!result || !!movie ||
+        (automatic && (control===$('compare') || control===$('inspect')));
     if (control && control===$('saved-b-stats')) {
         action.textContent='View B statistics';
         action.onclick=action.hidden?null:()=>{
@@ -664,6 +680,7 @@ function sync() {
     const solo=available.length===1;
     playbackKeys(locked || opening);
     show('inspect', !task && solo);
+    show('inspect-both',available.length===2 && !task);
     $('inspect-both').disabled=locked || opening || available.length!==2;
     for (const side of sides) {
         show('cue-'+side, !!files[side] && !fromURL[side]);
@@ -674,7 +691,7 @@ function sync() {
     $('compare').disabled = !(files.a && files.b) || !!task || opening;
     $('show-signals').disabled = $('show-tapes').disabled = locked;
     const entries=tapeSet.items().length;
-    $('clear').title=entries?'Clear both decks, the report and the working tape ('+entries+')':'Clear both decks and the current report';
+    $('clear').title=entries?'Eject both decks and clear the report and working tape ('+entries+')':'Eject both decks and clear the current report';
     $('clear').disabled = locked || !(entries || savedB || files.a || files.b || packetOnly.a || packetOnly.b || result || !$('ts-selector').hidden || !$('vmaf-readings').hidden);
     // A completed comparison leaves Play as the primary action.
     const compared=!!result?.pairs.length && !task && !opening && available.length===2;
@@ -730,7 +747,6 @@ function reset(message, help = '', keepSpeaker = false) {
     movie = null;
     show('image',true);
     show('originals',false);
-    show('cue-now',false);
     $('timeline').min = 1;
     stepLabels('pair');
     show('wipe', false);
@@ -819,25 +835,31 @@ function updateLength() {
     return !error;
 }
 $('span').addEventListener('focus',updateLength);
-$('span-fps').addEventListener('change',()=>$('span').dispatchEvent(new Event('input')));
+$('span').addEventListener('change',previewAfterEdit);
+$('span-fps').addEventListener('change',()=>{
+    $('span').dispatchEvent(new Event('input'));
+    previewAfterEdit();
+});
 $('span').addEventListener('input', () => {
     if (task) return;
     cancelPreviewStart();
     invalidateComparisons();
-    if (result || trial.saved) reset('Analysis range changed', files.a && files.b ? 'Choose Compare A/B.' : 'Choose Analyze on the deck.');
+    if (result || trial.saved) reset('Analysis range changed', 'The next report will use these settings.');
     sync();
 });
 $('avc-control').addEventListener('change', () => {
     if (task) return;
     cancelPreviewStart();
     invalidateComparisons();
-    if (result || trial.saved) reset('Decoder changed', files.a && files.b ? 'Choose Compare A/B.' : 'Choose Analyze on the deck.');
+    if (result || trial.saved) reset('Decoder changed', 'The next report will use these settings.');
     sync();
+    previewAfterEdit();
 });
 $('full').addEventListener('click', () => {
     $('span').value = '';
     $('span').dispatchEvent(new Event('input'));
     status('Analysis will run from each start to the end.');
+    previewAfterEdit();
 });
 function clear() {
     tapeSet.restore(null);
@@ -1113,7 +1135,7 @@ async function switchVariant(index,automatic=false) {
     }
     $('variant').value = String(index);
     display('variant-count','B '+(index+1)+' / '+variants.length);
-    reset('Encode '+(index+1)+' selected','Choose Play or Analyze.',localEncodes.has(item.file));
+    reset('Encode '+(index+1)+' selected','Ready to play.',localEncodes.has(item.file));
     if (encodePair) showArchivedTrack();
     const saved = item.saved;
     if (saved && sides.every(side=>saved.files[side]===localFiles[side]) &&
@@ -1139,13 +1161,13 @@ async function switchVariant(index,automatic=false) {
         } catch {
             task=null;
             if (variants[activeVariant]!==item) return;
-            reset('Could not reopen this comparison','Choose Compare A/B for the selected files.');
+            reset('Could not reopen this comparison','Choose Compare clips for the selected files.');
         }
     }
     item.saved=null;
     labelVariant(item,false);
     sync();
-    status(files.a ? 'Reference A stays loaded. Choose Compare A/B to measure this encode.' : 'Load a reference or analyze this encode.');
+    status(files.a ? 'Reference A stays loaded.' : 'Load a reference to compare.');
     if (automatic && !item.review && !item.outcome && !item.archived) previewOnLoad();
 }
 // Some native pickers update the visible option before committing change on blur.
@@ -1198,9 +1220,8 @@ function select(side, list, {remote=false,dropped=false,automatic=false,savedMov
     choose(side, valid ? file : null, remote);
     const ready = files.a && files.b;
     const local = !fromURL.a && !fromURL.b;
-    reset(ready ? 'Ready to compare' : 'Deck loaded', ready ?
-        'Choose Compare A/B for both clips or Analyze on one deck.' :
-        'Analyze deck '+side.toUpperCase()+' or load '+(side==='a'?'B':'A')+' to compare.',
+    reset(ready ? 'Ready to compare' : 'Deck loaded',
+        ready ? 'Choose Play to watch both pictures.' : 'Add a second clip for a comparison.',
         valid && localEncodes.has(file));
     sync();
     if(valid && automatic && !remote && !$('auto-preview').checked) queueScannedPair();
@@ -1218,10 +1239,11 @@ for (const side of sides) {
         cancelPreviewStart();
         invalidateComparisons(side);
         if (result || movie || trial.saved) reset('Start changed', 'Run the preview again to apply the new times.');
-        status('Start times changed. Choose Play or Analyze.');
+        status('Start times changed. Ready to play.');
         sync();
     }
     start.addEventListener('input', changed);
+    start.addEventListener('change',previewAfterEdit);
     for (const [action,delta] of [['back',-1],['ahead',1],['zero',0]]) {
         $(action+'-'+side).addEventListener('click', () => {
             const value = delta ? Math.max(0, (start.valueAsNumber || 0) + delta) : 0;
@@ -1231,6 +1253,7 @@ for (const side of sides) {
             }
             start.value = String(Math.round(value*1000)/1000);
             changed();
+            previewAfterEdit();
         });
     }
     const zone = $('pick-' + side);
@@ -2045,9 +2068,10 @@ const tapeSet=(()=>{
         version++;
         return t;
     }
+    const clipName=t=>t.file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128)||'Local file';
     const label=t=>(t.role==='encode'?'Encode ':'Source ')+t.id+
         (t.parent?' ← '+t.parent:'')+(t.program?' · P'+t.program+' PID '+t.pid:'')+
-        ' · '+(t.file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128)||'Local file')+
+        ' · '+clipName(t)+
         ' · '+(t.file.size/1048576).toFixed(2)+' MiB';
     // A local keep adds the current File to the list synchronously. It
     // neither replaces a deck nor needs the running preview to release it.
@@ -2060,22 +2084,43 @@ const tapeSet=(()=>{
             const current=find(source);
             const takeURL=fromURL[side] && files[side] instanceof File && !hlsSegments.has(files[side]) &&
                 directClips.has(files[side]);
-            const keep=$('keep-take-'+side);
-            keep.hidden=!!current || !(source || takeURL);
-            keep.textContent=takeURL?'Record clip':'+ Source';
-            keep.title=takeURL?'Keep this complete download as a local source':'Keep this source in the working tape';
-            keep.disabled=takeURL ? locked || opening : !canKeepLocal(side,source);
-            keep.setAttribute('aria-label',keep.textContent+' on deck '+side.toUpperCase());
-            select.disabled=locked || opening;
-            select.hidden=!items.length;
-            $('takes-'+side).hidden=select.hidden && keep.hidden;
+            const record=$('keep-take-'+side);
+            record.hidden=!takeURL;
+            record.disabled=locked || opening;
+            // A newly loaded file is a deck selection, not a tape member.
+            // Keep remains safe during queued playback, switching decks does not.
+            const pending=source && !current, canKeep=pending && canKeepLocal(side,source);
+            const blocked=locked || opening;
+            select.disabled=blocked && !canKeep;
+            select.hidden=!items.length && !pending;
+            $('takes-'+side).hidden=select.hidden && record.hidden;
             if (select.dataset.version!==String(version)) {
                 select.replaceChildren(new Option('On this tape…',''));
                 for (const item of items) select.add(new Option(label(item),String(item.id)));
                 select.dataset.version=String(version);
             }
+            const head=select.options[0], name=pending?clipName(source):'On this tape…';
+            if (head.text!==name) head.text=name;
+            let action=select.querySelector('option[value="keep"]');
+            if (pending) {
+                if (!action) {
+                    action=new Option('','keep');
+                    head.after(action);
+                }
+                const text='Keep '+name+' in working tape';
+                if (action.text!==text) action.text=text;
+                action.disabled=!canKeep;
+            } else action?.remove();
+            for (const option of select.options) if (option!==action) option.disabled=blocked;
             select.value=current?String(current.id):'';
-            select.title=current?label(current):'Load a source or encode on deck '+side.toUpperCase();
+            select.title=current?label(current):pending?name:'Load a source or encode on deck '+side.toUpperCase();
+            select.setAttribute('aria-label',(pending?'Keep or load a source':'Load a source or encode')+' on deck '+side.toUpperCase());
+            select.onchange=()=>{
+                if (select.disabled || select.selectedOptions[0]?.disabled) return sync();
+                if (select.value!=='keep') return load(side,Number(select.value));
+                select.value='';
+                if (pending && same(source,forSide(side))) keep(side);
+            };
         }
     }
     function room(input,count) {
@@ -2135,8 +2180,7 @@ const tapeSet=(()=>{
         if (item && !task) status('On this tape · '+label(item)+'. Open TapeDeck to save the set.');
     }
     for (const side of sides) {
-        $('tape-take-'+side).onchange=e=>load(side,Number(e.target.value));
-        $('keep-take-'+side).onclick=()=>keep(side);
+        $('keep-take-'+side).onclick=()=>{if (fromURL[side]) keep(side);};
     }
     function list(busy=false) {
         const container=$('tape-members');
@@ -2327,7 +2371,6 @@ extraOptions.addEventListener('close',()=>{
     forgetPlan();setupRequest.value='';
     $('analyzers').open=false;
     updateComposer();
-    if (previewDeferred) previewOnLoad();
 });
 setupApply.onclick=()=>{
     if(!planned)return;
@@ -4176,19 +4219,21 @@ if (desktop) {
             if (task) return;
             invalidateComparisons(side);
             vmaf.changed();
-            reset('Field settings changed','Choose Analyze to apply your selection.');
+            reset('Field settings changed','The next report will use this selection.');
             sync();
-            status('Deck '+side.toUpperCase()+' · '+control.selectedOptions[0].text+'. Choose Analyze.');
+            status('Deck '+side.toUpperCase()+' · '+control.selectedOptions[0].text+'.');
+            previewAfterEdit();
         };
     }
     $('picture-settings').addEventListener('input', event=>{
         if (task) return;
         invalidateComparisons(event.target.id.endsWith('-b')?'b':'a');
         vmaf.changed();
-        reset('Picture settings changed','Choose Analyze to apply these settings.');
+        reset('Picture settings changed','The next report will use these settings.');
         sync();
-        status('Cadence · Picture settings changed. Choose Analyze.');
+        status('Cadence · Picture settings changed.');
     });
+    $('picture-settings').addEventListener('change',previewAfterEdit);
     show('scan-controls',true);
 }
 for (const side of sides) $(side).accept+=',.m4v,.qt,.mkv,.mxf,.nut,.avi,.ts,video/mp2t';
@@ -4397,7 +4442,7 @@ async function loadProgram(side,cue='0',explicit=false) {
         display('placeholder',files.a && files.b?'Ready to compare':'Ready to inspect');
         display('help',files.a && files.b?'Choose Play to review the pictures.':
             sides.some(s=>packetOnly[s] && !files[s])?'Check the other deck for a program to compare.':'Inspect this video or load the other deck.');
-        status('Deck '+side.toUpperCase()+' · '+title+'. Choose Play or Analyze.');
+        status('Deck '+side.toUpperCase()+' · '+title+'. Ready to play.');
     } catch(error) {
         if (!active()) return;
         // Text can still be reviewed when the selected video can't be remuxed.
@@ -4566,7 +4611,6 @@ $('ts-view').addEventListener('close',()=>{
 });
 $('vmaf-view').addEventListener('close',()=>{
     sync();
-    if (previewDeferred) previewOnLoad();
 });
 // A delivery is selected natively before its File replaces B in the player.
 // Consume this once by object identity, never by filename or picker metadata.
@@ -6095,7 +6139,6 @@ function sourceSession(clips,signal) {
         display('position', stamp(current).split('.')[0]+' / '+stamp(duration).split('.')[0]);
         $('prev').disabled = current === 0;
         $('next').disabled = current >= duration;
-        $('cue-now').disabled = clips.some(c => current >= c.length);
         for (const c of clips) {
             meters.read(c);
             const seconds=c.start + Math.min(c.length,current);
@@ -6110,12 +6153,17 @@ function sourceSession(clips,signal) {
         for (const c of clips) c.video.currentTime = c.start + Math.min(c.length, current);
     }
     function listen(sound, level) {
+        let adjustable=true;
         for (const c of clips) {
-            if(c.side===sound && c.video.playbackRate!==targetRate) c.video.playbackRate=targetRate;
-            if (c.video.volume !== level) c.video.volume = level;
-            const muted = c.side !== sound;
+            const muted=sound!=='both' && c.side!==sound;
+            if(!muted && c.video.playbackRate!==targetRate) c.video.playbackRate=targetRate;
+            // Some device players ignore a volume write or only expose system volume.
+            try { if (c.video.volume!==level)c.video.volume=level; }
+            catch { adjustable=false; }
+            if(Math.abs(c.video.volume-level)>.001)adjustable=false;
             if (c.video.muted !== muted) c.video.muted = muted;
         }
+        return adjustable;
     }
     function speed(rate) {
         targetRate = rate;
@@ -6228,13 +6276,9 @@ function sourceSession(clips,signal) {
             c.video.style.clipPath = 'inset(0 '+right+'% 0 '+left+'%)';
         }
     }
-    function cue() {
-        for (const c of clips) $('start-'+c.side).value = (c.start + current).toFixed(3);
-    }
     show('empty',false);
     show('image',false);
     show('originals',true);
-    show('cue-now',true);
     display('identity','Source playback');
     slider.min = 0;
     slider.max = Math.round(duration*1000);
@@ -6249,7 +6293,8 @@ function sourceSession(clips,signal) {
         player.stop();
         seek(elapsed);
     }
-    return {play, pause, speed, listen, seek, render, cue, seekDeck};
+    const hasLevel=value=>clips.every(c=>Math.abs(c.video.volume-value)<=.001);
+    return {play, pause, speed, listen, seek, render, seekDeck, hasLevel};
 }
 function openSource(clip, controller) {
     const {video, side, start, url} = clip;
@@ -6313,6 +6358,16 @@ function mainTarget() {
 }
 function playbackChanged() {
     const active=$('play').getAttribute('aria-pressed')==='true' && playbackTarget();
+    if(movie && movie.playing!==!!active){
+        movie.playing=!!active;
+        const target=movie.sides.length===2?'both decks':'deck '+movie.sides[0].toUpperCase();
+        const playing='Playing '+target+'. '+
+            (Number.isFinite(PLAY_SECONDS)?'Playback limited to '+PLAY_SECONDS+' s. ':'')+
+            'Pause or scrub, then press Play to resume.';
+        if(active)status(playing);
+        // A newer warning or saved cue takes priority over this label.
+        else if($('status').textContent===playing)status('Paused '+target+'.');
+    }
     for (const side of ['a','b','both']) {
         const key=$(side==='both'?'watch':'play-'+side);
         const target=side==='both'?mainTarget():side;
@@ -6349,8 +6404,8 @@ function playReview(target) {
         status('Too few pictures to play this preview.',true);
         return;
     }
-    player.changeMode(target==='both'?'wipe':target);
-    if (target!=='both' && $('sound-off').getAttribute('aria-pressed')!=='true') $('sound-'+target).click();
+    if (target!=='both') player.changeMode(target);
+    if (target!=='both' && sides.some(side=>$('sound-'+side).getAttribute('aria-pressed')==='true')) player.chooseSpeaker(target);
     if ($('play').getAttribute('aria-pressed')!=='true') $('play').click();
 }
 async function watch(target,bookmark) {
@@ -6363,6 +6418,9 @@ async function watch(target,bookmark) {
     // selected transport program. A playback shortcut never changes a score.
     if (result && (target==='both' ? result.pairs.length : result.sequences[sides.indexOf(target)].length))
         return playReview(target);
+    // Choosing Wipe from a single local deck opens the second source.
+    // A view change must leave paused playback paused.
+    const joinPaused=target==='both' && movie?.sides.length===1 && $('play').getAttribute('aria-pressed')!=='true';
     const loaded=target==='both' ? sides : [target];
     if (loaded.some(side=>!files[side])) return;
     // Packet selections and bounded network excerpts use the existing local
@@ -6405,16 +6463,18 @@ async function watch(target,bookmark) {
         check(signal);
         movie = {...sourceSession(clips,signal), sides:loaded, dispose:() => controller.abort()};
         if (elapsed>0 && clips.some(c=>elapsed<c.length)) movie.seek(elapsed);
-        player.activateSource(movie,!bookmark);
+        if (loaded.length===1 && sides.every(s=>files[s] && !fromURL[s] && !recordings[s]?.video)) {
+            movie.openWipe=()=>watch('both');
+        }
+        player.activateSource(movie,!bookmark && !joinPaused);
         if (bookmark) {
             const label=bookmark.gap?'Saved gap · Unscored':'Saved pair '+(bookmark.index+1);
             display('identity',label+' · Source seek');
             bookmark.note.textContent='Paused at the saved times. Seeking is approximate.';
             status(label+' · '+bookmark.note.textContent+(bookmark.gap?
-                ' Analyze to check the gap.':' Compare A/B to verify the preview pair.'));
-        } else status((target==='both'?'Playing both decks. ':'Playing deck '+target.toUpperCase()+'. ')+
-            (Number.isFinite(PLAY_SECONDS) ? 'Playback limited to '+PLAY_SECONDS+' s. ' : '')+'Pause and choose Set starts here to analyze from this point.');
-        if (speaker) $('sound-'+(target==='both'?speaker:target)).click();
+                ' Analyze to check the gap.':' Compare clips to verify the preview pair.'));
+        } else if (joinPaused) status('Paused · A/B. Press Play to continue.');
+        if (speaker) player.chooseSpeaker(target==='both'?speaker:target);
     } catch (e) {
         const reason = signal.aborted ? signal.reason : e;
         const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message :
@@ -6553,8 +6613,8 @@ async function run(demo, inspect = false, autoplay = null, automatic = false) {
         const message = reason instanceof ClipError || reason instanceof QueueError ? reason.message : signal.aborted ? 'Comparison cancelled.'
             : 'Could not compare the samples. Try a supported browser with WebAssembly enabled and two short, playable clips.';
         if (task.next?.length) {
-            reset('Ready to analyze','Choose Play or Analyze.',keepSpeaker);
-            status('Ready. Choose Play or Analyze.');
+            reset('Ready to analyze','Ready to play.',keepSpeaker);
+            status('Ready to play.');
         } else {
             reset('Comparison stopped', message,keepSpeaker);
             status(message, true);
@@ -6898,17 +6958,12 @@ function saveRows(rows,filename) {
     requestDownload(filename,rows.join('\r\n')+'\r\n','text/csv');
 }
 $('split').addEventListener('input', wipe);
-$('watch').addEventListener('click', () => watch(mainTarget()));
-for (const side of sides) $('play-'+side).addEventListener('click',()=>watch(side));
-$('cue-now').addEventListener('click', () => {
-    if (!movie || task) return;
-    const oldA=$('start-a').valueAsNumber;
-    movie.cue();
-    invalidateComparisons(oldA===$('start-a').valueAsNumber ? 'b' : 'a');
-    reset('Start points set', files.a && files.b ? 'Choose Compare A/B to use both starts.' : 'Choose Analyze on the deck.');
-    sync();
-    status('Start points set from the monitor. Play or analyze from here.');
+// Only the initial Play opens files. The monitor owns playback once ready.
+$('watch').addEventListener('click', () => {
+    if (!$('play').disabled) return $('play').click();
+    watch(mainTarget());
 });
+for (const side of sides) $('play-'+side).addEventListener('click',()=>watch(side));
 // Source playback has no frame index. Once analyzed, navigate only the
 // previews actually retained, including unpaired frames when Show gaps is on.
 function stepLabels(unit) {
@@ -6941,7 +6996,7 @@ for(const key of [$('prev'),$('next')]){
 monitorPanel.addEventListener('keydown',event=>{
     if(event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)return;
     // Leave all native range, select and other input shortcuts intact.
-    if(event.target!==monitorPanel && (!event.target.matches('button') || event.target.closest('.controller')))return;
+    if(event.target!==monitorPanel && (!event.target.matches('button') || event.target.closest('.controller,#options-open,#clear')))return;
     const action=({'ArrowLeft':'prev',',':'prev','ArrowRight':'next','.':'next'})[event.key] ||
         (review && monitorPanel.dataset.view && ({'[':'gap-prev',']':'gap-next'})[event.key]);
     const key=action && $(action);
@@ -6978,23 +7033,6 @@ $('inspect').addEventListener('click', () => run(false,true));
 $('inspect-both').addEventListener('click', () => run(false,true));
 for (const side of sides) $('inspect-'+side).addEventListener('click',()=>run(false,side));
 $('repeat-compare').onclick=()=>$('compare').click();
-const deckMore=$('deck-more');
-function closeDeckMore(focus=false) {
-    deckMore.open=false;
-    if (focus) deckMore.querySelector('summary').focus({preventScroll:true});
-}
-document.addEventListener('click',event=>{
-    if (!deckMore.open) return;
-    if (!deckMore.contains(event.target)) closeDeckMore();
-    else if (event.target.closest('button')) closeDeckMore(true);
-});
-document.addEventListener('focusin',event=>{
-    // WebKit may focus the enclosing panel on pointerdown before a menu button gets its click.
-    if (deckMore.open && event.target!==monitorPanel && !deckMore.contains(event.target)) closeDeckMore();
-});
-deckMore.addEventListener('keydown',event=>{
-    if (event.key==='Escape' && deckMore.open) {event.preventDefault();closeDeckMore(true);}
-});
 function saveSignals() {
     if (result) saveRows(signals.exportRows(result),'videobench-signals.csv');
 }
@@ -8051,7 +8089,7 @@ function mountSavedResults() {
                 const found=await loadComparison(key,signal);
                 if (!current()) return;
                 if (!found) return note('No saved result matches both files and these settings.');
-                if (!valid(found,selected)) return note('Saved result is incomplete or incompatible. Choose Compare A/B.');
+                if (!valid(found,selected)) return note('Saved result is incomplete or incompatible. Choose Compare clips.');
                 const data=found.result;
                 // A reopened file no longer carries the original encoding session.
                 delete data.copyHints;

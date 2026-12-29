@@ -61,7 +61,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await save('Video alone',false);
     await load('Video alone');
     await q('b').setInputFiles(fixture('b.mp4'));
-    await q('keep-take-b').click();
+    await q('tape-take-b').selectOption('keep');
     await save('Video with another source',true);
     await load('Video with another source');
     assert.equal(await q('name-b').textContent(),'b.mp4');

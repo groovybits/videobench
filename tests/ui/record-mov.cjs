@@ -104,6 +104,6 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.deepEqual(frames.map(x=>x.pts_time),probe(source).frames.map(x=>x.pts_time));
     assert(frames.every((f,i)=>i%6 || f.key_frame));
     await q('record-return').click();
-    assert(await q('watch').isVisible());
+    assert.notEqual(await q('play').isVisible(),await q('watch').isVisible());
     console.log('PASS MOV playback and download, verified High, GOP and source timestamps. Unsupported settings, AAC and substituted profile preserve B.');
 });

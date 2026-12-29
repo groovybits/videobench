@@ -129,7 +129,6 @@ require('./local-player.cjs')(async page=>{
     await tab('rates');
     await b.getByText(/PCR PID 258.*Rate unavailable/).waitFor();
     assert.equal(await total('b'),null);
-    await q('deck-more').locator('summary').click();
     await q('clear').click();
     assert(await panel.isHidden());
     assert.equal(await panel.locator('.ts-rate-card').count(),0);
