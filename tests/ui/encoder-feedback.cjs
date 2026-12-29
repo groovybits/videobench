@@ -4,20 +4,20 @@
 const assert=require('node:assert/strict');
 require('./local-player.cjs')(async(page,fixture)=>{
     const q=id=>page.locator('#'+id);
-    const enc=q('encoder-open'),dialog=q('encoder-view'),stop=q('stop');
+    const enc=q('encoder-open'),encB=q('encoder-open-b'),dialog=q('encoder-view'),stop=q('stop');
     const load=side=>q(side).setInputFiles(fixture(side+'.mp4'));
     const held=()=>page.waitForFunction(()=>!!window.resumeAnalysis);
     const release=()=>page.evaluate(()=>window.resumeAnalysis());
     const names=()=>Promise.all(['a','b'].map(side=>q('name-'+side).textContent()));
-    const press=async()=>process.env.VIDEOBENCH_WEBKIT==='1'?enc.tap():enc.click();
-    async function decide(accept) {
+    const press=async key=>process.env.VIDEOBENCH_WEBKIT==='1'?key.tap():key.click();
+    async function decide(key,accept) {
         const [message]=await Promise.all([
             page.waitForEvent('dialog').then(async d=>{
                 const message=d.message();
                 if(accept) await d.accept();
                 else await d.dismiss();
                 return message;
-            }),press()
+            }),press(key)
         ]);
         assert.match(message,/Stop .*analysis.*open ENC/);
         assert.match(message,/Cancel to keep analyzing/);
@@ -44,7 +44,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     // Automatic inspection of B can be interrupted without a prompt.
     await load('b');
     await held();
-    await press();
+    await press(encB);
     assert.match(await q('action-receipt').innerText(),/automatic analysis.*ENC/);
     assert(await dialog.isHidden());
     await release();
@@ -57,8 +57,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('options-close').click();
     await q('inspect').click();
     await held();
-    assert(await enc.isEnabled() && await q('b').isDisabled());
-    await decide(false);
+    assert(await encB.isEnabled() && await q('b').isDisabled());
+    await decide(encB,false);
     assert(await stop.isVisible() && await dialog.isHidden());
     await release();
     await q('results').waitFor({timeout:30000});
@@ -69,13 +69,13 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('start-b').fill('0.5');
     await q('compare').click();
     await held();
-    await decide(true);
+    await decide(encB,true);
     assert(await dialog.isHidden());
     assert.match(await q('action-receipt').innerText(),/Stopping analysis.*ENC/);
-    await press();
+    await press(enc); // The pending B request must keep its original direction.
     assert.match(await q('action-receipt').innerText(),/Waiting for analysis/);
     await release();
-    await opened('a');
+    await opened('b');
     assert.deepEqual(await names(),['a.mp4','b.mp4']);
     assert.equal(await q('start-b').inputValue(),'0.5');
     assert(await q('results').isHidden());
@@ -102,10 +102,10 @@ require('./local-player.cjs')(async(page,fixture)=>{
     // A playback task must retain its original lock.
     await q('watch').click();
     await held();
-    assert(await enc.isDisabled());
+    assert(await enc.isDisabled() && await encB.isDisabled());
     await stop.click();
     await release();
     await stop.waitFor({state:'hidden'});
-    assert(await enc.isEnabled());
+    assert(await enc.isEnabled() && await encB.isEnabled());
     console.log('PASS ENC feedback, manual choice, automatic interruption, deck routing, setup recovery and playback lock');
 },'video');

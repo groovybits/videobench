@@ -264,7 +264,7 @@ function pickHlsPair(address,options) {
                 display('name-'+side,label);
                 $('name-'+side).title=label;
             }
-            status('HLS · A is your reference. Choose Analyze to match pictures in these two samples.');
+            status('HLS · A is your reference. Choose Compare A/B for these two samples.');
         } catch (error) {
             if (!signal.aborted) {
                 job=null;
@@ -498,8 +498,8 @@ function updateGuide(opening, available) {
         guide='B is saved on disk. View its statistics or choose Show still. Open picture to try playback.';
         control=$('saved-b-stats');
     } else if (available.length===2) {
-        guide=encodePair ? 'B'+(activeVariant+1)+' selected. Analyze to refresh its preview. Save both copies in TapeDeck.' :
-            'Analyze compares both clips. For unrelated footage, choose More → Inspect separately.';
+        guide=encodePair ? 'B'+(activeVariant+1)+' selected. Choose Compare A/B to refresh its preview. Save both copies in TapeDeck.' :
+            'Compare A/B checks both clips together. For unrelated footage, choose More → Inspect separately.';
         control=$('compare');
     } else if (available.length===1) {
         guide='Analyze this clip or add '+(available[0]==='a'?'an encode in B':'a reference in A')+' to compare.';
@@ -549,7 +549,17 @@ function sync() {
     recordingOptions(live);
     $('options-open').title=live?'Appearance and analyzers · Offline passes unavailable for HLS samples':'Appearance and analyzers · Choose a console finish or recording checks';
     // ENC can offer to stop a manual analysis. Other jobs retain their locks.
-    $('encoder-open').disabled = locked && !task.analysis;
+    for (const key of document.querySelectorAll('.deck-encode')) {
+        const side=key.dataset.enc;
+        const unavailable=deckOccupied(side) && (!localFiles[side] || fromURL[side]);
+        key.disabled=opening || (locked && !task.analysis) || unavailable;
+        if (unavailable) {
+            key.title=side==='b' && savedB ? 'Open the saved picture before encoding from B.' :
+                'Choose a local video on '+side.toUpperCase()+' before encoding.';
+        } else {
+            key.title='Encode from '+side.toUpperCase()+' to '+(side==='a'?'B':'A')+' or choose a destination';
+        }
+    }
     $('compare-programs').hidden=desktop || !(recordings.a?.options?.length>1 && recordings.a.video);
     $('compare-programs').disabled=locked || opening;
     $('variant').disabled = locked;
@@ -742,14 +752,14 @@ $('span').addEventListener('input', () => {
     if (task) return;
     cancelPreviewStart();
     invalidateComparisons();
-    if (result || trial.saved) reset('Analysis range changed', 'Choose Analyze.');
+    if (result || trial.saved) reset('Analysis range changed', files.a && files.b ? 'Choose Compare A/B.' : 'Choose Analyze on the deck.');
     sync();
 });
 $('avc-control').addEventListener('change', () => {
     if (task) return;
     cancelPreviewStart();
     invalidateComparisons();
-    if (result || trial.saved) reset('Decoder changed', 'Choose Analyze.');
+    if (result || trial.saved) reset('Decoder changed', files.a && files.b ? 'Choose Compare A/B.' : 'Choose Analyze on the deck.');
     sync();
 });
 $('full').addEventListener('click', () => {
@@ -1057,13 +1067,13 @@ async function switchVariant(index,automatic=false) {
         } catch {
             task=null;
             if (variants[activeVariant]!==item) return;
-            reset('Could not reopen this comparison','Choose Analyze for the selected files.');
+            reset('Could not reopen this comparison','Choose Compare A/B for the selected files.');
         }
     }
     item.saved=null;
     labelVariant(item,false);
     sync();
-    status(files.a ? 'Reference A stays loaded. Analyze to measure this encode.' : 'Load a reference or analyze this encode.');
+    status(files.a ? 'Reference A stays loaded. Choose Compare A/B to measure this encode.' : 'Load a reference or analyze this encode.');
     if (automatic && !item.review && !item.outcome && !item.archived) previewOnLoad();
 }
 // Some native pickers update the visible option before committing change on blur.
@@ -1110,7 +1120,7 @@ function select(side, list, {remote=false,dropped=false,automatic=false,savedMov
     const ready = files.a && files.b;
     const local = !fromURL.a && !fromURL.b;
     reset(ready ? 'Ready to compare' : 'Deck loaded', ready ?
-        'Choose Analyze to compare or use a deck’s magnifier to inspect it alone.' :
+        'Choose Compare A/B for both clips or Analyze on one deck.' :
         'Analyze deck '+side.toUpperCase()+' or load '+(side==='a'?'B':'A')+' to compare.',
         valid && localEncodes.has(file));
     sync();
@@ -6127,6 +6137,7 @@ function playbackKeys(busy) {
             fromURL[side] || recordings[side]?.video ? 'Prepare and play the decoded preview' : 'Play from this deck’s start';
     });
     const target=mainTarget();
+    $('watch').dataset.target=target==='both'?'A+B':target?.toUpperCase() || 'Play';
     $('watch').disabled=busy || !target || (target!=='both' && $('play-'+target).disabled);
     $('watch').title=target==='both'?'Play or pause both decks':target?'Play or pause deck '+target.toUpperCase():'Load a video';
     playbackChanged();
@@ -6202,7 +6213,7 @@ async function watch(target,bookmark) {
             display('identity',label+' · Source seek');
             bookmark.note.textContent='Paused at the saved times. Seeking is approximate.';
             status(label+' · '+bookmark.note.textContent+(bookmark.gap?
-                ' Analyze to check the gap.':' Analyze to verify the preview pair.'));
+                ' Analyze to check the gap.':' Compare A/B to verify the preview pair.'));
         } else status((target==='both'?'Playing both decks. ':'Playing deck '+target.toUpperCase()+'. ')+
             (Number.isFinite(PLAY_SECONDS) ? 'Playback limited to '+PLAY_SECONDS+' s. ' : '')+'Pause and choose Set starts here to analyze from this point.');
         if (speaker) $('sound-'+(target==='both'?speaker:target)).click();
@@ -6696,7 +6707,7 @@ $('cue-now').addEventListener('click', () => {
     const oldA=$('start-a').valueAsNumber;
     movie.cue();
     invalidateComparisons(oldA===$('start-a').valueAsNumber ? 'b' : 'a');
-    reset('Start points set', 'Choose Analyze to use these starts.');
+    reset('Start points set', files.a && files.b ? 'Choose Compare A/B to use both starts.' : 'Choose Analyze on the deck.');
     sync();
     status('Start points set from the monitor. Play or analyze from here.');
 });
@@ -6732,7 +6743,7 @@ for(const key of [$('prev'),$('next')]){
 monitorPanel.addEventListener('keydown',event=>{
     if(event.defaultPrevented || event.isComposing || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)return;
     // Leave all native range, select and other input shortcuts intact.
-    if(event.target!==monitorPanel && !event.target.matches('button'))return;
+    if(event.target!==monitorPanel && (!event.target.matches('button') || event.target.closest('.controller')))return;
     const action=({'ArrowLeft':'prev',',':'prev','ArrowRight':'next','.':'next'})[event.key] ||
         (review && monitorPanel.dataset.view && ({'[':'gap-prev',']':'gap-next'})[event.key]);
     const key=action && $(action);
@@ -7841,7 +7852,7 @@ function mountSavedResults() {
                 const found=await loadComparison(key,signal);
                 if (!current()) return;
                 if (!found) return note('No saved result matches both files and these settings.');
-                if (!valid(found,selected)) return note('Saved result is incomplete or incompatible. Choose Analyze.');
+                if (!valid(found,selected)) return note('Saved result is incomplete or incompatible. Choose Compare A/B.');
                 const data=found.result;
                 // A reopened file no longer carries the original encoding session.
                 delete data.copyHints;
@@ -9845,8 +9856,8 @@ async function prepareBrowserTS(movie,track,signal,expectedAudio) {
 }
 
 function mountEncoderEditor(selectDeckFiles) {
-    const open=$('encoder-open'), dialog=$('encoder-view'), close=$('encoder-close'), editor=$('encoder-editor');
-    if (!open || !dialog || !close || !editor) return;
+    const dialog=$('encoder-view'), close=$('encoder-close'), editor=$('encoder-editor');
+    if (!dialog || !close || !editor) return;
     const node=(tag,cls='',text='')=>{
         const el=document.createElement(tag);
         if (cls) el.className=cls;
@@ -11491,7 +11502,7 @@ function mountEncoderEditor(selectDeckFiles) {
         meter.reset();
         refresh();
     };
-    open.addEventListener('click',()=>{
+    for (const open of document.querySelectorAll('.deck-encode')) open.addEventListener('click',()=>{
         if (dialog.open) return;
         cancelPreviewStart();
         if (task) {
@@ -11515,8 +11526,8 @@ function mountEncoderEditor(selectDeckFiles) {
         advanced.open=false;
         done.hidden=true;
         simpleSettings();
-        // Prefer A → B. If only B is loaded, offer B → A before replacing anything.
-        from.value=!deckOccupied('a') && deckOccupied('b')?'b':'a';
+        // Preserve the operator's deck even when analysis had to stop first.
+        from.value=open.dataset.enc;
         to.value=from.value==='a'?'b':'a';
         // A new master starts with one H.264 copy. A saved broadcast draft
         // is available under Advanced settings. Never inherit a recipe-only size.

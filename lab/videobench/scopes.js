@@ -438,7 +438,7 @@ function monitorSize(monitor, row, repaint) {
     monitor.addEventListener('keydown',event=>{
         if(event.defaultPrevented || event.repeat || event.isComposing || event.altKey ||
            event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector('dialog[open]'))return;
-        if(event.target!==monitor && !event.target.matches('button'))return;
+        if(event.target!==monitor && (!event.target.matches('button') || event.target.closest('.controller')))return;
         const key=event.key.toLowerCase();
         if(key==='h' && monitor.dataset.view){
             event.preventDefault();
