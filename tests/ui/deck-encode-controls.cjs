@@ -17,11 +17,13 @@ require('./local-player.cjs')(async(page,fixture)=>{
     const close=()=>q('encoder-close').click();
     const load=side=>q(side).setInputFiles(fixture(name(side)));
     await q('options-open').click();
-    for (const id of ['auto-preview','auto-audio','auto-vmaf']) await q(id).uncheck();
+    for (const id of ['auto-preview','auto-audio','auto-ai','auto-mux','auto-vmaf']) await q(id).uncheck();
+    // Record an explicit off choice even when the option starts unchecked.
+    await q('auto-vmaf').dispatchEvent('change');
     await q('options-close').click();
 
     async function open(side,expected='') {
-        const tag=side.toUpperCase(), target=opposite(side);
+        const tag=side.toUpperCase();
         const deck=page.locator('.deck-'+side);
         const key=deck.getByRole('button',{name:'Encode from '+tag,exact:true});
         assert(await key.isEnabled());
@@ -31,7 +33,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await page.keyboard.press('Enter');
         await dialog.waitFor();
         assert.equal(await q('encoder-from').inputValue(),side);
-        assert.equal(await q('encoder-to').inputValue(),target);
+        assert.equal(await q('encoder-to').inputValue(),'b');
+        assert.equal(await key.getAttribute('title'),'Encode from '+tag+' to B or choose a destination');
         assert.equal(await q('encoder-title').innerText(),'Encode from '+tag);
         assert.equal(await q('encoder-source').locator('span').textContent(),expected || 'Choose source video');
         if (!expected) assert(await q('encoder-run').isDisabled(),'Empty deck must never encode its neighbor');
@@ -59,9 +62,29 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await load('a');
     await load('b');
     assert(await q('compare').isEnabled());
-    for (const side of ['a','b']) {
-        const target=opposite(side);
+    async function replaceB(accept) {
+        const [message]=await Promise.all([
+            page.waitForEvent('dialog').then(async d=>{
+                const text=d.message();
+                if(accept)await d.accept();
+                else await d.dismiss();
+                return text;
+            }),q('encoder-run').click()
+        ]);
+        assert.match(message,/Replace the original on deck B/);
+    }
+    const deckState=()=>page.evaluate(()=>['a','b'].map(side=>({
+        name:document.getElementById('name-'+side).textContent,
+        start:document.getElementById('start-'+side).value,
+        selection:document.getElementById('tape-take-'+side).value,
+        choices:document.getElementById('tape-take-'+side).options.length
+    })));
+    for (const [side,target] of [['a','b'],['b','b'],['b','a']]) {
         await open(side,name(side));
+        if (target==='a') {
+            await q('encoder-to').selectOption('a');
+            assert.equal(await q('encoder-to').inputValue(),'a');
+        }
         if (webkit) {
             // Some WebKit builds cannot encode this profile. Keep the routing check independent.
             await close();
@@ -71,12 +94,33 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await q('encoder-preflight[data-state=ready]').waitFor();
         assert(await q('encoder-copy-audio').isChecked());
         assert.match(await q('encoder-run').innerText(),new RegExp('Replace '+target.toUpperCase()));
-        await q('encoder-run').click();
+        const initial=await deckState();
+        if (side===target) {
+            await replaceB(false);
+            assert.deepEqual(await deckState(),initial);
+            // Catch a partial frame count even on a fast encoder.
+            await q('encode-meter').evaluate(bar=>{
+                const observer=new MutationObserver(()=>{
+                    if(bar.value>0 && bar.value<99){
+                        observer.disconnect();
+                        document.getElementById('encoder-stop').click();
+                    }
+                });
+                observer.observe(bar,{attributes:true,attributeFilter:['value']});
+            });
+            await replaceB(true);
+            await q('encoder-status').filter({hasText:/cancelled/i}).waitFor({timeout:30000});
+            assert.deepEqual(await deckState(),initial);
+            assert(await q('record-handoff').isHidden());
+            await q('encoder-preflight[data-state=ready]').waitFor();
+            await replaceB(true);
+        } else await q('encoder-run').click();
         const save=dialog.getByRole('button',{name:'Save MP4',exact:true});
         await save.waitFor({timeout:30000}).catch(async e=>{throw Error(await q('encoder-status').innerText(),{cause:e});});
         const [download]=await Promise.all([page.waitForEvent('download'),save.click()]);
         const output=await download.path();
-        assert.equal(await q('name-'+side).textContent(),name(side));
+        const other=opposite(target);
+        assert.equal(await q('name-'+other).textContent(),initial[other==='a'?0:1].name);
         assert.equal(await q('name-'+target).textContent(),download.suggestedFilename());
         assert(readFileSync(source).equals(before));
         const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames',
@@ -90,7 +134,15 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await close();
         assert.equal(await q('play').getAttribute('aria-pressed'),'false');
         assert(await q('stop').isHidden());
-        await open(side,name(side)); // Original still selected, even after delivery.
+        if (side===target) {
+            const picker=q('tape-take-b');
+            const sourceOption=picker.locator('option').filter({hasText:/^Source .* · sound-b\.mp4 ·/});
+            assert.equal(await sourceOption.count(),1);
+            await picker.selectOption(await sourceOption.getAttribute('value'));
+            await q('name-b').filter({hasText:name('b')}).waitFor();
+            console.log('PASS declined replacement, mid-encode Stop, retry and restore original B from the tape picker');
+        }
+        await open(side,name(side)); // Reopening also resets the explicit B → A override.
         await close();
         console.log('PASS re-encoded H.264 slices and original AAC',side,'→',target,frames,'pictures');
         if (side==='a') await load('b'); // Restore the independently identifiable B source.

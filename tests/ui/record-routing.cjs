@@ -56,7 +56,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
             await q('encoder-close').click();
             await q('encoder-view').waitFor({state:'hidden'});
             await q('encoder-open-b').click();
-            assert.deepEqual(await route(),['b','a'],'ENC on B should default to B → A');
+            assert.deepEqual(await route(),['b','b'],'ENC on B should default to B → B');
             assert(await q('eject-a').isDisabled());
         }
         await to.selectOption(target);
