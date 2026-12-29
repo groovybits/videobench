@@ -13,6 +13,10 @@
 
 Standalone Mac 1.8.19 (34.0) is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Internal TestFlight, the web player and the direct Mac download advance independently.
 
+### 1.8.21 · Inspect a finished recording on B
+
+On the hosted player, choose **To B** and enable [Full file delivery to B](PLAYER.md#full-file) to keep a verified TS up to 96 MiB as the selected version. Larger outputs and HLS ZIPs stay available to save. Full file retains the source frame rate. The shorter H.264 route supports a constant video bitrate request on compatible browsers. Use [Graphs](PLAYER.md#see-scenes-on-a-graph) to read each measured section. The [saved-file test](tests/ui/graph-scene-sections.cjs) reopens a 24 fps encode and checks the two expected cuts.
+
 ### 1.8.20 · H.264 controls on either deck
 
 In the browser, **ENC** opens **Advanced settings** on A and B. Set the destination, then [change Output fps](PLAYER.md#re-encode-h264-at-a-different-frame-rate), frame size, bitrate, profile, keyframe interval or audio. The [four-direction test](tests/ui/advanced-directions.cjs) checks replacement and cancellation with distinct pictures and sound. The [frame-rate test](tests/ui/record-rate.cjs) checks timing. External commands stay separate. **Stats** moves beside **Settings** on the picture and the monitor controls have stronger contrast on Light Silver.
@@ -29,7 +33,7 @@ The [two speaker keys](PLAYER.md#choose-a-start-for-each-deck) show their mute s
 
 These are proposed patch groups. We can ship working combinations independently as each passes its checks.
 
-1. **1.8.21 target · Save and inspect.** Choosing **Encode to B** should finish a file in local working storage, verify the result, add it to the B menu and select it automatically. Keep earlier versions and offer **Save As** separately. No second file picker or manual import should be needed. Show track and packet information when playback is unavailable. Offer stills only if a picture can be decoded. Protect the original and the previous B on failure or cancellation.
+1. **Extend full-file controls.** Change the output frame rate on long recordings. Verify frame counts, duration and audio in saved files. Inspect larger recordings incrementally from local storage. Start with packet information and show stills where decoding works. Keep the previous B available on cancellation or failure.
 2. **In parallel · Expand broadcast delivery.** Start with H.264 and AAC in MP4, MPEG-TS and HLS. Next check HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 coverage. Check picture timing, aspect ratio, color, sound, captions and metadata independently. Warn about losses before export.
 3. **Control the delivery.** Let the operator choose a program and tracks, check audio mapping and captions, and set bitrate, buffer, GOP, field order, color and framing where supported. Reopen the saved file and verify the result. Check a local HLS package before offering adaptive variants.
 4. **Add codecs through a common interface.** Report each implementation’s ability to read, encode, package, inspect and play separately. Use a saved-file test for each combination. VVC is a future experiment. Recognizing its TS stream type does not establish decoding or encoding support.
