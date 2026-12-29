@@ -131,6 +131,8 @@ The option disables AV1 screen content tools and checks the original MP4 before 
 - **Save to file & load B…** saves the checked original up to 256 MiB in a new folder. B shows file statistics first. For manual scoring, choose **Open picture**, select the saved `output.mp4` and open **VMAF → VMAF options → Run VMAF**. Once the Mac verifies the original you can request a score while playback is still opening. The Mac needs a compatible decoder for scoring.
 - **Encode to folder** and terminal recipes use ordinary AV1 settings. On a Mac build that only offers direct review, turn off review to save an ordinary file.
 
+For a second version, keep the same reference on A and use **Save to file & load B…** again. The standalone Mac source build selects the new save and lists up to six recent versions on B. Choose a version to return to its statistics, then use **Open picture** for that file. [How saved versions work](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b).
+
 A saved MP4 can still exceed the scoring limits or require a decoder unavailable in another player.
 
 **Check an AV1 recording.** Load the original MP4 on one deck and your comparison on the other. Open **VMAF** to see progress or choose **Run VMAF** if automatic analysis is off. A compatible decoder can now read a sample that holds pictures for later display. Keep the original if the player flags inconsistent headers. See [AV1 input limits](NATIVE-VMAF.md).

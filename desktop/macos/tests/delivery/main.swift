@@ -478,6 +478,7 @@ if report.encoders.contains("libsvtav1") {
         precondition(initial == final && videoOnly.current && master.current)
         print("PASS saved AV1 review refused missing or wrong-rate AAC before publication")
 
+        var versions: [(Pick, DeliveryEncode.SavedB)] = []
         for sound in [true, false] {
             let options = sound ? ["audioIndex":"1", "audioHz":"44100", "channels":"1"] :
                                   ["audio":"none", "size":"source"]
@@ -530,8 +531,50 @@ if report.encoders.contains("libsvtav1") {
             let delivered = try Data(contentsOf:selected.url)
             precondition(selected.original == nil && delivered == bytes && master.current && reversed.current)
             precondition(saved.select(saved.token, decks:decks) == nil)
+            versions.append((selected, saved))
         }
         print("PASS saved AV1 review, selected audio, silent output, cancellation and header-only change")
+
+        // Both private delivery folders contain an output.mp4. A filename
+        // cannot authorize a recall, even when the active reference is right.
+        let (firstFile, first) = versions[0], (secondFile, second) = versions[1]
+        let onSecond = ["a":master, "b":secondFile]
+        precondition(firstFile.label == secondFile.label && firstFile.identity != secondFile.identity)
+        precondition(first.recall(from:second, decks:["a":reversed, "b":secondFile]) == nil)
+        precondition(first.recall(from:second, decks:["a":master, "b":firstFile]) == nil)
+        precondition(second.recall(from:second, decks:onSecond) == nil)
+        // A metadata-only change must not retire a readable movie when
+        // this volume provides content generations.
+        if try firstFile.url.resourceValues(forKeys:[.generationIdentifierKey]).generationIdentifier != nil {
+            precondition(chmod(firstFile.url.path, 0o600) == 0)
+        }
+        let (back, renewed) = first.recall(from:second, decks:onSecond)!
+        precondition(back.identity == firstFile.identity && renewed.token != first.token)
+        precondition(renewed.payload["audioCodec"] as? String == "aac")
+        precondition(first.recall(from:second, decks:onSecond) == nil)
+        precondition(first.playback("saved-b-" + first.token, deck:back) == nil)
+        precondition(renewed.playback("saved-b-" + renewed.token, deck:back) == back.url)
+        let (forward, silent) = second.recall(from:renewed, decks:["a":master, "b":back])!
+        precondition(forward.identity == secondFile.identity && silent.payload["audioCodec"] as? String == "")
+        precondition(silent.token != second.token && silent.select(silent.token, decks:onSecond) == nil)
+        // Replace the inactive test file with the same bytes at the same path.
+        let duplicate = try Data(contentsOf:firstFile.url)
+        try duplicate.write(to:firstFile.url, options:.atomic)
+        precondition(renewed.recall(from:silent, decks:onSecond) == nil)
+        precondition(silent.playback("saved-b-" + silent.token, deck:forward) == forward.url)
+        // Preserve length, inode and modification time across an in-place edit.
+        var original = stat()
+        precondition(lstat(forward.url.path, &original) == 0)
+        let silentBytes = try Data(contentsOf:forward.url)
+        let edit = try FileHandle(forWritingTo:forward.url)
+        try edit.write(contentsOf:Data([silentBytes[0] ^ 0xff]))
+        try edit.close()
+        precondition(utimensat(AT_FDCWD,forward.url.path,[original.st_atimespec,original.st_mtimespec],0) == 0)
+        precondition(forward.current && silent.playback("saved-b-" + silent.token, deck:forward) == nil)
+        // The shell suite decodes this generated fixture again independently.
+        try silentBytes.write(to:forward.url, options:.atomic)
+        precondition(master.current && reversed.current)
+        print("PASS saved B recall in both directions, fresh grants, old markers and changed files")
     }
     if report.av1Review {
         let candidate = try recipe(review)

@@ -94,9 +94,13 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var variants = [Pick?]()
     private var pendingSavedB: DeliveryEncode.SavedB?
     private var selectedSavedB: DeliveryEncode.SavedB?
+    // In creation order, including the active entry. A normal selection on
+    // either side ends the run. Only a successful disk commit restores it.
+    private var savedHistory = [DeliveryEncode.SavedB]()
     private var decks = [String: Pick]() {
         didSet {
             pendingSavedB = nil
+            savedHistory.removeAll()
             if oldValue["b"]?.identity != decks["b"]?.identity { selectedSavedB = nil }
         }
     }
@@ -300,6 +304,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                                    verifier == nil || previous?.current != false {
                                     self.pendingSavedB = saved
                                     response["savedB"] = saved.payload
+                                    response["recallSavedB"] = true
                                 }
                             }
                             reply(response, nil)
@@ -1046,9 +1051,31 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard data.count == 2, let key = data["token"] as? String, canSwitchToLive,
                   loadingReel == nil, let saved = pendingSavedB,
                   let pick = saved.select(key, decks: decks) else { reply(false, nil); return }
+            let recent = Array(savedHistory.suffix(5))
             selectPrivate(pick, side: "b")
             selectedSavedB = saved
+            savedHistory = recent + [saved]
             reply(true, nil)
+            return
+        case "recallSavedB":
+            guard data.count == 3, let current = data["current"] as? String,
+                  let token = data["token"] as? String, token != current,
+                  canSwitchToLive, loadingReel == nil, deliveryCheck == nil, deliveryPanel == nil,
+                  !reviewing, !writingTake, take == nil, pending.isEmpty, variants.isEmpty,
+                  pendingSavedB == nil, pendingEncode == nil, pendingDelivery == nil,
+                  let window = owner.window, owner.web.window === window, window.attachedSheet == nil,
+                  let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html",
+                  let active = selectedSavedB, active.token == current,
+                  savedHistory.contains(where: { $0 === active }),
+                  let slot = savedHistory.firstIndex(where: { $0.token == token }),
+                  let (pick, renewed) = savedHistory[slot].recall(from: active, decks: decks)
+            else { reply(false, nil); return }
+            var recent = savedHistory
+            recent[slot] = renewed
+            selectPrivate(pick, side: "b")
+            selectedSavedB = renewed
+            savedHistory = recent
+            reply(renewed.payload, nil)
             return
         case "verifySavedBPicture":
             guard data.count == 5, let key = data["token"] as? String,
