@@ -11,7 +11,11 @@
 
 ## In progress and next
 
-Standalone Mac 1.8.19 is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Internal TestFlight, the web player and the direct Mac download advance independently.
+Standalone Mac 1.8.19 (34.0) is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Internal TestFlight, the web player and the direct Mac download advance independently.
+
+### 1.8.20 · H.264 controls on either deck
+
+In the browser, **ENC** opens **Advanced settings** on A and B. Set the destination, then [change Output fps](PLAYER.md#re-encode-h264-at-a-different-frame-rate), frame size, bitrate, profile, keyframe interval or audio. The [four-direction test](tests/ui/advanced-directions.cjs) checks replacement and cancellation with distinct pictures and sound. The [frame-rate test](tests/ui/record-rate.cjs) checks timing. External commands stay separate. **Stats** moves beside **Settings** on the picture and the monitor controls have stronger contrast on Light Silver.
 
 ### 1.8.19 · One Play key and a simpler tape picker
 
@@ -25,11 +29,10 @@ The [two speaker keys](PLAYER.md#choose-a-start-for-each-deck) show their mute s
 
 These are proposed patch groups. We can ship working combinations independently as each passes its checks.
 
-1. **1.8.20 target · Change H.264 settings on either deck.** Open Advanced by default. Keep the chosen destination when changing fps, size, bitrate, profile, keyframe interval or compatible audio. Check all four directions with distinct pictures and sound, including cancel and retry. [Verify the files](tests/ui/advanced-directions.cjs) and [check each frame rate](tests/ui/record-rate.cjs). Keep external commands separate. Check the Apple apps independently.
-2. **1.8.21 target · Save and inspect.** Choosing **Encode to B** should finish a file in local working storage, verify the result, add it to the B menu and select it automatically. Keep earlier versions and offer **Save As** separately. No second file picker or manual import should be needed. Show track and packet information when playback is unavailable. Offer stills only if a picture can be decoded. Protect the original and the previous B on failure or cancellation.
-3. **In parallel · Expand broadcast delivery.** Start with H.264 and AAC in MP4, MPEG-TS and HLS. Next check HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 coverage. Check picture timing, aspect ratio, color, sound, captions and metadata independently. Warn about losses before export.
-4. **Control the delivery.** Let the operator choose a program and tracks, check audio mapping and captions, and set bitrate, buffer, GOP, field order, color and framing where supported. Reopen the saved file and verify the result. Check a local HLS package before offering adaptive variants.
-5. **Add codecs through a common interface.** Report each implementation’s ability to read, encode, package, inspect and play separately. Use a saved-file test for each combination. VVC is a future experiment. Recognizing its TS stream type does not establish decoding or encoding support.
+1. **1.8.21 target · Save and inspect.** Choosing **Encode to B** should finish a file in local working storage, verify the result, add it to the B menu and select it automatically. Keep earlier versions and offer **Save As** separately. No second file picker or manual import should be needed. Show track and packet information when playback is unavailable. Offer stills only if a picture can be decoded. Protect the original and the previous B on failure or cancellation.
+2. **In parallel · Expand broadcast delivery.** Start with H.264 and AAC in MP4, MPEG-TS and HLS. Next check HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 coverage. Check picture timing, aspect ratio, color, sound, captions and metadata independently. Warn about losses before export.
+3. **Control the delivery.** Let the operator choose a program and tracks, check audio mapping and captions, and set bitrate, buffer, GOP, field order, color and framing where supported. Reopen the saved file and verify the result. Check a local HLS package before offering adaptive variants.
+4. **Add codecs through a common interface.** Report each implementation’s ability to read, encode, package, inspect and play separately. Use a saved-file test for each combination. VVC is a future experiment. Recognizing its TS stream type does not establish decoding or encoding support.
 
 Review rights to apps, artwork, guides and third-party codecs before distribution. The [current licensing terms](README.md) remain in effect. Sending media to a paired computer or container requires explicit approval.
 
@@ -97,7 +100,7 @@ A complete direct download can become a local source after confirmation. Continu
 - Queue VMAF by default for selected local transport programs on A and B. Keep the session switch and show progress across panels. Exclude live feeds and converted previews.
 - Watch the AI activity lamp and segmented meter above the analysis tabs. A second meter in **LLM AI** follows the same request. Check automatic summaries, manual questions, cancellation, errors and reduced motion before release.
 - Show the number of audio tracks and detected formats in **Report**. Keep the full list in **Stream info**.
-- In the Apple encoder, preserve the duration and sample rate of supported 44.1 or 48 kHz AAC audio. Both rates are available in [TestFlight build 64](desktop/ios/README.md#try-the-on-device-encoder).
+- In the Apple encoder, preserve the duration and sample rate of supported 44.1 or 48 kHz AAC audio. Both rates are available in [TestFlight build 65](desktop/ios/README.md#try-the-on-device-encoder).
 - In the Mac tuner and receiver CLI, inspect multiplex and single-PID packet and payload rates. Freeze the Mac display while reception continues, then return to the latest interval. Per-program charts remain planned.
 
 ### 1.8.4 · Encoding and the Analysis report
@@ -154,7 +157,7 @@ In the web player, check [what changed](ANALYZERS.md#ask-about-a-measurement) on
 
 The web player and source package include the four updates below. Browser and local Ollama summaries remain optional. With a supported writer selected, use **LLM AI 🧠 → Auto-summary**. You can inspect the [report measurements](ANALYZERS.md#check-the-report-summary) with the writer off.
 
-In TestFlight **1.8.16 (64)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
+In TestFlight **1.8.19 (65)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
 
 ### 1.4.0 · One combined release
 

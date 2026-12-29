@@ -26,7 +26,7 @@ Open **Report → What changed?**. Select the value to see the measurement or **
 
 The **AI** lamp near **Analysis** lights while a model request is active. The segments pulse for both automatic summaries and questions, even if you switch tabs. Read **LLM AI** for the result or an error. The pulse indicates activity only. With reduced motion on, the lights stay steady until the work ends.
 
-In TestFlight **1.8.16 (64)**, **Report** automatically shows an on-device summary for eligible file analyses when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. With a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Request live summaries manually. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
+In TestFlight **1.8.19 (65)**, **Report** automatically shows an on-device summary for eligible file analyses when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. With a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Request live summaries manually. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
 
 In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the question before sending. VideoBench shows relevant readings as you type. When a reading is missing, use the link to open that instrument. Asking a question leaves the analyzer switches unchanged.
 
