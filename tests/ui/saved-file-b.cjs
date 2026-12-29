@@ -61,6 +61,11 @@ require('./local-player.cjs')(async(p,fixture)=>{
     const names=()=>p.locator('#name-a, #name-b').allTextContents();
     const original=['sound-a.mp4','b.mp4'];
     assert.deepEqual(await names(),original);
+    const cues=()=>Promise.all(['start-a','start-b','span-seconds'].map(id=>q(id).inputValue()));
+    await q('start-a').fill('0.125');
+    await q('start-b').fill('0.25');
+    await q('span').fill('1.25');
+    const previous=await cues();
     await q('encoder-open').click();
     await q('delivery-mode').click();
     await p.evaluate(()=>window.testDelivery.plays=0);
@@ -99,10 +104,26 @@ require('./local-player.cjs')(async(p,fixture)=>{
         await preset.selectOption(String(index));
         await attempt('cancelled',container);
     }
-    for (const mode of ['failed','savedOnly','late','refused','ok']) await attempt(mode,'mp4');
+    await q('delivery-picture').locator('summary').first().click();
+    await q('out-trimStart').fill('0.375');
+    await q('out-trimLength').fill('1.125');
+    for (const mode of ['failed','savedOnly','late','refused']) {
+        await attempt(mode,'mp4');
+        assert.deepEqual(await cues(),previous);
+    }
+    await attempt('ok','mp4');
+    assert.deepEqual(await cues(),['0.375','0','1.125']);
     if (await q('encoder-view').isVisible()) await q('encoder-close').click();
     await stats.waitFor();
     assert.deepEqual(await names(),[original[0],savedB.name]);
+    assert.match(await q('ready-b').textContent(),/Saved file/);
+    for(const id of ['report-guide','gi-idle-help']) {
+        assert.match(await q(id).textContent(),/saved on disk/i);
+        assert.doesNotMatch(await q(id).textContent(),/add an encode/i);
+    }
+    assert.equal(await q('report-action').textContent(),'View B statistics');
+    await q('report-action').click();
+    assert(await stats.evaluate(box=>document.activeElement===box));
     const text=await stats.innerText();
     assert.match(text,/1280\s*[×x]\s*720/);
     assert.match(text,/H\.?264/i);
@@ -143,6 +164,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('eject-b').click();
     assert.equal(await stats.count(),0);
     assert.equal(await canvas.count(),0);
+    assert.doesNotMatch(await q('report-guide').textContent(),/saved on disk/i);
     assert.equal(await q('name-a').textContent(),original[0]);
     assert.equal(await q('eject-b').isDisabled(),true);
     // The WKOpenPanel projection is exact to one second on some Macs. A
@@ -153,9 +175,13 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('encoder-open').click();
     await q('delivery-mode').click();
     await preset.selectOption('14');
+    await q('delivery-picture').evaluate(el=>el.open=true);
+    await q('out-trimStart').fill('0');
+    await q('out-trimLength').fill('0');
     await action.click();
     await stats.waitFor({state:'attached'});
     await q('encoder-close').click();
+    assert.deepEqual(await cues(),['0','0','']);
     const picks=()=>p.evaluate(()=>window.testDelivery.calls.filter(m=>m.op==='verifySavedBPicture'));
     async function picture(modified) {
         await p.evaluate(async({base64,modified})=>{
@@ -176,6 +202,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await p.evaluate(()=>window.testDelivery.current=true);
     await picture(savedB.modified);
     assert.equal((await picks()).length,2);
+    assert.doesNotMatch(await q('report-guide').textContent(),/saved on disk/i);
     assert.equal(await stats.count(),0);
     assert.equal(await p.evaluate(()=>window.testDelivery.plays),0);
     await q('show-tapes').click();

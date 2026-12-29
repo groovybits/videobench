@@ -494,6 +494,9 @@ function updateGuide(opening, available) {
         guide='Choose a video on '+(waiting.length===2?'each deck':'deck '+selection.toUpperCase())+
             '. Packet graphs still cover the original recording.';
         control=track;
+    } else if (savedB) {
+        guide='B is saved on disk. View its statistics or choose Show still. Open picture to try playback.';
+        control=$('saved-b-stats');
     } else if (available.length===2) {
         guide=encodePair ? 'B'+(activeVariant+1)+' selected. Analyze to refresh its preview. Save both copies in TapeDeck.' :
             'Analyze compares both clips. For unrelated footage, choose More → Inspect separately.';
@@ -510,6 +513,16 @@ function updateGuide(opening, available) {
     }
     display('report-guide',guide);
     action.hidden=!control || control.disabled || !!result || !!movie;
+    if (control && control===$('saved-b-stats')) {
+        action.textContent='View B statistics';
+        action.onclick=action.hidden?null:()=>{
+            showSetup(true);
+            control.focus({preventScroll:true});
+            control.scrollIntoView({block:'center'});
+        };
+        guideIdle();
+        return;
+    }
     action.textContent=control===track && !track.hidden?track.textContent:
         control===$('a')?'Choose reference':control===$('tab-ts')?'View MPEG-TS':control?.textContent.trim() || '';
     action.onclick=action.hidden?null:()=>control.click();
@@ -8441,20 +8454,30 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B')
     return file;
 }
 
+// Apply the delivered range once, only when B accepts the output. Opening
+// the picture later must not reset a newly loaded A or a user's revised cue.
+function setDeliveryCues(settings) {
+    $('start-a').value=String(settings?.trimStart || 0);
+    $('start-b').value='0';
+    $('span').value=Number(settings?.trimLength)>0 ? String(settings.trimLength):'';
+}
+
 // The delivery editor and the Mac runner both use the same, typed FFmpeg plan.
 // Arbitrary edits to the displayed command never cross the native bridge.
 // No automatic playback. The sole grant is the published native file. Only
 // an explicit click lets WebKit open it, without a base64 copy of the movie.
-function mountSavedB(info,folder) {
+function mountSavedB(info,folder,settings) {
     clearVariants();
     deckId.b=++selectionId;
     choose('b',null,false,info);
+    setDeliveryCues(settings);
     reset('Saved file on B','Statistics are available without playback.');
     display('name-b',info.name);
     $('name-b').title=folder+' / '+info.name;
     $('pick-b').classList.add('picked');
     const box=document.createElement('section');
     box.id='saved-b-stats';
+    box.tabIndex=-1;
     box.setAttribute('aria-label','Saved file on B');
     const row=(tag,text)=>{
         const el=document.createElement(tag);
@@ -8553,9 +8576,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         }
         if (plan.container==='ts') return 'Inspect output.ts up to 256 MiB in MPEG-TS using Scan A or Scan B on an empty deck. '+
             'Keep the TS for program and PID details.';
-        if (plan.container==='webm') return desktop?
-            'Use Encode to folder for WebM. Choose H.264 MP4 to record directly to B.':
-            'Use FFmpeg to create output.webm. Select Load finished file into B if your browser supports WebM playback.';
+        if (desktop && ['mxf','webm'].includes(plan.container)) {
+            const kind=plan.container==='mxf'?'MXF':'WebM';
+            return 'Save to file & load B shows '+kind+' statistics. Use a compatible player if the picture cannot open.';
+        }
+        if (plan.container==='webm') return 'Use FFmpeg to create output.webm. Select Load finished file into B if your browser supports WebM playback.';
         if (plan.container==='mxf') return 'Use a compatible player for output.mxf. This editor cannot send MXF directly to B. '+
             'Make a separate H.264 MP4 for B.';
         if (plan.container==='mov' && plan.codec==='prores') return 'Open the MOV on a deck and select Stream info to inspect its headers. '+
@@ -9350,6 +9375,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (!reviewOption.hidden && !edited) why.textContent=(reviewTS.checked?'':'Select the review.mp4 option above. ')+
             'Copy the command, replace input.mov and run it in a new folder. Choose Load finished file into B… and select review.mp4. Keep output.ts for transport checks.'+
             (active.codec==='hevc'?' If this browser cannot play HEVC, B stays unchanged.':'');
+        const statsOnly=desktop && !fileB.disabled && !edited && !!reason;
+        if (statsOnly) why.textContent='Temporary playback copy unavailable. '+reason;
         const warning=aspectWarning();
         if (warning) {
             if (!reason) why.dataset.state='warning';
@@ -9362,6 +9389,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 soundCheck.status==='unverified'?'MPEG-TS unavailable. Save the original recording.':
                 'MPEG-TS unavailable. Try MP4 or MOV for a separate copy.'):
             hold && reason?'Terminal export unavailable for this transport stream. See the copy options below.':
+            statsOnly?'Save to file & load B shows statistics. Playback depends on the format.':
             av1Timing?'To keep AV1 on B, choose MP4 · AV1 · 8-bit · Source.':
             !fitB.hidden?(desktop?'Save to a folder or switch to H.264 for B.':
                 tsPreset?'Use the FFmpeg command or apply H.264 TS defaults for B.':'FFmpeg command · Choose Apply browser defaults to try H.264 here.'):
@@ -10265,7 +10293,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     const accepted=await desktop.postMessage({op:'selectSavedB',token:info.token});
                     guard();
                     if(accepted!==true)throw Error('Could not open the saved file. B is unchanged.');
-                    mountSavedB(info,reply.folder);
+                    mountSavedB(info,reply.folder,settings);
                     changedDeck=false;
                     return receipt+'File statistics loaded on B. Close to inspect the saved file.';
                 }
@@ -10450,9 +10478,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 tapeSet.commit('a',[movie]);
                 selectDeckFiles('b',[movie]);
                 changedDeck=true;
-                $('start-a').value=String((desktop || file) && settings.trimStart || 0);
-                $('start-b').value='0';
-                $('span').value=(desktop || file) && Number(settings.trimLength)>0 ? String(settings.trimLength):'';
+                setDeliveryCues(desktop || file ? settings : null);
                 done.replaceChildren(handoff,back,compare,quality);
                 showRecordingWindow(browserTrack?.trim);
                 sync();

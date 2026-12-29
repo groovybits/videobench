@@ -106,12 +106,14 @@ async function check(browser,mac,width) {
     if (mac) {
         assert.match(webm.help,/Encode to folder/);
         assert.doesNotMatch(webm.hint,/Encode to B/);
-        assert.match(webm.hint,/Encode to folder.*WebM.*H\.264 MP4/);
+        assert.match(webm.hint,/Save to file & load B.*WebM statistics/);
+        assert.match(webm.help,/Temporary playback copy unavailable/);
     } else assert.match(webm.hint,/FFmpeg.*output\.webm.*Load finished file into B.*playback/);
     const mxf=await readState({preset:8});
     console.log('MXF',mxf.hint);
     assert(mxf.blocked);
-    assert.match(mxf.hint,/MXF.*H\.264 MP4.*B/);
+    if (mac) assert.match(mxf.hint,/Save to file & load B.*MXF statistics/);
+    else assert.match(mxf.hint,/MXF.*H\.264 MP4.*B/);
     for (const preset of [6,7]) {
         const pro=await readState({preset});
         assert.match(pro.hint,/MOV.*[Ss]tream info.*ProRes/);

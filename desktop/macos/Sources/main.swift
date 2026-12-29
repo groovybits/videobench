@@ -222,8 +222,10 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
                   error == nil, let marker = value as? String else { completionHandler(nil); return }
             if marker.hasPrefix("saved-b-") {
                 // A stale or malformed marker must never fall back to a picker.
-                guard !multiple, let url = self.capture.savedPlayback(marker)
-                else { completionHandler(nil); return }
+                guard !multiple, let url = self.capture.savedPlayback(marker) else {
+                    self.rejectPicker("The saved file changed or is unavailable. Check the delivery folder, then choose the file again on B.", in: window, completionHandler)
+                    return
+                }
                 completionHandler([url])
                 return
             }
