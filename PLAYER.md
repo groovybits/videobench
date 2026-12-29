@@ -235,7 +235,9 @@ If playback stalls, VideoBench keeps the completed deck. It can keep a usable pa
 
 **Step through a comparison.** Pause on a pair and use **−1 pair** or **+1 pair**, or press ← or → with the monitor focused. Turn on **Gaps** to include unpaired preview frames. The previews can be sampled. Before analysis, **Play** moves by seconds.
 
-**Full screen.** Select the four corners beside the transport to go directly to full screen. The rectangular **Expand** control opens theater view first. Select **Hide** for an unobstructed paused picture and tap to restore controls. The player fills the available window when a browser denies system full screen.
+**Picture tools.** When frame readings are available, select the chart beside the settings gear to show or hide them. The tools sit in the lower right of the picture and move up to make room for captions or a gap notice. In a narrow view, A and B identify the two pictures.
+
+**Full screen.** Select the four corners in the picture tools to go directly to full screen. The rectangular **Expand** control opens theater view first. Select **Hide** for an unobstructed paused picture and tap to restore controls. The player fills the available window when a browser denies system full screen.
 
 | With the monitor focused | Action |
 | --- | --- |

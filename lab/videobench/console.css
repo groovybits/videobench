@@ -2611,15 +2611,6 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 
 /* Measurements sit on glass above the wipe. The analysis canvas stays clean. */
 #screen {container-type:inline-size}
-#show-stats {
- position:absolute;z-index:4;top:6px;left:50%;transform:translateX(-50%);cursor:pointer;
- display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:3px 9px;
- border:1px solid #bbd3df75;background:#08131df0;color:#e2eeee;border-radius:6px;
- font:650 .78rem/1 system-ui;box-shadow:0 1px 4px #0008
-}
-#show-stats svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.3}
-#show-stats:is(:hover,:focus-visible){border-color:var(--aqua)}
-#show-stats[aria-pressed=true]{color:#071e22;background:var(--aqua)}
 #frame-stats {
  pointer-events:none;position:absolute;z-index:3;left:50%;transform:translateX(-50%);bottom:6px;
  width:max-content;max-width:98%;padding:5px 9px;border-radius:5px;
@@ -2636,13 +2627,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 }
 #frame-stats.unverified span:nth-child(2){color:#ffbd86}
 #screen:has(#frame-stats:not([hidden])) #gap-badge{display:none}
-.review[data-view] #show-stats{left:auto;right:8px;transform:none;top:max(10px,env(safe-area-inset-top))}
-.review[data-view].quiet #show-stats{visibility:hidden}
 .review[data-view]:not(.quiet) #frame-stats{top:calc(env(safe-area-inset-top) + 56px);bottom:auto}
-.review[data-view]:has(#show-stats:not([hidden])) .bar{padding-right:82px}
-@media(max-width:520px){
- .review[data-view]:has(#show-stats:not([hidden])) .screen-mode{display:none}
-}
 @container (max-width:350px){#stage .tag b{display:none}}
 @media screen {#share-report:not([hidden]){display:flex;align-items:center;gap:5px 10px;flex-wrap:wrap}}
 #copy-open{font:600 .85rem system-ui;background:#e0eee6;padding:6px 9px;color:#093b36;border:1px solid #527a71;border-radius:4px;cursor:pointer}
@@ -3507,6 +3492,10 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
    & :is(.soundkeys>span,.speaker-note,.speaker-percent,.device-volume,.identity,#position,.clocks){color:#14232b;text-shadow:none}
    & :is(#clock-a,#speaker-volume){color:var(--ink-a)}
    & #clock-b{color:var(--ink-b)}
+   & #gap-option{color:#14232b;text-shadow:none}
+   & #show-gaps{accent-color:#153b46;outline:1px solid #27414b;outline-offset:0}
+   & #show-gaps:focus-visible{outline:2px solid #003e6a;outline-offset:2px}
+   & #review-timeline{accent-color:#153b46}
    & input[type=range]{accent-color:var(--ink-a)}
    & .tv-key[aria-pressed=true]{background:#9de8d6;border-color:#125a52;color:#143834;text-shadow:none}
    & :is(#prev,#next,#rewind,#play,#loop):disabled{filter:none}
@@ -3540,12 +3529,19 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
    .review #screen #empty:before{display:none}
    .review #screen #empty #help{font-size:.81rem;line-height:1.3}
  }
- /* Settings and screen size share one glass strip, separate from playback. */
+ /* One translucent picture strip. Keep icons legible over bright footage too. */
+ #stage .tag{
+   background:rgb(3 12 17 / 62%);box-shadow:none;text-shadow:0 1px 2px #0009;
+   padding:3px 7px;border-radius:4px;font-size:.72rem;font-weight:650
+ }
+ #stage .tag b{color:#fff;font-weight:500;padding-left:1px}
+ #stage .tag-a{color:#b7ffee}
+ #stage .tag-b{color:#ffe9cd}
  #screen>#monitor-tools{
    position:absolute;right:6px;bottom:6px;z-index:4;
  }
  .review #monitor-tools{
-   display:flex;align-items:center;padding:1px;background:rgb(5 14 21 / 58%);
+   display:flex;align-items:center;padding:1px;background:rgb(5 14 21 / 67%);
    border:1px solid #ffffff45;border-radius:8px;box-shadow:0 1px 4px #0004;
  }
  .review #monitor-tools>button{
@@ -3558,26 +3554,29 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
    stroke-linecap:round;stroke-linejoin:round;fill:none;filter:drop-shadow(0 1px 1px #0009)
  }
  .review #monitor-tools>button span{display:none}
- .review:not([data-view]):has(#play[aria-pressed=true]) #monitor-tools:not(:is(:hover,:focus-within)){
-   opacity:.42;transition:opacity .22s 1.8s
+ #monitor-tools #show-stats svg{stroke-width:2.2}
+ body:not(:has(dialog[open])) .review #monitor-tools>button:is(:focus-visible,:hover):enabled{
+   background:#0005;color:white
  }
- body:not(:has(dialog[open])) .review #monitor-tools>button:is(:focus-visible,:hover):enabled{background:#ffffff38;color:white}
+ .review #monitor-tools #show-stats[aria-pressed=true]{color:#102b2e;background:#a4f1de}
  .review #monitor-tools>button:focus-visible{outline:2px solid #9fffe4;outline-offset:-2px}
  .review #monitor-tools>button:disabled{opacity:.55;cursor:default}
  .review[data-view] .vb-group #monitor-tools>button{width:35px;min-width:0;height:35px;min-height:0}
  .review[data-view] .vb-group #monitor-tools>button[hidden]{display:none}
  .review[data-view].quiet #monitor-tools{visibility:hidden}
- /* Leave the bottom clear for text, timing and unpaired-picture notices. */
- #screen:has(:is(#text-overlay,#frame-stats,#gap-badge):not([hidden]))>#monitor-tools{
+ /* Keep Stats under the pointer as the readings open. Captions keep the lower edge. */
+ #screen:has(:is(#text-overlay,#gap-badge):not([hidden]))>#monitor-tools{
    top:6px;bottom:auto
  }
- #screen:has(:is(#text-overlay,#frame-stats,#gap-badge):not([hidden])):has(>#monitor-tools) .tag-b{visibility:hidden}
+ #screen:has(:is(#text-overlay,#gap-badge):not([hidden])):has(>#monitor-tools) .tag-b{visibility:hidden}
+ #screen:has(>#monitor-tools):has(#text-overlay[hidden]):has(#gap-badge[hidden]){
+   & #frame-stats{top:6px;bottom:auto}
+   &:has(#frame-stats:not([hidden])) .tag{visibility:hidden}
+ }
  @container (max-width:345px){
-   /* Four lines of readings must clear the center grip on a short picture. */
    .review:not([data-view]) #screen:has(#wipe:not([hidden])) #frame-stats{
-     bottom:3px;padding-block:2px;line-height:1.12
+     padding-block:2px;line-height:1.12
    }
-   #screen:has(:is(#text-overlay,#frame-stats,#gap-badge):not([hidden])):has(>#monitor-tools) #show-stats{left:50px;transform:none}
  }
 }
 @media print{#monitor-tools{display:none}}
@@ -3664,6 +3663,8 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
      & >.clocks{grid-area:2/1/3/-1}
      & :is(#timeline,#review-timeline){grid-area:3/1/4/6}
      & #monitor-tools{grid-area:3/6/4/-1}
+     &:has(#show-stats:not([hidden])) :is(#timeline,#review-timeline){grid-column-end:5}
+     &:has(#show-stats:not([hidden])) #monitor-tools{grid-column-start:5}
      & .soundkeys{grid-area:6/1/7/-1}
    }
  }
