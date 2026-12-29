@@ -113,8 +113,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var polling = false
     private var deliveryPanel: NSOpenPanel?
     private var deliveryCheck: UUID?
+    private var stopAndSave: DeliveryEncode.StopAndSave?
     private var encoding: VMAFJob? {
-        didSet { progress = nil }
+        didSet { progress = nil; stopAndSave = nil }
     }
     private var pendingEncode: (batch: QuickEncodes.Replacement, pair: Tape.PairGrant?)?
     private var pendingDelivery: DeliveryEncode.Replacement?
@@ -181,7 +182,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         deliveryPanel = nil
     }
 
-    private func encodeDelivery(_ settings: Any?, toB: Bool, saveB: Bool, owner: BenchWindow,
+    private func encodeDelivery(_ settings: Any?, toB: Bool, saveB: Bool, requestID: Int?, owner: BenchWindow,
                                 reply: @escaping (Any?, String?) -> Void) {
         guard canSwitchToLive, loadingReel == nil, let window = owner.window, owner.web.window === window,
               window.attachedSheet == nil, let page = owner.web.url,
@@ -235,6 +236,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
         let panel = NSOpenPanel()
         encoding = task
+        let stop = saveB && recipe.supportsPartial ? requestID.map(DeliveryEncode.StopAndSave.init) : nil
+        stopAndSave = stop
         deliveryPanel = panel
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
@@ -267,7 +270,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     // Hold the same local worker slot through publication and probing.
                     // After publication even a failed probe must return the save receipt.
                     do {
-                        let stage = try recipe.run(master: master, parent: parent, task: task)
+                        let stage = try recipe.run(master: master, parent: parent, task: task, stop: stop)
                         let receipt = try DispatchQueue.main.sync { () throws -> [String:Any] in
                             guard self.encoding === task, owner.web.url == page, !owner.isLive,
                                   self.decks["a"]?.source.identity == master.identity, master.current,
@@ -1057,10 +1060,18 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             }
             if !started { preparation = nil; reply(NSNull(), nil) }
             return
+        case "canStopDelivery", "stopAndSaveDelivery":
+            guard data.count == 2, let stop = stopAndSave,
+                  EncodeProgress.integer(data["requestId"]) == stop.requestID else { reply(false, nil); return }
+            reply(op == "canStopDelivery" ? stop.available : stop.request(), nil)
+            return
         case "encodeDelivery", "encodeDeliveryToB", "encodeDeliveryFileB":
-            guard data.count == 2, let settings = data["settings"] else { reply(nil, "Unavailable"); return }
+            let requestID = EncodeProgress.integer(data["requestId"])
+            guard let settings = data["settings"], data.count == 2 ||
+                  (data.count == 3 && op == "encodeDeliveryFileB" && requestID != nil)
+            else { reply(nil, "Unavailable"); return }
             encodeDelivery(settings, toB: op == "encodeDeliveryToB", saveB: op == "encodeDeliveryFileB",
-                           owner: owner, reply: reply)
+                           requestID: requestID, owner: owner, reply: reply)
             return
         case "encode":
             guard data.count == 5, data["settings"] != nil, let id = EncodeProgress.integer(data["requestId"]),

@@ -325,7 +325,8 @@ final class VMAFJob: @unchecked Sendable {
     // so a later cancellation can never target a recycled PID.
     // Also used for the bundled quick-encode script, under the same slot.
     func invoke(_ command: [String], _ environment: [String], _ temp: URL, diagnose: Bool = false,
-                timeoutSeconds: Int = 300, phaseFile: URL? = nil) throws {
+                timeoutSeconds: Int = 300, phaseFile: URL? = nil,
+                standardInput: FileHandle? = nil, finishDeadline: (() -> DispatchTime?)? = nil) throws {
         var actions: posix_spawn_file_actions_t?
         var attrs: posix_spawnattr_t?
         guard posix_spawn_file_actions_init(&actions) == 0 else { throw Failure.invalid }
@@ -342,6 +343,11 @@ final class VMAFJob: @unchecked Sendable {
                                                    STDERR_FILENO) == 0 else { throw Failure.invalid }
         }
         for fd in [STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO] where fd != STDERR_FILENO || !diagnose {
+            if fd == STDIN_FILENO, let standardInput {
+                guard posix_spawn_file_actions_adddup2(&actions, standardInput.fileDescriptor, fd) == 0
+                    else { throw Failure.invalid }
+                continue
+            }
             guard posix_spawn_file_actions_addopen(&actions, fd, "/dev/null", O_RDWR, 0) == 0
                 else { throw Failure.invalid }
         }
@@ -379,7 +385,7 @@ final class VMAFJob: @unchecked Sendable {
                 let result = waitpid(group, &status, WNOHANG)
                 if result < 0 && errno == EINTR { return false }
                 if result == 0 {
-                    if !timedOut && DispatchTime.now() >= deadline {
+                    if !timedOut && DispatchTime.now() >= min(deadline, finishDeadline?() ?? deadline) {
                         timedOut = true
                         kill(-group, SIGKILL)
                     }

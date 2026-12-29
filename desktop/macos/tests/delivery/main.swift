@@ -182,7 +182,7 @@ for options in [["container":"ts"], ["container":"hls"], ["scan":"tff", "fps":"2
                 ["container":"mxf", "codec":"mpeg2", "audio":"pcm"],
                 ["pixel":"yuv420p10le"], ["codec":"av1","pixel":"yuv420p10le"], ["audio":"ac3"]] {
     let folderOnly = try recipe(options)
-    precondition(!folderOnly.supportsDeckB)
+    precondition(!folderOnly.supportsDeckB && !folderOnly.supportsPartial)
     do {
         _ = try folderOnly.prepareDeckB(master:master, task:VMAFJob())
         fatalError("Unexpected deck format")
@@ -465,6 +465,44 @@ do {
     precondition(saved.playback("saved-b-" + saved.token,deck:actual) == nil)
     precondition((try? stage.savedB(master:master,previous:nil,task:VMAFJob())) == nil)
     print("PASS replaced output refused before and after selection")
+}
+
+// Wait for media bytes before the single stop request. A late cancellation
+// must leave the saved file available for a fresh review.
+do {
+    let source = Pick(temp.appendingPathComponent("long.mp4"))!
+    let plan = try recipe(["size":"1280x720", "speed":"fast", "bitrate":"4000"])
+    let control = DeliveryEncode.StopAndSave(requestID:1), task = VMAFJob()
+    precondition(plan.supportsPartial && silent.supportsPartial && !control.request())
+    precondition(!missingText.supportsPartial && !missingMuxer.supportsPartial && !missingVideo.supportsPartial)
+    let stop = DispatchWorkItem {
+        for _ in 0..<2000 {
+            if control.available, let name = try? entries().first(where: { $0.hasPrefix(".videobench-delivery-") }) {
+                let file = temp.appendingPathComponent(name).appendingPathComponent("output.mp4")
+                if let size = try? file.resourceValues(forKeys:[.fileSizeKey]).fileSize, size > 65536 {
+                    precondition(control.request() && !control.request())
+                    return
+                }
+            }
+            usleep(10_000)
+        }
+        fatalError("No active MP4 encode")
+    }
+    DispatchQueue.global().async(execute:stop)
+    let stage = try plan.run(master:source, parent:temp, task:task, stop:control)
+    stop.wait()
+    let receipt = try stage.publish()
+    precondition(receipt["file"] as? String == "partial.mp4" && !control.request())
+    task.cancel()
+    precondition((try? stage.savedB(master:source, previous:master, task:task)) == nil)
+    let saved = try stage.savedB(master:source, previous:master, task:VMAFJob())
+    let partial = saved.select(saved.token, decks:["a":source,"b":master])!
+    let seconds = saved.payload["duration"] as! Double
+    precondition(partial.label == "partial.mp4" && partial.current && source.current && master.current)
+    precondition(seconds > 0 && seconds < 60 && saved.payload["audioCodec"] as? String == "aac")
+    let jpeg = try saved.thumbnail(task:VMAFJob())
+    precondition(!jpeg.isEmpty)
+    print("PASS stop and save, late cancellation, partial statistics and still")
 }
 
 let before = try entries()

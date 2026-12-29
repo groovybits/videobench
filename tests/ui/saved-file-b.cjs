@@ -29,7 +29,18 @@ require('./local-player.cjs')(async(p,fixture)=>{
             if (msg.op==='select' && msg.source!=='delivery') return true;
             bridge.calls.push(msg);
             if (msg.op==='verifySavedBPicture') return bridge.current;
+            if (msg.op==='canStopDelivery') return msg.requestId===bridge.id;
+            if (msg.op==='stopAndSaveDelivery') {
+                if (msg.requestId!==bridge.id) return false;
+                if (bridge.mode==='partial') bridge.finish();
+                return true;
+            }
             if (msg.op==='encodeDeliveryFileB') {
+                if (bridge.mode==='partial' || (bridge.mode==='late' && msg.settings.container==='mp4')) {
+                    bridge.id=msg.requestId;
+                    await new Promise(resolve=>bridge.finish=resolve);
+                    return {...reply,file:'partial.mp4',savedB:{...reply.savedB,name:'partial.mp4',duration:1.5}};
+                }
                 if (bridge.mode==='picker') return {...reply,savedB:{...reply.savedB,
                     size:bridge.size,modified:reply.savedB.modified+789}};
                 if (bridge.mode==='failed') throw Error('Could not save the movie.');
@@ -82,6 +93,8 @@ require('./local-player.cjs')(async(p,fixture)=>{
         await p.waitForFunction(()=>window.testDelivery.calls.some(m=>m.op==='encodeDeliveryFileB'));
         if (mode==='late') {
             await p.waitForFunction(()=>!!window.testDelivery.finish);
+            if (container==='mp4') await q('encoder-save-partial').click();
+            else assert(await q('encoder-save-partial').isHidden());
             await q('encoder-stop').click();
             await p.evaluate(()=>window.testDelivery.finish());
         }
@@ -94,7 +107,10 @@ require('./local-player.cjs')(async(p,fixture)=>{
         assert.equal(settings.container,container);
         if (container==='mp4') assert.deepEqual([settings.codec,settings.audio,settings.size],['h264','aac','1280x720']);
         if (handoff) assert.deepEqual(delivery[1],{op:'selectSavedB',token:savedB.token});
-        if (mode==='late') assert(calls.some(m=>m.op==='cancelEncode'));
+        if (mode==='late') {
+            assert(calls.some(m=>m.op==='cancelEncode'));
+            if (container==='mp4') assert.match(await q('delivery-feedback').textContent(),/partial\.mp4.*Review cancelled.*B is unchanged/);
+        }
         if (mode!=='ok') {
             assert.deepEqual(await names(),original,mode);
             assert(await stats.isHidden(),mode);
@@ -103,6 +119,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     for (const [index,container] of [[15,'ts'],[13,'mov'],[5,'webm'],[8,'mxf'],[14,'mp4']]) {
         await preset.selectOption(String(index));
         await attempt('cancelled',container);
+        if (container==='mov') await attempt('late',container);
     }
     await q('delivery-picture').locator('summary').first().click();
     await q('out-trimStart').fill('0.375');
@@ -209,6 +226,39 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert(await q('mac-save-tape').isEnabled());
     assert.match(await q('shelf-b').innerText(),/output.mp4/);
     assert.doesNotMatch(await q('shelf-b').innerText(),/Stats only/);
+    await q('close-tapes').click();
+    await q('encoder-open').click();
+    await q('delivery-mode').click();
+    await preset.selectOption('14');
+    await q('delivery-picture').evaluate(el=>el.open=true);
+    await q('out-trimStart').fill('0.125');
+    await q('out-trimLength').fill('12');
+    await p.evaluate(()=>Object.assign(window.testDelivery,{mode:'partial',calls:[],finish:null}));
+    await action.click();
+    const savePartial=q('encoder-save-partial');
+    await savePartial.waitFor();
+    assert.equal(await q('encoder-stop').textContent(),'Cancel encoding');
+    for (const control of [savePartial,q('encoder-stop')]) {
+        assert(await control.evaluate(el=>{
+            const bounds=el.getBoundingClientRect(), dialog=el.closest('dialog').getBoundingClientRect();
+            return bounds.left>=dialog.left && bounds.right<=dialog.right && el.scrollWidth<=el.clientWidth+1;
+        }));
+    }
+    await savePartial.click();
+    assert.equal(await p.evaluate(()=>window.testDelivery.plays),0);
+    await stats.waitFor({state:'attached'});
+    await q('encoder-close').click();
+    const calls=await p.evaluate(()=>window.testDelivery.calls);
+    const delivered=calls.find(m=>m.op==='encodeDeliveryFileB');
+    assert(Number.isSafeInteger(delivered.requestId));
+    assert.deepEqual(calls.filter(m=>m.op==='stopAndSaveDelivery' || m.op==='cancelEncode'),
+        [{op:'stopAndSaveDelivery',requestId:delivered.requestId}]);
+    assert.deepEqual(await names(),[original[0],'partial.mp4']);
+    assert.deepEqual(await cues(),['0.125','0','']);
+    assert.match(await stats.innerText(),/Partial recording/);
+    assert.match(await stats.innerText(),/1\.50 s/);
+    assert(await savePartial.isHidden());
+    console.log('PASS distinct stop and save, matching request, partial name and stats, no stale trim duration');
     console.log('PASS saved B occupancy, stats-only save guard, rounded time, stale native file and opening a verified picture');
     console.log('PASS Mac saved-file stub, cancellation, late reply, metadata above 48 MiB, missing still, still without playback and eject');
 });

@@ -7,13 +7,14 @@ import JavaScriptCore
 // as the player in a new context without a DOM, native bridge or file access.
 struct DeliveryEncode {
     enum Failure: Error {
-        case settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
+        case partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
 
         static func message(_ error: Error) -> String {
             switch error {
             case VMAFJob.Failure.cancelled: return "Delivery cancelled."
             case VMAFJob.Failure.timeout: return "Delivery timed out. Try a shorter interval."
             case VMAFJob.Failure.missing: return "Install Homebrew FFmpeg on this Mac to encode a delivery."
+            case Failure.partial: return "Could not finish and verify a partial MP4. Nothing saved. B is unchanged."
             case Failure.deckFormat: return "For B, choose progressive MP4, MOV, supported HLS or MPEG-TS (H.264 or HEVC). Other formats can go to a folder."
             case Failure.deckLimit: return "The delivery and any playback copy for B exceed 48 MiB total. Shorten the trim, lower the bitrate or use Encode to folder."
             case is PlaybackCopy.Failure: return "Could not prepare a verified AV1 playback copy. Check FFprobe and libx264, or use Encode to folder."
@@ -70,6 +71,35 @@ struct DeliveryEncode {
 
     var supportsDeckB: Bool {
         (file == "output.mov" || file == "output.mp4") && playableRecipe
+    }
+
+    var supportsPartial: Bool {
+        file == "output.mp4" && playableRecipe && option("-c:v") == "libx264" && option("-c:s") == nil
+    }
+
+    // A private pipe per opt-in delivery. Keep our read end open too, so an
+    // exit racing the one-byte write cannot send SIGPIPE to the app.
+    final class StopAndSave: @unchecked Sendable {
+        let requestID: Int
+        private let pipe = Pipe()
+        fileprivate var input: FileHandle { pipe.fileHandleForReading }
+        private let lock = NSLock()
+        private var active = false
+        private var until: DispatchTime?
+        init(requestID: Int) { self.requestID = requestID }
+        fileprivate func setActive(_ value: Bool) { lock.withLock { active = value } }
+        fileprivate var deadline: DispatchTime? { lock.withLock { until } }
+        var available: Bool { lock.withLock { active && until == nil } }
+
+        func request() -> Bool {
+            lock.withLock {
+                var quit: UInt8 = 113 // FFmpeg's interactive q, never page-supplied input.
+                guard active, until == nil,
+                      Darwin.write(pipe.fileHandleForWriting.fileDescriptor, &quit, 1) == 1 else { return false }
+                until = .now() + .seconds(30)
+                return true
+            }
+        }
     }
 
     // Save the delivery in its own folder. Only a stream copy of the
@@ -278,7 +308,7 @@ struct DeliveryEncode {
     final class Staged {
         let path: URL
         private let destination: URL
-        private let file: String
+        private var file: String
         private struct Entry: Equatable {
             let device: dev_t
             let inode: ino_t
@@ -386,6 +416,13 @@ struct DeliveryEncode {
             return ordered
         }
 
+        fileprivate func markPartial() throws {
+            guard owned, file == "output.mp4", verified.isEmpty,
+                  renamex_np(path.appendingPathComponent(file).path, path.appendingPathComponent("partial.mp4").path,
+                             UInt32(RENAME_EXCL)) == 0 else { throw Failure.partial }
+            file = "partial.mp4"
+        }
+
         // Recheck the published inode before and after probing the saved file.
         func savedB(master: Pick, previous: Pick?, task: VMAFJob) throws -> SavedB {
             guard !owned, verified.count == 1, let format = DeliveryEncode.savedFormats[file],
@@ -411,7 +448,7 @@ struct DeliveryEncode {
     }
 
     // The validator accepts exactly these single-file containers, plus HLS.
-    private static let savedFormats = ["output.mp4":"mov", "output.mov":"mov", "output.ts":"mpegts",
+    private static let savedFormats = ["partial.mp4":"mov", "output.mp4":"mov", "output.mov":"mov", "output.ts":"mpegts",
                                        "output.mxf":"mxf", "output.webm":"matroska"]
     var supportsSavedB: Bool { Self.savedFormats[file] != nil }
 
@@ -619,8 +656,38 @@ struct DeliveryEncode {
                 "modified":Int(pick.modified.timeIntervalSince1970 * 1000), "base64":bytes.base64EncodedString()]
     }
 
-    func run(master: Pick, parent: URL, task: VMAFJob) throws -> Staged {
-        try encode(master: master, parent: parent, task: task, deckName: nil)
+    func run(master: Pick, parent: URL, task: VMAFJob, stop: StopAndSave? = nil) throws -> Staged {
+        guard stop == nil || supportsPartial else { throw Failure.settings }
+        do {
+            return try encode(master: master, parent: parent, task: task, deckName: nil, stop: stop)
+        } catch VMAFJob.Failure.cancelled {
+            throw VMAFJob.Failure.cancelled
+        } catch {
+            if stop?.deadline != nil { throw Failure.partial }
+            throw error
+        }
+    }
+
+    // Check the private movie before publication. Require positive file
+    // duration and a full error-free decode, including any expected AAC.
+    private func checkPartial(_ stage: Staged, master: Pick, tool: URL, task: VMAFJob) throws {
+        let url = stage.path.appendingPathComponent("partial.mp4")
+        guard let pick = Pick(url), pick.url == url else { throw Failure.partial }
+        let facts = try Self.inspectSaved(pick, format: "mov", task: task)
+        var audio = false
+        if !arguments.contains("-an") {
+            audio = try Self.probeAudio(master.url, mov: true, index: selectedAudioIndex(),
+                                        tool: tool, stage: stage, task: task) != nil
+        }
+        guard facts["videoCodec"] as? String == "h264", facts["duration"] is Double,
+              facts["audioCodec"] as? String == (audio ? "aac" : ""), pick.current else { throw Failure.partial }
+        var args = [tool.path, "-nostdin", "-v", "error", "-xerror", "-abort_on", "empty_output_stream",
+                    "-protocol_whitelist", "file", "-err_detect", "explode", "-threads", "2",
+                    "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0", "-i", url.path, "-map", "0:v:0"]
+        if audio { args += ["-map", "0:a:0"] }
+        try task.invoke(args + ["-f", "null", "-"], ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
+                        "LC_ALL=C"], stage.path, timeoutSeconds: 300)
+        guard master.current, pick.current else { throw Failure.partial }
     }
 
     // Keep a single language label only. Reject non-ASCII before case folding,
@@ -685,7 +752,8 @@ struct DeliveryEncode {
         return AudioTrack(audio.tags?["language"])
     }
 
-    private func encode(master: Pick, parent: URL, task: VMAFJob, deckName: String?) throws -> Staged {
+    private func encode(master: Pick, parent: URL, task: VMAFJob, deckName: String?,
+                        stop: StopAndSave? = nil) throws -> Staged {
         guard Self.supported(master) else { throw Failure.master }
         let tool = try Self.ffmpeg()
         // FFmpeg can silently substitute a different pixel format. Check the
@@ -711,12 +779,21 @@ struct DeliveryEncode {
         }
         // Force the permitted demuxer, including for a remuxed TS program.
         // Never autodetect playlists or enable external QuickTime data references.
-        let command = [tool.path, "-nostdin", "-hide_banner", "-n", "-protocol_whitelist", "file",
+        let command = [tool.path, stop == nil ? "-nostdin" : "-stdin", "-hide_banner", "-n", "-protocol_whitelist", "file",
                        "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0", "-i", master.url.path]
-        try task.invoke(command + output, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
-                        "LC_ALL=C"], stage.path, timeoutSeconds: 6 * 60 * 60)
+        do {
+            stop?.setActive(true)
+            defer { stop?.setActive(false) }
+            try task.invoke(command + output, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
+                            "LC_ALL=C"], stage.path, timeoutSeconds: 6 * 60 * 60,
+                            standardInput: stop?.input, finishDeadline: { stop?.deadline })
+        }
         guard master.current else { throw Failure.master }
+        // If q raced the natural end, conservatively identify it as partial.
+        let partial = stop?.deadline != nil
+        if partial { try stage.markPartial() }
         try stage.verify()
+        if partial { try checkPartial(stage, master: master, tool: tool, task: task) }
         if transport {
             guard let first = stage.parts.first else { throw Failure.output }
             let audio = try Self.probeAudio(first, mov: first.lastPathComponent == "output-init.mp4",
