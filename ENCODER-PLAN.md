@@ -6,15 +6,17 @@ Choose **ENC** on the tape you want to use. A starts with A → B and B starts w
 
 ## Delivery editor
 
-In browser player 1.8.21, **Advanced settings** opens on either deck. Check **From** and **To**, then choose a preset or edit the fields directly. Dimmed options are unavailable for the current combination. For automatic sizing, choose **Quick settings** and select **Smaller file**, **Balanced** or **Fine detail**.
+In browser player 1.8.22, **Advanced settings** opens on either deck. Check **From** and **To**, then choose a preset or edit the fields directly. Dimmed options are unavailable for the current combination. For automatic sizing, choose **Quick settings** and select **Smaller file**, **Balanced** or **Fine detail**.
 
 Choose **Encode A → B** or **Replace B** if B already holds a clip. Read the settings beside the button before recording. If a format cannot go directly to B, choose **Apply browser defaults** on the web or **Use H.264 defaults for B** in the Mac app when offered. Review the new size, bitrate and audio choice, then start recording. Changing the recipe alone leaves B unchanged.
+
+**Change MP4 frame rate.** Set **Output fps** in Advanced settings. On supported browsers, [HEVC Main](PLAYER.md#browser-hevc) and [AV1 Main](PLAYER.md#browser-av1) offer the same eight rate choices as H.264. Begin with a short, progressive H.264 MP4 tagged limited-range BT.709. Keep **From B → To B** to replace B. Check the time and number of pictures in **Output details** before saving. [Inspect the cuts in Graphs](PLAYER.md#see-scenes-on-a-graph) after reopening the saved file.
 
 **Analyze on load** starts the comparison when the new B is ready. When the pair counts appear, choose **View report** and open the bitrate line in **Report** to [compare the finished files and tracks](ANALYZERS.md#compare-bitrates). With automatic analysis off, choose **Analyze** when ready.
 
 **Export the entire movie.** Use [Full file](PLAYER.md#full-file) on a compatible build to save a 1080p TS or HLS ZIP without replacing either tape. The file preset uses its own settings and copies one chosen AAC track. To review a version immediately, choose B and enable **Add the TS to this tape and select it on B**. Keep the result within 96 MiB for direct loading. Full file keeps source timing. For a different frame rate or a [constant video bitrate request](PLAYER.md#re-encode-h264-at-a-different-frame-rate), use the shorter H.264 route.
 
-**Save a local HLS copy in the 1.8.21 web player.** Check [format support on your device](https://ensomnia.net/lab/formats/). With the transport writer available, load a short H.264 MP4 with stereo AAC on A. Choose **MPEG-TS · H.264 · 1080p · AAC**, then **Encode MPEG-TS → B**. Choose **Save TS** for the recording or **Save HLS ZIP** for one on-demand rendition. [Unzip the archive and keep the segments beside `index.m3u8`](PLAYER.md#transport-delivery).
+**Save a local HLS copy in the 1.8.22 web player.** Check [format support on your device](https://ensomnia.net/lab/formats/). With the transport writer available, load a short H.264 MP4 with stereo AAC on A. Choose **MPEG-TS · H.264 · 1080p · AAC**, then **Encode MPEG-TS → B**. Choose **Save TS** for the recording or **Save HLS ZIP** for one on-demand rendition. [Unzip the archive and keep the segments beside `index.m3u8`](PLAYER.md#transport-delivery).
 
 **Run a separate FFmpeg recipe.** On A → B, expand **External FFmpeg**. To set the segment duration yourself, choose **HLS · H.264 · 1080p · TS segments**. Use **Copy command** or **Save command**, then run the command in a terminal with FFmpeg installed. Copying or saving the recipe leaves B unchanged.
 

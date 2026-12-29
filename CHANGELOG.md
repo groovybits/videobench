@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.22 · Change the frame rate of an HEVC or AV1 MP4 copy
+
+- Start with a short progressive H.264 MP4 tagged limited-range BT.709. Open **ENC** on either deck and choose an 8-bit HEVC or AV1 MP4 preset. Set **Output fps** to an available rate from 23.976 to 60. The destination stays selected.
+- The browser checks the encoder and the 3,600-picture budget. If the selected rate becomes unavailable, both decks stay intact. Pick another rate or codec to retry.
+- Check **Output details** for the picture count and measured rate. Save the MP4, reopen it on an empty deck and use **Graphs → Range & limits → Analysis range** to inspect a scene.
+
 ## VideoBench 1.8.21 · Inspect a finished recording on B
 
 - Choose **ENC** on either deck, set **To** to **B**, then open **Full file**. Check **Add the TS to this tape and select it on B**. After verification, a compatible MPEG-TS file up to 96 MiB becomes the selected B version without a download. Use the tape menu to return to an earlier version.
