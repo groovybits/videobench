@@ -28,6 +28,9 @@ require('./local-player.cjs')(async page=>{
     await applied('silver');
     await saved();
     const silver=await styles();
+    const keys=await page.evaluate(()=>['#tab-streams','#play-a','#play-b','#encoder-open','#show-tapes','#options-open'].map(
+        id=>getComputedStyle(document.querySelector(id)).backgroundImage));
+    assert(keys[0].includes('gradient') && keys.every(item=>item===keys[0]),'Silver keys should match the inactive tabs');
     assert.deepEqual(silver.signals,original.signals);
     assert.deepEqual(silver.checks,original.checks);
     silver.shell.forEach((item,i)=>assert.notDeepEqual(item,original.shell[i]));
@@ -41,9 +44,14 @@ require('./local-player.cjs')(async page=>{
     assert.deepEqual(blocks.signals,original.signals);
     assert.deepEqual(blocks.checks,original.checks);
     blocks.shell.forEach((item,i)=>assert.notDeepEqual(item,silver.shell[i]));
+    const pattern=()=>page.evaluate(()=>getComputedStyle(document.querySelector('.deck')).backgroundImage);
+    const first=await pattern();
+    assert(first.split('linear-gradient').length>60,'Render the colored pieces');
     await close();
+    assert.equal(await pattern(),first,'Keep the pattern still while using the console');
     await page.reload();
     await applied('macroblock');
+    assert.notEqual(await pattern(),first,'Draw a fresh pattern for the new session');
     await open();
     for (const [width,height] of [[320,568],[360,640],[390,844],[844,390],[1024,768],[1440,960]]) {
         await page.setViewportSize({width,height});

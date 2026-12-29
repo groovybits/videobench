@@ -3053,11 +3053,13 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
    their own surfaces and signal colors. The swatches use the same materials. */
 @media screen {
  body{
-   --silver:repeating-linear-gradient(#fff2 0 1px,#1627350b 1px 2px,transparent 2px 4px),
-     linear-gradient(108deg,#bbc4ca,#f5f7f8 23%,#d8dfe3 46%,#bcc7cf 73%,#dce3e8);
-   --blocks:conic-gradient(#badbff17 25%,transparent 0 50%,#07163324 0 75%,transparent 0) 0 0/32px 32px,
-     conic-gradient(#12204d36 25%,#72cbee0a 0 50%,transparent 0 75%,#86a2ff21 0) 0 0/64px 64px,
-     linear-gradient(119deg,#214968,#1b2952 54%,#234466)
+   --silver:repeating-linear-gradient(#f7fbff12 0 1px,#1d293406 1px 2px,transparent 2px 4px),
+     linear-gradient(108deg,#929fa9,#c0cad0 23%,#aab5be 46%,#929fa9 73%,#acb8bf);
+   --key-silver:linear-gradient(#ced7dd,#a6b2bb 86%,#7c8c99);
+   --blocks:linear-gradient(90deg,#fff3 1px,transparent 1px 14px,#06112288 15px,#061122bb 16px) 0 0/16px 16px,
+     linear-gradient(#fff4 1px,transparent 2px 13px,#07122880 15px,#071228ad 16px) 0 0/16px 16px,
+     linear-gradient(#07142935,#0913275e),
+     var(--block-rows,linear-gradient(90deg,#28bcc3 25%,#efbd43 25% 50%,#9566db 50% 75%,#e34d61 75%)),#1d3042
  }
  #console-finish{margin:12px 0;padding:0;min-width:0;border:0;container:finish / inline-size}
  #console-finish legend,#options-view>h3{margin:0;padding:0;font:700 1rem/1.35 system-ui;letter-spacing:0}
@@ -3070,7 +3072,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  #console-finish label::before{content:"";position:absolute;inset:2px 2px auto;z-index:-1;border-radius:3px 3px 0 0;
    height:26px;background:linear-gradient(110deg,#48545f,#242c33);box-shadow:inset 0 1px 1px #ffffff55}
  #console-finish label:has([value=silver])::before{background:var(--silver)}
- #console-finish label:has([value=macroblock])::before{background:var(--blocks);background-size:16px 16px,32px 32px,auto}
+ #console-finish label:has([value=macroblock])::before{background:var(--blocks)}
  #options-view #console-finish label:has(:checked){background:#183933;border-color:var(--aqua);color:var(--aqua);box-shadow:inset 0 0 0 1px var(--aqua)}
  #console-finish label:has(:focus-visible){outline:2px solid white;outline-offset:2px}
  #console-finish input{justify-self:start;margin-left:4px;border-radius:50%;box-shadow:0 0 0 1px #0c151c}
@@ -3086,6 +3088,17 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  body[data-finish=macroblock]{--finish:var(--blocks)}
  body:is([data-finish=silver],[data-finish=macroblock])
    :is(.rack,.deck,.review:not([data-view],:fullscreen),.selector,#bay-report:has(>.receipt:not([hidden]))){background:var(--finish)}
+ /* A rolled edge on each chassis and a separate recess for the tape door.
+    Keep these layers on the metalwork, clear of the picture and meters. */
+ body:is([data-finish=silver],[data-finish=macroblock]) :is(.rack,.deck,.selector,.review:not([data-view],:fullscreen)){
+   background:linear-gradient(#fff3,transparent 5px,transparent calc(100% - 6px),#06101b59),
+     linear-gradient(90deg,#0d17232e,transparent 5px,transparent calc(100% - 6px),#0a142231),var(--finish);
+   box-shadow:inset 0 1px #fff8,inset 1px 0 #ffffff38,inset -1px -2px 1px #0b1720ac,
+     0 1px 1px #080f15,0 3px 5px #030a106e
+ }
+ body:is([data-finish=silver],[data-finish=macroblock]) .deck .pick{
+   box-shadow:inset 0 3px 6px #030506,0 -1px 1px #04090cc4,0 1px 1px #ffffff90
+ }
  body:is([data-finish=silver],[data-finish=macroblock]) .rack>.bar{background:transparent}
  body[data-finish=macroblock] .selector button[aria-selected=false]:not(:hover,:focus-visible){
    background:linear-gradient(#416085,#1a2d4c);color:#eff8ff}
@@ -3093,15 +3106,15 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  body[data-finish=silver] :is(.cue label,#span-info,.ts-select label,.ts-select small,#avc-preview){color:#15232c}
  body[data-finish=silver] :is(.rack,.review:not([data-view],:fullscreen)) :is(.bar h2,.bar .screen-mode,.deck-name,.limit){
    color:#15232c;text-shadow:0 1px #ffffff99}
- body[data-finish=silver] :is(#saved-results,#deck-setup,.limit a,.cue label b){color:#004843}
- body[data-finish=silver] :is(#variant-switch,.deck-b .cue label b){color:#672b08}
+ body[data-finish=silver] :is(#saved-results,#deck-setup,.limit a,.cue label b){color:#00352f}
+ body[data-finish=silver] :is(#variant-switch,.deck-b .cue label b){color:#502000}
  body[data-finish=silver] :is(.ts-select small.problem,#span:invalid~#span-info){color:#7d1405}
  body[data-finish=silver] :is(.feed summary,.bar a,.bar button):hover{text-decoration:underline}
  body[data-finish=silver] :is(.feed button,#vmaf-cancel){background:#17272e}
  body:is([data-finish=silver],[data-finish=macroblock]) .review:not([data-view],:fullscreen)>.transport{
    background:#233039;border-radius:3px;box-shadow:0 3px 0 3px #233039,0 4px 0 3px #ffffff4d}
  body[data-finish=silver] .selector button[aria-selected=false]:not(:hover,:focus-visible){
-   color:#14232b;background:linear-gradient(#f7f9fa,#c2cdd4 88%,#9faeb7);
+   color:#101d25;background:var(--key-silver);
    border-color:#52636d;box-shadow:inset 0 1px white,0 2px 2px #15222b88}
  body[data-finish=silver] .selector button[aria-selected=true]{border-color:#0c3934;box-shadow:inset 0 0 0 1px #14584a}
  body[data-finish=silver] .selector button[aria-selected=true]:focus-visible{outline-color:#103c36}
@@ -3478,4 +3491,24 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 @media screen and (max-width:360px){
  .review:not(:fullscreen):not([data-view]) .transport .controller{grid-template-columns:1fr minmax(84px,1.15fr) 44px 34px;--cap:34px}
  .review:not(:fullscreen):not([data-view]) .transport .controller #local-actions #compare{font-size:.7rem}
+}
+
+/* Match the silver key caps to the instrument tabs. Preserve lit and on-air states. */
+@media screen {
+ body[data-finish=silver] .bench .rack :is(.deck-tools button,.deck .key,.deck-inputs .deck-tuner,
+    .deck-inputs .feed summary,.deck-inputs .feed button:not(.url-info),.cue button),
+ body[data-finish=silver] .bench .review:not([data-view],:fullscreen) .transport
+    :is(#cue-now,#compare,#inspect,#deck-more summary,#options-open,.vb-group button,#speed),
+ body[data-finish=silver] .bench .review:not([data-view],:fullscreen) .controller:has(#watch) #watch,
+ body[data-finish=silver] .bench .instrument-label #graphs-open {
+   &:not([aria-pressed=true],.on-air,:active) {
+     background:var(--key-silver);border-color:#41515b;color:#101d25;
+     text-shadow:0 1px #fff6;box-shadow:inset 0 1px #fff,0 2px 2px #15222b88
+   }
+   &:disabled {color:#45555f;opacity:.72;text-shadow:none}
+ }
+ body[data-finish=silver] .bench .rack .deck .deck-encode svg{fill:#e93228}
+ body[data-finish=macroblock] :is(.deck-top,.rack>.bar,.review>.bar,.instrument-label,.cue,.ts-select,#variant-switch){
+   background:#0b1828ed;color:#f4fbff;text-shadow:0 1px #000
+ }
 }

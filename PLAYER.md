@@ -62,7 +62,7 @@ Click the empty slot or the loaded cassette to choose files. Dropping files on t
 
 [See the phone layout](docs/quick-card-phone.png) or [see both decks on a computer](docs/quick-card.png). The console artwork in the header opens **About Perception Studio** with your current build.
 
-Choose **Settings → Console finish** to change the casing. Classic Dark is the default. Light Silver and Macroblock use the same picture, scopes and meters. The choice stays on this device when local storage is available.
+Choose **Settings → Console finish** to change the casing. Classic Dark is the default. Light Silver uses brushed gray panels and silver keys. Macroblock draws a fresh arrangement of colored tiles when you open the player. The picture, scopes and meters keep their original colors. The choice stays on this device when local storage is available.
 
 * Load a master in A and choose **ENC** on A, then **Balanced**. Choose **Encode A → B** for an H.264 MP4. If B already holds a clip, save any comparison you want to keep before choosing **Replace B**. A stays unchanged.
 * In the Mac app choose **Tuner** beside A or B to watch two network feeds. The live meters keep running when you return to the decks. Stop and keep a sample to compare pictures. Timed captures also support datagram timing export.

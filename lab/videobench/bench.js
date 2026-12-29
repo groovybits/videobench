@@ -28,17 +28,52 @@ $('studio-view').onclose=()=>$('studio-about').focus({preventScroll:true});
 
 // Restore independently of deck startup. A late read must never replace a
 // choice already made here, and rapid arrow-key changes save in order.
+// A random set of connected tiles, painted once per session. Each row is
+// one CSS background. No picture surfaces, image URLs or animation involved.
+function blockFinish() {
+    const colors=['#e24b62','#f08532','#efc441','#31bd8d','#21bdd5','#407de0','#9964e1','#da5eb2'];
+    const pick=items=>items[Math.floor(Math.random()*items.length)];
+    const width=32, size=16, cells=Array.from({length:64},()=>Array(width).fill(''));
+    return cells.map((row,y)=>{
+        for(let x=0;x<width;x++){
+            if(row[x]) continue;
+            const color=pick(colors.filter(c=>c!==row[x-1] && c!==cells[y-1]?.[x]));
+            row[x]=color;
+            const piece=[[x,y]];
+            while(piece.length<4){
+                const next=piece.flatMap(([i,j])=>[[i-1,j],[i+1,j],[i,j+1]])
+                    .filter(([i,j])=>cells[j]?.[i]==='');
+                if(!next.length) break;
+                const [i,j]=pick(next);
+                cells[j][i]=color;
+                piece.push([i,j]);
+            }
+        }
+        const bands=[];
+        for(let start=0,end;start<width;start=end){
+            end=start+1;
+            while(row[end]===row[start]) end++;
+            bands.push(row[start]+' '+start*size+'px '+end*size+'px');
+        }
+        return 'linear-gradient(90deg,'+bands.join(',')+') 0 '+y*size+'px/'+width*size+'px '+size+'px repeat-x';
+    }).join(',');
+}
 function setupConsoleFinish() {
     const group=$('console-finish'), note=$('finish-status');
     let revision=0, saved=Promise.resolve();
+    function apply(value) {
+        if(value==='macroblock' && !document.body.style.getPropertyValue('--block-rows'))
+            document.body.style.setProperty('--block-rows',blockFinish());
+        document.body.dataset.finish=value;
+    }
     consoleFinishStorage().then(value=>{
         if (revision || !value) return;
         group.querySelector('input[value="'+value+'"]').checked=true;
-        document.body.dataset.finish=value;
+        apply(value);
     }).catch(()=>{ /* Storage may be disabled. The controls still work. */ });
     group.onchange=event=>{
         const value=event.target.value, choice=++revision;
-        document.body.dataset.finish=value;
+        apply(value);
         note.textContent='Saving…';
         saved=saved.then(()=>consoleFinishStorage(value)).then(()=>{
             if (revision===choice) note.textContent='Saved on this device.';
