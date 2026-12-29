@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 1.8.17 · Controls on each tape
+
+- [Choose a tape](PLAYER.md#try-your-first-comparison) before opening the encoder. Each tape has an independent analysis action. The shared player keeps playback and comparison under the picture.
+- Standalone Mac source builds can [save a file and inspect it on B](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b). A saved excerpt sets A to the chosen start and B to zero. Ejecting B leaves the saved movie on disk.
+
 ## VideoBench 1.8.16 · Camera framing
 
 - [Camera preview](PLAYER.md#compare-a-camera-recording) shows the reported size and aspect ratio. Tape thumbnails keep the complete picture.

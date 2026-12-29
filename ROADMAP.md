@@ -6,12 +6,12 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.16** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
-- **Internal TestFlight 1.8.12 (63)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-1812-63).
+- **Suite 1.8.17** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Internal TestFlight 1.8.16 (64)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-1816-64).
 
 ## In progress and next
 
-The next standalone Mac build targets 1.8.16. The public disk image stays at 1.1.0 while we check camera framing, local exports, signing and notarization.
+Standalone Mac 1.8.16 is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Per-tape controls and the new file destination on B are in later source.
 
 ### First priority · Offline encoding across devices
 
@@ -24,6 +24,10 @@ Review the rights to the apps, artwork and guides alongside codec and distributi
 ### Next · Long recordings
 
 Read the source in small pieces and write checked output to disk as it becomes available. Start with H.264 and AAC in TS. Verify a recording beyond 120 seconds and 3,600 pictures, limited memory use, cancellation, low storage and reopening from disk. Check an actual video re-encode separately from a stream copy. Extend the same checks to MP4 and HLS. Device support and available storage still matter.
+
+### 1.8.17 · Tape controls and saved results
+
+[Choose ENC or Analyze on either tape](PLAYER.md#try-your-first-comparison). Use Compare A/B under the picture for a joint report. In a standalone Mac build from this source, [save a large file and inspect it on B](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b). Next, let an operator finish a partial file deliberately when the format supports it. Label the result and verify it before replacing the deck.
 
 ### 1.8.16 · Camera framing and pixel shape
 
@@ -39,7 +43,7 @@ The [browser transport path](PLAYER.md#transport-delivery) allows a 64 MiB tempo
 
 ### 1.8.13 · AV1 on B in compatible browsers
 
-[Encode AV1 locally](PLAYER.md#browser-av1) with source timing and an optional AAC track. Desktop Chrome saved and reopened a 1080p file. Desktop WebKit declined AV1 and allowed an explicit H.264 choice. Check each browser separately. The internal Apple beta remains 1.8.12 (63).
+[Encode AV1 locally](PLAYER.md#browser-av1) with source timing and an optional AAC track. Desktop Chrome saved and reopened a 1080p file. Desktop WebKit declined AV1 and allowed an explicit H.264 choice. Check each browser separately.
 
 ### 1.8.12 · Transport stream and HLS files
 
@@ -81,7 +85,7 @@ A complete direct download can become a local source after confirmation. Continu
 - Queue VMAF by default for selected local transport programs on A and B. Keep the session switch and show progress across panels. Exclude live feeds and converted previews.
 - Watch the AI activity lamp and segmented meter above the analysis tabs. A second meter in **LLM AI** follows the same request. Check automatic summaries, manual questions, cancellation, errors and reduced motion before release.
 - Show the number of audio tracks and detected formats in **Report**. Keep the full list in **Stream info**.
-- In the Apple encoder, preserve the duration and sample rate of supported 44.1 or 48 kHz AAC audio. Both rates are available in [TestFlight build 63](desktop/ios/README.md#try-the-on-device-encoder).
+- In the Apple encoder, preserve the duration and sample rate of supported 44.1 or 48 kHz AAC audio. Both rates are available in [TestFlight build 64](desktop/ios/README.md#try-the-on-device-encoder).
 - In the Mac tuner and receiver CLI, inspect multiplex and single-PID packet and payload rates. Freeze the Mac display while reception continues, then return to the latest interval. Per-program charts remain planned.
 
 ### 1.8.4 · Encoding and the Analysis report
@@ -138,7 +142,7 @@ In the web player, check [what changed](ANALYZERS.md#ask-about-a-measurement) on
 
 The web player and source package include the four updates below. Browser and local Ollama summaries remain optional. With a supported writer selected, use **LLM AI 🧠 → Auto-summary**. You can inspect the [report measurements](ANALYZERS.md#check-the-report-summary) with the writer off.
 
-In TestFlight **1.8.12 (63)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
+In TestFlight **1.8.16 (64)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
 
 ### 1.4.0 · One combined release
 
