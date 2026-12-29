@@ -665,7 +665,9 @@ export function nativeQuality(text) {
         !working.rotation || working.rotation.some(Boolean) || Math.max(map.reference_count,map.candidate_count)>64) fail();
   }
   let a=-1,b=-1;
-  for (const row of map.pairs) {
+  if (map.provenance!==undefined) {
+    if (engine!=='videobench-web-vmaf/2' || !validEncodeOrder(map.provenance,map.pairs,map.times_us)) fail();
+  } else for (const row of map.pairs) {
     if (!Array.isArray(row) || row.length!==3 || !row.every(Number.isInteger) ||
         row[0]<=a || row[0]>=map.reference_count || row[1]<=b ||
         row[1]>=map.candidate_count || row[2]<0 || row[2]>64) fail();
@@ -680,12 +682,29 @@ export function nativeQuality(text) {
   return {...report,map,hashes,working,engine,version};
 }
 
+function validEncodeOrder(proof,pairs,times) {
+    if (!proof || proof.schema!=='videobench.encode-order.v1' || !Array.isArray(proof.sources) ||
+        !Array.isArray(times) || times.length!==2 || !times.every(row=>Array.isArray(row) && row[0]===0) ||
+        proof.sources.length!==times[1].length || proof.sources[0]!==0 ||
+        (!proof.repeated && !proof.dropped) || proof.repeated!==times[1].length-pairs.length || proof.dropped!==times[0].length-pairs.length) return false;
+    let n=0;
+    for (const [i,source] of proof.sources.entries()) {
+        if (!Number.isInteger(source) || source<0 || source>=times[0].length ||
+            times[0][source]>times[1][i] || times[0][source+1]<=times[1][i] ||
+            (i && source<proof.sources[i-1])) return false;
+        if (i && source===proof.sources[i-1]) continue;
+        const row=pairs[n++];
+        if (!Array.isArray(row) || row.length!==2 || row[0]!==source || row[1]!==i) return false;
+    }
+    return n===pairs.length && n>0;
+}
+
 export function nativeCSV({map,series,working}) {
   const hlg=working?.diagnostic==='hlg-code-values';
   const format=/^yuv(420|422|444)p(10le|12le)?$/.test(String(working?.scoring_format))
     ?working.scoring_format:'unspecified';
   const context=hlg?['hlg-base-layer-signal-only',...working.target,format]:[];
-  const columns=['pair','reference_frame','encode_frame','distance',...series.map(r=>r.key)];
+  const columns=['pair','reference_frame','encode_frame',...(map.provenance?[]:['distance']),...series.map(r=>r.key)];
   if (hlg) columns.push('diagnostic','working_width','working_height','scoring_format');
   return [columns.join(','),...map.pairs.map((pair,i)=>[i,...pair,...series.map(s=>s.values[i]),...context].join(','))];
 }
@@ -806,7 +825,8 @@ function drawQuality(container, entry, link) {
     add(container,'p','vm-working','Scoring format · '+data.working.scoring_format);
   const coverage=add(container,'div','vm-coverage');
   for (const [label,n] of [['A',map.reference_count],['B',map.candidate_count]]) {
-    add(coverage,'span','',label+' · '+count+'/'+n+' scored · '+(n-count)+' unpaired');
+    const remainder=map.provenance?(label==='A'?' skipped inputs':' repeated outputs'):' unpaired';
+    add(coverage,'span','',label+' · '+count+'/'+n+' scored · '+(n-count)+remainder);
   }
   const buttons=add(container,'div','vm-models');
   const tabs=series.slice(0,3).map((r,k)=>{
@@ -837,6 +857,9 @@ function drawQuality(container, entry, link) {
     return add(part,'b','');
   });
   const clock=add(container,'p','vm-clock');
+  if (map.provenance) add(container,'p','',map.pairs.length+' unique source pictures scored · '+
+    map.provenance.repeated+' repeated outputs · '+map.provenance.dropped+' skipped inputs. '+
+    'Only the first encoded copy of each source picture is scored.');
   add(container,'p','', 'Frame indices start at 0. Dark orange columns mark unpaired reference frames. Breaks in the trace indicate a gap in either file. Means cover scored pairs only.');
   add(container,'p','', 'NEG limits credit for enhancement. V1 uses a three-picture-height viewing distance. Compare runs with the same model. Lower CAMBI means less banding. ADM, AIM, VIF and motion are model inputs, not quality grades.');
   const scored=new Set(map.pairs.map(([a])=>a));
@@ -917,13 +940,13 @@ async function demoPair(pair) {
   return true;
 }
 
-export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isSavedOriginal=()=>false,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,match,onSummary,onManual,seekTime,clockOrigin=()=>0}) {
+export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isSavedOriginal=()=>false,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,scheduleFor=()=>null,match,onSummary,onManual,seekTime,clockOrigin=()=>0}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
   const cache=new WeakMap();
   const assume=el('assume');
-  const key=()=>JSON.stringify([picture(),assume.checked]);
+  const key=()=>JSON.stringify([picture(),assume.checked,scheduleFor()?.b??null]);
   function cached() {
     const item=cache.get(localFiles.a)?.get(localFiles.b);
     if (item?.key===key()) return item;
@@ -1002,6 +1025,8 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     const means=Object.fromEntries(series.slice(0,3).map(r=>[r.key,r.mean]));
     const text=(hlg?'HLG signal only · No HDR viewing prediction. ':'')+
       'VMAF · A '+count+'/'+referenceCount+' · B '+count+'/'+candidateCount+' scored'+
+      (map.provenance?' · Unique source pictures · '+map.provenance.repeated+' repeated outputs · '+
+        map.provenance.dropped+' skipped inputs':'')+
       (scaled?' · Reduced to '+target.join('×'):'')+
       ' · Scored-pair means · NEG '+means.neg.toFixed(2)+' · v1 '+means.v1.toFixed(2)+
       ' · Legacy '+means.legacy.toFixed(2);
@@ -1020,7 +1045,9 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
       if (working.sources.some(size=>size.some((n,i)=>n!==target[i])))
         context.push('A '+working.sources[0].join('×')+' · B '+working.sources[1].join('×')+' · '+working.kernel);
     }
-    return {count,referenceCount,candidateCount,hlg,target,scaled,means,text,metrics,context:context.join(' · ')};
+    if (map.provenance) context.push('VMAF uses the encoder’s frame order, independently of preview pairs.');
+    return {count,referenceCount,candidateCount,hlg,target,scaled,means,text,metrics,
+      ...(map.provenance?{encodedOrder:{repeated:map.provenance.repeated,dropped:map.provenance.dropped}}:{}),context:context.join(' · ')};
   }
   const feedback=el('feedback'), meter=el('meter');
   const strip=el('strip'), phase=el('phase'), value=el('value'), level=el('level');
@@ -1057,6 +1084,13 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     tab.focus({preventScroll:true});
     tab.scrollIntoView({block:'nearest'});
   };
+  function confirmedText(entry) {
+    if (!complete()) return 'Report only · No source files verified';
+    const {map,count}=entry.data;
+    if (!map.provenance) return 'Both file digests match · Full clips';
+    return 'Both file digests match · Encoder order · '+count+' distinct source pictures scored · '+
+      map.provenance.repeated+' repeated outputs · '+map.provenance.dropped+' skipped inputs';
+  }
   function note(msg,kind=operation?'busy':'ready') {
     feedback.dataset.state=kind;
     meter.hidden=kind!=='busy';
@@ -1101,7 +1135,9 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     const {map,count,series,working}=saved.data;
     if(working?.diagnostic==='hlg-code-values') add(box,'p','','HLG signal only · No HDR viewing prediction.');
     if(working?.scaled_for_budget || working?.fit_hd) add(box,'p','','Scored at '+working.target.join(' × ')+'.');
-    add(box,'p','',(!complete()?'Report only · ':'')+count+' scored pairs · Unpaired A '+(map.reference_count-count)+' / B '+(map.candidate_count-count));
+    if (map.provenance) add(box,'p','','Encoder order · '+count+' unique source pictures · '+map.provenance.repeated+
+      ' repeated outputs · '+map.provenance.dropped+' skipped inputs. Save the report separately. Tape graphs require a different format.');
+    else add(box,'p','',(!complete()?'Report only · ':'')+count+' scored pairs · Unpaired A '+(map.reference_count-count)+' / B '+(map.candidate_count-count));
     const metrics=add(box,'div','instrument-models');
     for (const r of series.slice(0,3)) {
       const model=add(metrics,'div','');
@@ -1232,8 +1268,9 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     const inline=!!guard;
     if (operation || (!inline && !view.open)) return;
     if (!inline) onManual?.();
+    const schedule=scheduleFor();
     const job={native:!!desktop && !input,controller:new AbortController()}, pair=[localFiles.a,localFiles.b];
-    const current=()=>operation===job && (inline || view.open) && localFiles.a===pair[0] && localFiles.b===pair[1] && (!guard || guard());
+    const current=()=>operation===job && schedule===scheduleFor() && (inline || view.open) && localFiles.a===pair[0] && localFiles.b===pair[1] && (!guard || guard());
     job.inline=inline;
     operation=job;
     note(input?'Opening the report…':'Checking both files for VMAF…');
@@ -1258,7 +1295,7 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
         if(!desktop) {
           const {scoreBrowser}=await import('./quick-score.js?v=studio1815');
           if (!current()) return;
-          text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);},{assume709,match});
+          text=await scoreBrowser(pair,job.controller.signal,msg=>{if(current())note(msg);},{assume709,match,schedule});
         } else {
         if (!complete() || !(await Promise.all([selected.a,selected.b])).every(Boolean))
           problem('Use Choose file on both decks for a native run.');
@@ -1323,13 +1360,20 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
         }
       }
       if (!current()) return;
+      if (complete() && data.map.provenance) {
+        const order=data.map.provenance;
+        if (!schedule || !schedule.times.every((rows,s)=>rows.length===data.map.times_us[s].length &&
+            rows.every((time,i)=>time===data.map.times_us[s][i])) ||
+            !order.sources.every((source,i)=>source===schedule.provenance.sources[i]))
+          problem('This report needs its original active encode. Open it with both decks empty for separate inspection.');
+      }
       const entry={data,text,key:key(),generated:!input};
       if (complete()) {
         if (!cache.has(pair[0])) cache.set(pair[0],new WeakMap());
         cache.get(pair[0]).set(pair[1],entry);
       }
       present(entry);
-      note(complete()?'Both file digests match · Full clips':'Report only · No source files verified','success');
+      note(confirmedText(entry),'success');
     } catch (err) {
       if (!current()) return;
       let reason=String(err?.message||err||'Could not score these files.').slice(0,280);
@@ -1371,7 +1415,7 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     present(entry);
     const retry=strip.dataset.state==='error' && !strip.hidden;
     if(retry) el('options').open=/missing.*tag|tag.*missing|confirm.*709|untagged/i.test(el('state').textContent);
-    else if (!queued()) note(entry ? (complete()?'Both file digests match · Full clips':'Report only · No source files verified') : helpText());
+    else if (!queued()) note(entry ? confirmedText(entry) : helpText());
     sync();
     view.showModal();
     view.scrollTop=0;
@@ -1431,14 +1475,14 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
   function measurements(){
     if(!summary())return null;
     const {map,series}=cached().data;
-    return {columns:['A index','B index','hash distance',...series.map(s=>s.key)],
+    return {columns:['A index','B index',...(map.provenance?[]:['hash distance']),...series.map(s=>s.key)],
             rows:map.pairs.map((pair,i)=>[...pair,...series.map(s=>s.values[i])])};
   }
   // Tape evidence stays local. This separate path never contributes to AI
   // context. An imported report can be inspected but is not a fresh run.
   function tapeEvidence(player) {
     const item=cached();
-    if (operation || !item?.generated) return null;
+    if (operation || !item?.generated || item.data.map.provenance) return null;
     const score=summary();
     const {working,hashes,engine,version}=item.data;
     if (!score || !working || (working.diagnostic!==undefined && !score.hlg) ||
@@ -1456,7 +1500,7 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
   // Unlike an imported quality.json it contains no arbitrary report fields.
   function graphEntry() {
     const item=cached();
-    if (!operation && item?.generated && summary()) return item;
+    if (!operation && item?.generated && !item.data.map.provenance && summary()) return item;
   }
   function tapeSelection() {
     const cursor=graphEntry()?.selection;

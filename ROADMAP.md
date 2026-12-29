@@ -21,7 +21,7 @@ Standalone Mac 1.8.19 (34.0) is signed and notarized. The public disk image stay
 
 The goal is to encode a recording, reopen the saved file and verify its picture, sound, timing, tracks and metadata. Keep the source and earlier takes intact. These are proposed groups of changes. A patch can combine several items. [Use the current controls](ENCODER-PLAN.md#delivery-editor) or [check published releases](https://github.com/groovybits/videobench/releases).
 
-**Two goals run in parallel.** Work on the 1.8.25 H.264 controls starts alongside the 1.8.32 checks across all eight outputs. The aim is to offer frame size, frame rate, profile, level, color conversion and encoder tuning wherever the chosen encoder supports them. Show unavailable options and explain why. Check the saved pixels as well as the color tags.
+**Two goals run in parallel.** The first 1.8.25 change covers preview and scoring for eligible local A → B H.264 frame rate conversions. The broader H.264 controls and the 1.8.32 checks across all eight outputs continue together. The aim is to offer frame size, frame rate, profile, level, color conversion and encoder tuning wherever the chosen encoder supports them. Show unavailable options and explain why. Check the saved pixels as well as the color tags.
 
 | Proposed version | What the operator should be able to do | Check before shipping |
 | --- | --- | --- |
@@ -66,6 +66,12 @@ The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS
 Each demonstration needs repeatable material, inspected outputs, performance results, documentation and distribution checks. [Later production ideas](#live-production-and-distribution) remain exploratory.
 
 ## Player changes by version
+
+### 1.8.25 · Compare an H.264 copy after a frame rate change
+
+- **Play both pictures together.** In the Browser editor, change the frame rate of a short H.264 MP4 from A to B. When the player verifies the encoder’s picture order against both clips, A/B playback and the step keys use that order.
+- **See what counted.** The preview and VMAF use the first copy of each retained picture. The report lists repeated outputs and skipped inputs separately. Use Gaps to inspect them.
+- **Return to a take.** Switch B to an earlier take and back on the same working tape. Keep the original on A. A fresh file selection requires a fresh check.
 
 ### 1.8.24 · Check more AV1 recordings in the browser
 

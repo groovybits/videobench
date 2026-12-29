@@ -1059,6 +1059,69 @@ function rememberEncodePair(pair,timings) {
     timings.forEach((ms,i)=>{variants[i].elapsedMs=ms;});
 }
 const deckId = {a:0,b:0};
+let retainedSchedule=null;
+// A take can outlive its current deck selection. Keep the encoder receipt
+// only for the two original in-memory tape entries, never a name or slot.
+const tapeSchedules=new WeakMap();
+function scheduleForTakes(save=null) {
+    if (desktop || !localFiles.a || !localFiles.b) return null;
+    const source=tapeSet.find({file:localFiles.a});
+    const take=tapeSet.find({file:localFiles.b});
+    if (!source || !take || take.role!=='encode' || take.parent!==source.id) return null;
+    let outputs=tapeSchedules.get(source);
+    if (save) {
+        if (!outputs) tapeSchedules.set(source,outputs=new WeakMap());
+        outputs.set(take,save);
+    }
+    const order=outputs?.get(take);
+    if (!order || order.file!==localFiles.a || order.output!==localFiles.b) return null;
+    // Every new selection gets its own generation, including a return to B.
+    return Object.freeze({...order,a:deckId.a,b:deckId.b});
+}
+function activeSchedule() {
+    const receipt=retainedSchedule;
+    if (!receipt || desktop || receipt.a!==deckId.a || receipt.b!==deckId.b ||
+        receipt.file!==localFiles.a || receipt.output!==localFiles.b ||
+        fromURL.a || fromURL.b || hasLiveInput() ||
+        sides.some(side=>Number($('start-'+side).value)!==0) || $('span-seconds').value) return null;
+    return receipt;
+}
+function bindSchedule(order,input,destination,sourceId) {
+    if (order && input==='a' && destination==='b' && deckId.a===sourceId &&
+        order.file===localFiles.a && order.output===localFiles.b && !desktop)
+        retainedSchedule=scheduleForTakes(order);
+}
+// Direct local rate conversions carry an encoder-issued receipt for this
+// exact A and B. Only full file-decoder clocks can corroborate that receipt.
+// Do not infer a map from frame rates, filenames, or playback callbacks.
+function previewEncodeOrder(order,sequences,metadata) {
+    if (!order || order!==activeSchedule() || order.file!==localFiles.a || order.output!==localFiles.b ||
+        order.times?.length!==2 || sequences.length!==2 || !order.times.every((clock,k)=>{
+            const m=metadata?.[k], frames=sequences[k];
+            return m?.fileDecode && m.wholeMovie && !m.fileFallback && !m.overview && !m.seek &&
+                m.decoded===frames.length && m.retained===frames.length && Array.isArray(clock) &&
+                clock.length===frames.length && clock[0]===0 && clock.every((t,i)=>
+                    Number.isSafeInteger(t) && (!i || t>clock[i-1]) && t===frames[i].timeUs && !frames[i].interrupted);
+        })) return null;
+    const [a,b]=order.times, proof=order.provenance;
+    if (proof?.schema!=='videobench.encode-order.v1' || !Array.isArray(proof.sources) ||
+        proof.sources.length!==b.length || proof.sources[0]!==0 || (!proof.repeated && !proof.dropped)) return null;
+    const pairs=[];
+    for (let i=0;i<b.length;i++) {
+        const source=proof.sources[i];
+        if (!Number.isInteger(source) || source<0 || source>=a.length ||
+            a[source]>b[i] || a[source+1]<=b[i] || (i && source<proof.sources[i-1])) return null;
+        // First encoded occurrence only, as in the VMAF report. The other
+        // pictures remain available through the existing gap inspection.
+        if (!i || source!==proof.sources[i-1]) pairs.push({reference:source,candidate:i});
+    }
+    return pairs.length && proof.repeated===b.length-pairs.length && proof.dropped===a.length-pairs.length ? pairs : null;
+}
+function encodeOrderNote(data) {
+    const order=data.encodeOrder;
+    return order ? 'Encoder order · '+data.pairs.length+' unique source pictures · '+order.repeated+
+        ' repeated outputs · '+order.dropped+' skipped inputs.' : '';
+}
 let droppedB = false;
 let completed = null;
 let batch=null;
@@ -1150,7 +1213,9 @@ function sameComparison(data, settings) {
             (settings.scan?.[i] ?? 'off') === current.scan[i]);
 }
 function comparisonSnapshot() {
-    if (task || !completed || !result || !sameComparison(result,completed) ||
+    // The legacy saved preview requires hash distances. Keep encoder-order
+    // evidence in this session and the explicit VMAF report instead.
+    if (task || !completed || !result || result.encodeOrder || !sameComparison(result,completed) ||
         sides.some(side => completed.files[side] !== localFiles[side])) return null;
     return {result, position:picturePosition, split:$('split').valueAsNumber,
         side:result.side ?? 0, positions:result.positions?.slice() || [0,0],
@@ -1192,7 +1257,7 @@ function markComplete(settings, votes, parked=false) {
     // Preserve numbers when the pixels are parked, replayed or discarded.
     // Inspect, cancellation and failed comparisons never create evidence.
     // Restoring the same in-window pixels leaves the paired review intact.
-    if (!parked && encodePair && variants[activeVariant]?.file===originals.b) {
+    if (!parked && !result.encodeOrder && encodePair && variants[activeVariant]?.file===originals.b) {
         variants[activeVariant].stale=false;
         variants[activeVariant].outcome=desktop ? {
             preview:nativePreview(result), readings:result.pairs.map(p=>[p.distance,p.mse])
@@ -2624,6 +2689,7 @@ let extraRun=null;
 // on the shelf. A recalled draft cannot act on a different deck selection.
 function tapeReport() {
     const data=result;
+    if (data?.encodeOrder) return null;
     return data && {
         format:'groovy-preview/1', samples:data.sequences.map(s=>s.length),
         columns:['A','B','A_us','B_us','distance','preview_rgb_mse'],
@@ -4253,7 +4319,10 @@ function reportQuality(data) {
     if (data) dismissQuality();
     // The VMAF tab redraws its graph and emits the same summary on every
     // visit. Following a source must not clear the chat or run the model again.
-    const text=data && !$('results').hidden ?
+    const text=data?.encodedOrder ?
+        'VMAF · Encoder order · '+data.count+' distinct pictures scored · '+
+        data.encodedOrder.repeated+' repeated outputs · '+data.encodedOrder.dropped+' skipped inputs · View graphs →' :
+        data && !$('results').hidden ?
         'VMAF · A '+data.count+'/'+data.referenceCount+' · B '+data.count+'/'+data.candidateCount+' scored · View graphs →' : data?.text;
     if ($('report-quality').textContent===(text || '')) return;
     reportLine('report-quality',text,'vmaf');
@@ -4502,6 +4571,7 @@ const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSu
     pendingVideo:()=>!desktop && sides.find(side=>packetOnly[side] && !localFiles[side]),
     hasScan: () => sides.some(side => scanMode(side)!=='off'),
     picture: () => pictureEnabled() ? sides.map(side=>pictureOptions(side)) : null,
+    scheduleFor:activeSchedule,
     match: (decks,signal) => compareWindows(decks,{a:0,b:0},signal,true),
     ready: () => !task && canScore(),
     pause: () => player.stop()});
@@ -4850,6 +4920,7 @@ function selectLocal(side, file,disk=null,savedMovie=false) {
     $('pick-'+side).querySelector('.tape-thumb')?.remove();
     if (side==='a' && (localFiles.a || !file)) deliveryEditor?.reset();
     localFiles[side]=file instanceof File ? file : null;
+    retainedSchedule=scheduleForTakes();
     vmaf.changed();
     if (side==='a') {
         encodePair=null;
@@ -6047,9 +6118,16 @@ function visit(index) {
     readout($('position'),'Pair ',n,' / '+pairs.length);
     readout($('clock-a'),'A ',[p.reference+1,String(a.length).length],' · ',[time(left),time(a.at(-1)).length]);
     readout($('clock-b'),'B ',[p.candidate+1,String(b.length).length],' · ',[time(right),time(b.at(-1)).length]);
-    readout($('details'),'Pair ',n,' · B − A = ',[offset(left,right),10],
-        ' · Hash distance ',[p.distance,2],' / 64 · Preview PSNR ',[psnr(p.mse),9]);
-    player.draw(left,right,p,cursor);
+    if (result.encodeOrder) {
+        readout($('details'),'Encoder order · Pair ',n,' · B − A = ',[offset(left,right),10],
+            ' · Preview PSNR ',[psnr(p.mse),9]);
+        // The scope's readout is display-only. The actual pair has no hash.
+        player.draw(left,right,{...p,distance:'—'},cursor);
+    } else {
+        readout($('details'),'Pair ',n,' · B − A = ',[offset(left,right),10],
+            ' · Hash distance ',[p.distance,2],' / 64 · Preview PSNR ',[psnr(p.mse),9]);
+        player.draw(left,right,p,cursor);
+    }
     vmaf.track(left.timeUs,right.timeUs);
     viewer.track(left.timeUs,right.timeUs);
     tapeText.track(left.timeUs,right.timeUs);
@@ -6155,6 +6233,7 @@ function frameRateSummary(result, videos=[]) {
         const delta=Number(fmt(b.rate-a.rate));
         text+=delta?' · B '+(delta>0?'+':'')+delta+' fps.':' · Same rate.';
     } else text+=' · Input rate difference unknown.';
+    if (result.encodeOrder) return text+' '+encodeOrderNote(result);
     if (!pairs.length) return text+' No shared pairs to assess cadence.';
     const left=sequences.map(seq=>seq.length-pairs.length);
     if (!left.some(Boolean)) return text;
@@ -6212,6 +6291,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
     const sampling = [
+        encodeOrderNote(result),
         ...sides.map(k=>playbackProxy(k)?k.toUpperCase()+' · AV1 playback copy. Preview bytes and picture readings describe the H.264 copy. VMAF uses the original.':''),
         result.metadata?.[0]?.fileDecode ? 'Local file decode · Last picture duration estimated.' : '',
         result.metadata?.[0]?.disputedPairs ? 'Playback missed pictures. Pairs left unscored after the file check disagreed · '+result.metadata[0].disputedPairs+'.' : '',
@@ -6243,7 +6323,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     const independent=!pairs.length && !!result.reason;
     $('results').classList.toggle('independent',independent);
     display('preview-heading',pairs.length?'Preview coverage':independent?'Independent previews':'Preview coverage · no pairs');
-    display('pair-heading',independent?'Preview size':'Matched pairs');
+    display('pair-heading',result.encodeOrder?'Encoder order':independent?'Preview size':'Matched pairs');
     display('coverage-heading-a',independent?'Deck A':'Reference coverage');
     display('coverage-heading-b',independent?'Deck B':'Encode coverage');
     $('sampling-note').classList.toggle('attention',!!(warning || ended || seek || result.metadata?.[0]?.disputedPairs));
@@ -6257,7 +6337,8 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     sizeStage(first.image);
     if (!pairs.length) {
         const {reason} = result;
-        const heading = reason || 'No shared pictures verified';
+        const encodeOrder=activeSchedule();
+        const heading = reason || (encodeOrder?'No preview pairs. VMAF can use the encoder’s frame order':'No shared pictures verified');
         const both = sequences.every(seq => seq.length);
         result.positions = [0,0];
         display('identity', 'Independent' + (seek ? ' · 10 Hz' : ''));
@@ -6278,7 +6359,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         display('sampling-note',[heading, ranges, sampling, warning, counts].filter(Boolean).join(' · '));
         selectDeck(sequences[0].length ? 0 : 1);
         status(heading + '. ' + (both ? 'Use A or B to play and inspect each deck.' : 'Play or scrub deck '+(sequences[0].length?'A':'B')+'.') +
-            (reason ? '' : result.metadata?.[0]?.fileFallback ?
+            (reason || encodeOrder ? '' : result.metadata?.[0]?.fileFallback ?
                 ' Browser playback was used. Check color tags on both originals and confirm the start times.' :
                 ' If the footage overlaps later, change the starts and compare again.') +
             (seek ? ' Seek timing is approximate.' : '') + (warning ? ' '+warning : ''), !!warning);
@@ -6288,15 +6369,16 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     show('gap-option',gaps.length>0);
     show('gi-gap',gaps.length>0);
     show('trial-drawer',true);
-    setReview(!demo && gaps.length>0);
-    display('identity', demo ? 'Test card' : reelKind() ? 'Demo reel' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
+    setReview(!result.encodeOrder && !demo && gaps.length>0);
+    display('identity', result.encodeOrder ? 'Encoder order' : demo ? 'Test card' : reelKind() ? 'Demo reel' : seek ? 'Seek preview · 10 Hz' : ended ? 'Partial preview' : identical ? 'Identical files' : trimmed ? 'Trimmed preview' : 'Your clips');
     display('count', pairs.length);
     display('grid', width + ' × ' + height + ' previews');
     display('quality', psnr(mean));
     for (const [i, side] of sides.entries()) {
         const n = sequences[i].length;
         display('coverage-' + side, (pairs.length*100/n).toFixed(1) + '%');
-        display('unpaired-' + side, (n-pairs.length) + ' of ' + n + ' unpaired');
+        display('unpaired-' + side, (n-pairs.length) + ' of ' + n +
+            (result.encodeOrder ? (i?' repeated outputs':' skipped inputs') : ' unpaired'));
     }
     show('gap-info', gaps.length > 0);
     show('jump', !!gaps.length && !!pairs.length);
@@ -6322,6 +6404,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
                     : result.metadata?.some(m=>m?.queue || m?.fileDecode) ? 'Local FFmpeg decoder · Drag the divider or step through matched pairs.'
                     : native ? 'Mac decoder · Drag the divider or step through matched pairs.'
                     : 'Your clips · Results use browser samples. Drag the divider or step through matched pairs.';
+    if (result.encodeOrder) note='Step through unique source pictures. Turn on Gaps to see all repeats and skipped inputs.';
     if (review) note='Uncheck Gaps to play verified pairs only. Unpaired pictures have no verified match. They stay in the report and never count toward scores.';
     if (preview) note = preview + ' ' + note;
     if (sampling) note = sampling + ' ' + note;
@@ -6759,6 +6842,11 @@ async function run(demo, inspect = false, autoplay = null, automatic = false, mo
     const starts = readStarts(demo,decks);
     if (!starts) return;
     const settings=!demo && !inspect && comparisonFiles() ? comparisonSettings() : null;
+    const order=defaultPreview(settings) ? activeSchedule() : null;
+    const checkOrder=()=>{
+        if (order && (order!==activeSchedule() || !sameComparison(settings,settings)))
+            throw new ClipError('The selected encode changed. Reopen it to compare the current files.');
+    };
     if (inspect) parkVariant();
     else if (!demo) invalidateComparisons('b',true); // A cancelled retry keeps the last complete measurement.
     if (demo) clearVariants();
@@ -6804,15 +6892,19 @@ async function run(demo, inspect = false, autoplay = null, automatic = false, mo
             }
             let {sequences, skipped, truncated, seek, identical, partial, reason, metadata} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect,task);
             check(signal);
-            compareLamps('Aligning samples');
-            display('placeholder', 'Aligning samples…');
-            display('help', 'FrameAlign · Rust in WebAssembly');
+            checkOrder();
+            compareLamps(order?'Checking encoder order':'Aligning samples');
+            display('placeholder', order?'Checking encoder order…':'Aligning samples…');
+            display('help', order?'Verifying both picture clocks':'FrameAlign · Rust in WebAssembly');
             status(inspect?'Inspecting the selected video…':'Comparing both sequences…');
             // A verified self-comparison has one shared sample sequence. Even
             // repeated or black pictures have known positions in this case.
             const shared = identical && sequences[0] === sequences[1];
-            let windowCoverage = reason || shared || demo ? undefined : sequences.map(seq=>new Uint8Array(seq.length));
-            let pairs = reason ? [] : shared
+            const recorded=order && !reason && !shared && !seek && ![...skipped,...partial,...truncated].some(Boolean)
+                ? previewEncodeOrder(order,sequences,metadata) : null;
+            if (order && !reason && !recorded) reason='The preview clocks could not verify this encode';
+            let windowCoverage = reason || shared || demo || recorded ? undefined : sequences.map(seq=>new Uint8Array(seq.length));
+            let pairs = reason ? [] : recorded ? recorded : shared
                 ? sequences[0].map((_,i)=>({reference:i,candidate:i,distance:0}))
                 : await compareWindows(sequences,starts,signal,metadata?.every(m=>m?.fileDecode),windowCoverage);
             if (windowCoverage && !seek && !partial.some(Boolean) && !truncated.some(Boolean)) {
@@ -6829,11 +6921,13 @@ async function run(demo, inspect = false, autoplay = null, automatic = false, mo
             display('placeholder','Measuring picture activity…');
             await prepareActivity(sequences, signal);
             check(signal);
+            checkOrder();
             const data = {...summarize(sequences, pairs),reason,starts,metadata};
+            if (recorded) data.encodeOrder=order.provenance;
             if (windowCoverage) data.windowCoverage=windowCoverage;
             // Track the selection, including the chosen service. Replacing the
             // source invalidates the relationship even for an identical name.
-            if (!demo && !reason && !seek && ![...skipped,...partial,...truncated].some(Boolean) &&
+            if (!recorded && !demo && !reason && !seek && ![...skipped,...partial,...truncated].some(Boolean) &&
                 sides.some(hasLocalCopy) && data.gaps.length) {
                 const hints=likelyCopyPairs(data);
                 if (hints.size) data.copyHints=hints;
@@ -6862,6 +6956,7 @@ async function run(demo, inspect = false, autoplay = null, automatic = false, mo
                 Math.max(sequence[0].timeUs,starts[sides[side]]+$('timeline').valueAsNumber*1000))};
             reset('Opening report…','',true);
         }
+        checkOrder();
         result = staged.data;
         present(demo, staged.skipped, staged.truncated, staged.seek, staged.identical, staged.partial);
         if (cursor) {
@@ -6920,6 +7015,7 @@ function download() {
     if (!result?.pairs.length) return;
     const {sequences:[a,b], pairs} = result;
     const rows = ['a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db,a_capture_warning,b_capture_warning,a_truncated,b_truncated,seek_preview,identical_files,a_partial,b_partial'];
+    if (result.encodeOrder) rows[0]=rows[0].replace('hash_distance','pair_basis');
     const trace=result.metadata?.some(m=>m?.scan);
     if (trace) for (const side of sides)
         rows[0]+=','+['scan','source_index','source_pts','time_base','field'].map(k=>side+'_'+k).join(',');
@@ -6933,7 +7029,7 @@ function download() {
     };
     for (const p of pairs) {
         const left = a[p.reference], right = b[p.candidate];
-        rows.push([p.reference+1,p.candidate+1,left.timeUs,right.timeUs,right.timeUs-left.timeUs,p.distance,
+        rows.push([p.reference+1,p.candidate+1,left.timeUs,right.timeUs,right.timeUs-left.timeUs,result.encodeOrder?'encoder_order':p.distance,
             p.mse.toFixed(6),p.mse === 0 ? 'Inf' : (10*Math.log10(255*255/p.mse)).toFixed(4),
             ...result.skipped.map(Number),...result.truncated.map(Number),Number(result.seek),
             Number(result.identical),...result.partial.map(Number),
@@ -8389,7 +8485,8 @@ function mountSavedResults() {
     open.addEventListener('click',()=>{
         player.stop();
         update();
-        note(!save.disabled?'Ready to save this result.':!reopen.disabled?
+        note(result?.encodeOrder?'Encoder order stays with this take in this session. Save VMAF JSON for a separate report.':
+            !save.disabled?'Ready to save this result.':!reopen.disabled?
             'Analyze to save a new result or reopen one for these files.':'Choose a local reference and encode to save or reopen.');
         drawer.showModal();
     });
@@ -11513,7 +11610,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const control=job=new AbortController();
             const current=()=>!control.signal.aborted && job===control && !task && dialog.open && unchanged();
             const guard=()=>{if (!current())throw Error('The decks or settings changed. Your new selection was kept.');};
-            let pendingNative=false,ready=false,receipt='',stoppedTS=false;
+            let submittedSchedule,pendingNative=false,ready=false,receipt='',stoppedTS=false;
             busy(true);
             if (!file) meter.begin();
             else meter.reset('Checking the finished file…');
@@ -11645,7 +11742,7 @@ function mountEncoderEditor(selectDeckFiles) {
                         transport,
                         transportOutput:spec.transportOutput===true,
                         onTransportAudio:spec.transportOutput?a=>{transportAudio=a;}:undefined,
-                        displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
+                        onSchedule:r=>{submittedSchedule=r;},displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
                         (n,total)=>meter.show('encoding','Frame '+n+' of '+total,n/total),
                         (stage,details)=>meter.show(stage,details));
                     guard();
@@ -11791,6 +11888,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 if (input===dest) quickSource=null;
                 changedDeck=true;
                 setCues();
+                bindSchedule(submittedSchedule,input,dest,ids[input]);
                 done.replaceChildren(handoff,back,compare,quality);
                 showRecordingWindow(browserTrack?.trim);
                 sync();
@@ -14121,7 +14219,7 @@ function mountTapes() {
         }
         const created = Date.now(), id = crypto.randomUUID();
         const media = {a:localFiles.a,b:localFiles.b};
-        const report = both ? null : (tapeReport() ?? variants[activeVariant]?.outcome ?? null);
+        const report = both || result?.encodeOrder ? null : (tapeReport() ?? variants[activeVariant]?.outcome ?? null);
         const summary = both ? 'A · '+media.a.name+' @ '+$('start-a').value+'s · '+
             ($('span-seconds').value?$('span-seconds').value+' s':'To end') :
             sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');

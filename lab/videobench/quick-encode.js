@@ -2390,7 +2390,7 @@ function checkHEVCSample(data) {
 }
 
 async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,bitrateMode,container='mp4',profile='auto',codec='h264',
-    onVerified,copyAudio=true,onAudio,onTransportAudio,transportOutput=false,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review, rendered=false) {
+    onSchedule,onVerified,copyAudio=true,onAudio,onTransportAudio,transportOutput=false,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review, rendered=false) {
     signal?.throwIfAborted();
     checkRecordingSource(file,deviceTake,review);
     checkRecordingBitrate(kbps);
@@ -2629,10 +2629,12 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
         });
         encoder.ondequeue = wake;
         encoder.configure(settings);
+        const encodedFrom=[];
         function submit(frame) {
             const keyFrame = gop===undefined ? frame.timestamp - lastKey >= 2000000 : submitted%gop===0;
             if (keyFrame) lastKey = frame.timestamp;
             encoder.encode(frame, {keyFrame});
+            if (onSchedule && schedule) encodedFrom.push(decoded);
             submitted++;
             heartbeat();
         }
@@ -2914,6 +2916,19 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
             frames:verify.rows.length,bytes:output.size,...(gop===undefined?{}:{maxGop})});
         // The local TS path checks every copied access unit against this
         // exact sequence, including any deliberate cut made by the encoder.
+        // Issue an in-memory receipt only for the exact movie just read back.
+        // Each index was captured at a successful submission, never inferred from fps.
+        if (onSchedule && schedule && (schedule.repeated || schedule.dropped) &&
+            codec==='h264' && container==='mp4' && !transport && !transportOutput &&
+            !review && !clock.trim && !clock.videoDelay && order.length===sourceCount &&
+            encodedFrom.length===count && encodedFrom.every((source,i)=>source===outputOrder[i].source)) {
+            const times=[order,verify.rows].map(rows=>Object.freeze(rows.map(row=>row.us)));
+            if (times.every(rows=>rows[0]===0 && rows.every((t,i)=>Number.isSafeInteger(t) && (!i || t>rows[i-1]))))
+                onSchedule(Object.freeze({file,output,times:Object.freeze(times),provenance:Object.freeze({
+                    schema:'videobench.encode-order.v1',sources:Object.freeze(encodedFrom),
+                    repeated:schedule.repeated,dropped:schedule.dropped
+                })}));
+        }
         if (status==='copied') onTransportAudio?.(audio);
         onAudio?.({status,message:(rendered?'Camera colors rendered by this device. The copy may differ from the original. ':'')+
             (detail??audioNotes[status])});
