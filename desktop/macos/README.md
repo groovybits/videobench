@@ -10,6 +10,8 @@ Choose this desktop build for **Camera**, live network tuners, local tape folder
 
 In the 1.8.19 candidate, choose **ENC** on A or B. Check **From** and **To**, then use **Frame rate (fps)** under **Codec, color, timing and variants** for a quick H.264 copy with local FFmpeg. Select an AAC bitrate to encode sound. The [browser editor in 1.8.20](../../PLAYER.md#re-encode-h264-at-a-different-frame-rate) uses **Output fps**.
 
+[Current browser layout](../../docs/monitor-decks.png) · [Which build do I have?](../../ROADMAP.md#available-now) · [Delivery settings](../../ENCODER-PLAN.md#delivery-editor) · [Encoding roadmap](../../ROADMAP.md#encoding-and-delivery)
+
 ## Record a camera take
 
 1. Save any current work before replacing a deck. Try **Test Tapes → Quick test card → Run reel**. Look for 23 matched pairs and one gap.

@@ -2,9 +2,39 @@
 
 Choose **ENC** on the tape you want to use. A starts with A → B and B starts with B → B. Save the current comparison before replacing B. [Check your device and format](https://ensomnia.net/lab/formats/) before choosing a preset.
 
-**VideoBench 1.1.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. The [hosted player](ROADMAP.md#updates-since-100) also includes recording fixes released after the 1.1.0 source archive.
+[Current builds](ROADMAP.md#available-now) · [Planned format coverage](ROADMAP.md#encoding-and-delivery) · [Desktop](docs/monitor-decks.png) · [Phone](docs/monitor-phone.png)
+
+| I want to… | Start here |
+| --- | --- |
+| Compare a different frame rate | Choose an eligible MP4 preset and **Output fps** in the browser editor. Verify the file on B. |
+| Keep a long broadcast recording | Choose [Full file](PLAYER.md#full-file) where available. Save the TS or HLS ZIP with source timing. TS results up to 96 MiB can load on B. |
+| Set up a separate encoder job | Choose **External FFmpeg**. Run the command locally with the required encoder installed. |
+| Compare two packaged outputs | Choose **TapeDeck → Open delivery**, open a [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. |
 
 ## Delivery editor
+
+### Which files can I make?
+
+The columns describe output files. Check playback and analysis separately. The Mac column applies to the standalone candidate with the required local FFmpeg encoders. [Download and beta versions](ROADMAP.md#available-now) differ.
+
+| Output | Hosted web 1.8.24 | TestFlight 1.8.19 (65) | Standalone Mac 1.8.19 (34.0) |
+| --- | --- | --- | --- |
+| H.264 MP4 | Yes | Yes | Yes |
+| H.264 MPEG-TS | Yes | Browser mode only | Folder |
+| H.264 HLS with TS segments | Local ZIP | Browser mode only | Folder |
+| HEVC MP4 | Device dependent | Device dependent | Encoder dependent |
+| HEVC MPEG-TS | — | — | Folder |
+| HEVC HLS with fragmented MP4 | — | — | Folder |
+| MPEG-2 video in MPEG-TS | — | — | Folder |
+| AV1 MP4 | Device dependent | — | Encoder dependent |
+
+**Folder** saves a file or a playlist with segments to a chosen Mac folder. **Browser mode only** requires the transport writer, a supported source and a compatible encoder. **—** means this build has no built-in output for the combination. A terminal recipe requires separate software.
+
+### Choose the source and destination
+
+[![VideoBench 1.8.24 set to encode from A to B with H.264 in MP4, source frame size and frame rate, and a target of 4000 kb/s.](docs/encode-options.png)](docs/encode-options.png)
+
+In this example B already has a recording, so the action reads **Replace B**. Check the summary at the bottom of the window before continuing.
 
 In browser player 1.8.24, **Advanced settings** opens on either deck. Check **From** and **To**, then choose a preset or edit the fields directly. Dimmed options are unavailable for the current combination. For automatic sizing, choose **Quick settings** and select **Smaller file**, **Balanced** or **Fine detail**.
 
@@ -12,11 +42,11 @@ Choose **Encode A → B** or **Replace B** if B already holds a clip. Read the s
 
 **Change MP4 frame rate.** Set **Output fps** in Advanced settings. On supported browsers, [HEVC Main](PLAYER.md#browser-hevc) and [AV1 Main](PLAYER.md#browser-av1) offer the same eight rate choices as H.264. Begin with a short, progressive H.264 MP4 tagged limited-range BT.709. Keep **From B → To B** to replace B. Check the time and number of pictures in **Output details** before saving. [Inspect the cuts in Graphs](PLAYER.md#see-scenes-on-a-graph) after reopening the saved file.
 
-**Analyze on load** starts the comparison when the new B is ready. When the pair counts appear, choose **View report** and open the bitrate line in **Report** to [compare the finished files and tracks](ANALYZERS.md#compare-bitrates). With automatic analysis off, choose **Analyze** when ready.
+**Analyze on load** starts the comparison when the new B is ready. When the pair counts appear, choose **View report** and open the bitrate line in **Report** to [compare the finished files and tracks](ANALYZERS.md#compare-bitrates). For manual analysis, use **Compare clips** on the bench.
 
 **Export the entire movie.** Use [Full file](PLAYER.md#full-file) on a compatible build to save a 1080p TS or HLS ZIP without replacing either tape. The file preset uses its own settings and copies one chosen AAC track. To review a version immediately, choose B and enable **Add the TS to this tape and select it on B**. Keep the result within 96 MiB for direct loading. Full file keeps source timing. For a different frame rate or a [constant video bitrate request](PLAYER.md#re-encode-h264-at-a-different-frame-rate), use the shorter H.264 route.
 
-**Save a local HLS copy in the 1.8.24 web player.** Check [format support on your device](https://ensomnia.net/lab/formats/). With the transport writer available, load a short H.264 MP4 with stereo AAC on A. Choose **MPEG-TS · H.264 · 1080p · AAC**, then **Encode MPEG-TS → B**. Choose **Save TS** for the recording or **Save HLS ZIP** for one on-demand rendition. [Unzip the archive and keep the segments beside `index.m3u8`](PLAYER.md#transport-delivery).
+**Save a local HLS copy in the browser.** Check [format support on your device](https://ensomnia.net/lab/formats/). With the transport writer available, load a short H.264 MP4 with stereo AAC on A. Choose **MPEG-TS · H.264 · 1080p · AAC**, then **Encode MPEG-TS → B**. Choose **Save TS** for the recording or **Save HLS ZIP** for one on-demand rendition. [Unzip the archive and keep the segments beside `index.m3u8`](PLAYER.md#transport-delivery).
 
 **Run a separate FFmpeg recipe.** On A → B, expand **External FFmpeg**. To set the segment duration yourself, choose **HLS · H.264 · 1080p · TS segments**. Use **Copy command** or **Save command**, then run the command in a terminal with FFmpeg installed. Copying or saving the recipe leaves B unchanged.
 

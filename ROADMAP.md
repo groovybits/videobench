@@ -2,7 +2,11 @@
 
 [Open VideoBench](https://ensomnia.net/lab/videobench/) · [Downloads](https://ensomnia.net/lab/downloads/) · [Install](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store)
 
+[Current builds](#available-now) · [Encoding and delivery](#encoding-and-delivery) · [2.1 through 2.9](#after-20) · [Four workflows for 3.0](#four-workflows-for-30) · [Release history](#release-history-and-superseded-plans)
+
 ## Available now
+
+The hosted player and [source and Linux packages](RELEASE-NOTES.md) are at **1.8.24**. Check the badge in your player and the [format guide](https://ensomnia.net/lab/formats/) before choosing a route. [Compare eight output formats](ENCODER-PLAN.md#which-files-can-i-make).
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
@@ -13,7 +17,59 @@
 
 Standalone Mac 1.8.19 (34.0) is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Internal TestFlight, the web player and the direct Mac download advance independently.
 
+## Encoding and delivery
+
+The goal is to encode a recording, reopen the saved file and verify its picture, sound, timing, tracks and metadata. Keep the source and earlier takes intact. These are proposed groups of changes. A patch can combine several items. [Use the current controls](ENCODER-PLAN.md#delivery-editor) or [check published releases](https://github.com/groovybits/videobench/releases).
+
+**Two goals run in parallel.** Work on the 1.8.25 H.264 controls starts alongside the 1.8.32 checks across all eight outputs. The aim is to offer frame size, frame rate, profile, level, color conversion and encoder tuning wherever the chosen encoder supports them. Show unavailable options and explain why. Check the saved pixels as well as the color tags.
+
+| Proposed version | What the operator should be able to do | Check before shipping |
+| --- | --- | --- |
+| 1.8.25 | Adjust H.264 from A or B. Once the file passes inspection, select it as a new take on B without a save prompt. | Reopen the previous take and the new one. Cancel a job without losing either deck. |
+| 1.8.26 | Use MP4 and MOV camera recordings. | Check portrait orientation, pixel shape, audio and duration in the saved file. |
+| 1.8.27 | Record until **Stop** or the safe space reserve. Develop native iPhone, native iPad, mobile Safari, desktop web and desktop app recording in parallel. | Test a manual stop and a low-space stop. Reopen rolling parts as one tape when recording spans files. Check conversion and preview limits separately. |
+| 1.8.28–30 | Deliver HEVC in MP4, TS and fragmented MP4 HLS, MPEG-2 video in TS, and AV1 in MP4 on supported devices. | Inspect the saved streams and decode them again. Report unsupported playback and analysis separately. |
+| 1.8.31 | Choose a program and audio track. | Verify the selected language and channels. Warn about lost tracks before encoding. |
+| 1.8.32 | Check the controls across all eight targets, including bitrate, buffer, keyframes and field order. | Reopen each output and compare actual settings with the request. Report unsupported options by device. |
+| 1.8.33–35 | Create one broadcast service, return an HLS rendition to TS, then build an adaptive HLS package. | Check program IDs, packet timing, captions and sound across segment boundaries and rendition changes. |
+| 1.8.36–37 | Reuse settings on another device and follow a live program. | Flag missing capabilities. Freeze and resume live readings without losing saved file measurements. |
+| 1.9.0–4 | Move a review between devices and recover from capture, playback or storage interruptions. | Restore versions, notes and reports after a restart and an upgrade. |
+| 2.0.0 | Deliver and verify an entire recording. | Repeat capture through export and reopening on each supported platform, including a cold start. Document omissions. |
+
+**Recording to storage is a 1.8.27 goal.** Let the operator choose a writable file or directory where supported. Distinguish app storage and quota-limited browser storage. Show actual OS restrictions, quota, suspension and eviction risks before recording. Write incrementally with bounded memory and no app cap on total time, pictures or bytes. A rolling tuner sample retains only a recent window.
+
+For each route, verify sound and picture across earlier limits and file boundaries. Simulate low space and reopen after an interruption. Keep finite conversion tests separate from capture, including a 30-minute 1080p30 file with 54,000 pictures. Mark unverified or blocked routes explicitly. Stop extending each route once these checks pass.
+
+The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS and HLS with fragmented MP4 segments, MPEG-2 video in TS and AV1 in MP4. A local FFmpeg command, a folder export and a playable take on B are separate capabilities.
+
+## After 2.0
+
+| Proposed version | Goal | Example check |
+| --- | --- | --- |
+| 2.1 | Tape Sets and reusable analysis | Reopen a source with its takes, results and notes. Mark results stale when the source changes. |
+| 2.2 | Transport measurements | Inspect individual PIDs, bitrates and clocks. Distinguish an observed zero from a missing interval. |
+| 2.3 | Broadcast metadata | Trace a service event to its time, affected program and source packets. |
+| 2.4 | HLS analysis | Compare declared bandwidth with measured segments and locate gaps or switching faults. |
+| 2.5 | Content and quality analysis | Choose scenes that represent the full recording and document coverage. |
+| 2.6 | Reproducible compression studies | Repeat a study with the same source, recipes and tool versions. |
+| 2.7 | Bitrate ladders | Encode the full program and compare each rendition with a baseline. |
+| 2.8 | Editing and production | Inspect captions, graphics, sound and privacy edits in the delivered file. |
+| 2.9 | Reliability and beta testing | Recover a long study after interruption and check every saved version. |
+
+## Four workflows for 3.0
+
+1. **Broadcast.** Find clock, audio and metadata faults in a recording with several programs. Report the affected services and times.
+2. **Streaming.** Locate a missing segment, incorrect bandwidth declarations and a switching fault. Verify the corrected HLS package.
+3. **Compression.** Use representative scenes to choose a bitrate ladder. Encode the whole program and independently compare the results with the original settings.
+4. **Production.** Export a branded, captioned program with a privacy edit. Reopen its Tape Set, correct the edit and keep every previous rendition.
+
+Each demonstration needs repeatable material, inspected outputs, performance results, documentation and distribution checks. [Later production ideas](#live-production-and-distribution) remain exploratory.
+
+## Player changes by version
+
 ### 1.8.24 · Check more AV1 recordings in the browser
+
+[Desktop controls and report](docs/monitor-decks.png) · [Phone controls](docs/monitor-phone.png) · [H.264 encoder settings](docs/encode-options.png)
 
 The [browser reader](NATIVE-VMAF.md) accepts additional AV1 MP4 picture layouts and explains conflicting headers. The next checks follow each saved file through playback, analysis and report reopening on each supported platform. Track browser and standalone Mac results separately.
 
@@ -35,20 +91,13 @@ In the browser, **ENC** opens **Advanced settings** on A and B. Set the destinat
 
 ### 1.8.19 · One Play key and a simpler tape picker
 
-[Desktop controls and stream graphs](docs/monitor-decks.png) · [Phone controls](docs/monitor-phone.png)
-
 The first file appears by name in the deck menu. Keep it on the working tape from that menu. Keep [the two tape decks](PLAYER.md#start-at-the-decks) in place. Each has its own Play, ENC and Eject keys. Both ENC keys start with B as the destination. Supported clips start analysis on load unless you switch it off. Main Play resumes the picture you chose. Select **A/B** for a split screen or **Δ×8** for the difference view. The speed menu is beside Play. The rightmost key ejects both tapes. Use the gear on the picture for settings.
 
 The [two speaker keys](PLAYER.md#choose-a-start-for-each-deck) show their mute states independently. Tap a speaker to listen and tap it again to mute. **Allow both speakers** is optional on a shared timeline. Check switching, scrubbing, replacing a tape during playback, and leaving full screen on each supported platform. Keep the current app downloads until their own checks pass.
 
 ### Next · Encoding on this device
 
-These are proposed patch groups. We can ship working combinations independently as each passes its checks.
-
-1. **Extend full-file controls.** Change the output frame rate on long recordings. Verify frame counts, duration and audio in saved files. Inspect larger recordings incrementally from local storage. Start with packet information and show stills where decoding works. Keep the previous B available on cancellation or failure.
-2. **In parallel · Expand broadcast delivery.** Start with H.264 and AAC in MP4, MPEG-TS and HLS. Next check HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 coverage. Check picture timing, aspect ratio, color, sound, captions and metadata independently. Warn about losses before export.
-3. **Control the delivery.** Let the operator choose a program and tracks, check audio mapping and captions, and set bitrate, buffer, GOP, field order, color and framing where supported. Reopen the saved file and verify the result. Check a local HLS package before offering adaptive variants.
-4. **Add codecs through a common interface.** Report each implementation’s ability to read, encode, package, inspect and play separately. Use a saved-file test for each combination. VVC is a future experiment. Recognizing its TS stream type does not establish decoding or encoding support.
+See [encoding and delivery](#encoding-and-delivery). Check reading, encoding, packaging, inspection and playback separately. VVC remains experimental.
 
 Review rights to apps, artwork, guides and third-party codecs before distribution. The [current licensing terms](README.md) remain in effect. Sending media to a paired computer or container requires explicit approval.
 
@@ -145,7 +194,9 @@ Use FFmpeg libraries to expose stream timing and metadata across inspection, con
 
 The [3.0 plan](https://ensomnia.net/lab/roadmap/#studio-3) covers quality checks at each stage, graphics, editing and reviewable processing recipes. Model-assisted placement and adaptive encoding remain experimental. See the [current roadmap](https://ensomnia.net/lab/roadmap/) for what has shipped.
 
-### Future concepts · Live production and distribution
+<a id="future-concepts--live-production-and-distribution"></a>
+
+### Live production and distribution
 
 [4.0](https://ensomnia.net/lab/roadmap/#studio-4) explores playing one deck to air while recording the other, with private cueing and live meters. Score recordings offline. [5.0](https://ensomnia.net/lab/roadmap/#studio-5) explores creator channels, approved clips and scheduled delivery to stations and platforms. Both are plans.
 
@@ -186,6 +237,9 @@ Each affected platform needs at least two sessions, including a cold launch near
 | Recording | Record a copy from either deck. Inspect QuickTime stream details, save a tape and reopen it. | Check the destination, audio after restart, ratings, timeline and export. |
 | Reports | Follow a suggested check to the affected packet or graph. Zoom and change tabs. | Confirm units, coverage and selected time. Keep measurements available if the writer is unavailable. |
 | Encoding | Record an H.264 copy. For advanced delivery, export an FFmpeg command to run separately. | Verify the codec, dimensions, timing, color and audio of the output. |
+
+<details>
+<summary>Earlier patch targets and release checks from the 1.4 series</summary>
 
 ### Planned point updates
 
@@ -230,6 +284,8 @@ Explore a **station workflow** for scheduling programs and rehearsing playout pr
 Choose **REC → From → To** to make one H.264 copy. A → B is the default. Use B → A to reverse the direction. For A → A or B → B, confirm the replacement first. The source file on disk stays intact. Multiple copies and advanced delivery use A → B. Choose **PLAY** to review the result or **Analysis → VMAF** to score it.
 
 Open the readout below a loaded tape to inspect its stream details. For a fragmented QuickTime capture the first fragment can provide an initial rate estimate. Header information alone never qualifies a picture for scoring. The **1.1.1** transport key layout stays in place.
+
+</details>
 
 ## Release history and superseded plans
 
