@@ -13,6 +13,10 @@
 
 Standalone Mac 1.8.19 (34.0) is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Internal TestFlight, the web player and the direct Mac download advance independently.
 
+### 1.8.22 · Change the frame rate of an HEVC or AV1 MP4 copy
+
+The browser editor can [change the frame rate](PLAYER.md#browser-hevc) of an 8-bit HEVC or AV1 MP4 copy when the device supports it. [All four deck directions](tests/ui/advanced-directions.cjs) have a generated test. The [saved-file check](tests/ui/graph-scene-sections.cjs) reopens a three-second copy at 24 fps to check the cuts at one and two seconds. [Full file](PLAYER.md#full-file) keeps source timing for TS and HLS.
+
 ### 1.8.21 · Inspect a finished recording on B
 
 On the hosted player, choose **To B** and enable [Full file delivery to B](PLAYER.md#full-file) to keep a verified TS up to 96 MiB as the selected version. Larger outputs and HLS ZIPs stay available to save. Full file retains the source frame rate. The shorter H.264 route supports a constant video bitrate request on compatible browsers. Use [Graphs](PLAYER.md#see-scenes-on-a-graph) to read each measured section. The [saved-file test](tests/ui/graph-scene-sections.cjs) reopens a 24 fps encode and checks the two expected cuts.

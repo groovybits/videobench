@@ -2,7 +2,7 @@
 
 [Install the suite](INSTALL.md) · [Update a container and check saved work](INSTALL.md#upgrade-the-player-and-reopen-an-experiment)
 
-**Suite 1.8.21.** The [manifest](suite.json) pins FrameAlign 1.1.0, FFmpeg PHAlign 1.1.0 and [native TapeDeck 1.1.0](https://github.com/groovybits/tapedeck/tree/b595cff11278b29c318427f9d753b1d0e817e211). The [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.21) and the [hosted player](https://ensomnia.net/lab/videobench/) can carry different player versions. Keep the previous working image and Compose file for rollback.
+**Suite 1.8.22.** The [manifest](suite.json) pins FrameAlign 1.1.0, FFmpeg PHAlign 1.1.0 and [native TapeDeck 1.1.0](https://github.com/groovybits/tapedeck/tree/b595cff11278b29c318427f9d753b1d0e817e211). The [coordinated release](https://github.com/groovybits/videobench/releases/tag/suite-v1.8.22) and the [hosted player](https://ensomnia.net/lab/videobench/) can carry different player versions. Keep the previous working image and Compose file for rollback.
 
 Start one copy on the computer where you want to use it. Open [VideoBench on this computer](http://127.0.0.1:8080/) and choose **Test Tapes → Quick test card → Run reel** and check that the moving test card yields **23 pairs**. Load one or two videos and set the start in seconds on each local deck. Choose **Inspect separately** for unrelated videos or **Analyze** for shared footage. See [the playback guide](PLAYER.md#choose-a-start-for-each-deck). Comparisons run in your browser. Local media stays on the device. If you save tapes or results, the browser keeps them in this profile for this address.
 
@@ -16,21 +16,21 @@ Use the deck file picker to [open a local AV1 MP4](desktop/macos/README.md#open-
 
 ### Docker or Podman
 
-Use the [1.8.21 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. To try later development changes, substitute the moving tag `edge` for `1.8.21` and pull that image first. You can also [build from source](#from-source). Start your container engine, then use one command.
+Use the [1.8.22 image](https://github.com/groovybits/videobench/pkgs/container/videobench) on Linux AMD64 or ARM64. To try later development changes, substitute the moving tag `edge` for `1.8.22` and pull that image first. You can also [build from source](#from-source). Start your container engine, then use one command.
 
 ```sh
-docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.8.21
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.8.22
 ```
 
 ```sh
-podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.8.21
+podman run --rm -p 127.0.0.1:8080:8080 ghcr.io/groovybits/videobench:1.8.22
 ```
 
 Leave the terminal running. Press Ctrl+C to stop. Pull the image again to update. The image is prepared when the suite manifest changes. For repeatability, use `sha-` followed by the full Git commit published by the [container workflow](.github/workflows/container.yml). Formal releases follow the [suite policy](RELEASE.md#release-policy-and-roadmap).
 
 ### Compose without building
 
-Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v1.8.21/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
+Save [compose.registry.yaml](https://raw.githubusercontent.com/groovybits/videobench/suite-v1.8.22/compose.registry.yaml) into an empty folder and open a terminal there. Use either pair of commands. Podman Compose needs a Compose provider.
 
 ```sh
 docker compose -f compose.registry.yaml up -d
@@ -46,7 +46,7 @@ The first command starts the player. Use the second when you want to stop it. To
 
 ### From source
 
-Download the [source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.8.21/VideoBench-1.8.21.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
+Download the [source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.8.22/VideoBench-1.8.22.zip) and extract it, or clone the repository. Open the folder containing `compose.yaml`. Choose one of the following.
 
 ```sh
 python3 tools/serve.py --open
