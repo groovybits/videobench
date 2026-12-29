@@ -19,6 +19,15 @@ require('./local-player.cjs')(async(p,fixture)=>{
             bridge.plays++;
             return play.apply(this,args);
         };
+        // Simulate a missing picture decoder without corrupting the original.
+        const load=HTMLMediaElement.prototype.load;
+        HTMLMediaElement.prototype.load=function(...args) {
+            if (bridge.noPicture && this.closest('#encoder-view') && this.hasAttribute('src')) {
+                this.onerror();
+                return;
+            }
+            return load.apply(this,args);
+        };
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(msg) {
             if (msg.op==='modelAvailability') return 'unsupported';
             if (msg.op==='deliveryCapabilities') return {
@@ -28,6 +37,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
             };
             if (msg.op==='select' && msg.source!=='delivery') return true;
             bridge.calls.push(msg);
+            if (msg.op==='vmaf') throw Error('Stopped at native request');
             if (msg.op==='verifySavedBPicture') return bridge.current;
             if (msg.op==='canStopDelivery') return msg.requestId===bridge.id;
             if (msg.op==='stopAndSaveDelivery') {
@@ -216,9 +226,45 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.deepEqual(await picks(),[{op:'verifySavedBPicture',token:savedB.token,
         name:'output.mp4',size:movie.length,modified:savedB.modified}]);
     assert(await stats.isVisible());
+    const scoreRequests=()=>p.evaluate(()=>window.testDelivery.calls.filter(m=>m.op==='vmaf').length);
+    const showOptions=async()=>{
+        await q('tab-vmaf').click();
+        await q('vmaf-inspect').click();
+        await q('vmaf-view').waitFor();
+    };
+    // A missing decoder alone grants nothing. An exact saved original can
+    // reach the native quality request without becoming a playable tape.
+    await p.evaluate(()=>window.testDelivery.noPicture=true);
+    await picture(savedB.modified);
+    await showOptions();
+    assert(await q('vmaf-run').isDisabled());
+    await q('vmaf-close').click();
     await p.evaluate(()=>window.testDelivery.current=true);
     await picture(savedB.modified);
-    assert.equal((await picks()).length,2);
+    assert.match(await stats.innerText(),/Playback unavailable.*VMAF.*original/);
+    assert.equal(await scoreRequests(),0);
+    assert.equal(await p.evaluate(()=>window.groovyTape.snapshot()),false);
+    assert.equal(await p.evaluate(()=>window.testDelivery.plays),0);
+    await showOptions();
+    assert.match(await q('vmaf-b').innerText(),/output\.mp4/);
+    await q('vmaf-run').click();
+    await q('vmaf-state').filter({hasText:'Stopped at native request'}).waitFor();
+    assert.equal(await scoreRequests(),1);
+    await q('vmaf-close').click();
+    assert(await stats.isVisible());
+    // A refused recheck must drop the score-only File, even with the same
+    // basename, length, timestamp and bytes. A playable retry still works.
+    await p.evaluate(()=>window.testDelivery.current=false);
+    await picture(savedB.modified);
+    await showOptions();
+    assert(await q('vmaf-run').isDisabled());
+    assert.doesNotMatch(await q('vmaf-b').innerText(),/output\.mp4/);
+    await q('vmaf-close').click();
+    await p.evaluate(()=>Object.assign(window.testDelivery,{noPicture:false,current:true}));
+    await picture(savedB.modified);
+    assert.equal((await picks()).length,5);
+    assert.equal(await scoreRequests(),1);
+    console.log('PASS saved original reaches manual native VMAF without playback, stale grant clears it');
     assert.doesNotMatch(await q('report-guide').textContent(),/saved on disk/i);
     assert.equal(await stats.count(),0);
     assert.equal(await p.evaluate(()=>window.testDelivery.plays),0);
