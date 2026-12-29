@@ -13,6 +13,10 @@
 
 Standalone Mac 1.8.19 (34.0) is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Internal TestFlight, the web player and the direct Mac download advance independently.
 
+### 1.8.24 · Check more AV1 recordings in the browser
+
+The [browser reader](NATIVE-VMAF.md) accepts additional AV1 MP4 picture layouts and explains conflicting headers. The next checks follow each saved file through playback, analysis and report reopening on each supported platform. Track browser and standalone Mac results separately.
+
 ### 1.8.23 · Resume a local inspection and check an AV1 recording
 
 Automatic local analysis can resume after you change tabs. [Time entry and playback](PLAYER.md) and [15 more diagnostic tapes](DEMO.md) help repeat an inspection. The [browser quality reader](NATIVE-VMAF.md) accepts compatible AV1 Main MP4 files from this player. Keep testing each path through export, reopening the saved file and checking a report. Track limitations separately for each device and codec.
