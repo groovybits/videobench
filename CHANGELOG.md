@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.21 · Inspect a finished recording on B
+
+- Choose **ENC** on either deck, set **To** to **B**, then open **Full file**. Check **Add the TS to this tape and select it on B**. After verification, a compatible MPEG-TS file up to 96 MiB becomes the selected B version without a download. Use the tape menu to return to an earlier version.
+- For a fresh H.264 movie, choose **Advanced settings → Rate control → Constant bitrate** when your browser supports it. Compare the target with the measured video average under **Output details**. The transport stream has its own overhead and rate.
+- Open **Graphs** after the picture scan. Numbered sections mark likely scenes. The current scene follows the cursor. A flash stays in its scene. Use **Range & limits → Analysis range** to inspect one section.
+
 ## VideoBench 1.8.20 · H.264 controls on either deck
 
 - Choose **ENC** on A or B to open **Advanced settings** in the browser. Set From and To directly. Changing the output frame rate keeps your destination. Use **Quick settings** for automatic sizing or a two-rate A → B copy.

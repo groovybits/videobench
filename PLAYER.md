@@ -139,7 +139,7 @@ Choose **ENC** on A to check the source and selected encoder before recording. T
 
 ### Re-encode H.264 at a different frame rate
 
-In the 1.8.20 **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
+In the 1.8.21 **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
 
 **Source** retains the original presentation times. Choose 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps to drop or repeat pictures. The fractional choices use 24000/1001, 30000/1001 and 60000/1001. The last picture holds until the original end, so a short clip’s average can differ slightly from the target. Compatible AAC is copied with its original timing in the movie. MPEG-TS cannot carry movie edit trims. See the note before saving a TS.
 

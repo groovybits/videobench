@@ -15,7 +15,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
 | iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
-| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.20 suite locally](INSTALL.md#run-from-source). |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.21 suite locally](INSTALL.md#run-from-source). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
 
@@ -52,13 +52,13 @@ Local files are processed on your device. [External review and URL inputs are op
 
 **Working with a broadcast recording?** Choose a local MPEG-TS program. Use **Listen A** to hear a compatible AAC track, then **ENC → Audio to keep** to choose which track goes into the copy. Check the PID and the list of omissions before encoding. See the [audio and delivery guide](ENCODER-PLAN.md#delivery-editor) and [receiver timing guide](tools/transport-iat/README.md#follow-one-pid).
 
-**Save a longer recording.** Open **ENC** on the source tape. When **Full file** is available, [save a TS or HLS ZIP without changing either deck](PLAYER.md#full-file). For an MP4 in the standalone Mac source build, [keep a partial recording](desktop/macos/README.md#keep-part-of-a-recording).
+**Save a longer recording.** Open **ENC** on the source tape. When **Full file** is available, [save a TS or HLS ZIP](PLAYER.md#full-file). To inspect a new version on B, set **To** to **B** first and check **Add the TS to this tape and select it on B**. A compatible, verified TS up to 96 MiB opens directly. Larger files remain available to save. For an MP4 in the standalone Mac source build, [keep a partial recording](desktop/macos/README.md#keep-part-of-a-recording).
 
-**Change the frame rate.** In browser player 1.8.20, choose **ENC** on either deck. Check **From** and **To**, select **H.264 / AVC**, then change **Output fps**. For example, to make a 25 fps copy of B, leave B selected in both fields. Choose **Replace B** and confirm. [Check the output and timing limits](PLAYER.md#re-encode-h264-at-a-different-frame-rate).
+**Change the frame rate.** In browser player 1.8.21, choose **ENC** on either deck. Check **From** and **To**, select **H.264 / AVC**, then change **Output fps**. For example, to make a 25 fps copy of B, leave B selected in both fields. Choose **Replace B** and confirm. [Check the output and timing limits](PLAYER.md#re-encode-h264-at-a-different-frame-rate).
 
-**Make a transport stream or HLS download.** Check [encoding support by device](https://ensomnia.net/lab/formats/). In the 1.8.20 web player with the transport writer, load a short H.264 MP4 with stereo AAC on A and choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. [Encode to B, save the TS and download a playlist with its segments](PLAYER.md#transport-delivery). Portrait pictures keep their shape with black bars at the sides. The browser warns when the temporary MP4 approaches 64 MiB. The TS and HLS media limit is 96 MiB. The local server and container need a [separate writer build](tools/transport-remux/README.md).
+**Make a transport stream or HLS download.** Check [encoding support by device](https://ensomnia.net/lab/formats/). In the 1.8.21 web player with the transport writer, load a short H.264 MP4 with stereo AAC on A and choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. [Encode to B, save the TS and download a playlist with its segments](PLAYER.md#transport-delivery). Portrait pictures keep their shape with black bars at the sides. The browser warns when the temporary MP4 approaches 64 MiB. The TS and HLS media limit is 96 MiB. The local server and container need a [separate writer build](tools/transport-remux/README.md).
 
-**Encode AV1 to B.** In the 1.8.20 browser player, load a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → Delivery preset → MP4 · AV1 · 8-bit · Source**. Check the audio choice before replacing B. Use **Save AV1 MP4** to keep the file. [Check browser requirements and limits](PLAYER.md#browser-av1).
+**Encode AV1 to B.** In the 1.8.21 browser player, load a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → Delivery preset → MP4 · AV1 · 8-bit · Source**. Check the audio choice before replacing B. Use **Save AV1 MP4** to keep the file. [Check browser requirements and limits](PLAYER.md#browser-av1).
 
 **Try HEVC in a compatible browser.** Load a progressive H.264 MP4 on A. Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. The [HEVC check](PLAYER.md#browser-hevc) explains whether this browser can make the copy.
 
@@ -76,6 +76,10 @@ Open **Advanced settings · Broadcast & streaming** under **Encode** for [more p
 - **Report → What changed?** separates whole-file savings, unmatched preview pictures and scores from the matched frames. [Ask about a reading](ANALYZERS.md#ask-about-a-measurement) to keep a question focused on one measurement or program.
 - **Graphs → Range & limits** lets you inspect the two pictures at a spike, check a scene against a threshold or compare two encodes. [Choose the readings to export](PLAYER.md#export-graph-readings) and check the row count before saving. [See the measurement checks](MEASUREMENT-CHECKS.md) for units, test inputs and limits.
 - **Report → Check export** compares two copies against a [delivery goal](EXPERIMENTS.md). Review the evidence before choosing a file. On a [batch worker](tools/VARIANT-QUEUE.md), check encoder availability on the machine that will do the work.
+
+**[Find a scene on the graph](PLAYER.md#see-scenes-on-a-graph).** The highlighted section follows the cursor. Here the two peaks coincide with cuts at one and two seconds in a generated 24 fps recording.
+
+![Deck B picture activity with scene 2 highlighted between two cuts](docs/scene-sections.png)
 
 For a real-world test, record a slow pan across a bookcase on your phone. [Open the recording on A](PLAYER.md#compare-a-camera-recording), make a lower-bitrate copy on B and pause at the same moving titles. Check the wipe alongside the quality graph to see which letters lost detail.
 
@@ -122,7 +126,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.20](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.21](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>
