@@ -153,6 +153,8 @@ After a stop request, FFmpeg has 30 seconds to finish. VideoBench allows five mi
 
 B shows the reported frame dimensions, video and audio codecs, duration, file size and average file bitrate when available. **Show still** asks FFmpeg for the first picture. **Open picture** checks whether the player can open the saved movie. You can keep the file and read the statistics even if neither picture option works. These figures describe the saved file. They do not establish playback, audio continuity or picture quality.
 
+**Saved AV1 WebM in a standalone Mac source build.** Choose **Open picture** and select the original `output.webm`. Keep a local reference on A. Once the Mac verifies the file, you can open **VMAF → VMAF options → Run VMAF** while the first picture is pending. Starting the check stops the pending playback attempt. You can try **Open picture** again later. This shortcut applies to complete saved AV1 WebM files up to 256 MiB. The usual VMAF input checks still apply.
+
 If **Open picture** cannot show the first frame, the Mac can still offer **VMAF** for a verified, complete MP4, MOV, WebM or MXF delivery on B. Keep a local reference in A. Open **VMAF → VMAF options → Run VMAF** to request a check of the two original files. Each file must fit the native 256 MiB limit and pass the usual codec, picture and color checks. A preview, still or successful file selection alone cannot establish a score.
 
 This fallback leaves B in statistics mode. Playback, encoding from B and saving B to a tape still need a playable picture. Trying **Open picture** again clears the previous selection for scoring. Partial recordings and TS deliveries are outside this fallback.

@@ -127,6 +127,7 @@ let savedB=null;
 // The Mac picker can verify an original even when WebKit cannot display it.
 // Keep this File out of playback, recording, previews and tape persistence.
 let scoreOnlyB=null;
+let savedPictureCheck=null;
 // The saved delivery occupies B even when WebKit has no playable File.
 const deckOccupied=side=>!!files[side] || !!packetOnly[side] || (side==='b' && !!savedB);
 let task = null, result = null, movie = null;
@@ -825,6 +826,8 @@ function reset(message, help = '', keepSpeaker = false) {
 }
 function choose(side, file, remote = false, disk=null) {
     if (side==='b') {
+        savedPictureCheck?.abort();
+        savedPictureCheck=null;
         scoreOnlyB=null;
         savedB=disk;
         $('saved-b-stats')?.remove();
@@ -4477,7 +4480,11 @@ function clockOrigin(side,origin) {
     return null;
 }
 const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
-    onManual:cancelPreviewStart,
+    onManual(){
+        cancelPreviewStart();
+        // Explicit original-file review takes precedence over pending playback.
+        savedPictureCheck?.abort();
+    },
     localFiles:{get a(){return scoreFile('a');},get b(){return scoreFile('b');}},
     pendingVideo:()=>!desktop && sides.find(side=>packetOnly[side] && !localFiles[side]),
     hasScan: () => sides.some(side => scanMode(side)!=='off'),
@@ -9200,14 +9207,32 @@ function mountSavedB(info,folder,settings) {
         clearOriginal();
         open.disabled=true;
         note.textContent='Checking picture…';
+        const picture=new AbortController();
         try {
             // WKOpenPanel can return the exact whole-second projection.
             const ms=f.lastModified;
             if(f.size!==info.size || f.name!==info.name ||
                 (Math.abs(ms-info.modified)>1 && ms!==Math.floor(info.modified/1000)*1000))throw Error();
+            const original=()=>desktop.postMessage({op:'verifySavedBPicture',token:info.token,
+                name:f.name,size:f.size,modified:ms});
+            // A saved AV1 WebM can have working native analysis while the media
+            // element is still waiting for pixels. Keep the normal picture check.
+            if (f.name==='output.webm' && info.videoCodec==='av1' && f.size<=256*1024**2) {
+                if (await original()!==true || task) throw Error();
+                if (!current()) return;
+                savedPictureCheck=picture;
+                scoreOnlyB=f;
+                note.textContent='Checking picture… VMAF can use the saved original now.';
+                vmaf.changed();
+                sync();
+            }
             let playable=true;
-            try { await verifyDeliveryPicture(f,new AbortController().signal); }
+            try { await verifyDeliveryPicture(f,picture.signal); }
             catch {
+                if (picture.signal.aborted) {
+                    if (current()) note.textContent='Saved original selected. Open picture to try playback again.';
+                    return;
+                }
                 if (!/^output\.(mp4|mov|webm|mxf)$/.test(f.name) || f.size>256*1024**2) throw Error();
                 playable=false;
             }
@@ -9215,22 +9240,32 @@ function mountSavedB(info,folder,settings) {
             if(task)throw Error();
             // Even without a picture, require the exact current disk grant.
             // Native VMAF also rechecks the original and the report digests.
-            const verified=await desktop.postMessage({op:'verifySavedBPicture',token:info.token,
-                name:f.name,size:f.size,modified:ms});
-            if(verified!==true)throw Error();
+            if (await original()!==true) throw Error();
+            if (picture.signal.aborted) {
+                if (current()) note.textContent='Saved original selected. Open picture to try playback again.';
+                return;
+            }
             if(!current())return;
             if(task)throw Error();
             if (!playable) {
-                scoreOnlyB=f;
+                // A failed preview is not a file change. Keep the operator's
+                // color choice if this original was already verified above.
+                if (scoreOnlyB!==f) {
+                    scoreOnlyB=f;
+                    vmaf.changed();
+                }
                 note.textContent='Playback unavailable. Try VMAF with the saved original.';
-                vmaf.changed();
                 sync();
                 return;
             }
             acceptedDeliveries.add(f);
             select('b',[f],{savedMovie:true});
-        } catch {if(current())note.textContent=unchanged;}
-        finally {if(current())open.disabled=false;}
+        } catch {
+            if (current()) {clearOriginal();note.textContent=unchanged;}
+        } finally {
+            if (savedPictureCheck===picture) savedPictureCheck=null;
+            if(current())open.disabled=false;
+        }
     };
     $('format-b').after(box);
     sync();
