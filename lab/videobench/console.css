@@ -2644,6 +2644,12 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 
 /* Measurements sit on glass above the wipe. The analysis canvas stays clean. */
 #screen {container-type:inline-size}
+#playback-retry {
+ position:absolute;z-index:3;left:50%;top:45%;transform:translate(-50%,-50%);
+ pointer-events:none;width:max-content;max-width:94%;text-align:center;
+ color:#fff4df;background:#211a14f5;border:1px solid #ffc483;border-radius:5px;
+ padding:5px 9px;font:650 .84rem/1.3 system-ui;box-shadow:0 1px 4px #0008
+}
 #show-stats {
  position:absolute;z-index:4;top:6px;left:50%;transform:translateX(-50%);cursor:pointer;
  display:inline-flex;align-items:center;gap:5px;min-height:30px;padding:3px 9px;

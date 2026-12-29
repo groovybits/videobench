@@ -151,7 +151,10 @@ function compareLamps(phase, fraction) {
         lights.style.removeProperty('--fill');
     }
 }
+const playbackRetry = 'Playback stopped advancing. Press Play to resume from the paused time.';
 function status(text, problem = false) {
+    // Mirror the offscreen live region in the picture without announcing twice.
+    show('playback-retry', text === playbackRetry);
     display('status', text);
     $('status').classList.toggle('problem', problem);
 }
@@ -689,6 +692,7 @@ function sync() {
     updatePairSummary();
 }
 function reset(message, help = '', keepSpeaker = false) {
+    if (!$('playback-retry').hidden) status('');
     cancelPreviewStart();
     extraRun=null;
     viewer.clear();
@@ -6098,6 +6102,7 @@ function sourceSession(clips,signal) {
         }
     }
     function seek(elapsed) {
+        if (cueOnPlay && !$('playback-retry').hidden) status('');
         cueOnPlay = false;
         update(elapsed);
         for (const c of clips) c.video.currentTime = c.start + Math.min(c.length, current);
@@ -6183,7 +6188,7 @@ function sourceSession(clips,signal) {
             } else if (now-moved >= 3000) {
                 player.stop();
                 cueOnPlay = true;
-                status('Playback stopped advancing. Press Play to resume from the paused time.',true);
+                status(playbackRetry,true);
                 return;
             }
             mark = now;

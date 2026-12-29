@@ -48,6 +48,11 @@ require('./browser.cjs')(async ({p,click,done,fixture,requests,text})=>{
     await paused('deck A');
     assert.equal(await clock(0),elapsed);
 
+    const bounds=()=>p.evaluate(()=>['screen','timeline','play','watch','play-a'].map(id=>{
+        const {x,y,width,height}=document.getElementById(id).getBoundingClientRect();
+        return [x+scrollX,y+scrollY,width,height];
+    }));
+    const layout=await bounds();
     // A local decoder may fulfill play() and then report a stationary clock.
     // Keep the simulated fault on this element, with no work against the network.
     await videos.first().evaluate(v=>{
@@ -81,6 +86,19 @@ require('./browser.cjs')(async ({p,click,done,fixture,requests,text})=>{
     const stalled=await text('status');
     assert.match(stalled,/playback stopped advancing/i);
     assert.match(stalled,/press play/i);
+    const retry=q('playback-retry');
+    assert.equal(await retry.getAttribute('aria-hidden'),'true');
+    assert.equal(await q('status').getAttribute('role'),'status');
+    assert.equal(await q('status').getAttribute('aria-live'),'polite');
+    assert(await retry.isVisible());
+    assert.match(await retry.innerText(),/press play/i);
+    assert(await retry.evaluate(node=>{
+        const box=node.getBoundingClientRect(), screen=node.parentNode.getBoundingClientRect();
+        return getComputedStyle(node).pointerEvents==='none' && box.left>=screen.left &&
+            box.right<=screen.right && box.top>=Math.max(0,screen.top) &&
+            box.bottom<=Math.min(innerHeight,screen.bottom);
+    }));
+    assert.deepEqual(await bounds(),layout);
     const point=await clock(0);
     assert(Math.abs(point-elapsed)<=2);
     assert.equal(await text('play-a'),'Play A');
@@ -107,6 +125,8 @@ require('./browser.cjs')(async ({p,click,done,fixture,requests,text})=>{
     await click('play-a');
     await p.waitForFunction(()=>window.audit.resumed===true,null,{timeout:4500});
     assert((await p.evaluate(()=>audit.seeks)).length>=1);
+    assert(await retry.isHidden());
+    assert.notEqual(await text('status'),stalled);
     await click('play');
     await paused('deck A');
     await clock(0);
