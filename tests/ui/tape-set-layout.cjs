@@ -68,11 +68,12 @@ require('./local-player.cjs')(async(page,fixture)=>{
 
     await page.setViewportSize({width:320,height:640});
     await q('b').setInputFiles({name:names[2],mimeType:'video/mp4',buffer:readFileSync(fixture('b.mp4'))});
-    await q('keep-take-b').waitFor();
+    await q('tape-take-b').waitFor();
     await layout('add source');
-    await q('tape-take-b').press(tab);
-    assert(await q('keep-take-b').evaluate(el=>el===document.activeElement));
-    await page.keyboard.press('Enter');
+    await q('inspect-b').press(tab);
+    assert(await q('tape-take-b').evaluate(el=>el===document.activeElement));
+    assert.equal(await q('tape-take-b').locator('option:checked').textContent(),names[2]);
+    await q('tape-take-b').selectOption('keep');
     assert.equal(await q('tape-take-b').inputValue(),'3');
     assert((await q('status').textContent()).includes(names[2]));
     await layout('kept source');

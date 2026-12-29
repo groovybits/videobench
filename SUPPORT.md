@@ -97,7 +97,7 @@ Keep the originals. Avoid clearing site data or deleting the app while looking f
 * **Mac TestFlight app** — Open **Perception Studio → TapeDeck** and choose **Load**. If you saved a folder containing `Tape.json`, use the [desktop download](INSTALL.md#install-videobench-on-a-mac) to reopen it.
 * **Mac desktop download (.dmg)** — Choose **TapeDeck → Open local tape…** and select the entire [tape folder](desktop/macos/README.md#local-tapes-on-the-mac) containing `Tape.json` and the recordings.
 
-**Missing an earlier copy?** In a browser build with tape sets, reopen the saved tape and look in the menu on either deck. A working set lasts only until you clear the bench or leave the page. Choose **+ Source** for a local file you want to keep, or **Record clip** for a permitted direct download. Save from **TapeDeck** before changing sessions. A **Selected video only** entry cannot recover other programs from an older save. Reopen your original TS to use them.
+**Missing an earlier copy?** In a browser build with tape sets, reopen the saved tape and look in the menu on either deck. A working set lasts only until you clear the bench or leave the page. In the new player, choose **Keep … in working tape** from the deck menu for a local file (**+ Source** in earlier builds), or **Record clip** for a permitted direct download. Save from **TapeDeck** before changing sessions. A **Selected video only** entry cannot recover other programs from an older save. Reopen your original TS to use them.
 
 ## Report a problem
 

@@ -2068,9 +2068,10 @@ const tapeSet=(()=>{
         version++;
         return t;
     }
+    const clipName=t=>t.file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128)||'Local file';
     const label=t=>(t.role==='encode'?'Encode ':'Source ')+t.id+
         (t.parent?' ← '+t.parent:'')+(t.program?' · P'+t.program+' PID '+t.pid:'')+
-        ' · '+(t.file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128)||'Local file')+
+        ' · '+clipName(t)+
         ' · '+(t.file.size/1048576).toFixed(2)+' MiB';
     // A local keep adds the current File to the list synchronously. It
     // neither replaces a deck nor needs the running preview to release it.
@@ -2083,22 +2084,43 @@ const tapeSet=(()=>{
             const current=find(source);
             const takeURL=fromURL[side] && files[side] instanceof File && !hlsSegments.has(files[side]) &&
                 directClips.has(files[side]);
-            const keep=$('keep-take-'+side);
-            keep.hidden=!!current || !(source || takeURL);
-            keep.textContent=takeURL?'Record clip':'+ Source';
-            keep.title=takeURL?'Keep this complete download as a local source':'Keep this source in the working tape';
-            keep.disabled=takeURL ? locked || opening : !canKeepLocal(side,source);
-            keep.setAttribute('aria-label',keep.textContent+' on deck '+side.toUpperCase());
-            select.disabled=locked || opening;
-            select.hidden=!items.length;
-            $('takes-'+side).hidden=select.hidden && keep.hidden;
+            const record=$('keep-take-'+side);
+            record.hidden=!takeURL;
+            record.disabled=locked || opening;
+            // A newly loaded file is a deck selection, not a tape member.
+            // Keep remains safe during queued playback, switching decks does not.
+            const pending=source && !current, canKeep=pending && canKeepLocal(side,source);
+            const blocked=locked || opening;
+            select.disabled=blocked && !canKeep;
+            select.hidden=!items.length && !pending;
+            $('takes-'+side).hidden=select.hidden && record.hidden;
             if (select.dataset.version!==String(version)) {
                 select.replaceChildren(new Option('On this tape…',''));
                 for (const item of items) select.add(new Option(label(item),String(item.id)));
                 select.dataset.version=String(version);
             }
+            const head=select.options[0], name=pending?clipName(source):'On this tape…';
+            if (head.text!==name) head.text=name;
+            let action=select.querySelector('option[value="keep"]');
+            if (pending) {
+                if (!action) {
+                    action=new Option('','keep');
+                    head.after(action);
+                }
+                const text='Keep '+name+' in working tape';
+                if (action.text!==text) action.text=text;
+                action.disabled=!canKeep;
+            } else action?.remove();
+            for (const option of select.options) if (option!==action) option.disabled=blocked;
             select.value=current?String(current.id):'';
-            select.title=current?label(current):'Load a source or encode on deck '+side.toUpperCase();
+            select.title=current?label(current):pending?name:'Load a source or encode on deck '+side.toUpperCase();
+            select.setAttribute('aria-label',(pending?'Keep or load a source':'Load a source or encode')+' on deck '+side.toUpperCase());
+            select.onchange=()=>{
+                if (select.disabled || select.selectedOptions[0]?.disabled) return sync();
+                if (select.value!=='keep') return load(side,Number(select.value));
+                select.value='';
+                if (pending && same(source,forSide(side))) keep(side);
+            };
         }
     }
     function room(input,count) {
@@ -2158,8 +2180,7 @@ const tapeSet=(()=>{
         if (item && !task) status('On this tape · '+label(item)+'. Open TapeDeck to save the set.');
     }
     for (const side of sides) {
-        $('tape-take-'+side).onchange=e=>load(side,Number(e.target.value));
-        $('keep-take-'+side).onclick=()=>keep(side);
+        $('keep-take-'+side).onclick=()=>{if (fromURL[side]) keep(side);};
     }
     function list(busy=false) {
         const container=$('tape-members');

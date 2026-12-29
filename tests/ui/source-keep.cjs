@@ -21,16 +21,17 @@ require('./local-player.cjs')(async p=>{
         await q('encoder-view').waitFor({state:'hidden'});
     }
     async function keep(side,id){
-        assert.equal(await key(side).getAttribute('aria-label'),'+ Source on deck '+side.toUpperCase());
-        assert(await key(side).isVisible() && await key(side).isEnabled());
+        assert(await key(side).isHidden());
+        assert(await take(side).isVisible() && await take(side).isEnabled());
         const name=await label(side);
-        await key(side).click();
+        assert.equal(await take(side).locator('option:checked').textContent(),name);
+        await take(side).selectOption('keep');
         assert(await key(side).isHidden());
         assert.equal(await take(side).inputValue(),String(id));
         assert((await take(side).locator('option:checked').textContent()).includes(name));
         assert.equal(await label(side),name);
-        assert.equal(await take('a').locator('option').count(),id+1);
-        assert.equal(await take('b').locator('option').count(),id+1);
+        for (const key of ['a','b'])
+            assert.equal(await take(key).locator('option:not([value="keep"])').count(),id+1);
     }
     await movie('compressed','demo-copy');
     await keep('a',1);
@@ -63,7 +64,8 @@ require('./local-player.cjs')(async p=>{
     await p.waitForFunction(()=>document.getElementById('status').textContent.includes('Queued'));
     assert.equal(await label('a'),'VideoBench-master.mp4');
     assert.equal(await label('b'),'VideoBench-compressed.mp4');
-    assert(await take('a').isDisabled() && await take('b').isDisabled());
+    for(const side of ['a','b'])
+        assert.equal(await take(side).locator('option:enabled').count(),1);
     await keep('a',4);
     await keep('b',5);
     assert(!events.includes('release'),'Keeping a source should leave the active task alone');

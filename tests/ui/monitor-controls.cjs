@@ -195,7 +195,7 @@ require('./local-player.cjs')(async(p,file)=>{
     assert.equal(await q('timeline').inputValue(),'0');
     assert(!await pressed('play') && await pressed('mode-wipe'));
     assert.deepEqual(await starts(),before);
-    await q('keep-take-a').click();
+    await q('tape-take-a').selectOption('keep');
     const eject=async yes=>{
         p.once('dialog',d=>yes?d.accept():d.dismiss());
         await q('clear').click();

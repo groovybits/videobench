@@ -42,7 +42,7 @@ In the web player and TestFlight, use **ENC → From → To** to choose the deck
 
 **Load a deck.** Click the cassette or drop videos on its slot. The web player accepts up to six local videos at a time on A or B. Use **URL** for a public link. [See the deck controls and platform differences](PLAYER.md#start-at-the-decks).
 
-**Keep your variations together.** Choose **+ Source** or make a local encode. Pick an earlier version on either deck to encode again. Open **TapeDeck → My tapes** to review the list and save it before closing the page. [How to reopen a tape](PLAYER.md#keep-and-compare-your-work).
+**Keep your variations together.** The deck menu shows the first local filename. Choose **Keep … in working tape** from that menu or make a local encode. Pick an earlier version on either deck to encode again. Open **TapeDeck → My tapes** to review the list and save it before closing the page. [How to reopen a tape](PLAYER.md#keep-and-compare-your-work).
 
 Check [Streams](ANALYZERS.md#compare-bitrates) to see when bitrate spikes, which track changed and what happened to the audio at that point. With a supported MP4 or MOV you can do this before running a comparison.
 
