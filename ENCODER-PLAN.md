@@ -1,6 +1,6 @@
 # Perception Studio · Encoding controls
 
-Load the original in A. Choose a preset in **ENC**, check where the copy will be made and compare it in B. Save the current comparison before replacing B.
+Choose **ENC** on the tape you want to use. A starts with A → B and B starts with B → B. Save the current comparison before replacing B. [Check your device and format](https://ensomnia.net/lab/formats/) before choosing a preset.
 
 **VideoBench 1.1.0** includes delivery review in [Perception Studio](suite.json). To compare two outputs, choose **TapeDeck → Open delivery**, open the [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. The [hosted player](ROADMAP.md#updates-since-100) also includes recording fixes released after the 1.1.0 source archive.
 
@@ -14,7 +14,7 @@ Choose **Encode A → B** or **Replace B** if B already holds a clip. Read the s
 
 **Export the entire movie.** Use [Full file](PLAYER.md#full-file) on a compatible build to save a 1080p TS or HLS ZIP without replacing either tape. The file preset uses its own settings and copies one chosen AAC track.
 
-**Save a local HLS copy in the 1.8.18 web player.** Check [format support on your device](https://ensomnia.net/lab/formats/). With the transport writer available, load a short H.264 MP4 with stereo AAC on A. Choose **MPEG-TS · H.264 · 1080p · AAC**, then **Encode MPEG-TS → B**. Choose **Save TS** for the recording or **Save HLS ZIP** for one on-demand rendition. [Unzip the archive and keep the segments beside `index.m3u8`](PLAYER.md#transport-delivery).
+**Save a local HLS copy in the 1.8.19 web player.** Check [format support on your device](https://ensomnia.net/lab/formats/). With the transport writer available, load a short H.264 MP4 with stereo AAC on A. Choose **MPEG-TS · H.264 · 1080p · AAC**, then **Encode MPEG-TS → B**. Choose **Save TS** for the recording or **Save HLS ZIP** for one on-demand rendition. [Unzip the archive and keep the segments beside `index.m3u8`](PLAYER.md#transport-delivery).
 
 **Run a separate FFmpeg recipe.** To set the segment duration yourself, choose **HLS · H.264 · 1080p · TS segments**. Use **Copy command** or **Save command**, then run the command in a terminal with FFmpeg installed. Copying or saving the recipe leaves B unchanged.
 

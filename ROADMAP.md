@@ -13,7 +13,7 @@
 
 Standalone Mac 1.8.16 is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Per-tape controls and the new file destination on B are in later source.
 
-### 1.8.19 target · One transport and two speakers
+### 1.8.19 · One Play key and a simpler tape picker
 
 [Desktop controls and stream graphs](docs/monitor-decks.png) · [Phone controls](docs/monitor-phone.png)
 
@@ -23,10 +23,13 @@ The [two speaker keys](PLAYER.md#choose-a-start-for-each-deck) show their mute s
 
 ### Next · Encoding on this device
 
-1. **Choose an output.** Show what this device and source can do. Dim unavailable choices and explain what is missing. Offer only applicable advanced controls in the app. Keep commands for external FFmpeg in their own section.
-2. **Save and inspect.** Choosing **Encode to B** should finish a file in local working storage, verify the result, add it to the B menu and select it automatically. Keep earlier versions and offer **Save As** separately. No second file picker or manual import should be needed. Show track and packet information when playback is unavailable. Offer stills only if a picture can be decoded. Protect the original and the previous B on failure or cancellation.
-3. **Expand broadcast delivery.** Start with H.264 and AAC in MP4, MPEG-TS and HLS. Next check HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 coverage. Check picture timing, aspect ratio, color, sound, captions and metadata independently. Warn about losses before export.
-4. **Add codecs through a common interface.** Report each implementation’s ability to read, encode, package, inspect and play separately. Use a saved-file test for each combination. VVC is a future experiment. Recognizing its TS stream type does not establish decoding or encoding support.
+These are proposed patch groups. We can ship working combinations independently as each passes its checks.
+
+1. **1.8.20 target · Choose an output.** Show what this device and source can do. Dim unavailable choices and explain what is missing. Offer only applicable advanced controls in the app. Keep commands for external FFmpeg in their own section.
+2. **1.8.21 target · Save and inspect.** Choosing **Encode to B** should finish a file in local working storage, verify the result, add it to the B menu and select it automatically. Keep earlier versions and offer **Save As** separately. No second file picker or manual import should be needed. Show track and packet information when playback is unavailable. Offer stills only if a picture can be decoded. Protect the original and the previous B on failure or cancellation.
+3. **In parallel · Expand broadcast delivery.** Start with H.264 and AAC in MP4, MPEG-TS and HLS. Next check HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 coverage. Check picture timing, aspect ratio, color, sound, captions and metadata independently. Warn about losses before export.
+4. **Control the delivery.** Let the operator choose a program and tracks, check audio mapping and captions, and set bitrate, buffer, GOP, field order, color and framing where supported. Reopen the saved file and verify the result. Check a local HLS package before offering adaptive variants.
+5. **Add codecs through a common interface.** Report each implementation’s ability to read, encode, package, inspect and play separately. Use a saved-file test for each combination. VVC is a future experiment. Recognizing its TS stream type does not establish decoding or encoding support.
 
 Review rights to apps, artwork, guides and third-party codecs before distribution. The [current licensing terms](README.md) remain in effect. Sending media to a paired computer or container requires explicit approval.
 
