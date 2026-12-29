@@ -1,5 +1,5 @@
 // Isolated long-file preview. No media leaves this page's local workers.
-// This route has no deck setters, no background downloads and no short-path fallback.
+// The caller may offer an explicit load on B. No automatic downloads.
 import {MAX_SOURCE_BYTES,SOURCE_LIMIT_TEXT} from './file-input.mjs';
 import {writerProfile} from './profile.mjs';
 import {inspectSource,assertDecision} from './preflight.mjs';
@@ -95,7 +95,7 @@ function checkPlatform(movie){
         'Browser file encoding is unavailable here. Use a browser with local video codecs and temporary file storage.');
 }
 
-export function openFileDelivery({dialog,movie,side,current,exit}){
+export function openFileDelivery({dialog,movie,side,current,exit,managed=null}){
     const panel=document.createElement('section');
     panel.id='file-ts-panel';
     panel.setAttribute('aria-labelledby','file-ts-heading');
@@ -117,7 +117,8 @@ export function openFileDelivery({dialog,movie,side,current,exit}){
     const formatRow=row('Picture','video','H.264 High · 1080p · 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps');
     const generalSound='Copy mono or stereo AAC · 44.1 or 48 kHz';
     const audioRow=row('Sound','audio',generalSound);
-    const scope=row('Destination','scope','Save TS, HLS ZIP or both. Neither deck changes.');
+    const saveOnly='Save TS, HLS ZIP or both. Neither deck changes.';
+    const scope=row('Destination','scope',saveOnly);
     add('p','preset','This preset uses the whole movie. Deck trims and other settings do not apply. Keep the original.');
     add('p','picture-limits','Use H.264 in MP4 or MOV at 1920 × 1080, or upright MOV at 1080 × 1920. Portrait pictures fit between black side bars. MOV needs limited-range BT.709 and an upright or supported quarter-turn picture.');
     add('p','audio-limits','Use one mono or stereo AAC-LC track at 44.1 or 48 kHz. With two supported stereo tracks at 48 kHz, choose one by ID. Only that track is saved. In MOV this requires a fast-start landscape file with one track on and the other off in the same alternate group.');
@@ -158,6 +159,18 @@ export function openFileDelivery({dialog,movie,side,current,exit}){
     consent.autocomplete='off';
     const trackNote=add('span','track-note','',choice);
     choice.hidden=true;
+    const target=add('label','load-choice');
+    target.hidden=true;
+    const loadB=add('input','load-b','',target);
+    loadB.type='checkbox';
+    loadB.autocomplete='off';
+    loadB.checked=false;
+    loadB.setAttribute('aria-describedby',scope.id);
+    add('span','load-label','Add the TS to this tape and select it on B · up to 96 MiB',target);
+    loadB.onchange=()=>{
+        scope.textContent=loadB.checked ?
+            'Select the verified TS on B. Larger outputs are save only. TS and HLS ZIP downloads are optional.' : saveOnly;
+    };
     const space=add('p','space');
     const status=add('p','status');
     status.setAttribute('role','status');
@@ -172,7 +185,7 @@ export function openFileDelivery({dialog,movie,side,current,exit}){
         return control;
     };
     const submit=button('confirm','Encode full file',encode);
-    submit.setAttribute('aria-describedby','file-ts-details file-ts-notice file-ts-space');
+    submit.setAttribute('aria-describedby','file-ts-scope file-ts-details file-ts-notice file-ts-space');
     const stop=button('stop','Stop',()=>void reset('Stopped. No download requested.'));
     const retry=button('retry','Check file again',inspect);
     const save=button('save','Save TS',saveFile);
@@ -211,6 +224,12 @@ export function openFileDelivery({dialog,movie,side,current,exit}){
         space.hidden=submit.hidden;
         if(space.hidden)space.textContent='';
         const review=session;
+        target.hidden=!managed || state!=='review';
+        loadB.disabled=target.hidden;
+        if(state==='review' || state==='idle'){
+            loadB.checked=false;
+            scope.textContent=saveOnly;
+        }
         audioMenu.disabled=!['idle','review'].includes(state);
         const omit=state==='review' && review?.decision?.omit;
         choice.hidden=!omit;
@@ -287,7 +306,9 @@ export function openFileDelivery({dialog,movie,side,current,exit}){
     function dismiss(forced=false){
         if(closed)return true;
         if(!forced && phase==='cleaning')return false;
-        if(!forced && session?.ready && !confirm((requested || session.zipRequested)?
+        if(!forced && session?.retained && (requested || session.zipRequested) &&
+           !confirm('Wait for any download to finish before leaving. Keep the TS in this working tape and close?'))return false;
+        if(!forced && session?.ready && !session.retained && !confirm((requested || session.zipRequested)?
            'Wait for the browser download to finish before discarding this temporary copy. Discard it now?':
            'The TS is ready but has not been downloaded. Discard it?'))return false;
         closed=true;
@@ -353,6 +374,8 @@ export function openFileDelivery({dialog,movie,side,current,exit}){
     async function encode(){
         const s=session;
         if(phase!=='review' || !s || (s.decision.omit && (submit.disabled || !consent.checked)))return;
+        const retain=managed && loadB.checked;
+        if(retain && !managed.confirm())return;
         set('running','Checking the source again before encoding…');
         try{
             verify(s);
@@ -383,7 +406,39 @@ export function openFileDelivery({dialog,movie,side,current,exit}){
                 if(reserve>=0xffffffff)hlsInfo.textContent+=' Large archives may need a ZIP64 extractor.';
             }else hlsInfo.textContent='HLS needs regular keyframes and verified 44.1 or 48 kHz AAC. Use Save TS for this file.';
             scope.textContent='Program 101 · H.264 PID 256 · AAC PID 257';
-            set('ready','Ready to save. The temporary file is available until you leave this screen.');
+            if(retain && file.size<=96*MiB){
+                status.textContent='Checking transport packets before loading B…';
+                const profile=writerProfile(true,s.decision.channels,s.decision.audioRate);
+                // Own exactly the checked bytes. Each Blob snapshots one typed
+                // array, never a slice backed by the temporary storage handle.
+                const parts=[],chunk=188*4096;
+                for(let offset=0;offset<file.size;offset+=chunk){
+                    const data=new Uint8Array(await file.slice(offset,offset+chunk).arrayBuffer());
+                    verify(s);
+                    profile.inspect(data);
+                    parts.push(new Blob([data]));
+                }
+                const measured=profile.finish();
+                requireValue(['packets','videoPES','audioPES','pcr'].every(k=>measured[k]===receipt[k]),
+                    'The retained packets do not match this job.');
+                const copy=new File(parts,file.name,{type:'video/mp2t',lastModified:file.lastModified});
+                requireValue(copy.size===file.size && copy.name===s.job.name,'The complete TS could not be retained.');
+                // Release only this job before committing B. Navigation can
+                // interrupt asynchronous pagehide cleanup of a live OPFS file.
+                await s.job.close();
+                verify(s);
+                s.ready=s.detached=Object.freeze({...s.ready,file:copy});
+                const install=await managed.prepare(copy,s.controller.signal);
+                verify(s);
+                if(install===null){
+                    set('ready','This browser cannot open the TS on B. B is unchanged. Use Save TS before leaving this screen.');
+                    return;
+                }
+                install();
+                s.retained=true;
+                set('ready','B selected · Kept in this working tape until removed or cleared. Save is optional.');
+            }else set('ready',(retain?'Over 96 MiB. B is unchanged. ':'')+
+                'Ready to save. The temporary file is available until you leave this screen.');
         }catch(error){recover(s,error);}
     }
     async function cancelHLS(){
@@ -404,7 +459,8 @@ export function openFileDelivery({dialog,movie,side,current,exit}){
         const sealed=s.ready;
         const validate=()=>{
             verify(s);
-            requireValue(s.ready===sealed && s.job.state==='ready' && s.job.id===sealed.id &&
+            const expectedState=s.detached===sealed?'closed':'ready';
+            requireValue(s.ready===sealed && s.job.state===expectedState && s.job.id===sealed.id &&
                 sealed.file.name===s.job.name,'The transport export changed.');
         };
         let active=s.archive;

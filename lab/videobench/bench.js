@@ -2043,6 +2043,21 @@ const savedVideoOnly=record=>record?.archived?.kind==='selected-video';
 // completed copies. Picker ids are never permissions, scores or device paths.
 const tapeSet=(()=>{
     let items=[], serial=0, version=0;
+    function planTS(input,movie) {
+        const source=forSide(input), b=forSide('b'), revision=version;
+        if(!source || source.file!==movie || source.program || savedB || (deckOccupied('b') && !b) ||
+            variants.some(v=>!items.some(t=>t.file===v.file)))return null;
+        const missing=Number(!find(source))+Number(!!b && !same(source,b) && !find(b));
+        if(items.length+missing+1>64)return null;
+        const valid=()=>version===revision && same(source,forSide(input)) &&
+            (b?same(b,forSide('b')):!deckOccupied('b'));
+        return {valid,replace:!!b,adopt(file){
+            if(!valid())throw Error('The working tape changed. Check the file again.');
+            const parent=add(source);
+            if(b)add(b);
+            add({file,program:101,pid:256},'encode',parent.id);
+        }};
+    }
     const full=()=>items.length>=64;
     const limit='Tape full (64 entries). Remove an unused entry in TapeDeck or save, then clear both decks.';
     const forSide=side=>{
@@ -2212,7 +2227,7 @@ const tapeSet=(()=>{
             container.append(row);
         }
     }
-    return {paint,commit,room,roomForSources,full,limit,list,restore,add,forSide,find,items:()=>items};
+    return {paint,planTS,commit,room,roomForSources,full,limit,list,restore,add,forSide,find,items:()=>items};
 })();
 
 const extraOptions=$('options-view');
@@ -10307,6 +10322,10 @@ async function prepareBrowserTS(movie,track,signal,expectedAudio,output='b') {
     return {file,install};
 }
 
+// The full-file editor has its own progress meter. Use the transport
+// receiver to check the finished TS before changing any tape or deck.
+const checkDeliveryB=(file,signal)=>meter.prepareDelivery('b',file,true,signal);
+
 function mountEncoderEditor(selectDeckFiles) {
     const dialog=$('encoder-view'), close=$('encoder-close'), editor=$('encoder-editor');
     if (!dialog || !close || !editor) return;
@@ -10709,15 +10728,16 @@ function mountEncoderEditor(selectDeckFiles) {
     // The result and any recovery button can grow while Advanced is being pressed.
     editor.append(intro,demoMaster,quickBox,audioBox,options,useSimple,preflight,recover,limits,meter.panel,output,savedCopies,done,actions);
     // Keep the whole-file, fixed profile separate from short deck replacements.
-    // Only the opt-in loopback preview supplies its modules.
     const fileMode=!desktop && !appleAvailable && longFilePreview;
+    const canRetain=fileMode && typeof Blob.prototype.stream==='function' && typeof Response==='function';
     const saveLong=button('Full file · MPEG-TS or HLS ZIP…');
     saveLong.id='file-ts-open';
     saveLong.hidden=true;
     let filePanel=null, request=0;
     const fileOption=node('div','file-delivery-choice');
     if(fileMode){
-        const note=node('span','','Separate 1080p preset for 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps. Both decks stay loaded.');
+        const note=node('span','','Separate 1080p preset for 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps. '+
+            (canRetain?'Review the destination before encoding.':'Both decks stay loaded.'));
         note.id='file-ts-choice-note';
         saveLong.setAttribute('aria-describedby',note.id);
         fileOption.hidden=true;
@@ -10746,13 +10766,46 @@ function mountEncoderEditor(selectDeckFiles) {
     saveLong.onclick=async()=>{
         if(!dialog.open || job || task || filePanel || saveLong.disabled || saveLong.hidden)return;
         const mine=++request, side=from.value, movie=localFiles[side], ids={...deckId};
-        const current=()=>mine===request && dialog.open && !job && !task && localFiles[side]===movie &&
-            !fromURL[side] && side===from.value && sides.every(s=>ids[s]===deckId[s]);
+        // Reserve a place only for a route that can retain the result safely.
+        const plan=canRetain && to.value==='b' && tapeSet.planTS(side,movie);
+        let adopted=null,installing=false;
+        // After a same-deck commit, B holds the output. The previous input
+        // is still owned by the working tape and may be selected again.
+        const current=()=>mine===request && dialog.open && !job && !task && side===from.value &&
+            (!plan || to.value==='b') && (adopted ?
+                deckId.a===ids.a && (installing || recordings.b?.file===adopted) :
+                localFiles[side]===movie && !fromURL[side] && sides.every(s=>ids[s]===deckId[s]));
+        const managed=plan && {
+            confirm:()=>current() && plan.valid() && (!plan.replace ||
+                confirm('Load the checked TS on B? Keep the previous B in the working tape.')),
+            async prepare(stage,signal){
+                const file=new File([stage],'VideoBench-'+side.toUpperCase()+'-1080p.ts',{type:'video/mp2t'});
+                let install;
+                try{ install=await checkDeliveryB(file,signal); }
+                catch(error){
+                    // Only a capability refusal can leave a verified, save-only TS.
+                    // Corruption, unknown failures and stale jobs must stay blocked.
+                    signal.throwIfAborted();
+                    if(error?.name!=='NotSupportedError' || !current() || !plan.valid())throw error;
+                    return null;
+                }
+                return ()=>{
+                    signal.throwIfAborted();
+                    if(!current())throw Error('The selected decks changed.');
+                    plan.adopt(file);
+                    adopted=file;
+                    rememberRecording(file,ids[side],'b');
+                    installing=true;
+                    try{scanRecording('b',file,{manual:true,install});}
+                    finally{installing=false;}
+                };
+            }
+        };
         saveLong.disabled=true;
         try{
             const {openFileDelivery}=await import('./file-ts/panel.mjs');
             if(!current() || saveLong.hidden)return;
-            filePanel=openFileDelivery({dialog,movie,side,current,exit:exitFilePanel});
+            filePanel=openFileDelivery({dialog,movie,side,current,exit:exitFilePanel,managed});
             editor.hidden=true;
             dialog.scrollTop=0;
             filePanel.start();
