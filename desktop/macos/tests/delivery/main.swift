@@ -18,6 +18,25 @@ func entries() throws -> [String] {
     try FileManager.default.contentsOfDirectory(atPath: temp.path).sorted()
 }
 
+// Model a private writer that crosses the size limit between two polls.
+// Sleeping through the check makes a stale clock sample observable even on a fast host.
+do {
+    var polls = 0
+    do {
+        try VMAFJob().invoke(["/bin/sleep", "1"], ["LC_ALL=C"], temp, timeoutSeconds: 4,
+                            finishDeadline: {
+            polls += 1
+            if polls == 1 { return nil }
+            Thread.sleep(forTimeInterval: 0.002)
+            return .now()
+        })
+        preconditionFailure("An immediate delivery deadline must stop the child")
+    } catch VMAFJob.Failure.timeout {
+        precondition(polls == 2)
+    }
+    print("PASS delivery stops on the first poll reporting an immediate deadline")
+}
+
 // Ignore similarly named encoders, wrong media types and raw diagnostic text.
 let sample = """
 Encoders:

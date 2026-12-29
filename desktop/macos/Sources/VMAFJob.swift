@@ -385,9 +385,14 @@ final class VMAFJob: @unchecked Sendable {
                 let result = waitpid(group, &status, WNOHANG)
                 if result < 0 && errno == EINTR { return false }
                 if result == 0 {
-                    if !timedOut && DispatchTime.now() >= min(deadline, finishDeadline?() ?? deadline) {
-                        timedOut = true
-                        kill(-group, SIGKILL)
+                    if !timedOut {
+                        // A delivery writer may ask to stop immediately after a file size check.
+                        // Sample the clock after that callback, otherwise its "now" is always ahead.
+                        let stopAt = min(deadline, finishDeadline?() ?? deadline)
+                        if DispatchTime.now() >= stopAt {
+                            timedOut = true
+                            kill(-group, SIGKILL)
+                        }
                     }
                     return false
                 }
