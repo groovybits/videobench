@@ -153,17 +153,19 @@ final class PlaybackCopy {
         guard source.current else { throw Failure.changed }
     }
 
+    static func digest(_ pick: Pick) throws -> String {
+        var hash = SHA256()
+        try read(pick) { hash.update(data: $0) }
+        return hash.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
     // Only a native playback grant binds these two files. The score belongs
     // to the original, while the file the player can hash is the H.264 copy.
     static func hashes(_ file: Pick) throws -> [String] {
         guard let original = file.original, original.original == nil, file.recording == nil,
               file.url.lastPathComponent.hasSuffix(" (AV1 playback).mp4"),
               original.identity != file.identity, file.current else { throw Failure.changed }
-        let result = try [original, file].map { pick in
-            var hash = SHA256()
-            try read(pick) { hash.update(data: $0) }
-            return hash.finalize().map { String(format: "%02x", $0) }.joined()
-        }
+        let result = try [original, file].map(digest)
         guard original.current, file.current else { throw Failure.changed }
         return result
     }

@@ -498,13 +498,19 @@ struct DeliveryEncode {
         }
 
         // Recheck the published inode before and after probing the saved file.
-        func savedB(master: Pick, previous: Pick?, task: VMAFJob) throws -> SavedB {
+        func savedB(master: Pick, previous: Pick?, task: VMAFJob, av1Review: Bool = false) throws -> SavedB {
             guard !owned, verified.count == 1, let format = DeliveryEncode.savedFormats[file],
                   try entries(in: destination) == verified else { throw Failure.output }
             let url = destination.appendingPathComponent(file)
             guard let pick = Pick(url), pick.url.path == url.path, pick.size <= 9_007_199_254_740_991
             else { throw Failure.output }
-            let facts = try DeliveryEncode.inspectSaved(pick, format: format, task: task)
+            var facts = try DeliveryEncode.inspectSaved(pick, format: format, task: task)
+            // A complete checked review MP4 or AV1 WebM can be read directly
+            // for scoring. Ordinary MP4 and partial files keep the picker path.
+            if (file == "output.webm" || (av1Review && file == "output.mp4")),
+               facts["videoCodec"] as? String == "av1", (1...256 * 1024 * 1024).contains(pick.size) {
+                facts["scoreOriginal"] = true
+            }
             guard let source = Revision(master.url), let fileRevision = Revision(pick.url),
                   try entries(in: destination) == verified, pick.current, master.current,
                   previous?.current != false else { throw Failure.output }

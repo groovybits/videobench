@@ -65,12 +65,12 @@ require('./local-player.cjs')(async(p,fixture)=>{
     const q=id=>p.locator('#'+id),review=q('delivery-av1-review'),toB=q('delivery-to-b');
     const feedback=q('delivery-feedback'),fps=q('out-fps');
     const ops=()=>p.evaluate(()=>window.sent.map(m=>m.op));
-    async function open(legacy) {
+    async function open(legacy,defaultScore=false) {
         await p.reload();
         await p.evaluate(old=>window.legacy=old,legacy);
         await q('options-open').click();
         await q('auto-preview').uncheck();
-        await q('auto-vmaf').evaluate(el=>{el.checked=false;el.dispatchEvent(new Event('change'))});
+        if (!defaultScore) await q('auto-vmaf').evaluate(el=>{el.checked=false;el.dispatchEvent(new Event('change'))});
         await q('options-close').click();
         await q('a').setInputFiles(fixture('source.mp4'));
         await q('b').setInputFiles(fixture('b.mp4'));
@@ -285,4 +285,34 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.match(await stats.innerText(),/AV1.*No audio/);
     assert.deepEqual(await ops(),[saveOp,saveOp,'selectSavedB']);
     console.log('PASS saved review with explicit No audio and unexpected audio refusal');
+
+    // The new Mac bridge can grant scoring without a WebKit File or picture.
+    // Simulate each opt-out separately. Stop at the native scoring request.
+    for (const [analyze,score] of [[true,true],[true,false],[false,true]]) {
+        await open(false,score);
+        await p.evaluate(savedB=>{
+            window.saveReview=true;
+            window.reply={savedB,recallSavedB:true};
+        },{...saved,scoreOriginal:true});
+        await q('delivery-recheck').click();
+        await review.check();
+        await q('auto-preview').evaluate((el,v)=>el.checked=v,analyze);
+        await fileB.click();
+        await stats.getByRole('status').filter({hasText:'saved AV1 original'}).waitFor({state:'attached'});
+        assert.deepEqual(await ops(),[saveOp,'selectSavedB']);
+        await q('encoder-close').click();
+        if (analyze && score) {
+            await p.waitForFunction(()=>window.sent.some(m=>m.op==='vmaf'));
+            await q('vmaf-status').filter({hasText:'Stopped at native request'}).waitFor({state:'attached'});
+        } else {
+            await q('tab-vmaf').click();
+            await q('vmaf-inspect').click();
+            assert.deepEqual(await ops(),[saveOp,'selectSavedB']);
+            assert(await q('vmaf-run').isEnabled());
+            await q('vmaf-run').click();
+            await q('vmaf-state').filter({hasText:'Stopped at native request'}).waitFor();
+        }
+        assert.deepEqual(await ops(),[saveOp,'selectSavedB','vmaf']);
+    }
+    console.log('PASS saved AV1 original, one automatic or manual request, both opt-outs, no picture picker');
 },'video');

@@ -128,7 +128,8 @@ let savedB=null;
 // and one-use identifiers here, even after a saved picture opens for playback.
 let savedTakes=[], currentTake=null, savedTakeNumber=0;
 // The Mac picker can verify an original even when WebKit cannot display it.
-// Keep this File out of playback, recording, previews and tape persistence.
+// A fresh native AV1 grant can also stand in for the picker in VMAF alone.
+// Neither belongs in playback, recording, previews or tape persistence.
 let scoreOnlyB=null;
 let savedPictureCheck=null;
 // The saved delivery occupies B even when WebKit has no playable File.
@@ -260,6 +261,13 @@ const scoreFile=side=>{
     if (fromURL[side]) return !desktop && !hlsSegments.has(files[side]) ? files[side] : null;
     return desktop && side==='b' && savedB ? scoreOnlyB : localFiles[side];
 };
+const savedScorePair=()=>!!(desktop && localFiles.a && savedB && scoreOnlyB===savedB &&
+    currentTake?.info===savedB && !fromURL.a && !fromURL.b && !hasLiveInput());
+function scoreSavedPair(info) {
+    if (savedB!==info || !savedScorePair() || task || !$('auto-preview').checked ||
+        !queueVmaf.checked || queueVmaf.disabled || document.querySelector('dialog[open]')) return;
+    void vmaf.runAfterCompare();
+}
 const canScore=()=>!hasLiveInput() && !(desktop && sides.some(side=>fromURL[side]));
 for (const side of sides) {
     const box = document.createElement('details'), toggle = document.createElement('summary');
@@ -2473,7 +2481,7 @@ function programFilePair() {
 }
 function recordingOptions(live) {
     const program=programScoringDefault();
-    const recordedB=!!localFiles.a && recordingReference.get(localFiles.b)===deckId.a;
+    const recordedB=savedScorePair() || (!!localFiles.a && recordingReference.get(localFiles.b)===deckId.a);
     const recorded=sides.some(side=>recordings[side]);
     const raw=sides.some(side=>packetOnly[side]);
     const converted=sides.some(side=>isTransportPreview(files[side]));
@@ -4484,6 +4492,7 @@ function clockOrigin(side,origin) {
 }
 const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
     isAV1Review:file=>av1Deliveries.has(file),
+    isSavedOriginal:file=>!!file && file===savedB && file===scoreOnlyB,
     onManual(){
         cancelPreviewStart();
         // Explicit original-file review takes precedence over pending playback.
@@ -9210,6 +9219,7 @@ async function recallSavedTake(from,to) {
         to.info=info;
         currentTake=to;
         mountSavedB(info,to.folder,null,to.reviewAV1,true);
+        queueMicrotask(()=>scoreSavedPair(info));
     } catch {
         if (current()) status('Could not reopen B'+to.number+'. Check the saved file and reference. B is unchanged.',true);
     } finally {
@@ -9244,7 +9254,14 @@ function mountSavedB(info,folder,settings,reviewAV1=false,recalled=false) {
     row('strong',size+' · '+codec+' · '+audio);
     row('span',(info.size/1048576).toFixed(1)+' MiB · '+(positive(info.duration)?info.duration.toFixed(2)+' s':'Duration unknown'));
     row('span',positive(info.bitrate)?'File rate '+(info.bitrate/1e6).toFixed(2)+' Mb/s':'File rate unavailable');
-    const savedNote=reviewAV1?'For VMAF, choose Open picture → output.mp4.':'Saved on disk · Stats only';
+    const direct=info.scoreOriginal===true && info.videoCodec==='av1' && info.size<=256*1024**2 &&
+        (info.name==='output.webm' || (reviewAV1 && info.name==='output.mp4'));
+    if (direct) {
+        scoreOnlyB=info;
+        vmaf.changed();
+    }
+    const savedNote=direct?'VMAF uses the saved AV1 original. Open picture is optional.':
+        reviewAV1?'For VMAF, choose Open picture → output.mp4.':'Saved on disk · Stats only';
     const note=row('span',savedNote);
     note.setAttribute('role','status');
     const canvas=row('canvas','Still frame from the saved file');
@@ -9280,8 +9297,8 @@ function mountSavedB(info,folder,settings,reviewAV1=false,recalled=false) {
         finally {still.disabled=false;}
     };
     const clearOriginal=()=>{
-        if (!scoreOnlyB) return;
-        scoreOnlyB=null;
+        if (!scoreOnlyB || scoreOnlyB===info) return;
+        scoreOnlyB=direct?info:null;
         note.textContent=savedNote;
         vmaf.changed();
         sync();
@@ -9312,9 +9329,11 @@ function mountSavedB(info,folder,settings,reviewAV1=false,recalled=false) {
                 if (await original()!==true || task) throw Error();
                 if (!current()) return;
                 savedPictureCheck=picture;
-                scoreOnlyB=f;
+                if (!direct) {
+                    scoreOnlyB=f;
+                    vmaf.changed();
+                }
                 note.textContent='Checking picture… VMAF can use the saved original now.';
-                vmaf.changed();
                 sync();
             }
             let playable=true;
@@ -9341,7 +9360,7 @@ function mountSavedB(info,folder,settings,reviewAV1=false,recalled=false) {
             if (!playable) {
                 // A failed preview is not a file change. Keep the operator's
                 // color choice if this original was already verified above.
-                if (scoreOnlyB!==f) {
+                if (!direct && scoreOnlyB!==f) {
                     scoreOnlyB=f;
                     vmaf.changed();
                 }
@@ -9362,7 +9381,7 @@ function mountSavedB(info,folder,settings,reviewAV1=false,recalled=false) {
     };
     $('format-b').after(box);
     sync();
-    status(recalled?'B'+currentTake.number+' · '+info.name+' selected. Open picture for playback or VMAF.':
+    status(recalled?'B'+currentTake.number+' · '+info.name+' selected. '+(direct?savedNote:'Open picture for playback or VMAF.'):
         'Saved '+info.name+' in '+folder+'. B shows file statistics. Playback is optional.');
 }
 
@@ -11199,7 +11218,7 @@ function mountEncoderEditor(selectDeckFiles) {
     handoff.setAttribute('role','status');
     // Only a new source or successful encode can arm this close. Saving a
     // pair, choosing VMAF, or explicitly starting analysis takes precedence.
-    let changedDeck=false, reviewNumber=0;
+    let changedDeck=false, reviewNumber=0, savedForScore=null;
     // The encoder has committed the output, set its cue and released its resources.
     // Start the usual analysis exactly once. Its report, VMAF policy, Stop
     // control and saved results are the same as for a manually loaded pair.
@@ -11254,6 +11273,8 @@ function mountEncoderEditor(selectDeckFiles) {
         ++reviewNumber;
         dialog.classList.remove('record-review');
         if (changedDeck && !task && !result && !movie) previewOnLoad();
+        else if (savedForScore) scoreSavedPair(savedForScore);
+        savedForScore=null;
         changedDeck=false;
     });
     done.append(handoff,back,compare,quality);
@@ -11534,6 +11555,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (reply.recallSavedB===true) rememberSavedTake(info,reply.folder,reviewAV1);
                     else clearSavedTakes();
                     mountSavedB(info,reply.folder,settings,reviewAV1);
+                    savedForScore=scoreOnlyB===info ? info : null;
                     changedDeck=false;
                     return receipt+'File statistics loaded on B. Close to inspect the saved file.';
                 }
