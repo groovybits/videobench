@@ -1,0 +1,41 @@
+Perception Studio | Full-file MPEG-TS and HLS writer | R2
+Original contributions | 28 December 2026
+
+The project owner licenses the owner's original contributions to the
+R2 full-file writer identified below under the GNU Lesser General Public
+License as published by the Free Software Foundation, either version 2.1
+of the License, or (at your option) any later version.
+
+License for these contributions (SPDX)  LGPL-2.1-or-later
+The full version 2.1 text accompanies this notice in COPYING.LESSER-2.1.
+
+This grant applies only to the original project contributions in the
+listed files. The file hashes identify the reviewed versions. Existing
+licenses, notices and attributions remain in effect. No rights in other
+parties' work, dependencies or unlisted files are granted here.
+
+These fifteen paths cover fourteen browser modules and only the new
+writer-related changes in host/lab/videobench/transport-picture.js.
+The earlier packet reader and reused code retain their existing terms.
+The reader changes are identified against VideoBench revision
+df861f10e13c0458e89b07069f11cb1ab9f0bbbd in changes/combined.patch.
+This grant includes the original MOV input work in source.mjs.
+It excludes the panel, module loader and other host integration.
+
+SHA-256 and path relative to this notice
+
+99af31b20c55dd36be37445477e864c913419c88987a89c45c08f193c35e4107  host/lab/videobench/file-ts/archive.mjs
+4375b9bca7a3f603b40480be9b1b852023f53f23272d831094dd654279ac851a  host/lab/videobench/file-ts/encode.mjs
+866661afded0f2a6f7414aa96af2ef6082dd750c86aabaee050966d33784b12e  host/lab/videobench/file-ts/file-input.mjs
+a53a7e2ceca80f239e5913f98aa8701f60a79c102d111e5a1cbbcde26fb3e9ce  host/lab/videobench/file-ts/guard.mjs
+65135bfdd4c66a441c4aa9063ac1103a0957f9e48d6ca4e475eb94af4c60d0ed  host/lab/videobench/file-ts/hls-worker.mjs
+94fe1c14e9c070da93d4d67a34b1bbcf0845e0d4bf0adca1c12eb30d08439031  host/lab/videobench/file-ts/hls.mjs
+b893f9eccd04fd8ddabbe56115c1a593e51aad188e67effa1dcc3dd5c41b06d0  host/lab/videobench/file-ts/long-hls.mjs
+98a021422d923ce1c8fb2501f9dcd161cfd54bb688cbb16bb73d77cd6a3d2981  host/lab/videobench/file-ts/preflight-worker.mjs
+37c1e780825c3d48394f1f9994e22f9cf653094f9c2d17c62638c81425a0f147  host/lab/videobench/file-ts/preflight.mjs
+a73037377f937a71e40ae3100fd5924c903003d4ca28d5a2f5a9b86cf8339685  host/lab/videobench/file-ts/profile.mjs
+9e1a69f9cf2a38c44e02b21701a93db85a5c43a48f348180e72c010c77ddb3de  host/lab/videobench/file-ts/psi.mjs
+47df213dd9e08dc274e91faa725c7e67233ed74e6e7053780734c34cc4bf1f15  host/lab/videobench/file-ts/source.mjs
+ea21e35c8863a2f7a653051a97962d8808b0ee18cbfc71ce7bad097171a7a085  host/lab/videobench/file-ts/supervisor.mjs
+d2706edf55ff7bb53ca1557605b9a5cae8439ffb877dea28dc37a75ba94f70fe  host/lab/videobench/file-ts/worker-output.mjs
+da66c7c44de286034848a6c4ae3cfc8833f7119f796cbcb848a970223077e6a2  host/lab/videobench/transport-picture.js

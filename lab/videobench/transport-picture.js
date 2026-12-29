@@ -374,8 +374,13 @@ function feedTable(state,a,start,pusi,accept,invalid) {
     while (start<packet && a[start]!==255) read(packet);
 }
 
-export function createPacketMeter(size,textMaps=null) {
-    check(Number.isSafeInteger(size) && size>=packet && size<=256*mib,
+export const summaryMaxBytes=8192*mib;
+export function createPacketMeter(size,textMaps=null,summaryOnly=false) {
+    // The file-only summary uses no picture decoder, byte-addressable graph,
+    // language maps or per-packet order index.
+    const summary=summaryOnly===true && textMaps===null;
+    check(Number.isSafeInteger(size) && size>=packet && size<=(summary?summaryMaxBytes:256*mib),
+        summary?'Choose a recording up to 8 GiB for the packet summary.':
         'Choose a local MPEG-TS recording up to 256 MiB.');
     const packets=Math.floor(size/packet), tail_bytes=size%packet;
     const bins=()=>Array(96).fill(0);
@@ -385,7 +390,8 @@ export function createPacketMeter(size,textMaps=null) {
     const states=new Map(), partial=new Uint8Array(packet);
     // A per-packet PID index lets a new program select its own PCR window
     // without keeping payloads or doing work proportional to programs × packets.
-    const order=new Uint16Array(packets), windows=new Map(), versions=new WeakMap();
+    let currentPID;
+    const order=summary?null:new Uint16Array(packets), windows=new Map(), versions=new WeakMap();
     const audioMaps=new WeakMap(), programsWithAudio=new Set();
     let barrier=0;
     let services=new Map(), tables=new Set(), transportId, pat;
@@ -397,7 +403,7 @@ export function createPacketMeter(size,textMaps=null) {
         // A corrupt mux can flag every packet. Keep just the first detection
         // per graph interval, including the end packet of a split section.
         if(!result.firstFaults[bin]) {
-            const event={kind,packet:index-1,pid:order[index-1]};
+            const event={kind,packet:index-1,pid:currentPID};
             if(kind==='cc') Object.assign(event,{expected,observed});
             result.firstFaults[bin]=event;
         }
@@ -474,7 +480,8 @@ export function createPacketMeter(size,textMaps=null) {
         bin=Math.floor(index++*96/packets);
         result.bins[bin]++;
         const pid=word(a,1)&8191;
-        order[index-1]=pid;
+        currentPID=pid;
+        if(order)order[index-1]=pid;
         let s=states.get(pid);
         if (!s) {
             const row={pid,packets:0,cc:0,tei:0,duplicates:0,discontinuities:0,
@@ -607,6 +614,7 @@ export function createPacketMeter(size,textMaps=null) {
             return tracks.map(track=>({...track}));
         },
         rates(program) {
+            if(!order)return null;
             const run=windows.get(program);
             if (!run) return null;
             const {first,last,ticks}=run;

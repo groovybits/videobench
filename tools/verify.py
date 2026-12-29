@@ -39,6 +39,27 @@ APP = [
 ]
 FILES = ASSETS + ['videobench/' + f for f in APP]
 
+# Source for the opt-in file writer. Keep it separate from APP and FILES:
+# local serving, Apple bundles and the default ZIP use those as their public inventory.
+FILE_WRITER = {
+    'videobench/file-ts/archive.mjs': '99af31b20c55dd36be37445477e864c913419c88987a89c45c08f193c35e4107',
+    'videobench/file-ts/encode.mjs': '4375b9bca7a3f603b40480be9b1b852023f53f23272d831094dd654279ac851a',
+    'videobench/file-ts/file-input.mjs': '866661afded0f2a6f7414aa96af2ef6082dd750c86aabaee050966d33784b12e',
+    'videobench/file-ts/guard.mjs': 'a53a7e2ceca80f239e5913f98aa8701f60a79c102d111e5a1cbbcde26fb3e9ce',
+    'videobench/file-ts/hls-worker.mjs': '65135bfdd4c66a441c4aa9063ac1103a0957f9e48d6ca4e475eb94af4c60d0ed',
+    'videobench/file-ts/hls.mjs': '94fe1c14e9c070da93d4d67a34b1bbcf0845e0d4bf0adca1c12eb30d08439031',
+    'videobench/file-ts/load-module.js': '9432330b745296feb2e43e27b6aaa9454f05baeef1187ad1e3adb043fea2955c',
+    'videobench/file-ts/long-hls.mjs': 'b893f9eccd04fd8ddabbe56115c1a593e51aad188e67effa1dcc3dd5c41b06d0',
+    'videobench/file-ts/panel.mjs': 'fda0549ac14990c8d90ae3f0bae73f517fda272fccb527d1c9b95624aedbc8ba',
+    'videobench/file-ts/preflight-worker.mjs': '98a021422d923ce1c8fb2501f9dcd161cfd54bb688cbb16bb73d77cd6a3d2981',
+    'videobench/file-ts/preflight.mjs': '37c1e780825c3d48394f1f9994e22f9cf653094f9c2d17c62638c81425a0f147',
+    'videobench/file-ts/profile.mjs': 'a73037377f937a71e40ae3100fd5924c903003d4ca28d5a2f5a9b86cf8339685',
+    'videobench/file-ts/psi.mjs': '9e1a69f9cf2a38c44e02b21701a93db85a5c43a48f348180e72c010c77ddb3de',
+    'videobench/file-ts/source.mjs': '47df213dd9e08dc274e91faa725c7e67233ed74e6e7053780734c34cc4bf1f15',
+    'videobench/file-ts/supervisor.mjs': 'ea21e35c8863a2f7a653051a97962d8808b0ee18cbfc71ce7bad097171a7a085',
+    'videobench/file-ts/worker-output.mjs': 'd2706edf55ff7bb53ca1557605b9a5cae8439ffb877dea28dc37a75ba94f70fe',
+}
+
 
 def require(ok, message):
     if not ok:
@@ -103,13 +124,24 @@ def verify_tools(data):
             'Tools page must not make network connections')
 
 
+def verify_inventory(files):
+    expected = set(FILES) | FILE_WRITER.keys()
+    require(files == expected, f'Unexpected or missing paths {files ^ expected}')
+    require(set(FILES).isdisjoint(FILE_WRITER), 'File writer in default player')
+    for name, digest in FILE_WRITER.items():
+        require(sha256((SITE / name).read_bytes()).hexdigest() == digest,
+                'Unexpected file writer script: ' + name)
+    page = (SITE / 'videobench/index.html').read_bytes()
+    require(b'videobench-file-ts' not in page, 'Unexpected file writer activation')
+
+
 def verify():
     files = set()
     for p in SITE.rglob('*'):
         require(not p.is_symlink(), f'Unexpected symlink {p.name}')
         if p.is_file():
             files.add(p.relative_to(SITE).as_posix())
-    require(files == set(FILES), f'Unexpected or missing paths {files ^ set(FILES)}')
+    verify_inventory(files)
     verify_tools((SITE / 'videobench/tools.html').read_bytes())
     index = (SITE / 'videobench/index.html').read_bytes()
     version = player_version(index)
@@ -167,7 +199,7 @@ def verify():
                     'test.mjs','worker-test.mjs','source.py','NOTICE.txt', f'{crate}/bridge.rs',
                     f'{crate}/api.rs', f'{crate}/rate_path.rs', f'{crate}/repeat_runs.rs']:
             require('videobench-engine/' + key in names, f'Missing source {key}')
-    print(f'Checked {len(files)} public files, module digest and {len(names)} source entries.')
+    print(f'Checked {len(FILES)} default files, {len(FILE_WRITER)} optional scripts, module digest and {len(names)} source entries.')
 
 
 def compare():
