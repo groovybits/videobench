@@ -40,20 +40,80 @@ final class PlaybackCopy {
         return file
     }
 
-    // FFmpeg delivery files include the av01 compatible brand. Also look for
-    // the sample entry near either end for other muxers. This is a cheap hint
-    // only. FFprobe must confirm the video codec before any conversion.
+    // This is only a hint for the playback fallback. FFprobe still confirms
+    // the codec before conversion. Never search media bytes or padding.
     static func isCandidate(_ source: Pick) -> Bool {
         guard source.url.pathExtension.lowercased() == "mp4", source.recording == nil,
               let file = try? openSource(source) else { return false }
         defer { try? file.close() }
-        let window = 32 * 1024, marker = Data("av01".utf8)
-        guard let head = try? file.read(upToCount: window), head.count >= 16,
-              head[4..<8].elementsEqual("ftyp".utf8) else { return false }
-        if head.range(of: marker) != nil { return true }
-        guard source.size > window, (try? file.seek(toOffset: UInt64(source.size - window))) != nil,
-              let tail = try? file.read(upToCount: window) else { return false }
-        return tail.range(of: marker) != nil
+        return (try? hintsAV1(file, size: source.size)) == true && source.current
+    }
+
+    private static func hintsAV1(_ file: FileHandle, size: Int) throws -> Bool {
+        // At most 512 headers of 8 or 16 bytes, an 8-byte prefix per stsd
+        // and up to 32 KiB for ftyp. Depth is fixed by the sample table path.
+        var remaining = 512
+        func read(_ offset: Int, _ length: Int) throws -> Data {
+            try file.seek(toOffset: UInt64(offset))
+            guard let bytes = try file.read(upToCount: length), bytes.count == length else { throw Failure.playback }
+            return bytes
+        }
+        func box(_ start: Int, _ end: Int, top: Bool) throws -> (type: String, body: Range<Int>) {
+            guard remaining > 0, end - start >= 8 else { throw Failure.playback }
+            remaining -= 1
+            let head = try read(start, 8)
+            var length = head.prefix(4).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+            var header = 8
+            if length == 1 {
+                guard end - start >= 16 else { throw Failure.playback }
+                header = 16
+                length = try read(start + 8, 8).reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+            } else if length == 0 && top {
+                length = UInt64(end - start)
+            }
+            guard length >= header, length <= end - start else { throw Failure.playback }
+            return (String(decoding: head.suffix(4), as: UTF8.self), (start + header)..<(start + Int(length)))
+        }
+
+        let first = try box(0, size, top: true)
+        guard first.type == "ftyp", size - first.body.upperBound >= 8,
+              (8...32768).contains(first.body.count), first.body.count % 4 == 0 else { return false }
+        let brands = try read(first.body.lowerBound, first.body.count)
+        // Offset 4 is the minor version, not a compatible brand.
+        for offset in stride(from: 0, to: brands.count, by: 4) where offset != 4 {
+            if brands[offset..<(offset + 4)].elementsEqual("av01".utf8) { return true }
+        }
+
+        let path = ["moov", "trak", "mdia", "minf", "stbl", "stsd"]
+        func search(_ range: Range<Int>, depth: Int) throws -> Bool {
+            var cursor = range.lowerBound
+            if depth == path.count {
+                guard range.count >= 8 else { throw Failure.playback }
+                let info = try read(cursor, 8)
+                let count = info.suffix(4).reduce(0) { ($0 << 8) | Int($1) }
+                guard info.prefix(4).allSatisfy({ $0 == 0 }), count <= remaining else { throw Failure.playback }
+                cursor += 8
+                var found = false
+                for _ in 0..<count {
+                    let entry = try box(cursor, range.upperBound, top: false)
+                    // A VisualSampleEntry has 78 fixed bytes before child boxes.
+                    if entry.type == "av01" {
+                        guard entry.body.count >= 78 else { throw Failure.playback }
+                        found = true
+                    }
+                    cursor = entry.body.upperBound
+                }
+                guard cursor == range.upperBound else { throw Failure.playback }
+                return found
+            }
+            while cursor < range.upperBound {
+                let child = try box(cursor, range.upperBound, top: depth == 0)
+                if child.type == path[depth], try search(child.body, depth: depth + 1) { return true }
+                cursor = child.body.upperBound
+            }
+            return false
+        }
+        return try search(first.body.upperBound..<size, depth: 0)
     }
 
     private static func playable(_ url: URL) -> Bool {

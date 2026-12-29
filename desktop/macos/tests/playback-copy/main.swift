@@ -4,6 +4,34 @@ import Foundation
 let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let source = Pick(folder.appendingPathComponent("delivery.mp4"))!
 let ordinary = Pick(folder.appendingPathComponent("ordinary.mp4"))!
+// The candidate hint should inspect sample descriptions outside both 32 KiB
+// edge windows, without treating padding as a codec. No decode is involved.
+func checkCandidateHints() throws {
+    func box(_ type: String, _ body: Data) -> Data {
+        let size = UInt32(8 + body.count).bigEndian
+        return withUnsafeBytes(of: size) { Data($0) } + Data(type.utf8) + body
+    }
+    func verify(_ name: String, _ bytes: Data, _ expected: Bool) throws {
+        let url = folder.appendingPathComponent(name + ".mp4")
+        try bytes.write(to: url, options: .withoutOverwriting)
+        precondition(PlaybackCopy.isCandidate(Pick(url)!) == expected, name)
+    }
+    let ftyp = box("ftyp", Data("isom".utf8) + Data(count: 4))
+    let padding = box("free", Data(count: 40 * 1024))
+    let entry = box("av01", Data(count: 78))
+    let stsd = box("stsd", Data(count: 7) + Data([1]) + entry)
+    let movie = ["stbl", "minf", "mdia", "trak", "moov"].reduce(stsd) { box($1, $0) }
+    try verify("middle", ftyp + padding + movie + padding, true)
+    try verify("misplaced", ftyp + box("free", movie), false)
+    let h264 = try Data(contentsOf: ordinary.url)
+    try verify("padded-avc", h264 + box("free", Data("av01".utf8)), false)
+    let huge = Data([0,0,0,1]) + Data("mdat".utf8) + Data(repeating: 255, count: 8)
+    try verify("overrun", ftyp + huge + movie, false)
+    try verify("truncated", ftyp + movie.dropLast(), false)
+    print("PASS AV1 sample descriptions, unrelated padding and invalid box bounds")
+}
+try checkCandidateHints()
+
 let control = try PlaybackCopy.prepare(ordinary, task: VMAFJob())
 precondition(control.identity == ordinary.identity && control.original == nil)
 precondition(PlaybackCopy.isCandidate(source))

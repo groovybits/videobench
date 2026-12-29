@@ -126,9 +126,9 @@ In the web player use a playable MP4 for A/B playback or open a TS to graph the 
 
 ## Open an AV1 MP4
 
-Use **Choose file** on A or **Choose files** on B to open a local AV1 MP4. If this Mac cannot decode it, the app uses Homebrew FFmpeg and FFprobe to make a temporary H.264 playback copy and verify the picture and audio timestamps. The original and the copy can each be up to 256 MiB.
+Choose a local AV1 MP4 on either deck. The standalone Mac app checks the MP4 brands and track descriptions, including descriptions stored in the middle of the file. If native playback fails, the app uses Homebrew FFprobe to confirm the codec before FFmpeg makes a temporary H.264 playback copy. It checks the picture and audio timestamps. The original and the copy can each be up to 256 MiB.
 
-When the filename ends in **(AV1 playback).mp4**, playback and **Analyze** preview measurements use the H.264 copy. **Run VMAF** scores the original AV1 file when it meets the [scoring requirements](#matched-vmaf). **Record** also reads the original. Keep it in place and unchanged while you work.
+A filename ending in **(AV1 playback).mp4** identifies the temporary copy used for playback and preview measurements. **Run VMAF** reads the original AV1 file when it meets the [scoring requirements](#matched-vmaf). Encoding also reads the original. Keep it in place and unchanged while you work.
 
 ## Make a quick copy
 
