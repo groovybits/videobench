@@ -123,7 +123,7 @@ Before you start, the player encodes one generated gray picture locally to check
 3. Choose **Encode A → B** or **Replace B**. The browser checks the AV1 Main headers, decodes the saved pictures and verifies their times and sizes. The player opens a picture before replacing B. Review the measured level, average bitrate and GOP under **Output details**.
 4. Choose **Save AV1 MP4** and reopen the download to check playback. This file contains AV1 video. Playback capability and analyzer support vary independently.
 
-**Changing the frame rate in browser player 1.8.22.** On the source deck, choose **ENC → Browser → Advanced settings** and one of the 8-bit MP4 presets above. The preset starts at **Source**. Change **Output fps** to an available rate from 23.976 to 60. Check the destination, picture size, bitrate, keyframe interval and audio before starting. To re-encode a compatible H.264 recording already on B, keep **From B → To B** and confirm replacement. Cancel to keep the current version.
+**Changing the frame rate in browser player 1.8.23.** On the source deck, choose **ENC → Browser → Advanced settings** and one of the 8-bit MP4 presets above. The preset starts at **Source**. Change **Output fps** to an available rate from 23.976 to 60. Check the destination, picture size, bitrate, keyframe interval and audio before starting. To re-encode a compatible H.264 recording already on B, keep **From B → To B** and confirm replacement. Cancel to keep the current version.
 
 The browser drops or repeats pictures to keep the original duration. A 30 fps source at 60 fps repeats pictures. It cannot add motion detail. A dimmed rate may exceed the 3,600-picture limit or be unavailable for that encoder. The player checks again before it commits the file. If a check fails, choose another rate or codec explicitly. **Full file** and the dedicated Apple encoder keep source timing.
 
@@ -145,7 +145,7 @@ Choose **ENC** on A to check the source and selected encoder before recording. T
 
 ### Re-encode H.264 at a different frame rate
 
-In the 1.8.22 **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
+In the 1.8.23 **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
 
 **Source** retains the original presentation times. Choose 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps to drop or repeat pictures. The fractional choices use 24000/1001, 30000/1001 and 60000/1001. The last picture holds until the original end, so a short clip’s average can differ slightly from the target. Compatible AAC is copied with its original timing in the movie. MPEG-TS cannot carry movie edit trims. See the note before saving a TS.
 
