@@ -182,6 +182,7 @@ async function probe(mode) {
   const lamps=[];
   const quiet=()=>{};
   const capture=runInNewContext(code,{
+    task:null, // This capture runs without an automatic preview owner.
     compareLamps:phase=>lamps.push(phase),
     document:{createElement:video}, URL:{createObjectURL:()=> 'blob:clock',revokeObjectURL:()=>revoked++},
     setTimeout:arm,clearTimeout:k=>timers.delete(k),clearInterval:quiet,
