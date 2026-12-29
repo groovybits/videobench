@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.24 · Check more AV1 recordings in the browser
+
+- **Open an AV1 Main MP4 on either deck.** The VMAF reader can now handle files that decode some pictures early and display them later. The displayed pictures keep their original times.
+- **Check a rejected file.** If the sequence in the video disagrees with the MP4 header, the message identifies the affected deck. Keep your original. Ask the sender for a copy with consistent AV1 headers.
+- **Check this browser separately.** Playing a video does not guarantee access to its decoded picture data. Opening a saved report works independently of video decoding.
+
 ## VideoBench 1.8.23 · Resume a local inspection and check an AV1 recording
 
 - **Return to a local clip.** Switch back to the same tab. The player can continue a paused read or restart from the selected start when it couldn’t keep the reader. An explicit Stop stays stopped on return. With **Analyze on load** enabled, press **Play** to retry unfinished analysis. Pause to see the report.

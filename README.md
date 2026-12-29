@@ -15,7 +15,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
 | iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
-| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.23 suite locally](INSTALL.md#run-from-source). |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.24 suite locally](INSTALL.md#run-from-source). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
 
@@ -56,11 +56,13 @@ Local files are processed on your device. [External review and URL inputs are op
 
 **Check a new recording.** Try [Test Tapes → Scenes](DEMO.md) and look for cuts at 1 and 3 seconds in **Graphs → Range & limits → Analysis range**. If a local inspection stops after switching tabs, come back to the same selection. With **Analyze on load** enabled, press **Play** to retry. [Check AV1 support for VMAF](NATIVE-VMAF.md) before measuring a copy.
 
-**Change the frame rate.** In browser player 1.8.23, choose **ENC** on either deck. Check **From** and **To**, select H.264 or a compatible [HEVC](PLAYER.md#browser-hevc) or [AV1](PLAYER.md#browser-av1) MP4 preset, then change **Output fps**. For example, to make a 25 fps copy of B, leave B selected in both fields. Choose **Replace B** and confirm. [Check the output and timing limits](PLAYER.md#re-encode-h264-at-a-different-frame-rate).
+**Check an AV1 MP4 on A or B.** Browser player 1.8.24 supports more AV1 recordings that store pictures ahead of display. Open [VMAF](NATIVE-VMAF.md) to check the original pictures. Playback, encoding and analysis each require separate capabilities on your device.
 
-**Make a transport stream or HLS download.** Check [encoding support by device](https://ensomnia.net/lab/formats/). In the 1.8.23 web player with the transport writer, load a short H.264 MP4 with stereo AAC on A and choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. [Encode to B, save the TS and download a playlist with its segments](PLAYER.md#transport-delivery). Portrait pictures keep their shape with black bars at the sides. The browser warns when the temporary MP4 approaches 64 MiB. The TS and HLS media limit is 96 MiB. The local server and container need a [separate writer build](tools/transport-remux/README.md).
+**Change the frame rate.** In browser player 1.8.24, choose **ENC** on either deck. Check **From** and **To**, select H.264 or a compatible [HEVC](PLAYER.md#browser-hevc) or [AV1](PLAYER.md#browser-av1) MP4 preset, then change **Output fps**. For example, to make a 25 fps copy of B, leave B selected in both fields. Choose **Replace B** and confirm. [Check the output and timing limits](PLAYER.md#re-encode-h264-at-a-different-frame-rate).
 
-**Encode AV1 to B.** In the 1.8.23 browser player, load a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → Delivery preset → MP4 · AV1 · 8-bit · Source**. Check the audio choice before replacing B. Use **Save AV1 MP4** to keep the file. [Check browser requirements and limits](PLAYER.md#browser-av1).
+**Make a transport stream or HLS download.** Check [encoding support by device](https://ensomnia.net/lab/formats/). In the 1.8.24 web player with the transport writer, load a short H.264 MP4 with stereo AAC on A and choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. [Encode to B, save the TS and download a playlist with its segments](PLAYER.md#transport-delivery). Portrait pictures keep their shape with black bars at the sides. The browser warns when the temporary MP4 approaches 64 MiB. The TS and HLS media limit is 96 MiB. The local server and container need a [separate writer build](tools/transport-remux/README.md).
+
+**Encode AV1 to B.** In the 1.8.24 browser player, load a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → Delivery preset → MP4 · AV1 · 8-bit · Source**. Check the audio choice before replacing B. Use **Save AV1 MP4** to keep the file. [Check browser requirements and limits](PLAYER.md#browser-av1).
 
 **Try HEVC in a compatible browser.** Load a progressive H.264 MP4 on A. Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. The [HEVC check](PLAYER.md#browser-hevc) explains whether this browser can make the copy.
 
@@ -128,7 +130,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.23](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.24](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>
