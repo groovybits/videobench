@@ -23,7 +23,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 **Quick test card in Scopes** · [Phone view](docs/quick-card-phone.png) · [Operator guide](docs/studio/manual.md) · [Saved tapes](docs/tapedeck.png)
 
-Choose **Settings → Console finish** to use Classic Dark, Light Silver or Macroblock. Only the console changes. Select the console artwork in the header for the app version and help.
+Choose **Settings → Console finish** to switch from the Light Silver default to Classic Dark or Macroblock. Your choice changes the console without altering the video. Select the console artwork in the header for the app version and help.
 
 ## Try your first comparison
 

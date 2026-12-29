@@ -3049,13 +3049,12 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 .sm-window{display:block;margin:0 0 4px;color:#bee0e9}
 .sm-window[hidden]{display:none}
 
-/* Finish only the casing. Screens, scopes, lamps and printed reports retain
-   their own surfaces and signal colors. The swatches use the same materials. */
+/* Screens, scopes, lamps and printed reports retain their signal colors. The swatches use the same materials. */
 @media screen {
  body{
    --silver:repeating-linear-gradient(#f7fbff12 0 1px,#1d293406 1px 2px,transparent 2px 4px),
      linear-gradient(108deg,#929fa9,#c0cad0 23%,#aab5be 46%,#929fa9 73%,#acb8bf);
-   --key-silver:linear-gradient(#ced7dd,#a6b2bb 86%,#7c8c99);
+   --key-silver:linear-gradient(#dbe2e7,#b0bcc4 86%,#8799a5);
    --blocks:linear-gradient(90deg,#fff3 1px,transparent 1px 14px,#06112288 15px,#061122bb 16px) 0 0/16px 16px,
      linear-gradient(#fff4 1px,transparent 2px 13px,#07122880 15px,#071228ad 16px) 0 0/16px 16px,
      linear-gradient(#07142935,#0913275e),
@@ -3087,7 +3086,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  body[data-finish=silver]{--finish:var(--silver)}
  body[data-finish=macroblock]{--finish:var(--blocks)}
  body:is([data-finish=silver],[data-finish=macroblock])
-   :is(.rack,.deck,.review:not([data-view],:fullscreen),.selector,#bay-report:has(>.receipt:not([hidden]))){background:var(--finish)}
+   #bay-report:has(>.receipt:not([hidden])){background:var(--finish)}
  /* A rolled edge on each chassis and a separate recess for the tape door.
     Keep these layers on the metalwork, clear of the picture and meters. */
  body:is([data-finish=silver],[data-finish=macroblock]) :is(.rack,.deck,.selector,.review:not([data-view],:fullscreen)){
@@ -3510,5 +3509,56 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  body[data-finish=silver] .bench .rack .deck .deck-encode svg{fill:#e93228}
  body[data-finish=macroblock] :is(.deck-top,.rack>.bar,.review>.bar,.instrument-label,.cue,.ts-select,#variant-switch){
    background:#0b1828ed;color:#f4fbff;text-shadow:0 1px #000
+ }
+}
+
+/* Reflective instruments. Only the rate and waveform plots take the ink
+   treatment. Never filter the picture monitor, scopes or their parent. */
+@media screen {
+ body[data-finish=silver]{
+   --ink-a:#005c52;--ink-b:#8c3705;--dial:linear-gradient(176deg,#fff,#eff3f0);
+   --rim:inset 0 1px 4px #52647770,0 1px #fff8
+ }
+ body[data-finish=silver] .deck-a{--ink:var(--ink-a)}
+ body[data-finish=silver] .deck-b{--ink:var(--ink-b)}
+ body[data-finish=silver] .bench .rack :is(.tape-format,.time-window,.signal-bank,.cue input,select),
+ body[data-finish=silver] #stream-monitor .sm-card{
+   background:var(--dial);color:#17272e;text-shadow:none;color-scheme:light;
+   box-shadow:var(--rim);border-color:#5e6d76
+ }
+ body[data-finish=silver] .bench .rack .deck :is(.time-window,.tape-format span:first-child,.cue input,.signal-line b,.signal-line output),
+ body[data-finish=silver] .bench .deck .tape-format:after{color:var(--ink);text-shadow:none}
+ body[data-finish=silver] .bench .deck .tape-format:is(:hover,:focus-visible){box-shadow:inset 0 0 0 1px var(--ink)}
+ body[data-finish=silver] .bench .rack .cue input:invalid,
+ body[data-finish=silver] .bench .rack .ts-select.needs-video select{border-color:#ac3208;box-shadow:inset 0 0 0 1px #ac3208}
+ body[data-finish=silver] #analysis-range input::placeholder{color:#425560}
+ body[data-finish=silver] .bench .review:not([data-view],:fullscreen)>.transport{
+   background:linear-gradient(#a0adb6,#b5c0c8 65%,#9daab3);
+   color:#17272e;box-shadow:inset 0 1px 2px #192b39bb,0 1px #fff9;color-scheme:light
+ }
+ body[data-finish=silver] .review:not([data-view],:fullscreen) .transport {
+   & :is(.soundkeys>span,.speaker-note,.speaker-percent,.identity,#position,.clocks){color:#14232b;text-shadow:none}
+   & :is(#clock-a,#speaker-volume){color:var(--ink-a)}
+   & #clock-b{color:var(--ink-b)}
+   & input[type=range]{accent-color:var(--ink-a)}
+   & .tv-key[aria-pressed=true]{background:#9de8d6;border-color:#125a52;color:#143834;text-shadow:none}
+   & :is(#prev,#next,#rewind,#play,#loop):disabled{filter:none}
+   & :focus-visible{outline-color:#003e6a}
+ }
+ body[data-finish=silver] #stream-monitor{
+   & .sm-card{--tape:var(--ink-a)}
+   & .sm-card[data-deck=b]{--tape:var(--ink-b)}
+   & .sm-title b,& .sm-held .sm-hold{color:white}
+   & :is(.sm-at,.sm-scrub,.sm-name small,.sm-meters small,.sm-window){color:#334a52}
+   & .sm-track{border-color:#94a3ac}
+   & .sm-plot{background:linear-gradient(#a4b4b994 1px,transparent 1px) 0 0/100% 50%,
+     linear-gradient(90deg,#a4b4b994 1px,transparent 1px) 0 0/10% 100%,#f7f9f5}
+   & .sm-plot:after{background:#253741;box-shadow:0 0 0 1px white}
+   & .sm-card[data-deck=a] .sm-plot canvas{filter:brightness(.42) saturate(1.4)}
+   & .sm-card[data-deck=b] .sm-plot canvas{filter:brightness(.53) saturate(2.1)}
+   & .sm-card:not(.sm-held) .sm-hold,& .sm-card .console-key:not(.sm-hold,.sm-title){
+     color:#182c36;background:var(--key-silver);text-shadow:0 1px #ffffff68
+   }
+   & .sm-card :focus-visible{outline-color:#003e6a}
  }
 }

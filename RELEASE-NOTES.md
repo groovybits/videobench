@@ -2,7 +2,7 @@
 
 VideoBench 1.8.18 · Compact tape decks and full-file exports
 
-- Classic Dark remains the default. Light Silver pairs brushed gray panels with silver keys. Macroblock uses a new arrangement of colored tiles each time the player opens.
+- Light Silver is the new default. Brushed gray panels and silver keys frame light dials with dark readings. Saved finish choices take precedence. Macroblock uses a new arrangement of colored tiles each time the player opens.
 - Choose videos from the cassette itself. The web player can preload up to six local videos on either deck. The URL bar opens in place, with link requirements under **i**.
 - Play, encode or analyze directly on A or B. On wide desktops the tapes stack to the left of the picture with analysis on the right. Phones keep both tapes above the picture. The scrub bar and shared playback keys sit together below it.
 - Keep both decks loaded while saving a full H.264 transport stream or a local HLS ZIP. On a compatible build, load an eligible 1080p MP4 or MOV, choose **ENC** on that tape and select **Full file**.

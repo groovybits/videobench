@@ -14,16 +14,28 @@ require('./local-player.cjs')(async page=>{
         };
         return {
             shell:['.rack','.deck','.review','.selector'].map(sel=>appearance(document.querySelector(sel))),
-            signals:Array.from(document.querySelectorAll('#screen, #screen *, .time-window, .signal-line *, .clocks span, #bay-scopes canvas'),appearance),
+            signals:Array.from(document.querySelectorAll('#screen, #screen *, .signal-line i, #bay-scopes canvas'),appearance),
+            dials:['.time-window','.signal-bank','#clock-a','#clock-b'].map(sel=>appearance(document.querySelector(sel))),
             checks:Array.from(document.querySelectorAll('#options-view input[type=checkbox]'),c=>c.checked)
         };
     });
     await page.locator('#show-signals:enabled').waitFor();
     await open();
-    assert(await page.getByRole('radio',{name:'Classic Dark'}).isChecked());
+    assert(await page.getByRole('radio',{name:'Light Silver'}).isChecked());
+    await applied('silver');
     const viewport=page.viewportSize();
     const original=await styles();
     assert(!await page.evaluate(async()=> (await indexedDB.databases()).some(db=>db.name==="ensomnia-console-appearance")));
+    await finish('silver').press('ArrowLeft');
+    await applied('classic');
+    await saved();
+    const dark=await styles();
+    assert.notDeepEqual(dark.dials,original.dials);
+    assert.deepEqual(dark.signals,original.signals);
+    await close();
+    await page.reload();
+    await applied('classic');
+    await open();
     await finish('classic').press('ArrowRight');
     await applied('silver');
     await saved();
@@ -33,7 +45,7 @@ require('./local-player.cjs')(async page=>{
     assert(keys[0].includes('gradient') && keys.every(item=>item===keys[0]),'Silver keys should match the inactive tabs');
     assert.deepEqual(silver.signals,original.signals);
     assert.deepEqual(silver.checks,original.checks);
-    silver.shell.forEach((item,i)=>assert.notDeepEqual(item,original.shell[i]));
+    silver.shell.forEach((item,i)=>assert.notDeepEqual(item,dark.shell[i]));
     await close();
     await page.reload();
     await applied('silver');
@@ -65,7 +77,7 @@ require('./local-player.cjs')(async page=>{
     await page.setViewportSize(viewport);
     await finish('classic').check();
     await saved();
-    assert.deepEqual(await styles(),original);
+    assert.deepEqual(await styles(),dark);
     await close();
     await page.reload();
     await applied('classic');
@@ -74,12 +86,13 @@ require('./local-player.cjs')(async page=>{
     await page.addInitScript(()=>Object.defineProperty(window,'indexedDB',{value:undefined}));
     await page.reload();
     await open();
-    await finish('silver').check();
     await applied('silver');
+    await finish('classic').check();
+    await applied('classic');
     await q('finish-status').filter({hasText:'Could not save'}).waitFor();
     await close();
     await page.reload();
     await open();
-    assert(await finish('classic').isChecked());
+    assert(await finish('silver').isChecked());
     console.log('PASS console finishes, isolated colors, keyboard selection, six widths, reload and storage denial');
 },'empty');
