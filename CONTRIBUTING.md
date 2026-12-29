@@ -61,6 +61,17 @@ node tests/ui/check-av1-decoder.cjs generated-av1.mp4 generated-avc.mp4 control.
 
 The check compares original YUV data and presentation times with FFmpeg, then rejects inconsistent headers and invalid display counts. The third file is optional. The test uses the decoder alone.
 
+For an additional key picture with screen content tools, run the following in a fresh directory alongside the three generated controls. The test checks the fixture layout, compares every decoded picture and timestamp with FFmpeg and verifies that the Mac review output check still rejects this file. The fixed tee output requires a new filename. Only use an empty output directory.
+
+```sh
+ffmpeg -v error -nostdin -n -filter_threads 1 -f lavfi -i testsrc2=size=320x180:rate=25 \
+  -frames:v 50 -map 0:v:0 -an -vf setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709,setsar=1 \
+  -c:v libsvtav1 -preset 8 -b:v 1100k -g 25 -svtav1-params lp=2:scm=1 -threads:v 2 \
+  -pix_fmt yuv420p -colorspace bt709 -color_range tv -color_trc bt709 -color_primaries bt709 \
+  -flags:v -global_header -bsf:v extract_extradata -f tee '[f=mp4:movflags=+faststart]screen.mp4'
+node tests/ui/check-av1-decoder.cjs generated-av1.mp4 generated-avc.mp4 control.mp4 screen.mp4
+```
+
 For chart navigation, run `node tests/ui/graph-navigation.cjs` and `node tests/ui/graph-audio-cursor.cjs` with Playwright installed. With FFmpeg and ffprobe installed, run `node tests/ui/rate-delivery.cjs` to check the stream table and service labels. Repeat the audio and stream checks with `VIDEOBENCH_WEBKIT=1`. Run `node tests/caption-delivery.mjs` with FFmpeg available. On macOS, run `sh desktop/macos/tests/arrival-alarms/check.sh` to check generated UDP and RTP reports offline.
 
 For report changes, run the synthetic evidence checks from the repository root.

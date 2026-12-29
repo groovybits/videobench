@@ -917,7 +917,7 @@ async function demoPair(pair) {
   return true;
 }
 
-export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,match,onSummary,onManual,seekTime,clockOrigin=()=>0}) {
+export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,match,onSummary,onManual,seekTime,clockOrigin=()=>0}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -1159,7 +1159,20 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     overview();
   }
   const complete=()=>!!(localFiles.a && localFiles.b);
+  function describeReview() {
+    // Only a selected Mac delivery has this binding. Keep the actual files
+    // and names in the source keys, including unrelated same-name picks.
+    const note=el('av1-review');
+    if (!note) return;
+    const show=desktop && !report?.archived && complete() && isAV1Review(localFiles.b);
+    note.hidden=!show;
+    for (const key of [el('b'),run]) {
+      if (show) key.setAttribute('aria-describedby',note.id);
+      else if (key.getAttribute('aria-describedby')===note.id) key.removeAttribute('aria-describedby');
+    }
+  }
   function sync() {
+    describeReview();
     for (const side of ['a','b']) {
       const b=el(side);
       b.lastChild.textContent=localFiles[side]?.name || (side==='a'?'Choose reference':'Choose encode');
@@ -1196,6 +1209,7 @@ export function mountVmaf({desktop,selected,localFiles,saveRows,ready,pause,pend
     assume.checked=false;
     el('options').open=false;
     present(null);
+    describeReview();
     if(view.open) {
       note(helpText());
       sync();

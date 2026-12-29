@@ -89,6 +89,9 @@ require('./local-player.cjs')(async(p,fixture)=>{
         await toB.click();
         await feedback.filter({hasText:'Ready in B'}).waitFor();
         assert.deepEqual(await ops(),['encodeDeliveryToB','select']);
+        // Finish reading the selected playback file before the next
+        // simulated app launch. A reload interrupts WebKit's Blob reads.
+        await q('format-b').filter({hasText:'320×180'}).waitFor({state:'attached'});
     }
     await open(false);
     await review.check();
@@ -130,5 +133,16 @@ require('./local-player.cjs')(async(p,fixture)=>{
         reader.readAsDataURL(window.download);
     }));
     assert.equal(saved,good);
+    await q('encoder-close').click();
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
+    const original=q('vmaf-av1-review');
+    assert(await original.isVisible());
+    assert.match(await original.innerText(),/original AV1 MP4.*H\.264 copy/);
+    assert.equal(await q('vmaf-run').getAttribute('aria-describedby'),'vmaf-av1-review');
+    await q('vmaf-close').click();
+    await q('eject-b').click();
+    assert(await original.evaluate(el=>el.hidden));
+    assert.equal(await q('vmaf-run').getAttribute('aria-describedby'),null);
     console.log('PASS Mac AV1 review opt-in, legacy defaults, stale header refusal and exact original save');
 },'video');

@@ -3,7 +3,7 @@
 // browser writer and a tagged H.264 MP4 control. Never use personal footage.
 // Use a 480 × 288 three-second 24 fps output with no audio, as the
 // mutation offsets assume a single video track and the browser MP4 layout.
-// Optional third clip is the six-sample dependency control in CONTRIBUTING.md.
+// Optional third and fourth clips are the dependency and screen controls in CONTRIBUTING.md.
 const assert=require('node:assert/strict');
 const {readFileSync,lstatSync}=require('node:fs');
 const {join}=require('node:path');
@@ -63,7 +63,7 @@ function fixture(path,codec){
 }
 
 async function main(){
-    assert([4,5].includes(process.argv.length),'Usage: node tests/ui/check-av1-decoder.cjs generated-av1.mp4 generated-avc.mp4 [generated-temporal.mp4]');
+    assert([4,5,6].includes(process.argv.length),'Usage: node tests/ui/check-av1-decoder.cjs generated-av1.mp4 generated-avc.mp4 [generated-temporal.mp4 [screen.mp4]]');
     const av1=fixture(process.argv[2],'av1'),avc=fixture(process.argv[3],'h264');
     const modules=new Map([['/engine/test.js',decoderModule()],['/quick-encode.js',source('quick-encode.js')],
         ['/engine/avc-clock.js',source('engine/avc-clock.js')]]);
@@ -149,6 +149,59 @@ async function main(){
                 assert.match((await run(copy)).error,reason,label);
                 console.log('PASS held',label);
             }
+        }
+        if (process.argv[5]) {
+            // SVT-AV1 control with both per-frame selectors enabled. Confirm
+            // the layout before changing the generated first key picture.
+            const {media,expected}=fixture(process.argv[5],'av1');
+            const {readTrack}=await import('../../lab/videobench/engine/avc-clock.js');
+            const {av1InputValidator}=await import('../../lab/videobench/quick-encode.js');
+            const file=new File([media],'screen.mp4',{type:'video/mp4'});
+            const track=await readTrack(file,undefined,'av01');
+            const {offset,size}=track.rows[0];
+            assert.deepEqual([...media.subarray(offset,offset+2)],[10,14]);
+            assert.equal(media[offset+16],0x32);
+            assert.equal(media[offset+17]&128,128);
+            assert.equal(media[offset+18]&128,0);
+            const payload=offset+19;
+            assert.equal(media[payload],0x14);
+            const sample=bytes=>({type:'key',byteLength:size,copyTo:out=>out.set(bytes.subarray(offset,offset+size))});
+            // Mac review output uses the strict default on these same bytes.
+            const strict=await av1InputValidator(file,track);
+            assert.throws(()=>strict()(sample(media)),/Unsupported AV1 picture/);
+            const actual=await run(media);
+            assert(!actual.error,actual.error);
+            assert.deepEqual(actual,expected);
+            const input=await av1InputValidator(file,track,{screenKeys:true});
+            for(const integer of [0,2]){
+                const copy=Buffer.from(media);
+                copy[payload]|=integer;
+                input()(sample(copy));
+                copy[payload]|=1;
+                assert.throws(()=>input()(sample(copy)),/Unsupported AV1 picture/);
+            }
+            // The same profile still excludes screen tools on inter
+            // pictures and rejects size changes on either byte boundary.
+            for (const [index,prefix,at,mask] of [[1,0x28,3,1],[1,0x28,4,128],[3,0x30,3,2],[3,0x30,3,1]]) {
+                const row=track.rows[index];
+                const bytes=Buffer.from(media.subarray(row.offset,row.offset+row.size));
+                assert.equal(bytes[0],0x32);
+                assert(bytes[1]&128);
+                assert.equal(bytes[2]&128,0);
+                assert.equal(bytes[3],prefix);
+                const inter={type:'delta',byteLength:bytes.length,copyTo:out=>out.set(bytes)};
+                const verify=input();
+                verify(sample(media));
+                verify(inter);
+                bytes[at]|=mask;
+                assert.throws(()=>verify(inter),/Unsupported AV1 picture/);
+            }
+            const inconsistent=Buffer.from(media);
+            const config=media.indexOf('av1C');
+            assert(config>0 && config<payload);
+            inconsistent[config+11]^=1;
+            assert.match((await run(inconsistent)).error,/sequence differs/);
+            console.log('PASS AV1 screen keys',hash(media),actual.frames.length,'planes and times, held size override, inconsistent configuration and strict output');
         }
         // Geometry alone exercises the reader's per-file limit. No second file is read.
         assert.equal(av1.expected.frames.length,72,'Use the 72-picture generated AV1 recording.');

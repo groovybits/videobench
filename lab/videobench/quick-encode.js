@@ -340,7 +340,9 @@ function pictureHeaders(avcc,{hlg,range709,sdrTags},decodeOnly=false) {
 
 // Require one displayed picture per MP4 sample. An input may carry
 // bounded hidden inter frames. Never infer its color from the other deck.
-export async function av1InputValidator(file,track) {
+// The scoring reader can accept per-picture screen tools on keys. Keep
+// the stricter default for checking a newly encoded Mac review file.
+export async function av1InputValidator(file,track,{screenKeys=false}={}) {
     const format='Choose a complete AV1 Main 8-bit MP4 with one progressive, square-pixel video track.';
     const color='AV1 needs explicit limited-range BT.709 SDR in both the MP4 and the sequence header.';
     const {moov,brand}=await movieIndex(file,undefined,true);
@@ -373,7 +375,7 @@ export async function av1InputValidator(file,track) {
     // Bound decoding work as well as presentation count. Each pass starts
     // from the original sequence and budget, including after a cancellation.
     return ()=>{
-        const input={remaining:3600-track.rows.length};
+        const input={remaining:3600-track.rows.length,screenKeys};
         check(input.remaining>=0,'Use at most 3,600 AV1 pictures.');
         let sequence;
         return chunk=>{
@@ -2146,7 +2148,8 @@ function av1Sequence(data,width,height,reading) {
     const hint=read();
     if (hint) read(2);
     const screen=read()?2:read();
-    if (screen && !read()) read();
+    const integerPerFrame=!!screen && !!read();
+    if (screen && !integerPerFrame) read();
     if (hint) read(3);
     check(!read(),av1HeaderHelp);
     read(2); // CDEF and restoration
@@ -2156,7 +2159,7 @@ function av1Sequence(data,width,height,reading) {
     read(); // separate_uv_delta_q
     check(position<3 && !read() && read() && data.length*8-at<8,av1HeaderHelp);
     while (at<data.length*8) check(!read(),av1HeaderHelp);
-    return {level,position,screen};
+    return {level,position,screen,integerPerFrame};
 }
 
 // The encoder still emits one ordinary shown picture. Only the input
@@ -2186,12 +2189,12 @@ function av1Sample(chunk,width,height,previous,input) {
     if (key) {
         const payload=obu(1);
         check(payload.length<=256,av1HeaderHelp);
-        const {level,position,screen}=av1Sequence(payload,width,height,!!input);
+        const {level,position,screen,integerPerFrame}=av1Sequence(payload,width,height,!!input);
         const header=bytes.subarray(start,pos);
         const record=Uint8Array.of(0x81,level,12|position,0,...header);
         if (previous) check(record.length===previous.record.length &&
             record.every((b,i)=>b===previous.record[i]),'The AV1 sequence changed. Both decks are unchanged.');
-        sequence={record,screen};
+        sequence={record,screen,integerPerFrame};
     }
     check(sequence,av1HeaderHelp);
     if (input && !key && bytes[pos]===0x1a) {
@@ -2209,13 +2212,18 @@ function av1Sample(chunk,width,height,previous,input) {
                 input.remaining--;
                 check(input.remaining>=0,av1HeaderHelp);
             } else check((frame[0]>>4)===(key?1:3),av1HeaderHelp);
-            // Hidden frames carry an extra showable_frame bit. Reject screen
-            // tools and frame-size overrides, including across the byte edge.
+            // Hidden frames have an extra showable_frame bit. Only accept
+            // screen tools on input keys with both selectors per picture.
+            // AV1 §5.9.2 puts force_integer_mv before frame_size_override_flag.
             const prefix=(frame[0]<<8)|frame[1];
             let flag=key?10:hidden?8:9;
             if (sequence.screen===2) {
-                check(!(prefix & (1<<flag)),av1HeaderHelp);
+                const allowScreen=prefix & (1<<flag);
                 flag--;
+                if (allowScreen) {
+                    check(key && input?.screenKeys && sequence.integerPerFrame,av1HeaderHelp);
+                    flag--; // force_integer_mv, read even for intra frames
+                }
             } else check(!sequence.screen,av1HeaderHelp);
             check(!(prefix & (1<<flag)),av1HeaderHelp);
             if (!hidden) break;

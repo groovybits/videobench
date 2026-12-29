@@ -4480,6 +4480,7 @@ function clockOrigin(side,origin) {
     return null;
 }
 const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
+    isAV1Review:file=>av1Deliveries.has(file),
     onManual(){
         cancelPreviewStart();
         // Explicit original-file review takes precedence over pending playback.

@@ -211,7 +211,7 @@ async function prepareInput(file,track,reference,assume709,av1) {
     check(times[0]===0 && times.at(-1)<(av1?120000000:300000000) &&
         times.every((v,i)=>!i || v-times[i-1]>=(av1?16666:33332)),
         'Use a clip at '+rate+' fps or less with distinct presentation times'+(av1?' and up to 120 seconds':'')+'.');
-    const validate=av1?await av1InputValidator(file,track):null;
+    const validate=av1?await av1InputValidator(file,track,{screenKeys:true}):null;
     const assumed=av1?false:await checkScoringFile(file,track,assume709);
     config.hardwareAcceleration='prefer-software';
     check((await VideoDecoder.isConfigSupported(config)).supported,
