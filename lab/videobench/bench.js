@@ -8910,6 +8910,42 @@ function unpack(text) {
     for (let i=0;i<binary.length;i++) bytes[i]=binary.charCodeAt(i);
     return bytes;
 }
+// Use the scoring reader's checks without requiring a WebKit AV1 decoder.
+// Inspect the actual AV1 payload before the one-way selection, never its proxy.
+async function verifyMacAV1(file,plan,signal) {
+    const [{readTrack},{av1InputValidator,inspectMovieAudio}]=await Promise.all([
+        import('./engine/avc-clock.js?v=studio1815'),import('./quick-encode.js?v=studio1815')
+    ]);
+    signal.throwIfAborted();
+    const track=await readTrack(file,signal,'av01');
+    const {rows,config}=track;
+    const {codedWidth:w,codedHeight:h}=config, long=Math.max(w,h), short=Math.min(w,h);
+    if (!rows.length || rows.length>3600 || rows.at(-1).us>=120000000 ||
+        long<320 || short<180 || long>1920 || short>1080 || long>4*short || w%2 || h%2 ||
+        (plan.size!=='source' && plan.size!==w+'x'+h)) throw Error('AV1 review needs a short HD clip.');
+    const [rate,divisor=1]=plan.fps.split('/').map(Number);
+    const next=await av1InputValidator(file,track);
+    const validate=next();
+    const audio=await inspectMovieAudio(file,signal);
+    if (plan.audio==='none' ? !audio.absent : audio.hz!==+plan.audioHz || audio.channels!==+plan.channels)
+        throw Error('The requested audio was not verified.');
+    // The bridge already bounds the complete movie and preview together.
+    // Read adjacent samples together to avoid a File read per picture.
+    let bytes,first;
+    for (const [i,{offset,size,key,us}] of rows.entries()) {
+        signal.throwIfAborted();
+        if (us!==Math.round(i*divisor*1e6/rate) || size>4*1024*1024) throw Error('Unexpected AV1 frame timing or size.');
+        if (!bytes || offset<first || offset+size>first+bytes.length) {
+            first=offset;
+            bytes=new Uint8Array(await file.slice(first,first+Math.max(1024*1024,size)).arrayBuffer());
+            signal.throwIfAborted();
+        }
+        const data=bytes.subarray(offset-first,offset-first+size);
+        if (data.length!==size) throw Error('Incomplete AV1 frame.');
+        validate({type:key?'key':'delta',byteLength:size,copyTo:dest=>dest.set(data)});
+    }
+}
+
 // The selected file may be a timing-verified playback copy. Bind it to
 // the actual AV1 delivery and keep the combined bridge payload bounded.
 function nativeDeliveryMovies(f,settings) {
@@ -9373,6 +9409,13 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     const reviewOption=node('label','delivery-remember','Also copy the streams from output.ts into review.mp4 for B. No re-encoding.');
     reviewOption.prepend(reviewTS);
     reviewTS.onchange=()=>build();
+    const av1Review=node('input'), av1Hint=node('span');
+    av1Review.type='checkbox';
+    av1Review.id='delivery-av1-review';
+    const av1Option=node('label','delivery-remember');
+    av1Option.hidden=true;
+    av1Option.append(av1Review,av1Hint);
+    av1Review.onchange=()=>{ planRevision++; sync(); };
     // A terminal command can be reused on a different input. Keep this
     // opt-in tied to a single file and track, outside reusable presets.
     const useLanguage=node('input'), languageNote=node('span');
@@ -9594,6 +9637,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (e.key==='Escape' && query.value) {e.preventDefault();query.value='';refreshSearch();}
     };
     container.append(route,profiles,support,finder,fields,message,trackNote,languageOption,reviewOption,keep,preview);
+    if (desktop) fields.before(av1Option);
     // Keep the primary destination within reach even when the settings are long.
     const scope=node('p','delivery-feedback');
     scope.id='delivery-service-scope';
@@ -9985,7 +10029,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         soundCheck=null;
         languageRead?.control.abort();
         languageRead=null;
-        useLanguage.checked=reviewTS.checked=false;
+        av1Review.checked=useLanguage.checked=reviewTS.checked=false;
         preview.open=false;
         if (!boundRoute.standard) external.open=false;
         feedback.textContent='';
@@ -10047,6 +10091,21 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         reviewTS.disabled=edited;
         if (reviewOption.hidden) reviewTS.checked=false;
         const issue=active && unavailable(requirements);
+        if (desktop) {
+            av1Option.hidden=blockedMac || !!hold || edited || active?.codec!=='av1' || active.container!=='mp4';
+            const [w,h]=(active?.size || '').split('x').map(Number);
+            const sizeOK=active?.size==='source' || (Math.max(w,h)<=1920 && Math.min(w,h)<=1080 &&
+                Math.max(w,h)>=320 && Math.min(w,h)>=180 && Math.max(w,h)<=4*Math.min(w,h));
+            const blocked=av1Option.hidden || !!issue || capabilities?.av1Review!==true || !sizeOK ||
+                active.fps==='source' || active.pixel!=='yuv420p' || active.scan!=='progressive' ||
+                active.range!=='limited' || active.color!=='bt709' || active.captions==='text' ||
+                !(active.audio==='none' || (active.audio==='aac' && +active.channels<=2 && +active.audioHz<=48000));
+            if (blocked) av1Review.checked=false;
+            av1Review.disabled=blocked || pending;
+            av1Hint.textContent=capabilities?.av1Review!==true?'AV1 review for B needs compatible Mac FFmpeg tools.':
+                blocked?'AV1 review for B needs 320×180 to 1920×1080 in either orientation, fixed fps, progressive 8-bit limited BT.709, no text track and mono or stereo AAC up to 48 kHz or no audio.':
+                'AV1 review for B · Disable screen tools and check the original before replacing B. Up to 120 s, 3,600 pictures and 48 MiB including playback. Folder and Terminal use ordinary AV1.';
+        }
         if (desktop) {
             availability.dataset.state=issue || (!capabilities && !checking)?'error':'ready';
             availability.textContent=blockedMac?nativeHelp:checking?'Checking FFmpeg on this Mac…':
@@ -10260,8 +10319,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         try {
             const spec=desktop || file ? undefined : browserCopy(active);
             const revision=planRevision;
+            const reviewAV1=!!desktop && !file && !av1Option.hidden && av1Review.checked;
             const copy=await run(file && edited?{}:{...active},state.target,file,spec,
-                ()=>revision===planRevision && sameRoute(state));
+                ()=>revision===planRevision && sameRoute(state),reviewAV1);
             feedback.textContent=copy;
             done.scrollIntoView({block:'nearest'});
         } catch (err) {
@@ -11166,7 +11226,7 @@ function mountEncoderEditor(selectDeckFiles) {
             meter.reset();
             refresh();
         },
-        run:async (settings,target,file,spec,unchangedPlan)=>{
+        run:async (settings,target,file,spec,unchangedPlan,reviewAV1=false)=>{
             const input=from.value, dest=to.value, browser=!desktop && !file;
             if (task || job || !dialog.open || !sides.includes(input) || !sides.includes(dest) ||
                 (browser ? !spec || target!==dest || typeof unchangedPlan!=='function' : !standard() || !!spec || (file && target!=='b')))
@@ -11185,7 +11245,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const unchanged=()=>from.value===input && to.value===dest && localFiles[input]===master && !fromURL[input] &&
                 sides.every(side=>deckId[side]===ids[side] && files[side]===originals[side]) &&
                 (!source || (recordings[input]===source && source.selection===program &&
-                    source.encodeAudio===tracks && tsAudio.value===audioPID)) && (!browser || unchangedPlan());
+                    source.encodeAudio===tracks && tsAudio.value===audioPID)) && (!(browser || reviewAV1) || unchangedPlan());
             const checkRoom=()=>{
                 if (browser && input===dest && !tapeSet.forSide(input))
                     throw Error('This source cannot stay in the tape picker. Choose the other deck for the copy.');
@@ -11202,6 +11262,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     'The input stays in the tape picker. Save unsaved recordings first. Files on disk stay unchanged.'))
                     throw Error('Encoding cancelled. '+label+' is unchanged.');
             }
+            if (reviewAV1) checkRoom();
             const control=job=new AbortController();
             const current=()=>!control.signal.aborted && job===control && !task && dialog.open && unchanged();
             const guard=()=>{if (!current())throw Error('The decks or settings changed. Your new selection was kept.');};
@@ -11284,7 +11345,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     if (reason) throw Error(reason);
                     const kind=settings.container, review=['hls','ts'].includes(kind);
                     meter.show('encoding',review?'Saving '+kind.toUpperCase()+' and preparing an MP4 review copy':'FFmpeg on this Mac');
-                    const f=await desktop.postMessage({op:'encodeDeliveryToB',settings});
+                    const f=await desktop.postMessage({op:reviewAV1?'encodeAV1ReviewToB':'encodeDeliveryToB',settings});
                     pendingNative=true;
                     if (review) {
                         // The package remains saved even if playback, selection or the deck guard fails.
@@ -11306,6 +11367,15 @@ function mountEncoderEditor(selectDeckFiles) {
                     }
                     guard();
                     ({movie,original}=nativeDeliveryMovies(f,settings));
+                    if (reviewAV1) {
+                        meter.show('loading','Checking AV1 headers, frame times and audio…');
+                        try { await verifyMacAV1(original || movie,settings,control.signal); }
+                        catch (e) {
+                            guard();
+                            throw Error('AV1 review failed. '+(e.message || 'Check the MP4 settings.')+' B is unchanged.');
+                        }
+                        guard();
+                    }
                     if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
                         (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {

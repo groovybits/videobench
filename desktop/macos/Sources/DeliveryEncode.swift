@@ -7,13 +7,14 @@ import JavaScriptCore
 // as the player in a new context without a DOM, native bridge or file access.
 struct DeliveryEncode {
     enum Failure: Error {
-        case partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
+        case av1Review, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
 
         static func message(_ error: Error) -> String {
             switch error {
             case VMAFJob.Failure.cancelled: return "Delivery cancelled."
             case VMAFJob.Failure.timeout: return "Delivery timed out. Try a shorter interval."
             case VMAFJob.Failure.missing: return "Install Homebrew FFmpeg on this Mac to encode a delivery."
+            case Failure.av1Review: return "AV1 review needs a fixed rate, 8-bit limited BT.709 and compatible FFmpeg. Choose AAC with a present track or switch audio off. B is unchanged."
             case Failure.partial: return "Could not finish and verify a partial MP4. Nothing saved. B is unchanged."
             case Failure.deckFormat: return "For B, choose progressive MP4, MOV, supported HLS or MPEG-TS (H.264 or HEVC). Other formats can go to a folder."
             case Failure.deckLimit: return "The delivery and any playback copy for B exceed 48 MiB total. Shorten the trim, lower the bitrate or use Encode to folder."
@@ -32,6 +33,7 @@ struct DeliveryEncode {
 
     private let arguments: [String]
     let file: String
+    let supportsAV1Review: Bool
 
     init(settings: Any?, player: Data) throws {
         guard let values = settings as? [String:String], values.count <= 64,
@@ -59,6 +61,15 @@ struct DeliveryEncode {
         else { throw Failure.settings }
         arguments = Array(args.dropFirst(7))
         file = output
+        // Review is an explicit request for a new encode. Keep presets, saved
+        // recipes, ordinary MP4 delivery and source-timed video unchanged.
+        supportsAV1Review = output == "output.mp4" && values["codec"] == "av1" &&
+            values["fps"].map { ["24000/1001","24","25","30000/1001","30","50","60000/1001","60"].contains($0) } == true &&
+            values["color"] == "bt709" && values["range"] == "limited" &&
+            (values["scan"] ?? "progressive") == "progressive" &&
+            (values["pixel"] ?? "yuv420p") == "yuv420p" && values["captions"] != "text" &&
+            (values["audio"] == "none" || ((values["audio"] ?? "aac") == "aac" &&
+              ["1","2"].contains(values["channels"] ?? "2") && ["44100","48000"].contains(values["audioHz"] ?? "48000")))
     }
 
     // Classify the resolved recipe, including defaults chosen by deliveryArgs.
@@ -156,12 +167,13 @@ struct DeliveryEncode {
         let encoders: [String]
         let muxers: [String]
         let pixelFormats: [String:[String]]
+        let av1Review: Bool
         var payload: [String:Any] {
             ["schema":"videobench.delivery-capabilities.v1", "encoders":encoders,
-             "pixelFormats":pixelFormats, "muxers":muxers]
+             "pixelFormats":pixelFormats, "muxers":muxers, "av1Review":av1Review]
         }
 
-        init(listing: String, formats: String, help: (String) throws -> String) throws {
+        init(listing: String, formats: String, filters: () -> String = { "" }, help: (String) throws -> String) throws {
             let outputs = formats.split(separator: "\n").compactMap { line -> String? in
                 let words = line.split(maxSplits:2, whereSeparator: \.isWhitespace)
                 guard words.count == 3, words[0] == "E" else { return nil }
@@ -184,8 +196,10 @@ struct DeliveryEncode {
             }
             encoders = (Self.video + Self.audio + ["mov_text"]).filter(names.contains)
             var formats = [String:[String]]()
+            var svtOptions = false
             for name in Self.video where names.contains(name) {
                 let detail = try help(name)
+                if name == "libsvtav1" { svtOptions = detail.contains("-svtav1-params ") }
                 guard detail.hasPrefix("Encoder \(name) [") else { throw Failure.probe }
                 let line = detail.split(separator: "\n").first {
                     $0.trimmingCharacters(in: .whitespaces).hasPrefix("Supported pixel formats:")
@@ -194,6 +208,9 @@ struct DeliveryEncode {
                 formats[name] = Self.pixels.filter { values.contains(Substring($0)) }
             }
             pixelFormats = formats
+            av1Review = svtOptions && outputs.contains("tee") && outputs.contains("mp4") &&
+                formats["libsvtav1"]?.contains("yuv420p") == true &&
+                filters().split(whereSeparator: \.isWhitespace).contains("extract_extradata")
         }
 
         func supports(_ recipe: DeliveryEncode) -> Bool {
@@ -238,7 +255,10 @@ struct DeliveryEncode {
         let deadline = DispatchTime.now() + .seconds(5)
         let listing = try inspect(tool, encoder: nil, until: deadline)
         let formats = try inspect(tool, encoder: nil, muxers: true, until: deadline)
-        let result = try Capabilities(listing: listing, formats: formats) { encoder in
+        // Optional filter detection must not disable ordinary delivery.
+        let result = try Capabilities(listing: listing, formats: formats, filters: {
+            (try? inspect(tool, encoder: nil, filters: true, until: deadline)) ?? ""
+        }) { encoder in
             try inspect(tool, encoder: encoder, until: deadline)
         }
         guard try identity(tool) == key else { throw Failure.probe }
@@ -247,10 +267,10 @@ struct DeliveryEncode {
     }
 
     // No input or output files, inherited environment or page-supplied
-    // arguments. Bound all eight possible queries by one deadline.
-    private static func inspect(_ tool: URL, encoder: String?, muxers: Bool = false, until deadline: DispatchTime) throws -> String {
+    // arguments. Bound all nine possible queries by one deadline.
+    private static func inspect(_ tool: URL, encoder: String?, muxers: Bool = false, filters: Bool = false, until deadline: DispatchTime) throws -> String {
         guard DispatchTime.now() < deadline else { throw Failure.probe }
-        let query = encoder.map { ["-h", "encoder=" + $0] } ?? [muxers ? "-muxers" : "-encoders"]
+        let query = encoder.map { ["-h", "encoder=" + $0] } ?? [filters ? "-bsfs" : muxers ? "-muxers" : "-encoders"]
         let command = [tool.path, "-nostdin", "-hide_banner"] + query
         let output = Pipe(), fd = output.fileHandleForReading.fileDescriptor
         var actions: posix_spawn_file_actions_t?
@@ -584,12 +604,12 @@ struct DeliveryEncode {
         }
     }
 
-    func prepareDeckB(master: Pick, task: VMAFJob) throws -> (Replacement, [String:Any]) {
+    func prepareDeckB(master: Pick, task: VMAFJob, av1Review: Bool = false) throws -> (Replacement, [String:Any]) {
         guard supportsDeckB else { throw Failure.deckFormat }
         let ext = file == "output.mov" ? "mov" : "mp4"
         let name = "VideoBench-B-" + UUID().uuidString + "." + ext
         let stage = try encode(master: master, parent: FileManager.default.temporaryDirectory,
-                               task: task, deckName: name)
+                               task: task, deckName: name, av1Review: av1Review)
         return try preparedMovie(master: master, stage: stage, name: name, task: task)
     }
 
@@ -753,12 +773,18 @@ struct DeliveryEncode {
     }
 
     private func encode(master: Pick, parent: URL, task: VMAFJob, deckName: String?,
-                        stop: StopAndSave? = nil) throws -> Staged {
+                        stop: StopAndSave? = nil, av1Review: Bool = false) throws -> Staged {
         guard Self.supported(master) else { throw Failure.master }
         let tool = try Self.ffmpeg()
         // FFmpeg can silently substitute a different pixel format. Check the
         // actual encoder before making a destination or opening the master.
-        guard try Self.probe(tool, refresh: false).supports(self) else { throw Failure.encoder }
+        let capabilities = try Self.probe(tool, refresh: false)
+        guard capabilities.supports(self) else { throw Failure.encoder }
+        if av1Review {
+            guard deckName != nil, stop == nil, supportsAV1Review, capabilities.av1Review,
+                  arguments.suffix(5).elementsEqual(["-movflags","+faststart","-f","mp4","output.mp4"])
+            else { throw Failure.av1Review }
+        }
         guard master.current else { throw Failure.master }
         let stage = try Staged(parent: parent, file: deckName ?? file)
         var output = arguments
@@ -771,7 +797,15 @@ struct DeliveryEncode {
             if let code = stage.selectedAudio?.language { metadata += ["-metadata:s:a:0", "language=" + code] }
             output.insert(contentsOf: metadata, at: output.count - 1)
         }
-        if let deckName {
+        if av1Review {
+            // Derive the single MP4 configuration from the first encoded key
+            // picture. The direct muxer can store an earlier SVT header instead.
+            // No paths from the page, picker or user enter the tee expression.
+            output.removeLast(5)
+            if let optional = output.firstIndex(of: "0:a:0?") { output[optional] = "0:a:0" }
+            output += ["-svtav1-params","scm=0","-flags:v","-global_header",
+                       "-bsf:v","extract_extradata","-f","tee","[f=mp4:movflags=+faststart]review.mp4"]
+        } else if let deckName {
             // A size-limited FFmpeg process may still exit successfully. A
             // one-byte sentinel ensures its truncated movie cannot become B.
             output.removeLast()
@@ -784,9 +818,30 @@ struct DeliveryEncode {
         do {
             stop?.setActive(true)
             defer { stop?.setActive(false) }
-            try task.invoke(command + output, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
-                            "LC_ALL=C"], stage.path, timeoutSeconds: 6 * 60 * 60,
-                            standardInput: stop?.input, finishDeadline: { stop?.deadline })
+            // tee does not enforce the outer -fs. Monitor the private file
+            // during encoding and check again after the writer has closed it.
+            let review = stage.path.appendingPathComponent("review.mp4")
+            func tooLarge() -> Bool {
+                var info = stat()
+                return lstat(review.path, &info) == 0 && info.st_size > QuickEncodes.limit
+            }
+            do {
+                try task.invoke(command + output, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
+                                "LC_ALL=C"], stage.path, timeoutSeconds: 6 * 60 * 60,
+                                standardInput: stop?.input, finishDeadline: {
+                                    av1Review && tooLarge() ? .now() : stop?.deadline
+                                })
+            } catch VMAFJob.Failure.timeout where av1Review && tooLarge() {
+                throw Failure.deckLimit
+            } catch VMAFJob.Failure.unsupported where av1Review {
+                throw Failure.av1Review
+            }
+            if av1Review {
+                guard !tooLarge() else { throw Failure.deckLimit }
+                guard let deckName, master.current,
+                      renamex_np(review.path, stage.path.appendingPathComponent(deckName).path,
+                                 UInt32(RENAME_EXCL)) == 0 else { throw Failure.output }
+            }
         }
         guard master.current else { throw Failure.master }
         // If q raced the natural end, conservatively identify it as partial.

@@ -54,6 +54,13 @@ if test -f "$tmp/saved-av1.mp4"; then
     echo "PASS FFprobe AV1 delivery at 320x180 with 24 pictures and AAC"
 fi
 
+if test -f "$tmp/review-av1.mp4"; then
+    video=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,pix_fmt,color_range,color_space,nb_frames -of csv=p=0 "$tmp/review-av1.mp4")
+    test "$video" = "av1,yuv420p,tv,bt709,24" || exit 1
+    ffmpeg -nostdin -v error -xerror -protocol_whitelist file -i "$tmp/review-av1.mp4" -map 0:v:0 -map 0:a:0 -f null -
+    echo "PASS AV1 review picture and AAC decode"
+fi
+
 # Read only fixed segment paths for the generated review cases. FFmpeg never
 # has to resolve a URI from the new playlists. Compare decoded video frames
 # and AAC packets (normalized to ADTS to avoid differences in MP4 padding).

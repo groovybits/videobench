@@ -182,7 +182,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         deliveryPanel = nil
     }
 
-    private func encodeDelivery(_ settings: Any?, toB: Bool, saveB: Bool, requestID: Int?, owner: BenchWindow,
+    private func encodeDelivery(_ settings: Any?, toB: Bool, saveB: Bool, av1Review: Bool, requestID: Int?, owner: BenchWindow,
                                 reply: @escaping (Any?, String?) -> Void) {
         guard canSwitchToLive, loadingReel == nil, let window = owner.window, owner.web.window === window,
               window.attachedSheet == nil, let page = owner.web.url,
@@ -194,6 +194,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
               let recipe = try? DeliveryEncode(settings: settings, player: player)
         else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.settings)); return }
 
+        guard !av1Review || (recipe.supportsAV1Review && recipe.supportsDeckB) else {
+            reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.av1Review))
+            return
+        }
         clearPendingReplacements()
         let task = VMAFJob()
         guard !saveB || recipe.supportsSavedB else {
@@ -212,7 +216,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                     reason: "Prepare a delivery copy for VideoBench deck B")
                 defer { ProcessInfo.processInfo.endActivity(activity) }
-                let result = Result { try recipe.prepareDeckB(master: master, task: task) }
+                let result = Result { try recipe.prepareDeckB(master: master, task: task, av1Review: av1Review) }
                 DispatchQueue.main.async {
                     guard self.encoding === task else { reply(nil, "Delivery cancelled."); return }
                     self.encoding = nil
@@ -850,7 +854,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         switch op {
         case "select", "begin", "openLiveInput", "demoReel", "demoSource", "openLocalTape", "saveLocalTape",
-             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDelivery", "encodeDeliveryToB", "encodeDeliveryFileB", "selectSavedB",
+             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "selectSavedB",
              "encode", "cancelEncode", "playbackChecks", "vmaf", "cancelVmaf":
             take = nil
         default: break
@@ -1065,12 +1069,13 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                   EncodeProgress.integer(data["requestId"]) == stop.requestID else { reply(false, nil); return }
             reply(op == "canStopDelivery" ? stop.available : stop.request(), nil)
             return
-        case "encodeDelivery", "encodeDeliveryToB", "encodeDeliveryFileB":
+        case "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB":
             let requestID = EncodeProgress.integer(data["requestId"])
             guard let settings = data["settings"], data.count == 2 ||
                   (data.count == 3 && op == "encodeDeliveryFileB" && requestID != nil)
             else { reply(nil, "Unavailable"); return }
-            encodeDelivery(settings, toB: op == "encodeDeliveryToB", saveB: op == "encodeDeliveryFileB",
+            encodeDelivery(settings, toB: op == "encodeDeliveryToB" || op == "encodeAV1ReviewToB",
+                           saveB: op == "encodeDeliveryFileB", av1Review: op == "encodeAV1ReviewToB",
                            requestID: requestID, owner: owner, reply: reply)
             return
         case "encode":
