@@ -379,12 +379,12 @@
         </div>
         </div>
         <span id="gap-badge" hidden></span>
-        <button type="button" id="show-stats" hidden aria-pressed="false" aria-controls="frame-stats" title="Frame stats · p is the preview number. Times show minutes, seconds and milliseconds.">
-          <svg viewBox="0 0 18 16" aria-hidden="true"><path d="M2 14V9m5 5V2m5 12V6m4 8V4"/></svg>Stats
-        </button>
         <div id="frame-stats" role="group" hidden><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
         <div id="empty"><div id="decoding" aria-hidden="true"></div><strong id="placeholder">Starting VideoBench…</strong><span id="help">Choose a clip to begin.</span><button type="button" id="choose-track" class="primary key" hidden></button><button id="resume-deck" type="button" class="primary key" hidden>Play clip</button></div>
-        <div id="monitor-tools" role="group" aria-label="Picture settings and size">
+        <div id="monitor-tools" role="group" aria-label="Picture tools">
+          <button type="button" id="show-stats" aria-label="Frame stats" hidden aria-pressed="false" aria-controls="frame-stats" title="Frame stats · p is the preview number. Times show minutes, seconds and milliseconds.">
+            <svg viewBox="0 0 18 16" aria-hidden="true"><path d="M2 14V9m5 5V2m5 12V6m4 8V4"/></svg><span>Stats</span>
+          </button>
           <button id="options-open" class="monitor-settings" type="button" aria-label="Settings for appearance and analyzers" title="Appearance and analyzers" aria-haspopup="dialog" aria-controls="options-view">
             <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 2h5l.5 2.6 1.8.8 2.3-1.4 3 4-1.9 2v3.6l1.9 2-3 4-2.3-1.3-1.8.8-.5 2.9h-5L9 19.1l-1.8-.8-2.3 1.3-3-4 1.9-2V10L1.9 8l3-4 2.3 1.4L9 4.6Z"/><circle cx="12" cy="12" r="3.5"/></svg>
           </button>
