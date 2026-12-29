@@ -19,13 +19,15 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
 
-[![The Quick test card in VideoBench. The first pair after the gap shows 1.250 seconds on A and 1.125 on B, with waveform and vectorscope on the right.](docs/quick-card.png)](https://ensomnia.net/lab/videobench/)
+[![Two H.264 files paused at 4.250 seconds with A/B split view, separate deck speakers, stream bitrates and audio levels.](docs/monitor-decks.png)](docs/monitor-decks.png)
 
-**Quick test card in Scopes** · [Phone view](docs/quick-card-phone.png) · [Operator guide](docs/studio/manual.md) · [Saved tapes](docs/tapedeck.png)
+**Player in this source build** · [Phone view](docs/monitor-phone.png) · [Operator guide](docs/studio/manual.md) · [Saved tapes](docs/tapedeck.png)
 
 Choose **Settings → Console finish** to switch from the Light Silver default to Classic Dark or Macroblock. Your choice changes the console without altering the video. Select the console artwork in the header for the app version and help.
 
 ## Try your first comparison
+
+[See the Quick test card in Scopes](docs/quick-card.png) · [Earlier phone layout](docs/quick-card-phone.png)
 
 1. Open **Test Tapes → Quick test card → Run reel**. The example comes with the player.
 2. Open **Scopes**. You should see **23 matched pairs**. On pair 10, deck A shows 1.250 seconds and B shows 1.125 seconds. B skipped one sample.

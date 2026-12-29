@@ -15,14 +15,16 @@ Standalone Mac 1.8.16 is signed and notarized. The public disk image stays at 1.
 
 ### 1.8.19 target · One transport and two speakers
 
-Keep [the two tape decks](PLAYER.md#start-at-the-decks) in place. Each has its own Play, ENC and Eject keys. Both ENC keys start with B as the destination. Supported clips start analysis on load unless you switch it off. Main Play resumes the picture you chose. Select **A/B** for a split screen or **Δ×8** for the difference view. The speed menu is beside Play. The rightmost key ejects both tapes. Use the gear on the picture for settings.
+[Desktop controls and stream graphs](docs/monitor-decks.png) · [Phone controls](docs/monitor-phone.png)
+
+The first file appears by name in the deck menu. Keep it on the working tape from that menu. Keep [the two tape decks](PLAYER.md#start-at-the-decks) in place. Each has its own Play, ENC and Eject keys. Both ENC keys start with B as the destination. Supported clips start analysis on load unless you switch it off. Main Play resumes the picture you chose. Select **A/B** for a split screen or **Δ×8** for the difference view. The speed menu is beside Play. The rightmost key ejects both tapes. Use the gear on the picture for settings.
 
 The [two speaker keys](PLAYER.md#choose-a-start-for-each-deck) show their mute states independently. Tap a speaker to listen and tap it again to mute. **Allow both speakers** is optional on a shared timeline. Check switching, scrubbing, replacing a tape during playback, and leaving full screen on each supported platform. Keep the current app downloads until their own checks pass.
 
 ### Next · Encoding on this device
 
 1. **Choose an output.** Show what this device and source can do. Dim unavailable choices and explain what is missing. Offer only applicable advanced controls in the app. Keep commands for external FFmpeg in their own section.
-2. **Save and inspect.** Write to a file, finish it, then reopen the saved bytes on B with permission. Show track and packet information when playback is unavailable. Offer stills only if a picture can be decoded. Protect the original and the previous B on failure or cancellation.
+2. **Save and inspect.** Choosing **Encode to B** should finish a file in local working storage, verify the result, add it to the B menu and select it automatically. Keep earlier versions and offer **Save As** separately. No second file picker or manual import should be needed. Show track and packet information when playback is unavailable. Offer stills only if a picture can be decoded. Protect the original and the previous B on failure or cancellation.
 3. **Expand broadcast delivery.** Start with H.264 and AAC in MP4, MPEG-TS and HLS. Next check HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 coverage. Check picture timing, aspect ratio, color, sound, captions and metadata independently. Warn about losses before export.
 4. **Add codecs through a common interface.** Report each implementation’s ability to read, encode, package, inspect and play separately. Use a saved-file test for each combination. VVC is a future experiment. Recognizing its TS stream type does not establish decoding or encoding support.
 
