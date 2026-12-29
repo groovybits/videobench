@@ -20,7 +20,7 @@ For an upright phone recording, try a 1080 × 1920 H.264 MOV with limited-range 
 
 The source limit is 8 GiB for one video and one audio track. A second audio track or recognized timecode track lowers it to 3.5 GiB. Storage quota and the 250,000-entry limit per track can stop a job sooner. The transport data budget is 8 GiB. To inspect the result from disk, choose **MPEG-TS → Scan B**. Above 256 MiB this shows a packet summary only.
 
-Keep the module and five accompanying downloads from one matching revision together. The player source kit includes the integration changes in `changes/combined.patch`. To run the generated portrait, save and cleanup check with Chrome, Playwright, FFmpeg and ffprobe available, run the following from the checkout root.
+Keep the module and five accompanying downloads from one matching revision together. The player source kit includes the integration changes in `changes/long-file.patch`. To run the generated portrait, save and cleanup check with Chrome, Playwright, FFmpeg and ffprobe available, run the following from the checkout root.
 
 ```sh
 node tests/ui/file-export.cjs /path/to/pump.wasm

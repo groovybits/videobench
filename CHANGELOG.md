@@ -1,5 +1,13 @@
 # Perception Studio changes
 
+## VideoBench 1.8.18 · Full-file transport and local HLS exports
+
+- Keep both decks loaded while saving a full H.264 transport stream or a local HLS ZIP. On a compatible build, load an eligible 1080p MP4 or MOV, choose **ENC** on that tape and select **Full file**.
+- Review storage, picture framing, AAC track and omissions before encoding. Scan a saved TS up to 256 MiB on B or inspect a larger file up to 8 GiB as a packet summary.
+- Standalone Mac source builds can now stop a supported H.264 job early, check the partial MP4 and load the result on B. Cancel still discards unfinished work.
+
+The full-file option needs the separate writer, local browser storage and compatible H.264 support. The standard source server and container omit the writer by default. If a browser reports an unsupported picture range, keep the original and try Chrome. The shorter **Encode MPEG-TS → B** route has separate limits.
+
 ## VideoBench 1.8.17 · Controls on each tape
 
 - [Choose a tape](PLAYER.md#try-your-first-comparison) before opening the encoder. Each tape has an independent analysis action. The shared player keeps playback and comparison under the picture.
