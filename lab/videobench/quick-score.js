@@ -29,7 +29,21 @@ export async function scoreBrowser(files,signal,notice,{assume709=false,match}={
         worker.onmessage=async ({data})=>{
             if (signal.aborted) return;
             try {
-                if (data.error) return fail(data.error);
+                if (data.error) {
+                    const side=data.unsupportedDeck;
+                    if (side===0 || side===1) {
+                        // Refine only a local decoder refusal, using the same bounded
+                        // header reader as Stream info on the exact file that failed.
+                        const info=await import('./console.js?v=studio1821')
+                            .then(({matroskaDeckInfo})=>matroskaDeckInfo(files[side],signal))
+                            .catch(()=>null);
+                        if (signal.aborted) return;
+                        if (info?.format==='WebM' && info.video?.codec==='AV1' &&
+                            info.tracks?.filter(t=>t.kind==='video').length===1)
+                            return fail('Deck '+'AB'[side]+' · Browser VMAF cannot read AV1 in WebM. Keep the original. For a new comparison, encode H.264 MP4.');
+                    }
+                    return fail(data.error);
+                }
                 if (data.status) return notice(data.status);
                 if (data.samples) {
                     notice('Finding matching pictures…');

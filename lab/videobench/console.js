@@ -2849,7 +2849,7 @@ function isMatroska(file) {
 
 // Read only Matroska / WebM headers before the first Cluster. Tagged rates
 // belong in stream info only. They cannot establish sample sizes or timing.
-async function matroskaDeckInfo(file, signal) {
+export async function matroskaDeckInfo(file, signal) {
   signal?.throwIfAborted();
   const bytes = new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer());
   signal?.throwIfAborted();
