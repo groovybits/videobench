@@ -48,9 +48,75 @@ require('./browser.cjs')(async ({p,click,done,fixture,requests,text})=>{
     await paused('deck A');
     assert.equal(await clock(0),elapsed);
 
+    // A local decoder may fulfill play() and then report a stationary clock.
+    // Keep the simulated fault on this element, with no work against the network.
+    await videos.first().evaluate(v=>{
+        const actual=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');
+        const stopped=v.currentTime;
+        let time=stopped;
+        window.audit={starts:0,seeks:[]};
+        Object.defineProperty(v,'currentTime',{
+            configurable:true,
+            get:()=>time,
+            set(value){window.audit.seeks.push(value);actual.set.call(v,value)}
+        });
+        Object.defineProperty(v,'seeking',{configurable:true,get:()=>true});
+        v.play=async function(){
+            window.audit.starts++;
+            time=stopped+.0014;
+            Object.defineProperty(v,'paused',{configurable:true,get:()=>false});
+        };
+        v.pause=function(){
+            delete v.paused;
+            HTMLMediaElement.prototype.pause.call(v);
+        };
+    });
+    await click('watch');
+    await p.waitForFunction(()=>document.querySelector('#play').getAttribute('aria-pressed')==='true');
+    // A decoder that is still seeking must be allowed to finish.
+    await p.waitForTimeout(3300);
+    assert.equal(await q('play').getAttribute('aria-pressed'),'true');
+    await videos.first().evaluate(v=>{delete v.seeking});
+    await p.waitForFunction(()=>document.querySelector('#play').getAttribute('aria-pressed')==='false',null,{timeout:5500});
+    const stalled=await text('status');
+    assert.match(stalled,/playback stopped advancing/i);
+    assert.match(stalled,/press play/i);
+    const point=await clock(0);
+    assert(Math.abs(point-elapsed)<=2);
+    assert.equal(await text('play-a'),'Play A');
+    await videos.first().evaluate(v=>{
+        delete v.currentTime;delete v.play;delete v.pause;
+        v.addEventListener('seeking',()=>window.audit.seeks.push(v.currentTime),{once:true});
+    });
+    assert.deepEqual(await p.evaluate(()=>[audit.starts,audit.seeks]),[1,[]]);
+    assert.equal(await q('play').getAttribute('aria-pressed'),'false');
+
+    // The next start is manual. Require advances after the playing event, not
+    // a single decoder time jump at the instant of unpausing.
+    await videos.first().evaluate(v=>{
+        v.addEventListener('playing',()=>{
+            const start=performance.now(), initial=v.currentTime;
+            const sample=(t,meta)=>{
+                if(t-start>=180 && v.currentTime>initial+.12 && meta.mediaTime>initial+.08)
+                    window.audit.resumed=true;
+                else v.requestVideoFrameCallback(sample);
+            };
+            v.requestVideoFrameCallback(sample);
+        },{once:true});
+    });
+    await click('play-a');
+    await p.waitForFunction(()=>window.audit.resumed===true,null,{timeout:4500});
+    assert((await p.evaluate(()=>audit.seeks)).length>=1);
+    await click('play');
+    await paused('deck A');
+    await clock(0);
+    await p.evaluate(()=>{delete window.audit});
+    console.log('PASS seek wait, frozen clock, manual restart and new video frame');
+
+    const restarted=await clock(0);
     await moving('watch','deck A');
     // A resumed element can report playing before its media clock advances.
-    await p.waitForFunction(ms=>document.querySelector('#timeline').valueAsNumber>ms+100,elapsed);
+    await p.waitForFunction(ms=>document.querySelector('#timeline').valueAsNumber>ms+100,restarted);
     await click('play');
     await paused('deck A');
     await clock(0);

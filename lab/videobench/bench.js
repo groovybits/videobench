@@ -6076,6 +6076,7 @@ function sourceSession(clips,signal) {
     const master = clips.reduce((a,b) => a.length >= b.length ? a : b);
     const duration = master.length;
     const slider = $('timeline');
+    let cueOnPlay = false;
     let current = 0, timer = null, generation = 0, lastCorrection = 0, targetRate = 1;
     const stamp = seconds => counter({timeUs:seconds*1e6});
     function update(elapsed) {
@@ -6097,6 +6098,7 @@ function sourceSession(clips,signal) {
         }
     }
     function seek(elapsed) {
+        cueOnPlay = false;
         update(elapsed);
         for (const c of clips) c.video.currentTime = c.start + Math.min(c.length, current);
     }
@@ -6129,6 +6131,8 @@ function sourceSession(clips,signal) {
     function play(rate, loop) {
         meters.listen();
         if (current >= duration) seek(0);
+        else if (cueOnPlay) seek(current);
+        let started = false, observed = null, at = 0, moved = 0;
         const version = ++generation;
         speed(rate);
         let covered = false, mark = performance.now(), rejoinUntil = 0, correcting = null;
@@ -6164,6 +6168,23 @@ function sourceSession(clips,signal) {
                     }
                 }
                 covered = hidden;
+            }
+            // Some local decoders report playing after resume but leave the
+            // media clock frozen. Only count visible, ready playback. A long
+            // gap between animation ticks says nothing about the decoder.
+            const video = leader.video;
+            if (!started || document.hidden || now-mark>1000 || video.seeking ||
+                video.paused || video.ended || video.readyState<video.HAVE_FUTURE_DATA) {
+                observed = null;
+            } else if (observed !== video || elapsed !== at) {
+                observed = video;
+                at = elapsed;
+                moved = now;
+            } else if (now-moved >= 3000) {
+                player.stop();
+                cueOnPlay = true;
+                status('Playback stopped advancing. Press Play to resume from the paused time.',true);
+                return;
             }
             mark = now;
             if (elapsed >= duration) {
@@ -6214,7 +6235,8 @@ function sourceSession(clips,signal) {
             if (Math.abs(current-elapsed) >= .05) update(elapsed);
             timer = playbackFrame(tick);
         }
-        Promise.all(clips.filter(c => current < c.length).map(c => c.video.play())).catch(failed);
+        Promise.all(clips.filter(c => current < c.length).map(c => c.video.play()))
+            .then(() => {started = true;},failed);
         timer = playbackFrame(tick);
     }
     function render(view, split) {
