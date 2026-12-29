@@ -184,6 +184,9 @@ async function run() {
         await allReleased();
         assert.equal(await text('name-a'),old);
         await page.setViewportSize({width:1280,height:920});
+        await click('options-open');
+        await q('auto-preview').uncheck();
+        await click('options-close');
         await click('compare');
         await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled,null,{timeout:35000});
         assert(Number(await text('count'))>0,await text('status'));
@@ -326,6 +329,7 @@ async function run() {
         assert.match(rejected[0],/non-fragmented/);
         assert.match(rejected[1],/Cannot verify/);
         await q('encoder-open').tap();
+        await require('./encoder-panels.cjs').quick(page);
         await q('encoder-run').tap();
         await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
         assert.match(await text('encoder-status'),/Copy ready in B/);
@@ -412,6 +416,7 @@ async function run() {
         const withSound=await microphoneTake(false);
         const pictures=await clock(withSound), sound=await soundClock(withSound);
         assert(sound);
+        await require('./encoder-panels.cjs').quick(page);
         await click('encoder-run');
         await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
         assert.match(await text('encoder-status'),/Copy ready in B/);

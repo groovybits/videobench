@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Run the browser's actual delivery commands locally, never in a shell.
 'use strict';
+const {external}=require('./encoder-panels.cjs');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {join}=require('node:path');
@@ -46,9 +47,7 @@ require('./local-player.cjs')(async(page,file)=>{
     async function open(path) {
         await q('a').setInputFiles(path);
         await page.locator('#encoder-open:visible').first().click();
-        if (!await q('delivery-preset').isVisible()) await q('delivery-mode').click();
-        const details=q('delivery-sound');
-        if (!await details.evaluate(e=>e.open)) await details.locator('summary').click();
+        await external(page,'sound');
     }
     async function setup(preset,index,tag) {
         await q('delivery-preset').selectOption(preset);
@@ -92,19 +91,21 @@ require('./local-player.cjs')(async(page,file)=>{
     assert(!await label.isChecked());
     assert(!(await command.inputValue()).includes('language='));
     const unlabelled=await command.inputValue();
-    await q('delivery-mode').click();
-    assert(await q('delivery-track-list').isHidden());
+    await q('delivery-external').locator(':scope > summary').click();
+    await q('delivery-track-list').waitFor({state:'hidden'});
     const status=q('delivery-audio-status');
     await status.waitFor();
     assert.equal(await status.innerText(),'For A, this command keeps audio 1 · spa. Omits 0 · eng.');
     for (const id of ['delivery-copy-command','delivery-save-command']) {
-        assert(await q(id).isVisible() && await q(id).isEnabled());
+        assert(await q(id).evaluate(el=>!!el.closest('#delivery-external:not([open])')));
+        assert(await q(id).isEnabled());
         assert((await q(id).getAttribute('aria-describedby')).split(' ').includes('delivery-audio-status'));
     }
     assert.equal(await command.inputValue(),unlabelled);
-    await q('delivery-mode').click();
+    await external(page,'sound');
     assert(await status.isHidden());
     assert(await q('delivery-track-list').isVisible());
+    for (const id of ['delivery-copy-command','delivery-save-command']) assert(await q(id).isVisible());
     await label.check();
     deliver('second',input,await command.inputValue(),'spa',880);
     await q('encoder-close').click();

@@ -123,11 +123,15 @@ require('./local-player.cjs')(async (page,file)=>{
     const bytes=readFileSync(file('b.mp4'));
     const output={name:'b.mp4',size:bytes.length,modified:1,base64:bytes.toString('base64'),
         receipt:require('./encode-receipt.cjs')()};
+    // The single-input helper uses A in its persisted receipt, including for B sources.
+    output.receipt.rows.find(row=>row.option==='Timing').requested='A 0 s to end, source clock';
     await page.evaluate(output=>testBridge.jobs[1].finish({token:'second',files:[output]}),output);
     await q('encoder-stop').waitFor({state:'hidden'});
     assert.equal(await q('name-b').textContent(),'b.mp4');
     const check=q('encoder-view').locator('.encoder-check[open]');
     assert.match(await check.innerText(),/Check timing/);
+    const requestedTiming=()=>check.locator('.check-warning dd').first().textContent();
+    assert.equal(await requestedTiming(),'RequestedA 0 s to end, source clock');
     assert.match(await check.locator('.check-warning').innerText(),/Source timestamps differ/);
     assert.equal(await check.locator('dt').count(),9);
     assert.match(await check.innerText(),/Captions/);
@@ -140,7 +144,7 @@ require('./local-player.cjs')(async (page,file)=>{
     await q('encoder-open').click();
     const start=q('encoder-help').getByLabel('Start (s)',{exact:true});
     const length=q('encoder-help').getByLabel('Length (s)',{exact:true});
-    await q('encoder-help').locator('summary').click();
+    assert(await start.isVisible(),'Mac timing controls should already be open');
     await start.fill('1');
     await length.fill('1');
     await q('encoder-to').selectOption('a');
@@ -165,6 +169,7 @@ require('./local-player.cjs')(async (page,file)=>{
     assert.match(await q('encoder-status').textContent(),/Both decks are unchanged/);
     assert.equal(await q('name-a').textContent(),'a.mp4');
     await send(3,'fresh');
+    assert.equal(await requestedTiming(),'RequestedB 0 s to end, source clock');
     assert.equal(await q('name-a').textContent(),'from-b.mp4');
     assert.equal(await bar.getAttribute('aria-valuetext'),'100% · Ready in deck A');
     assert.deepEqual((await selected()).map(s=>[s.side,s.token]),[['b','second'],['a','expired'],['a','fresh']]);

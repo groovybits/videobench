@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Browser Record → B. Use generated movies and a fresh local player.
 const assert=require('node:assert/strict');
+const {advanced,external}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 
 require('./local-player.cjs')(async(page,fixture)=>{
@@ -18,7 +19,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
             await q('options-close').click();
         }
         await q('encoder-open').click();
-        await q('delivery-mode').click();
+        await advanced(page);
         await preset.selectOption({label:'QuickTime MOV · H.264 · Source'});
         assert.equal(await q('out-container').inputValue(),'mov');
         assert.equal(await q('out-size').inputValue(),'source');
@@ -48,14 +49,14 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.equal(await q('out-size').inputValue(),'1280x720');
     await q('out-container').selectOption('mov');
     await q('out-fps').selectOption('25');
-    assert(await replace.isDisabled());
-    assert.match(await help.textContent(),/Requires FFmpeg.*Output fps/);
+    await q('encoder-preflight[data-state=ready]').waitFor();
+    assert(await replace.isEnabled(),'H.264 MOV can change frame rate in the browser');
     assert.match(await q('delivery-command').inputValue(),/fps=25/);
-    await q('delivery-fit-b').click();
+    await q('out-fps').selectOption('source');
     assert.equal(await q('out-container').inputValue(),'mov');
     assert.equal(await q('out-fps').inputValue(),'source');
     assert.equal(await q('out-size').inputValue(),'1280x720');
-    await q('delivery-sound').locator('summary').click();
+    await external(page,'sound');
     await q('out-channels').selectOption('6');
     assert(await replace.isDisabled());
     assert.match(await help.textContent(),/Requires FFmpeg.*Channels/);
@@ -64,7 +65,6 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('out-size').selectOption('source');
     await q('out-bitrate').fill('1530');
     await q('out-profile').selectOption('high');
-    await q('delivery-coding').locator('summary').click();
     await q('out-gop').fill('6');
     await q('out-gop').blur();
     await q('encoder-preflight[data-state=ready]').waitFor();
@@ -89,7 +89,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await check.locator('summary').click();
     assert.match(await check.innerText(),/High · avc1\.64/);
     assert.match(await check.innerText(),/Verified in MOV/);
-    assert.match(await check.innerText(),/48 frames · Timestamps match/);
+    assert.match(await check.innerText(),/48 frames · 24[.]000 fps average · Timestamps match/);
     assert.match(await check.innerText(),/AAC · 44100 Hz · 1 ch/);
     const download=page.waitForEvent('download');
     await q('encoder-view').getByRole('button',{name:'Save MOV'}).click();

@@ -1,5 +1,5 @@
 // Local H.264 export and opt-in HEVC and AV1 Main MP4 from eligible AVC files. No URL
-// or server. Keep the presentation clock even when frames vary.
+// or server. Keep the source presentation clock unless H.264 conversion is requested.
 import {readTrack,paint} from './engine/avc-clock.js?v=studio1815';
 
 const MiB = 1024 * 1024;
@@ -1909,6 +1909,45 @@ function compressorRate({count,hz,ticks,deltas}) {
     return Math.max(1,Math.min(60,hz/nominal));
 }
 
+const browserRates=new Set(['24000/1001','24','25','30000/1001','30','50','60000/1001','60']);
+function requestedRate(fps,codec) {
+    if (fps==null || fps==='source') return;
+    check(codec==='h264' && browserRates.has(fps),'Choose Source or a supported H.264 frame rate.');
+    const [numerator,denominator=1]=fps.split('/').map(Number);
+    // Every supported interval, including 1001/60000, is integral on this clock.
+    const hz=3000000, step=hz*denominator/numerator;
+    return {hz,step,rate:numerator/denominator};
+}
+function outputCount(seconds,rate) {
+    const count=Math.max(1,Math.round(seconds*rate));
+    check(count<=3600,'This rate would need '+count+' pictures. Choose a lower frame rate or a shorter clip for the 3,600-picture browser limit.');
+    return count;
+}
+
+// Sample the source presentation intervals, including VFR, rather than resizing
+// the old sample durations. Keep the source end with a shorter or longer final
+// hold. Retain only the index map, never a queue of duplicate picture planes.
+function pictureSchedule(clock,{hz,step,rate}) {
+    const times=clock.expectedUs ?? clock.times ?? clock.order.map(row=>row.us);
+    const seconds=clock.ticks/clock.hz, ticks=Math.round(seconds*hz);
+    const count=outputCount(seconds,rate);
+    check(times.length && times[0]===0 && times.every((t,i)=>Number.isSafeInteger(t) &&
+        (!i || t>times[i-1])) && ticks>0 && ticks<0xffffffff,badTimes);
+    const order=[], deltas=[];
+    let source=0, repeated=0;
+    for(let i=0;i<count;i++) {
+        const start=i*step, end=i+1<count?start+step:ticks;
+        const us=Math.round(start*1e6/hz);
+        while(source+1<times.length && times[source+1]<=us) source++;
+        if (order.at(-1)?.source===source) repeated++;
+        const duration=Math.round(end*1e6/hz)-us;
+        check(duration>0,badTimes);
+        order.push({us,duration,source});
+        deltas.push(end-start);
+    }
+    return {order,deltas,hz,ticks,repeated,dropped:times.length-(count-repeated)};
+}
+
 // Metadata and capability queries only. No decoder, camera, worker or
 // encoder starts here. TS timing and the worker's upright raster require
 // actual pictures, so leave those checks to the recording itself.
@@ -1957,7 +1996,9 @@ export function localRecordRecipe(request) {
 
 export async function checkRecordingEncoder(input,variants,signal) {
     const sizes=[],framing=new Set();
-    for (const {width,height,bitrate_kbps,sourceSize,profile='auto',codec} of variants) {
+    for (const {width,height,bitrate_kbps,sourceSize,profile='auto',codec='h264',fps} of variants) {
+        const rate=requestedRate(fps,codec)?.rate;
+        if (rate && input.videoSeconds) outputCount(input.videoSeconds,rate);
         if (codec==='hevc') check(input.mainSource,input.hevcReason || hevcSourceHelp);
         if (codec==='av1') check(input.mainSource && input.mp4,av1SourceHelp);
         checkRecordingBitrate(bitrate_kbps);
@@ -1965,7 +2006,7 @@ export async function checkRecordingEncoder(input,variants,signal) {
         const w=width??input.width,h=height??input.height;
         if (!input.rate || !w || !h) return input.source+' · Picture size and H.264 settings checked during recording.';
         check(dimensions(w,h),'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
-        const settings=await encoderSettings(w,h,bitrate_kbps*1000,input.rate,!sourceSize && width==null,
+        const settings=await encoderSettings(w,h,bitrate_kbps*1000,rate??input.rate,!sourceSize && width==null,
             operation=>{signal.throwIfAborted();return operation();},profile,codec);
         if (codec==='hevc' || codec==='av1') await probeMain(settings,signal);
         if (input.width && input.height) {
@@ -2231,13 +2272,15 @@ function checkHEVCSample(data) {
     check(picture,fail);
 }
 
-async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,container='mp4',profile='auto',codec='h264',
+async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,container='mp4',profile='auto',codec='h264',
     onVerified,copyAudio=true,onAudio,onTransportAudio,transportOutput=false,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review, rendered=false) {
     signal?.throwIfAborted();
     checkRecordingSource(file,deviceTake,review);
     checkRecordingBitrate(kbps);
     check(container==='mp4' || container==='mov','Choose MP4 or QuickTime MOV for browser recording.');
     const hevc=codec==='hevc', av1=codec==='av1', main=hevc || av1;
+    const rate=requestedRate(fps,codec);
+    check(!review || !rate,'Keep the original frame rate for a review.');
     const sourceHelp=av1?av1SourceHelp:hevcSourceHelp;
     check(codec==='h264' || (main && container==='mp4' && ['main','auto'].includes(profile) &&
         !review && !transport && !transportOutput && !rendered),sourceHelp);
@@ -2251,13 +2294,24 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
     const aborted = () => stop(signal.reason);
     signal?.addEventListener('abort', aborted, {once:true});
     const job = controller.signal;
-    let timer, wake, decoder, encoder, worker;
+    let timer, decoder, encoder, worker;
+    // A repeating source picture and the upstream decoder can both be waiting.
+    const waiting=new Set();
+    function wake() {
+        for (const resolve of waiting) resolve();
+        waiting.clear();
+    }
+    async function progress() {
+        let resume;
+        try { await wait(()=>new Promise(resolve=>{waiting.add(resolve);resume=resolve;})); }
+        finally { waiting.delete(resume); }
+    }
     function heartbeat(opening=false) {
         clearTimeout(timer);
         timer = setTimeout(() => stop(Error(opening?
             'The local decoder could not start. Check your connection and reopen the recording.':
             'The browser codec stopped responding. Try a shorter clip.')), opening?60000:20000);
-        wake?.();
+        wake();
     }
     async function wait(operation) {
         job.throwIfAborted();
@@ -2376,9 +2430,11 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             [width,height]=[w,h];
         } else if (auto) [width,height]=worker?fitHD(w,h):[w,h];
         check(dimensions(width,height), 'Enter two even dimensions from 16 to 1920, up to 2,073,600 pixels.');
-        const {order, deltas, hz, range709} = clock;
-        const count=worker ? clock.count : order.length;
-        // This is only a compressor hint. The muxer uses every original interval.
+        const {order,deltas,range709}=clock;
+        const sourceCount=worker ? clock.count : order.length;
+        const schedule=rate && pictureSchedule(clock,rate);
+        const outputOrder=schedule?.order ?? order;
+        const count=schedule ? outputOrder.length : sourceCount;
         const colorProfile=rendered?'Device-rendered SDR':sdr ? (sdr.toLimited?'Full to limited SDR · ':'Original SDR · ')+sdr.tags.join('-') : picture?.hlg ? '8-bit HLG base layer' :
             picture?.assumed ? 'Assumed limited BT.709' : 'BT.709';
         onStage('preparing',picture || rendered ? width+' × '+height+' · '+colorProfile : '');
@@ -2396,17 +2452,17 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             } catch (error) {
                 job.throwIfAborted();
                 if (!(error instanceof RangeError)) throw error;
-                throw new RangeError('Could not keep the original AAC. Choose No audio or use FFmpeg. B is unchanged.');
+                throw new RangeError('Could not keep the original AAC. Choose No audio or use FFmpeg. Both decks are unchanged.');
             }
         }
-        const settings=await encoderSettings(width,height,kbps*1000,compressorRate(clock),auto,wait,profile,codec);
+        const settings=await encoderSettings(width,height,kbps*1000,rate?.rate??compressorRate(clock),auto,wait,profile,codec);
         const smaller=width!==settings.width || height!==settings.height;
         const realtime=settings.latencyMode==='realtime';
         ({width,height}=settings);
         if (smaller || realtime) onStage('preparing',width+' × '+height+(smaller?' · Auto fit':'')+
             (realtime?' · Low latency':'')+(picture || rendered?' · '+colorProfile:''));
         const samples = [], keys = [];
-        let description, sequence, size = 0, decoded = 0, lastKey = -Infinity, color;
+        let description, sequence, size = 0, decoded = 0, submitted = 0, lastKey = -Infinity, color;
         onProgress(0, count);
         job.throwIfAborted();
         encoder = new VideoEncoder({
@@ -2414,8 +2470,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             output(chunk, metadata) {
                 if (job.aborted) return;
                 try {
-                    const index = samples.length, expected = order[index];
-                    check(chunk.timestamp === (review || rendered ? expected?.encoderUs : expected?.us) && (index || chunk.type === 'key'),
+                    const index = samples.length, expected = outputOrder[index];
+                    check(chunk.timestamp === (review || rendered || schedule ? expected?.encoderUs : expected?.us) && (index || chunk.type === 'key'),
                         'The browser encoder dropped or reordered a frame. No file was saved.');
                     const cfg = metadata?.decoderConfig;
                     if (!av1 && cfg) {
@@ -2454,20 +2510,37 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 } catch (error) { stop(error); }
             }
         });
-        encoder.ondequeue = () => wake?.();
+        encoder.ondequeue = wake;
         encoder.configure(settings);
         function submit(frame) {
-            const keyFrame = gop===undefined ? frame.timestamp - lastKey >= 2000000 : decoded%gop===0;
+            const keyFrame = gop===undefined ? frame.timestamp - lastKey >= 2000000 : submitted%gop===0;
             if (keyFrame) lastKey = frame.timestamp;
             encoder.encode(frame, {keyFrame});
-            decoded++;
+            submitted++;
             heartbeat();
         }
         async function encoderReady() {
-            while (encoder.encodeQueueSize>=(realtime?1:4) || decoded-samples.length>=48) {
-                try { await wait(()=>new Promise(resolve=>{wake=resolve;})); }
-                finally { wake=undefined; }
+            while (encoder.encodeQueueSize>=(realtime?1:4) || submitted-samples.length>=48) await progress();
+        }
+        async function submitPicture(frame) {
+            if (!schedule) submit(frame);
+            else {
+                while (outputOrder[submitted]?.source===decoded) {
+                    await encoderReady();
+                    job.throwIfAborted();
+                    const row=outputOrder[submitted];
+                    const copy=new VideoFrame(frame,{timestamp:row.us,duration:row.duration});
+                    try {
+                        check(Math.abs(copy.timestamp-row.us)<=1 &&
+                            (!submitted || copy.timestamp>outputOrder[submitted-1].encoderUs),badTimes);
+                        row.encoderUs=copy.timestamp;
+                        submit(copy);
+                    } finally { copy.close(); }
+                }
             }
+            decoded++;
+            // A discarded picture still releases a slot on the decode side.
+            if (schedule) heartbeat();
         }
         if (review) {
             for (let i=0;i<count;i++) {
@@ -2481,7 +2554,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                     check(Math.abs(frame.timestamp-order[i].us)<=1 && (!i || frame.timestamp>order[i-1].encoderUs),
                         'The browser changed the order or timing of review pictures.');
                     order[i].encoderUs=frame.timestamp;
-                    submit(frame);
+                    await submitPicture(frame);
                 } finally { frame.close(); }
             }
         } else if (worker) {
@@ -2501,7 +2574,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                     'Decoded frame '+(decoded+1)+' disagrees with its timestamp.'+clockHelp);
                 check(picture.width===w && picture.height===h && picture.hlg===clock.hlg,
                     'The picture size or color changed within the recording.'+clockHelp);
-                check(decoded<count && Number.isSafeInteger(us) && us<clock.ticks &&
+                check(decoded<sourceCount && Number.isSafeInteger(us) && us<clock.ticks &&
                     (decoded ? us>order.at(-1).us : us===0),badTimes);
                 // Leave unspecified SDR color tags unset in the copy too.
                 if(sdr) {
@@ -2513,8 +2586,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 order.push({us});
                 const frame=new VideoFrame(fit?fit(bytes):bytes,{format:'I420',
                     codedWidth:fit?width:w,codedHeight:fit?height:h,timestamp:us,colorSpace});
-                try { submit(frame); } finally { frame.close(); }
-                if (clock.trim && decoded===count) break;
+                try { await submitPicture(frame); } finally { frame.close(); }
+                if (clock.trim && decoded===sourceCount) break;
                 picture=await wait(()=>readPicture(worker,{next:true}));
             }
             deltas.push(clock.ticks-order.at(-1).us);
@@ -2557,17 +2630,17 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                         try {
                             job.throwIfAborted();
                             check(fitted.timestamp===frame.timestamp,badClock);
-                            submit(fitted);
+                            await submitPicture(fitted);
                         } finally { fitted.close(); }
                         return;
                     }
-                    if (!rendered) { submit(frame); return; }
+                    if (!rendered) { await submitPicture(frame); return; }
                     paint(ctx,frame,track.turn);
                     const output=new VideoFrame(surface,{timestamp:frame.timestamp});
                     try {
                         check(Math.abs(output.timestamp-frame.timestamp)<=1,badClock);
                         order[decoded].encoderUs=output.timestamp;
-                        submit(output);
+                        await submitPicture(output);
                     } finally { output.close(); }
                 } catch (error) { stop(error); }
                 finally { frame.close(); }
@@ -2577,17 +2650,15 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
                 output(frame) {
                     // The decode loop bounds outstanding pictures. Keep one
                     // asynchronous plane copy in flight and drain it at EOF.
-                    if (needsFit) pending=pending.then(()=>accept(frame));
+                    if (needsFit || schedule) pending=pending.then(()=>accept(frame));
                     else void accept(frame);
                 }
             });
             decoder.configure(config);
-            for (let i = 0; i < (clock.decodeCount??count); i++) {
+            for (let i = 0; i < (clock.decodeCount??sourceCount); i++) {
                 // Bound both decoder lookahead for B pictures and encoder backlog.
-                while (i - decoded >= 24 || encoder.encodeQueueSize >= (realtime ? 1 : 6) || decoded - samples.length >= 48) {
-                    try { await wait(() => new Promise(resolve => { wake = resolve; })); }
-                    finally { wake = undefined; }
-                }
+                while (i - decoded >= 24 || encoder.encodeQueueSize >= (realtime ? 1 : 6) || submitted - samples.length >= 48)
+                    await progress();
                 const {offset, size, us, key} = rows[i];
                 const data = await wait(() => file.slice(offset, offset + size).arrayBuffer());
                 check(data.byteLength === size, 'The source file changed. Please reopen it.');
@@ -2597,7 +2668,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             await wait(() => decoder.flush());
             await wait(() => pending);
         }
-        check(decoded === count, 'The decoder missed a frame.');
+        check(decoded === sourceCount, 'The decoder missed a frame.');
+        check(submitted === count, 'The requested frame rate could not be completed.');
         await wait(() => encoder.flush());
         check(samples.length === count, 'The encoder missed a frame.');
         onStage('checking');
@@ -2623,20 +2695,23 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             }
         }
         const format={...settings,container,transportOutput};
-        let output=mux(format,clock,description,samples,keys,size,audio);
+        // AAC was inspected against the source clock. Its packets and edits
+        // stay untouched while the video sample table changes independently.
+        const outputClock=schedule ? {...clock,...schedule} : clock;
+        let output=mux(format,outputClock,description,samples,keys,size,audio);
         if(!output) {
             check(!transport?.audioChoice,'The selected audio would exceed 64 MiB. Choose a lower bitrate or a shorter clip.');
             check(!review?.sound,'The review with sound exceeds 64 MiB. Choose a shorter excerpt or Silent.');
             status='size';
             detail=undefined;
-            output=mux(format,clock,description,samples,keys,size);
+            output=mux(format,outputClock,description,samples,keys,size);
         }
         const verify = await wait(()=>readTrack(output,job,av1?'av01':hevc));
         const info=await wait(()=>renditionMetadata(output,job,container,status==='copied'?audio:null));
         check(info.hasAudio===(status==='copied') && (!info.hasAudio ||
             (info.audioHz===audio.hz && info.channels===audio.channels)),'AAC track verification failed.');
-        check(!info.hasCaptions && verify.rows.length === order.length && verify.rows.every((r,i) => r.us === order[i].us) &&
-            info.videoSeconds===clock.ticks/clock.hz && verify.config.codedWidth === width &&
+        check(!info.hasCaptions && verify.rows.length === outputOrder.length && verify.rows.every((r,i) => r.us === outputOrder[i].us) &&
+            info.videoSeconds===outputClock.ticks/outputClock.hz && verify.config.codedWidth === width &&
             verify.config.codedHeight === height, 'Movie verification failed.');
         let actualProfile;
         if (main) {
@@ -2684,10 +2759,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
             });
             decoder.configure(verify.config);
             for (let i=0;i<count;i++) {
-                while (i-seen>=48 || decoder.decodeQueueSize>=24) {
-                    try {await wait(()=>new Promise(resolve=>{wake=resolve;}));}
-                    finally {wake=undefined;}
-                }
+                while (i-seen>=48 || decoder.decodeQueueSize>=24) await progress();
                 const {offset,size,us,key}=verify.rows[i];
                 const data=await wait(()=>output.slice(offset,offset+size).arrayBuffer());
                 check(data.byteLength===size,failure);
@@ -2715,6 +2787,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,conta
         const videoBps=verify.rows.reduce((bytes,r)=>bytes+r.size,0)*8/info.videoSeconds;
         onVerified?.({codec:verify.config.codec,container,profile:actualProfile,width,height,targetKbps:settings.bitrate/1000,
             videoKbps:Math.round(videoBps/1000),videoBps,fps:verify.rows.length/info.videoSeconds,
+            ...(schedule?{requestedFps:fps,dropped:schedule.dropped,repeated:schedule.repeated}:{}),
             ...(av1?{av1Level:verify.config.description[1]}:{}),
             ...(transportOutput?{videoSeconds:info.videoSeconds}:{}),
             ...(clock.trim?{trim:clock.trim}:{}),

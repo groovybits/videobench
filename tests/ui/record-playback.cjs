@@ -2,6 +2,7 @@
 // Run with node tests/ui/record-playback.cjs [--webkit]. Local fixtures only.
 'use strict';
 const assert=require('node:assert/strict');
+const {quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const {createHash}=require('node:crypto');
 const {mkdtempSync,rmSync,readFileSync}=require('node:fs');
@@ -44,6 +45,7 @@ async function run() {
         await q('a').setInputFiles(input);
         await q('b').setInputFiles(old);
         await q('encoder-open').click();
+        await quick(page);
         await page.getByRole('button',{name:/Smaller file/}).click();
         assert(await q('encoder-copy-audio').isChecked());
         await q('encoder-preflight[data-state=ready]').waitFor();
@@ -162,6 +164,7 @@ async function run() {
         });
         await q('a').setInputFiles(hd);
         await q('encoder-open').click();
+        await quick(page);
         await q('encoder-view').getByRole('button',{name:/Balanced/}).click();
         await q('encoder-preflight[data-state=ready]').waitFor();
         await record(/Copy ready in B/);

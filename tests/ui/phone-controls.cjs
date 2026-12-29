@@ -37,6 +37,12 @@ const assert=require('node:assert/strict');
             };
             await page.locator('#encoder-editor select').first().waitFor({state:'attached'});
             await layout('html');
+            assert(await page.locator('#auto-preview').isChecked());
+            for (const side of ['a','b']) assert(await page.locator('#inspect-'+side).isHidden());
+            await photo('main');
+            await page.locator('#options-open').click();
+            await page.locator('#auto-preview').uncheck();
+            await page.locator('#options-close').click();
             for(const side of ['a','b']){
                 const deck=page.locator('.deck-'+side), area=await deck.boundingBox();
                 const encode=side==='a'?'#encoder-open':'#encoder-open-b';
@@ -52,11 +58,12 @@ const assert=require('node:assert/strict');
                     previous=key;
                 }
             }
-            await photo('main');
             await page.locator('#encoder-open').click();
             await layout('#encoder-view');
             await photo('encoder');
             const editor=page.locator('#encoder-editor');
+            assert(await page.locator('#out-fps').isVisible());
+            await require('./encoder-panels.cjs').quick(page);
             const recipe=page.locator('#encoder-plan');
             assert(await recipe.isVisible());
             assert.match(await editor.locator('.direct-title').innerText(),/This browser · H.264/);

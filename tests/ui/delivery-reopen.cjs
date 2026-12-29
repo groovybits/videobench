@@ -53,11 +53,14 @@ async function check(browser,mac,width) {
                 input.dispatchEvent(new Event('input',{bubbles:true}));
             }
             const route=document.querySelector('.delivery-route');
-            if (!route.getClientRects().length || route.scrollWidth>route.clientWidth+1) throw Error('Route hidden or clipped');
+            // The ordinary browser MP4 route omits the second delivery hint.
+            if (!desktop && preset===0) {
+                if (!route.hidden || route.getClientRects().length) throw Error('Stale delivery hint after reset');
+            } else if (!route.getClientRects().length || route.scrollWidth>route.clientWidth+1) throw Error('Route hidden or clipped');
             return {hint:route.innerText,command:q('delivery-command').value,help:q('delivery-b-help').textContent,
                 blocked:q('delivery-to-b').disabled,folder:!q('delivery-render').hidden && !q('delivery-render').disabled,
                 webmPicker:!q('delivery-import').hidden && q('delivery-output-file').accept.split(',').includes('.webm'),
-                accessible:route.id && q('delivery-preset').getAttribute('aria-describedby')===route.id};
+                accessible:route.id && q('delivery-preset').getAttribute('aria-describedby').split(' ').includes(route.id)};
         };
     `});
     if (mac) await page.evaluate(()=>form.checkMac());

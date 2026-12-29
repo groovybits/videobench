@@ -3,6 +3,7 @@
 // Compare downloaded recordings with locally generated, untrimmed originals.
 'use strict';
 const assert=require('node:assert/strict');
+const {quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const {readFileSync}=require('node:fs');
 const {createHash}=require('node:crypto');
@@ -60,6 +61,7 @@ require('./local-player.cjs')(async (page,fixture)=>{
             {capture:true,once:true}));
         await q('a').setInputFiles(input);
         await q('encoder-open').click();
+        await quick(page);
         if (duration===300) {
             await page.getByRole('button',{name:/Fine detail/}).click();
             await q('encoder-preflight[data-state=ready]').filter({hasText:/may exceed 64 MiB/}).waitFor({timeout:15000});

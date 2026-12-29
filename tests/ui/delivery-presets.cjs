@@ -92,6 +92,7 @@ async function test() {
             return {page,button,label,saved,wait};
         }
         const first=await mount(1200), expected=[];
+        await first.page.locator('#delivery-external > summary').click();
         for (const sample of samples) {
             await first.page.evaluate(x=>edit(x),sample);
             if (sample.preset===15) await first.page.locator('#delivery-ts-review').check();

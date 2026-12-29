@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // High-profile AVC can pass the WebCodecs probe without yielding usable 8-bit 4:2:0.
 const assert=require('node:assert/strict');
+const {advanced:openAdvanced,quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 
 function probe(file) {
@@ -54,10 +55,10 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert.equal(await q('encoder-from').inputValue(),'a');
         assert.equal(await q('encoder-to').inputValue(),'b');
         if (advanced) {
-            await q('delivery-mode').click();
+            await openAdvanced(page);
             await q('delivery-preset').selectOption({label:'Web MP4 · H.264 · 1080p'});
             assert.equal(await q('out-container').inputValue(),'mp4');
-        }
+        } else await quick(page);
         const status=q('encoder-preflight');
         await q('encoder-preflight[data-state=ready]').waitFor().catch(async error=>{
             throw Error(name+' preflight: '+await status.textContent(),{cause:error});

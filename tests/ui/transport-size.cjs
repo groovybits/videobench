@@ -3,6 +3,7 @@
 // Preflight only. Generated MOV and MP4 contain the same low-complexity signal.
 'use strict';
 const assert=require('node:assert/strict');
+const {advanced}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const {resolve}=require('node:path');
 assert(process.argv[2],'Supply the pinned transport.wasm');
@@ -25,7 +26,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
             '-c:a','aac','-ac','2',file]);
         await q('a').setInputFiles(file);
         await q('encoder-open').click();
-        await q('delivery-mode').click();
+        await advanced(page);
         await q('delivery-preset').selectOption({label:preset});
         const ready=()=>q('encoder-preflight[data-state=ready]').waitFor({timeout:12000});
         await ready();

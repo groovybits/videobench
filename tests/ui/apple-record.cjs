@@ -153,10 +153,10 @@ require('./local-player.cjs')(async(page,fixture)=>{
         if(reverse) {
             await q('encoder-from').selectOption('b');
             await q('encoder-to').selectOption('a');
-            await q('encoder-help').locator('summary').click();
-            await q('encoder-copy-audio').uncheck();
         }
+        assert(await q('out-fps').isVisible(),'Browser settings are available in the Apple player');
         await engine.selectOption(choice);
+        if(reverse) await q('encoder-copy-audio').uncheck();
         await q('encoder-preflight[data-state=selected]').waitFor();
         assert.deepEqual(job.ops,[],'Opening the editor must not transfer media');
         if(picture) await checkHEVC(picture);

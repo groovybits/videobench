@@ -2,6 +2,7 @@
 // Delay one real plane copy so that Stop and retry straddle its completion.
 'use strict';
 const assert=require('node:assert/strict');
+const {quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 
 const frames=30;
@@ -56,6 +57,7 @@ require('./local-player.cjs')(async(page,file)=>{
     const decks=async()=>Promise.all(['name-a','name-b'].map(id=>q(id).textContent()));
     const original=await decks();
     await q('encoder-open').click();
+    await quick(page);
     const help=q('encoder-help');
     if(!await help.evaluate(panel=>panel.open))await help.locator('summary').click();
     const width=help.getByLabel('Width (px)'),height=help.getByLabel('Height (px)');

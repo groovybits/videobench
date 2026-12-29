@@ -2,6 +2,7 @@
 // A final video-only PMT must not hide previously advertised audio from Encode.
 'use strict';
 const assert=require('node:assert/strict');
+const {advanced,quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const fs=require('node:fs');
 
@@ -80,20 +81,21 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('a').setInputFiles(changed);
     await page.waitForFunction(()=>document.querySelector('#name-a').title==='Program 101 · Video PID 256');
     await page.locator('#encoder-open:visible').first().click();
+    await quick(page);
     assert(await keep.isChecked());
     const notice=q('encoder-ts-notice');
     await notice.waitFor();
     assert.match(await notice.innerText(),/Program 101 .*Audio map changed or unavailable.*Keep original audio/);
     assert(await run.isDisabled());
     assert.equal(await q('name-b').textContent(),before);
-    await q('delivery-mode').click();
+    await advanced(page);
     await notice.filter({hasText:'Browser copy only'}).waitFor();
     assert.match(await notice.innerText(),/Audio map changed or unavailable.*No audio/);
     assert(await q('delivery-to-b').isDisabled());
     assert.equal(await q('name-b').textContent(),before);
     console.log('PASS advanced copy held B and required explicit No audio');
-    await q('delivery-mode').click();
-    await q('encoder-help').locator('summary').click();
+    await quick(page);
+    if (!await q('encoder-help').evaluate(el=>el.open)) await q('encoder-help').locator('summary').click();
     await keep.uncheck();
     await page.locator('#encoder-run:enabled').waitFor();
     assert.match(await notice.innerText(),/Video only/);
@@ -107,8 +109,9 @@ require('./local-player.cjs')(async(page,file)=>{
         await run.click();
         await q('encoder-stop').waitFor({state:'hidden',timeout:30000});
         assert.match(await q('encoder-status').innerText(),/Copy ready in B/);
-        const [download]=await Promise.all([page.waitForEvent('download'),
-            q('encoder-editor').getByRole('button',{name:'Save MP4',exact:true}).click()]);
+        const save=q('encoder-editor').getByRole('button',{name:'Save MP4',exact:true});
+        await save.waitFor();
+        const [download]=await Promise.all([page.waitForEvent('download',{timeout:15000}),save.click()]);
         const output=probe(await download.path());
         assert.deepEqual(output.map(s=>s.codec_name),['h264']);
         assert.equal(output[0].nb_read_frames,'60');
@@ -125,13 +128,14 @@ require('./local-player.cjs')(async(page,file)=>{
     await page.waitForFunction(()=>document.querySelector('#name-a').title==='Program 101 · Video PID 256' &&
         document.querySelector('#name-a').textContent.includes('silent.ts'));
     await page.locator('#encoder-open:visible').first().click();
+    await quick(page);
     assert(await keep.isChecked());
     await notice.waitFor();
     assert.match(await notice.innerText(),/Program 101 .*No audio tracks listed.*video only/);
     assert(await q('encoder-ts-audio').isHidden());
     assert((await run.getAttribute('aria-describedby')).split(' ').includes('encoder-ts-notice'));
     const previous=await q('name-b').textContent();
-    await q('delivery-mode').click();
+    await advanced(page);
     await notice.filter({hasText:'Browser copy only'}).waitFor();
     assert.match(await notice.innerText(),/No audio tracks listed.*Choose No audio/);
     assert(await q('delivery-to-b').isDisabled());
@@ -141,7 +145,7 @@ require('./local-player.cjs')(async(page,file)=>{
     await page.locator('#delivery-to-b:enabled').waitFor();
     assert.match(await notice.innerText(),/No audio tracks listed.*video only/);
     assert.equal(await q('name-b').textContent(),previous);
-    await q('encoder-simple').click();
+    await quick(page);
     assert(await keep.isChecked());
     await exportVideoOnly();
     console.log('PASS video-only notice before both routes, explicit Advanced choice and all 60 pictures in Quick.');

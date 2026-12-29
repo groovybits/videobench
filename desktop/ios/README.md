@@ -8,12 +8,13 @@ The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs 
 
 [Preview the shared player at phone width](../../docs/quick-card-phone.png) · Captured in WebKit using the built-in Quick test card.
 
+<a id="test-1819-65"></a>
 <a id="test-1816-64"></a>
 <a id="test-1812-63"></a>
 <a id="mpeg-ts-and-hls-in-candidate-1812-63"></a>
-## TestFlight 1.8.16 (64) · MPEG-TS and HLS
+## TestFlight 1.8.19 (65) · Playback and tape controls
 
-This internal build covers iPhone, iPad and Mac Catalyst. Use the shared **ENC** button and check **From** and **To**. The Browser encoder allows a temporary MP4 up to 64 MiB and TS media up to 96 MiB. On device offers H.264 and HEVC. Check that a portrait recording stays upright and keeps its shape on B.
+This internal build covers iPhone, iPad and Mac Catalyst. Choose **ENC** on either deck. Check **From** and **To**. Both keys start with B as the destination. The Browser encoder allows a temporary MP4 up to 64 MiB and TS media up to 96 MiB. On device offers H.264 and HEVC. Check that a portrait recording stays upright and keeps its shape on B.
 
 In a build with **MPEG-TS source and notices** under **ENC**, open a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → MPEG-TS · H.264 · 1080p · AAC**. Keep source timing and the default program and PIDs. Choose **Encode MPEG-TS → B** or confirm replacement of B. This route uses WebCodecs for H.264 and copies one compatible mono or stereo AAC track. It needs local browser encoding support.
 
@@ -24,9 +25,9 @@ To save the source offline, open **ENC**, scroll to **MPEG-TS source and notices
 <a id="test-1810-62"></a>
 ## Recording and saved tapes
 
-Build 63 was the previous internal beta.
+Build 64 was the previous internal beta. Build 65 predates the new browser frame rate controls.
 
-Existing internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Confirm **1.8.16 (64)**. Open **Test Tapes** for the built-in examples. Use **ENC** to open the encoder, even during analysis. The direct Mac download has separate native delivery tools.
+Existing internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Confirm **1.8.19 (65)**. Open **Test Tapes** for the built-in examples. Use **ENC** to open the encoder, even during analysis. The direct Mac download has separate native delivery tools.
 
 Select a reading in the report and follow it across graphs. Zoom into a quiet section and check whether the displayed coverage refers to that window. Ask about a transport error in LLM AI and open the proposed experiment. The selected deck and packet section should agree with the report. Measurements remain available if the writer is unavailable.
 

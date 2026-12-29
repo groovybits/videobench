@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // A real Advanced recording should run one comparison and leave its meters accessible.
 const assert=require('node:assert/strict');
+const {advanced}=require('./encoder-panels.cjs');
 const {statSync}=require('node:fs');
 require('./local-player.cjs')(async(p,fixture)=>{
     const q=id=>p.locator('#'+id);
@@ -15,12 +16,11 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('auto-preview').check();
     await q('options-close').click();
     await q('encoder-open').click();
-    await q('delivery-mode').click();
+    await advanced(p);
     await q('out-bitrate').fill('1530');
     assert.equal(await q('out-size').inputValue(),'source');
-    await q('out-gop').evaluate(el=>el.closest('details').open=true);
     await q('out-gop').fill('6');
-    await q('out-gop').evaluate(el=>el.closest('details').open=false);
+    await q('out-gop').blur();
     const replace=q('delivery-to-b');
     assert.match(await replace.textContent(),/Replace B/);
     if(!await p.evaluate(()=>typeof VideoEncoder==='function')) return;

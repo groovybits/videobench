@@ -3,6 +3,7 @@
 // declares a 16:9 picture. A missing or conflicting pasp must not stretch it.
 'use strict';
 const assert=require('node:assert/strict');
+const {quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const {readFileSync,writeFileSync}=require('node:fs');
 
@@ -57,6 +58,7 @@ require('./local-player.cjs')(async(page,file)=>{
                 await q('a').setInputFiles({name:'ambiguous.mp4',mimeType:'video/mp4',buffer:bytes});
                 await q('play-a:enabled').waitFor();
                 await q('encoder-open').click();
+                await quick(page);
                 await q('encoder-preflight[data-state=blocked]').filter({hasText:/picture shape/i}).waitFor();
                 assert(await q('encoder-run').isDisabled());
                 await q('encoder-close').click();

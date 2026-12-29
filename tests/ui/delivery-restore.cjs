@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Save a delivery plan and review controls with local tapes.
+const {external}=require('./encoder-panels.cjs');
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
 require('./local-player.cjs')(async(page,file)=>{
@@ -15,7 +16,7 @@ require('./local-player.cjs')(async(page,file)=>{
     };
     const open=async()=>{
         await q('encoder-open').click();
-        await q('delivery-mode').click();
+        await external(page);
         await preset.waitFor();
     };
     await manual();

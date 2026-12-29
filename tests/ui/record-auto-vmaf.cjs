@@ -2,6 +2,7 @@
 // Exercise actual REC and automatic score scheduling with generated clips.
 // Stub the preview and scorer in this tab. No measurements or timing sleeps.
 const assert=require('node:assert/strict');
+const {quick}=require('./encoder-panels.cjs');
 const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 require('./local-player.cjs')(async(page,fixture)=>{
@@ -45,6 +46,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('a').setInputFiles(fixture('a.mp4'));
     async function record(source,profile,expected) {
         if (!await q('encoder-view').isVisible()) await q('encoder-open').click();
+        await quick(page);
         await q('encoder-from').selectOption(source);
         await q('encoder-view').getByRole('button',{name:profile}).click();
         await q('encoder-preflight[data-state=ready]').waitFor();
@@ -69,6 +71,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await record('a',/Balanced/,1);
     await finish(0);
     await q('encoder-open').click();
+    await quick(page);
     await q('encoder-from').selectOption('b');
     await q('encoder-preflight[data-state=ready]').waitFor();
     page.once('dialog',d=>d.dismiss());

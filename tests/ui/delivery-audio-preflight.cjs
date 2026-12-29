@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Local command preparation only. No recording, comparison or terminal export.
 'use strict';
+const {external}=require('./encoder-panels.cjs');
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 const ff=(...args)=>execFileSync('ffmpeg',['-nostdin','-v','error','-n',...args],{timeout:20000});
@@ -26,9 +27,7 @@ require('./local-player.cjs')(async(page,file)=>{
     async function open(path) {
         await q('a').setInputFiles(path);
         await page.locator('#encoder-open:visible').first().click();
-        if (!await q('delivery-preset').isVisible()) await q('delivery-mode').click();
-        const details=q('delivery-sound');
-        if (!await details.evaluate(e=>e.open)) await details.locator('summary').click();
+        await external(page,'sound');
     }
     async function notice(text) {
         await status.filter({hasText:text}).waitFor();
@@ -60,9 +59,11 @@ require('./local-player.cjs')(async(page,file)=>{
     await page.evaluate(()=>window.releaseRead());
     await notice('A has no audio track 1');
     assert((await command.inputValue()).includes('0:a:1'));
-    await q('delivery-mode').click();
+    await q('delivery-external').locator(':scope > summary').click();
+    await status.filter({hasText:'This command will fail with A'}).waitFor();
+    assert(await q('delivery-copy-command').isHidden() && await q('delivery-save-command').isHidden());
+    await external(page,'sound');
     await notice('This command will fail with A');
-    await q('delivery-mode').click();
     await track.fill('0');
     await label.waitFor();
     assert(await status.isHidden());

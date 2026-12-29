@@ -2,6 +2,7 @@
 // Generated media, simulated clipboard and a local text download. Never run the command.
 'use strict';
 const assert=require('node:assert/strict');
+const {external,quick}=require('./encoder-panels.cjs');
 const {execFileSync}=require('node:child_process');
 const ff=(...args)=>execFileSync('ffmpeg',['-nostdin','-v','error','-n',...args],{timeout:20000});
 
@@ -62,13 +63,14 @@ require('./local-player.cjs')(async(page,file)=>{
     }
     async function openPreset() {
         await q('encoder-open').click();
-        if (!await preset.isVisible()) await q('delivery-mode').click();
+        await external(page);
         await preset.selectOption('15');
         assert.equal(await preset.inputValue(),'15');
     }
     async function expectGuard() {
-        await status.filter({hasText:/program 101\b/i}).waitFor();
-        const warning=await status.innerText();
+        const editing=await preset.isVisible();
+        await status.filter({hasText:/program 101\b/i}).waitFor({state:editing?'visible':'attached'});
+        const warning=await status.textContent();
         assert.match(warning,/PID 256\b/i);
         assert.match(warning,/even with one program/i);
         assert.match(warning,/wrong picture or sound/);
@@ -76,7 +78,9 @@ require('./local-player.cjs')(async(page,file)=>{
         assert(await command.isHidden() && await command.isDisabled());
         assert.equal(await command.inputValue(),'','A stream ordinal must not stand in for a selected PID');
         for (const button of actions) {
-            assert(await button.isVisible());
+            // Terminal actions belong to the Advanced section.
+            if (await preset.isVisible()) assert(await button.isVisible());
+            else assert(await button.evaluate(el=>!!el.closest('#delivery-options:not([open])')));
             assert(await button.isDisabled());
             assert((await button.getAttribute('aria-describedby')).split(' ').includes('delivery-audio-status'));
             await button.dispatchEvent('click');
@@ -106,7 +110,7 @@ require('./local-player.cjs')(async(page,file)=>{
             assert(!(await command.evaluate(el=>el.closest('details').open)));
         }
         await expectGuard();
-        await q('delivery-mode').click();
+        await quick(page);
         assert(await preset.isHidden());
         await expectGuard();
         await q('encoder-close').click();

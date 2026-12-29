@@ -21,7 +21,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('a').setInputFiles(source);
     await q('b').setInputFiles(fixture('b.mp4'));
     await q('encoder-open').click();
-    await q('delivery-mode').click();
+    await require('./encoder-panels.cjs').advanced(page);
     await q('out-size').selectOption('640x360');
     await q('out-bitrate').fill('1500');
     async function finish(expected) {

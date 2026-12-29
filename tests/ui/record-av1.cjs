@@ -2,6 +2,7 @@
 // Simulate only the Mac bridge. Use real AV1 and AVC movies made from A.
 // The Swift delivery test covers the native encoder, clocks and grant lifetime.
 const assert=require('node:assert/strict');
+const {advanced,quick}=require('./encoder-panels.cjs');
 const {readFileSync}=require('node:fs');
 const {execFileSync}=require('node:child_process');
 
@@ -12,6 +13,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     // Export from the real Record form, run the resulting recipe and open its
     // checked queue in TapeDeck. The worker must never run on the import click.
     await q('encoder-open').click();
+    await quick(p);
     await q('encoder-plan').check();
     const options=q('encoder-help');
     await options.getByRole('button',{name:'Add'}).click();
@@ -31,6 +33,10 @@ require('./local-player.cjs')(async(p,fixture)=>{
     const receipt=JSON.parse(run('queue-tape','export',queue,folder));
     const archive=JSON.parse(readFileSync(fixture('export/Queue.json')));
     assert.deepEqual(archive.variants.map(t=>[t.codec,t.frames]),[['h264',48],['av1',48]]);
+    // Keep the imported pair idle until the operator has reviewed both settings.
+    await q('options-open').click();
+    await q('auto-preview').uncheck();
+    await q('options-close').click();
     await q('show-tapes').click();
     await p.locator('#library-open summary').click();
     await q('library-pin').fill(receipt.sha256);
@@ -80,7 +86,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('options-close').click();
     for (const side of ['a','b']) await q(side).setInputFiles(fixture(side+'.mp4'));
     await q('encoder-open').click();
-    await q('delivery-mode').click();
+    await advanced(p);
     await q('delivery-preset').selectOption({label:'MP4 · AV1'});
     await p.evaluate(()=>window.noAV1=true);
     await q('delivery-recheck').click();
@@ -108,7 +114,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('out-bitrate').fill('500');
     assert.match(await q('delivery-command').inputValue(),/scale=320:180.*-b:v 500k/);
     await q('out-fps').selectOption('source');
-    await q('delivery-sound').locator('summary').click();
+    if (!await q('delivery-sound').evaluate(panel=>panel.open)) await q('delivery-sound').locator('summary').click();
     await q('out-audio').selectOption('none');
     assert(await replace.isEnabled(),await help.textContent());
     assert.match(await help.textContent(),/AV1 original/);
@@ -166,7 +172,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
         'testsrc2=size=640x480:rate=30000/1001:duration=1','-an','-c:v','libx264','-threads','2',fixture('camera.mp4')]);
     await q('a').setInputFiles(fixture('camera.mp4'));
     await q('encoder-open').click();
-    await q('delivery-mode').click();
+    await advanced(p);
     await q('delivery-preset').selectOption({label:'MP4 · AV1'});
     await help.filter({hasText:/640×480 → 1920×1080.*padding.*Direct comparison/}).waitFor();
     assert(await replace.isEnabled());
