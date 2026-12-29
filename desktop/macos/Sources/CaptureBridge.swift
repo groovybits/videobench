@@ -92,7 +92,18 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var take: CameraTake?
     private var writingTake = false
     private var variants = [Pick?]()
-    private var decks = [String: Pick]()
+    private var pendingSavedB: DeliveryEncode.SavedB?
+    private var selectedSavedB: DeliveryEncode.SavedB?
+    private var decks = [String: Pick]() {
+        didSet {
+            pendingSavedB = nil
+            if oldValue["b"]?.identity != decks["b"]?.identity { selectedSavedB = nil }
+        }
+    }
+
+    func savedPlayback(_ marker: String) -> URL? {
+        selectedSavedB?.playback(marker, deck: decks["b"])
+    }
     private var transportReads = [String: (grant: String, next: Int)]()
     private var job: DecodeJob?
     private var preparation: VMAFJob?
@@ -159,6 +170,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func clearPendingReplacements() {
         pendingEncode = nil
         pendingDelivery = nil
+        pendingSavedB = nil
     }
 
     private func cancelEncode() {
@@ -169,7 +181,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         deliveryPanel = nil
     }
 
-    private func encodeDelivery(_ settings: Any?, toB: Bool, owner: BenchWindow,
+    private func encodeDelivery(_ settings: Any?, toB: Bool, saveB: Bool, owner: BenchWindow,
                                 reply: @escaping (Any?, String?) -> Void) {
         guard canSwitchToLive, loadingReel == nil, let window = owner.window, owner.web.window === window,
               window.attachedSheet == nil, let page = owner.web.url,
@@ -183,6 +195,11 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
         clearPendingReplacements()
         let task = VMAFJob()
+        guard !saveB || recipe.supportsSavedB else {
+            reply(nil, "Select a single-file delivery for B.")
+            return
+        }
+        let previous = decks["b"]
         let review = toB ? recipe.reviewKind : nil
         if toB && review == nil {
             guard recipe.supportsDeckB else {
@@ -225,6 +242,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         panel.allowsMultipleSelection = false
         panel.prompt = "Encode Delivery"
         panel.message = "Encode deck A (\(master.label)) as \(recipe.file) in a new VideoBench Delivery folder. Choose a private destination."
+        if saveB {
+            panel.prompt = "Save and inspect on B"
+            panel.message = "Save a new delivery folder from deck A. Replace B with file details if verified. Playback is optional."
+        }
         if let review {
             let format = review == "ts" ? "MPEG-TS" : "HLS"
             panel.prompt = "Save \(format) and Review"
@@ -242,6 +263,40 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                     reason: "Encode delivery from VideoBench deck A")
                 defer { ProcessInfo.processInfo.endActivity(activity) }
+                if saveB {
+                    // Hold the same local worker slot through publication and probing.
+                    // After publication even a failed probe must return the save receipt.
+                    do {
+                        let stage = try recipe.run(master: master, parent: parent, task: task)
+                        let receipt = try DispatchQueue.main.sync { () throws -> [String:Any] in
+                            guard self.encoding === task, owner.web.url == page, !owner.isLive,
+                                  self.decks["a"]?.source.identity == master.identity, master.current,
+                                  self.decks["b"]?.identity == previous?.identity else { throw VMAFJob.Failure.cancelled }
+                            return try stage.publish()
+                        }
+                        let saved = try? stage.savedB(master: master, previous: previous, task: task)
+                        DispatchQueue.main.async {
+                            var response = receipt
+                            response["savedB"] = NSNull()
+                            if self.encoding === task {
+                                self.encoding = nil
+                                if let saved, owner.web.url == page, !owner.isLive,
+                                   self.decks["a"]?.source.identity == master.identity, master.current,
+                                   self.decks["b"]?.identity == previous?.identity {
+                                    self.pendingSavedB = saved
+                                    response["savedB"] = saved.payload
+                                }
+                            }
+                            reply(response, nil)
+                        }
+                    } catch {
+                        DispatchQueue.main.async {
+                            if self.encoding === task { self.encoding = nil }
+                            reply(nil, DeliveryEncode.Failure.message(error))
+                        }
+                    }
+                    return
+                }
                 let result = Result { () -> (DeliveryEncode.Staged, DeliveryEncode.Replacement?, [String:Any]?) in
                     if review != nil { return try recipe.prepareReview(master: master, parent: parent, task: task) }
                     return (try recipe.run(master: master, parent: parent, task: task), nil, nil)
@@ -792,7 +847,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         switch op {
         case "select", "begin", "openLiveInput", "demoReel", "demoSource", "openLocalTape", "saveLocalTape",
-             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDelivery", "encodeDeliveryToB",
+             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDelivery", "encodeDeliveryToB", "encodeDeliveryFileB", "selectSavedB",
              "encode", "cancelEncode", "playbackChecks", "vmaf", "cancelVmaf":
             take = nil
         default: break
@@ -969,9 +1024,43 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             }) else { reply(nil, "Another local job is running. Try again after it finishes."); return }
             deliveryCheck = id
             return
-        case "encodeDelivery", "encodeDeliveryToB":
+        case "selectSavedB":
+            guard data.count == 2, let key = data["token"] as? String, canSwitchToLive,
+                  loadingReel == nil, let saved = pendingSavedB,
+                  let pick = saved.select(key, decks: decks) else { reply(false, nil); return }
+            selectPrivate(pick, side: "b")
+            selectedSavedB = saved
+            reply(true, nil)
+            return
+        case "verifySavedBPicture":
+            guard data.count == 5, let key = data["token"] as? String,
+                  let pick = decks["b"], pick.matches(data),
+                  savedPlayback("saved-b-" + key) != nil else { reply(false, nil); return }
+            reply(true, nil)
+            return
+        case "savedBStill":
+            guard data.count == 2, let key = data["token"] as? String, canSwitchToLive,
+                  let saved = selectedSavedB, key == saved.token,
+                  let pick = decks["b"], savedPlayback("saved-b-" + key) != nil
+            else { reply(NSNull(), nil); return }
+            let task = VMAFJob()
+            preparation = task
+            let started = task.start {
+                let image = try? saved.thumbnail(task: task)
+                DispatchQueue.main.async {
+                    guard self.preparation === task else { reply(NSNull(), nil); return }
+                    self.preparation = nil
+                    guard let image, self.selectedSavedB === saved, self.decks["b"]?.identity == pick.identity,
+                          self.savedPlayback("saved-b-" + key) != nil else { reply(NSNull(), nil); return }
+                    reply(["base64":image], nil)
+                }
+            }
+            if !started { preparation = nil; reply(NSNull(), nil) }
+            return
+        case "encodeDelivery", "encodeDeliveryToB", "encodeDeliveryFileB":
             guard data.count == 2, let settings = data["settings"] else { reply(nil, "Unavailable"); return }
-            encodeDelivery(settings, toB: op == "encodeDeliveryToB", owner: owner, reply: reply)
+            encodeDelivery(settings, toB: op == "encodeDeliveryToB", saveB: op == "encodeDeliveryFileB",
+                           owner: owner, reply: reply)
             return
         case "encode":
             guard data.count == 5, data["settings"] != nil, let id = EncodeProgress.integer(data["requestId"]),

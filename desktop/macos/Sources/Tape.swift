@@ -5,13 +5,14 @@ import CryptoKit
 // Every member has a fixed name derived from a deck and a supported extension.
 enum Tape {
     enum Failure: LocalizedError {
-        case invalid, changed, cancelled, unsupported, storage
+        case invalid, changed, cancelled, unsupported, storage, savedDetails
         var errorDescription: String? {
             switch self {
             case .invalid: return "Choose a complete VideoBench Tape folder with its original files and Tape.json."
             case .changed: return "A clip changed or could not be verified. Choose the original files again."
             case .cancelled: return "Tape operation cancelled."
             case .unsupported: return "Select local MP4, M4V, MOV or WebM clips with Choose File before saving a tape."
+            case .savedDetails: return "B is saved on disk. To save a tape, open a compatible MP4, MOV or WebM on B, or eject B to save A alone."
             case .storage: return "Could not save the complete tape. Check free space and folder permissions."
             }
         }

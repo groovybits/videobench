@@ -127,6 +127,39 @@ for format in ["mp4", "ts", "hls", "mov"] {
     precondition((try? stage.publish()) == nil)
     precondition(folder.hasPrefix("VideoBench Delivery ") && !folder.contains("/"))
     if format == "hls" { try checkVOD(delivered, parent:temp, hevc:false) }
+    if format == "hls" {
+        precondition(!plan.supportsSavedB)
+        precondition((try? stage.savedB(master:master, previous:nil, task:VMAFJob())) == nil)
+    } else {
+        precondition(plan.supportsSavedB)
+        let saved = try stage.savedB(master:master, previous:nil, task:VMAFJob())
+        let fields = saved.payload
+        precondition(Set(fields.keys) == ["name","size","modified","token","width","height","videoCodec","audioCodec","duration","bitrate"])
+        let report = try JSONSerialization.data(withJSONObject:fields)
+        precondition(!String(decoding:report, as:UTF8.self).contains("/") && report.count < 1024)
+        precondition(fields["width"] as? Int == 320 && fields["height"] as? Int == 180)
+        precondition(fields["videoCodec"] as? String == (format == "mov" ? "prores" : "h264"))
+        precondition(fields["audioCodec"] as? String == (format == "mov" ? "pcm_s16le" : "aac"))
+        precondition(abs((fields["duration"] as! Double) - 3.0) < 0.1 && (fields["bitrate"] as! Int) > 0)
+        let marker = "saved-b-" + saved.token
+        precondition(saved.playback(marker, deck:nil) == nil)
+        precondition(saved.select("wrong", decks:["a":master]) == nil)
+        let actual = saved.select(saved.token, decks:["a":master])!
+        precondition(actual.size == fields["size"] as? Int && actual.url.lastPathComponent == file)
+        precondition(saved.select(saved.token, decks:["a":master]) == nil)
+        precondition(saved.playback(marker, deck:master) == nil && saved.playback(marker + "x", deck:actual) == nil)
+        precondition(saved.playback(marker, deck:actual) == actual.url)
+        let jpeg = try saved.thumbnail(task:VMAFJob())
+        precondition(Data(base64Encoded:jpeg)?.starts(with:[0xff,0xd8]) == true)
+        let staleA = try stage.savedB(master:master,previous:nil,task:VMAFJob())
+        let staleB = try stage.savedB(master:master,previous:actual,task:VMAFJob())
+        precondition(staleA.select(staleA.token, decks:["a":actual]) == nil)
+        precondition(staleB.select(staleB.token, decks:["a":master]) == nil)
+        let stopped = VMAFJob()
+        stopped.cancel()
+        precondition((try? stage.savedB(master:master,previous:nil,task:stopped)) == nil && actual.current)
+        print("PASS saved file B, measured metadata, one-use token, JPEG and stale deck refusals", format)
+    }
     print("PASS",format,file,delivered["files"]!)
 }
 // A review failure must never turn damaged output into a success receipt.
@@ -414,6 +447,25 @@ do {
     precondition(note.contains("48 MiB") && note.contains("Encode to folder"))
 }
 print("PASS changed, cancelled and oversized B deliveries produce no usable grant")
+do {
+    let parent = temp.appendingPathComponent("saved-large")
+    try FileManager.default.createDirectory(at:parent,withIntermediateDirectories:false)
+    let large = try recipe(["container":"mov","codec":"prores","profile":"4444","pixel":"yuv444p10le",
+                            "fps":"60","size":"3840x2160","audio":"none","trimLength":"1.000"])
+    let stage = try large.run(master:master, parent:parent, task:VMAFJob())
+    let receipt = try stage.publish()
+    let saved = try stage.savedB(master:master,previous:nil,task:VMAFJob())
+    let actual = saved.select(saved.token, decks:["a":master])!
+    precondition(actual.size > QuickEncodes.limit && saved.payload["audioCodec"] as? String == "")
+    precondition(receipt["file"] as? String == actual.label && actual.current && master.current)
+    let late = try stage.savedB(master:master,previous:nil,task:VMAFJob())
+    print("PASS saved B exceeds the inline limit", actual.size, "bytes")
+    try Data([1,2,3]).write(to:actual.url, options:.atomic)
+    precondition(late.select(late.token, decks:["a":master]) == nil)
+    precondition(saved.playback("saved-b-" + saved.token,deck:actual) == nil)
+    precondition((try? stage.savedB(master:master,previous:nil,task:VMAFJob())) == nil)
+    print("PASS replaced output refused before and after selection")
+}
 
 let before = try entries()
 let cancelled = VMAFJob()

@@ -119,6 +119,10 @@ final class TapeController {
         owner.web.callAsyncJavaScript("return await window.groovyTape.snapshot(pair)", arguments:["pair":pair],
                                       in: nil, in: .page) { [weak owner] response in
             guard let owner else { return }
+            if case let .success(value) = response, value as? Bool == false {
+                owner.showError(Tape.Failure.savedDetails)
+                return
+            }
             guard case let .success(raw) = response, let text = raw as? String,
                   text.utf8.count <= Tape.manifestLimit,
                   let current = owner.capture.tapeFiles, current.count == sources.count,
