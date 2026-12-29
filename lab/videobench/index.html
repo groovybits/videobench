@@ -83,6 +83,8 @@
       </div>
       <small id="finish-status" role="status">Picture and scope colors stay the same.</small>
     </fieldset>
+    <h3>Advanced playback</h3>
+    <label><input type="checkbox" autocomplete="off" id="mix-speakers"><span><b>Allow both speakers</b>On a shared timeline, switch A and B sound on or off independently. Each plays at half volume when both are on. Affects listening only, for this session.</span></label>
     <h3>Analyzers</h3>
     <p id="input-kind">Choose the checks to run on your recordings.</p>
     <p id="checks-status" role="status"></p>
@@ -242,7 +244,7 @@
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg>ENC
             </button>
             <button type="button" class="deck-play key" id="play-a" data-channel="A" aria-pressed="false" disabled>Play A</button>
-            <button type="button" class="deck-inspect key" id="inspect-a" aria-label="Analyze A" title="Analyze only deck A and replace the current report" disabled>Analyze</button>
+            <button type="button" class="deck-inspect key" id="inspect-a" aria-label="Inspect A only" title="Analyze only deck A and replace the current report" disabled>Inspect</button>
             <div class="signal-bank" role="group" aria-label="Deck A preview levels">
               <div class="signal-line" title="Audio sample peak in dBFS, before speaker volume"><b>PK</b><span id="peak-a" role="meter" aria-label="Deck A audio peak in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
               <div class="signal-line" title="Average picture brightness from preview RGB, 0 to 100 percent"><b>Y′</b><span id="luma-a" role="meter" aria-label="Deck A average preview luma" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
@@ -307,7 +309,7 @@
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg>ENC
             </button>
             <button type="button" class="deck-play key" id="play-b" data-channel="B" aria-pressed="false" disabled>Play B</button>
-            <button type="button" class="deck-inspect key" id="inspect-b" aria-label="Analyze B" title="Analyze only deck B and replace the current report" disabled>Analyze</button>
+            <button type="button" class="deck-inspect key" id="inspect-b" aria-label="Inspect B only" title="Analyze only deck B and replace the current report" disabled>Inspect</button>
             <div class="signal-bank" role="group" aria-label="Deck B preview levels">
               <div class="signal-line" title="Audio sample peak in dBFS, before speaker volume"><b>PK</b><span id="peak-b" role="meter" aria-label="Deck B audio peak in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
               <div class="signal-line" title="Average picture brightness from preview RGB, 0 to 100 percent"><b>Y′</b><span id="luma-b" role="meter" aria-label="Deck B average preview luma" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Unavailable"><i></i></span><output aria-live="off">—</output></div>
@@ -382,6 +384,11 @@
         </button>
         <div id="frame-stats" role="group" hidden><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
         <div id="empty"><div id="decoding" aria-hidden="true"></div><strong id="placeholder">Starting VideoBench…</strong><span id="help">Choose a clip to begin.</span><button type="button" id="choose-track" class="primary key" hidden></button><button id="resume-deck" type="button" class="primary key" hidden>Play clip</button></div>
+        <div id="monitor-tools" role="group" aria-label="Picture settings and size">
+          <button id="options-open" class="monitor-settings" type="button" aria-label="Settings for appearance and analyzers" title="Appearance and analyzers" aria-haspopup="dialog" aria-controls="options-view">
+            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 2h5l.5 2.6 1.8.8 2.3-1.4 3 4-1.9 2v3.6l1.9 2-3 4-2.3-1.3-1.8.8-.5 2.9h-5L9 19.1l-1.8-.8-2.3 1.3-3-4 1.9-2V10L1.9 8l3-4 2.3 1.4L9 4.6Z"/><circle cx="12" cy="12" r="3.5"/></svg>
+          </button>
+        </div>
       </div>
       </div>
       <div class="transport">
@@ -400,27 +407,18 @@
           <input type="range" id="review-timeline" min="1" max="1" value="1" aria-label="Preview including unpaired pictures" hidden>
           <button id="next" type="button" disabled aria-label="Next matched pair" aria-keyshortcuts="ArrowRight"><span aria-hidden="true">+1 pair</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 5v14M6 5l9 7-9 7z"/></svg></button>
         </div>
-        <button type="button" class="key" id="cue-now" hidden>Set starts here</button>
         <div class="row clocks"><span id="clock-a">A &nbsp;—</span><span id="clock-b">B &nbsp;—</span></div>
         <div class="controller" role="group" aria-label="Deck controls">
           <div class="deck-playback" role="group" aria-label="Playback target">
             <button type="button" id="watch" class="primary key" aria-pressed="false" disabled>Play</button>
           </div>
           <div id="local-actions">
-            <button id="compare" type="button" class="key" disabled>Compare A/B</button>
-            <button type="button" id="inspect" class="key" hidden>Analyze</button>
+            <button id="compare" type="button" class="key" title="Compare the two clips and prepare a report" disabled>Compare clips</button>
+            <button type="button" id="inspect" class="key" hidden>Inspect</button>
             <button id="stop" type="button" class="primary key" hidden><i aria-hidden="true"></i>Stop</button>
           </div>
-          <details id="deck-more">
-            <summary class="key" aria-label="More deck actions">More</summary>
-            <div role="group" aria-label="More deck actions">
-              <button type="button" class="key" id="repeat-compare" hidden>Compare again</button>
-              <button type="button" class="key" id="inspect-both" title="Inspect each clip without matching pictures" disabled>Inspect separately</button>
-              <button type="button" class="key" id="clear" title="Clear both decks and the current report" disabled>Clear both decks</button>
-            </div>
-          </details>
-          <button id="options-open" class="key" type="button" aria-label="Settings for appearance and analyzers" title="Appearance and analyzers" aria-haspopup="dialog" aria-controls="options-view">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9.5 2h5l.5 2.6 1.8.8 2.3-1.4 3 4-1.9 2v3.6l1.9 2-3 4-2.3-1.3-1.8.8-.5 2.9h-5L9 19.1l-1.8-.8-2.3 1.3-3-4 1.9-2V10L1.9 8l3-4 2.3 1.4L9 4.6Z"/><circle cx="12" cy="12" r="3.5"/></svg>
+          <button type="button" class="tv-key" id="clear" aria-label="Eject both decks" title="Eject both decks and clear the current report" disabled>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 12h14L10 4Z M3 15h14v2H3Z"/></svg>
           </button>
         </div>
       </div>
@@ -453,6 +451,10 @@
       </div>
       <p id="report-guide">Start with an original in A. Add a copy in B, or open a saved pair in TapeDeck.</p>
       <button type="button" id="report-action" hidden></button>
+    </div>
+    <div class="report-actions" role="group" aria-label="Analysis actions">
+      <button type="button" class="console-key" id="repeat-compare" hidden>Compare again</button>
+      <button type="button" class="console-key" id="inspect-both" title="Analyze each recording on its own timeline" hidden disabled>Inspect separately</button>
     </div>
     <div id="delivery-entry" hidden>
       <button id="delivery-open" type="button" aria-haspopup="dialog" aria-controls="delivery-view" disabled>Check export</button>

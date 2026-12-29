@@ -2,7 +2,7 @@
 
 See [measurement checks](MEASUREMENT-CHECKS.md) for source diagnostics, test inputs, tolerances, measured coverage and open questions.
 
-Choose the **Analyzers** gear below the tapes to change which measurements run. Open **Report** for your results. If you see a picture glitch, note its time and inspect the surrounding frames. For a broadcast or streaming recording, compare that interval with the program clock and packet errors in **MPEG-TS**. A timing coincidence alone cannot establish the cause.
+Open the gear on the picture and choose **Analyzers** to change which measurements run. Open **Report** for your results. If you see a picture glitch, note its time and inspect the surrounding frames. For a broadcast or streaming recording, compare that interval with the program clock and packet errors in **MPEG-TS**. A timing coincidence alone cannot establish the cause.
 
 In **Report → Inspect picture difference**, inspect the matched preview pair with the largest RGB difference. The report keeps both clocks, hash distance and unpaired counts visible. A suitable capture offers a [two-bitrate experiment](EXPERIMENTS.md#test-two-bitrates). Check or change the rates and save the proposal with the clips in [TapeDeck](https://ensomnia.net/lab/videobench/#shelf). A gap alone cannot tell you what caused a picture problem.
 
@@ -34,7 +34,7 @@ In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the quest
 
 1. Open [Analyzers](https://ensomnia.net/lab/videobench/#analyzers). For files, picture, timing and audio checks are ready. Transport scanning and packet pattern checks start on compatible TS recordings. You can change the switches for this session.
 2. Each switch takes effect immediately. For a preset, open **Change several checks at once**. Choose **Everything** to include automatic offline VMAF or type “Check everything except VMAF”. Review the preview and apply the changes. Close with **Done**.
-3. Load related clips. If **Analyze on load** is off, choose **Analyze**. When VMAF is optional and you have no session preference, eligible pairs offer **Add VMAF** or **Later**. You can add it during comparison or from the finished report. A one-time choice leaves your defaults unchanged. Use **Inspect** for a single clip.
+3. Load related clips. If **Analyze on load** is off, choose **Compare clips**. When VMAF is optional and you have no session preference, eligible pairs offer **Add VMAF** or **Later**. You can add it during comparison or from the finished report. A one-time choice leaves your defaults unchanged. Use **Inspect** for a single clip.
 
 When you make B with **Record A → B** or **Replace B**, **Analyze on load** starts the comparison as soon as the copy is ready. Keep the browser tab visible. Choose **Back to bench** to inspect **Report**. With automatic analysis off, choose **Analyze** in the recording window. Offline VMAF follows your analyzer settings.
 
@@ -104,7 +104,7 @@ Run `node tests/ui/track-bitrates.cjs` to check generated MP4 and MOV tracks aga
 ## Choose a transport program
 
 1. Choose a local .ts on A or B. For a single-program TS (SPTS) with one video, the browser selects that picture. For multiple programs (MPTS) or multiple videos, choose the program and video packet identifier (PID) beneath each tape. Program and PID numbers can differ across recordings. Select corresponding pictures for a meaningful comparison.
-2. Choose **Play** for the loaded tapes. Use the play or inspect control on a deck to work with that tape alone. Choose **More → Inspect separately** for unrelated material. If automatic comparison is off, use **Analyze** for alignment, scopes and timing. The graph selectors in **MPEG-TS** inspect the original packet stream independently. Changing the video on a tape clears the old comparison and score.
+2. Choose **Play** for the loaded tapes. Choose **Play A** or **Play B** to watch one tape. In manual mode, choose **Report → Inspect separately** for unrelated material or **Compare clips** for a joint report. The graph selectors in **MPEG-TS** inspect the original packet stream independently. Changing the video on a tape clears the old comparison and score.
 3. With a video on each deck, watch the monitor for VMAF progress. You can change panels. In the browser, two selected TS files use local decoders that can continue while the tab is hidden. The browser or operating system can still suspend the page. Keep the tab open. Choose **VMAF** to see details or retry. Deck cues apply to the preview. Scoring reads the full selected video. It excludes unmatched pictures. The [scoring limits](NATIVE-VMAF.md) still apply.
 4. Read the scored coverage in **Report**. The default Similarity setting uses VMAF NEG to limit credit for image enhancements. Perceptual highlights v1. Preview RGB PSNR and file PSNR on Y, Cb and Cr use different pictures or planes. Read them separately.
 5. Switch on **Stats** for a picture at a time. File scores appear only if both clocks identify the same scored pair. A gap can show one picture or two pictures in order, with no score. Create a silent **Annotated MP4** from Report to review those pictures without changing the original tapes.

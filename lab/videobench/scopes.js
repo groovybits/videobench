@@ -1,3 +1,13 @@
+function icon(button,path){
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+    svg.setAttribute('viewBox','0 0 24 24');
+    svg.setAttribute('aria-hidden','true');
+    const line=document.createElementNS(svg.namespaceURI,'path');
+    line.setAttribute('d',path);
+    svg.append(line);
+    button.append(svg);
+}
+
 // Displays are derived from the two unmodified preview images, never the wipe.
 const make = (type, text, cls) => {
     const n = document.createElement(type);
@@ -284,15 +294,6 @@ function monitorSize(monitor, row, repaint) {
     size.type='button';
     size.id='enlarge';
     const close=make('button',null,'monitor-close');
-    const icon=(button,path)=>{
-        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-        svg.setAttribute('viewBox','0 0 24 24');
-        svg.setAttribute('aria-hidden','true');
-        const line=document.createElementNS(svg.namespaceURI,'path');
-        line.setAttribute('d',path);
-        svg.append(line);
-        button.append(svg);
-    };
     icon(close,'M5 9l7 7 7-7');
     close.append('Bench');
     close.type='button';
@@ -314,8 +315,10 @@ function monitorSize(monitor, row, repaint) {
     icon(clean,'M3 3l18 18M9 5.4A10 10 0 0 1 12 5c5 0 9 7 9 7l-2.4 3.2M15 18.6A10 10 0 0 1 12 19C7 19 3 12 3 12l2.4-3.2M10 10a3 3 0 0 0 4 4');
     clean.append('Hide');
     monitor.querySelector('.bar').append(clean,close);
-    // Keep full screen next to the transport even when the caption is folded.
-    row.append(size,direct);
+    // Only move the controls. Reparenting the source videos can restart them.
+    const tools=monitor.querySelector('#monitor-tools');
+    const screen=tools.parentElement;
+    tools.append(size,direct);
     const native=()=>document.fullscreenElement===monitor || document.webkitFullscreenElement===monitor;
     let suspended=[], pending=false, scroll, timer, returnKey=size;
     // Controls stay visible during pause, keyboard operation and pointer drags.
@@ -361,6 +364,9 @@ function monitorSize(monitor, row, repaint) {
                 }
             }
         }
+        const refocus=next && tools.contains(document.activeElement);
+        const host=next ? row : screen;
+        if(tools.parentElement!==host) host.append(tools);
         if(next) monitor.dataset.view=next;
         else {
             delete monitor.dataset.view;
@@ -397,6 +403,8 @@ function monitorSize(monitor, row, repaint) {
         size.append(make('span',label));
         size.title=title;
         size.setAttribute('aria-label',title);
+        // Moving the strip detaches its focused button. Keep keyboard steps in the monitor.
+        if (refocus) size.focus({preventScroll:true});
     }
     async function restore() {
         if(pending)return;
@@ -438,7 +446,7 @@ function monitorSize(monitor, row, repaint) {
     monitor.addEventListener('keydown',event=>{
         if(event.defaultPrevented || event.repeat || event.isComposing || event.altKey ||
            event.ctrlKey || event.metaKey || event.shiftKey || document.querySelector('dialog[open]'))return;
-        if(event.target!==monitor && (!event.target.matches('button') || event.target.closest('.controller')))return;
+        if(event.target!==monitor && (!event.target.matches('button') || event.target.closest('.controller,#options-open,#clear')))return;
         const key=event.key.toLowerCase();
         if(key==='h' && monitor.dataset.view){
             event.preventDefault();
@@ -604,11 +612,13 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         group.setAttribute('aria-label',name);
     }
     video.append(playback,picture);
-    const label=make('span','Speaker');
+    const mix=el('mix-speakers');
     const volume=make('input');
     volume.type='range';volume.id='speaker-level';volume.min='0';volume.max='100';volume.value='65';
     volume.setAttribute('aria-label','Speaker volume');
-    const level=()=>Number(volume.value)/100;
+    let selection='off';
+    const enabled=side=>selection==='both'||selection===side;
+    const level=()=>Number(volume.value)/100/(selection==='both'?2:1);
     // The demo tones peak near 0.66. Keep listening levels at the original
     // gentle 0.055 ceiling without scaling the samples sent to the graphs.
     const demoGain=()=>level()/12;
@@ -616,9 +626,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     percent.setAttribute('for',volume.id);
     volume.oninput=()=>{
         percent.textContent=volume.value+'%';
-        source?.listen(sound, level());
-        if(audio)audio.volume=level();
-        if(toneSource)gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.012);
+        source?.listen(selection,level());
+        for(const channel of channels)channel.setLevel();
     };
     const hint=make('small','Sound off','speaker-note');
     hint.id='speaker-note';hint.setAttribute('role','status');
@@ -630,58 +639,11 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         if (pressed!==undefined) b.setAttribute('aria-pressed',String(pressed));
         b.addEventListener('click',fn);buttons.push(b);row.append(b);return b;
     }
-    let current=0, playing=false, loop=false, mode='wipe', sound='off', timer=null, last=0, elapsed=0, rate=1;
-    let audio=null, token=0, previous=-1, ctx, toneSource, gain, changes=0;
+    let current=0, playing=false, loop=false, mode='wipe', timer=null, last=0, elapsed=0, rate=1;
     const lights=(group,active)=>{for(const [id,b] of Object.entries(group))b.setAttribute('aria-pressed',String(id===active))};
     // A solo timeline indexes one deck directly. Never invent a pair for playback.
-    let solo=null, source=null, speakerTap=null, pendingAudio=null;
+    let solo=null, source=null;
     const count=()=>solo===null?(getReview()?.steps.length ?? getResult()?.pairs.length ?? 0):getResult().sequences[solo].length;
-    const idx=(position=current)=>{
-        if(solo!==null)return position;
-        const review=getReview();
-        if(review){
-            const side=sound==='a'?0:1;
-            return review.steps[position].indices[side];
-        }
-        const pair=getResult().pairs[position];
-        return sound==='a'?pair.reference:pair.candidate;
-    };
-    const clip=()=>getResult()?.sequences[sound==='a'?0:1];
-    let correctedAt=-Infinity, audioStamp=null, cueOffset=0, previousPosition=0;
-    let reviewOffset=null, audioEnd=Infinity, openingUntil=0;
-    const mapOffset=(position=current)=>idx(position)==null?null:clip()[idx(position)].timeUs-clock(position);
-    // Show gaps is a continuous listen. Anchor only on Play, speaker change
-    // or loop. A manual cue inside a one-sided gap advances from this deck's
-    // last picture, or from its selected in-point if there was no picture yet.
-    function anchorAudio() {
-        previousPosition=current;
-        previous=idx()??-1;
-        reviewOffset=null;
-        audioEnd=Infinity;
-        if(solo!==null || !getReview())return;
-        const r=getResult(), start=r.starts?.[sound]??clip()[0].timeUs;
-        const duration=r.metadata?.[sound==='a'?0:1]?.analysisDuration;
-        if(Number.isFinite(duration))audioEnd=start/1e6+duration;
-        while(previousPosition>=0 && idx(previousPosition)==null)previousPosition--;
-        previous=previousPosition<0?-1:idx(previousPosition);
-        reviewOffset=previousPosition<0?start:mapOffset(previousPosition);
-    }
-    const sourceTime=()=>((reviewOffset===null?clip()[idx()].timeUs:reviewOffset+clock(current))+elapsed)/1e6;
-    // A one-pair lag can trigger two decoder flushes within 125 ms. Keep B
-    // continuous only if both neighbours confirm the current audio offset.
-    // The picture map and the timing-jump indicator still show both changes.
-    function briefLag(offset) {
-        if (solo!==null || sound!=='b' || rate<1 || !current || current+1>=count()) return false;
-        const lag=cueOffset-offset;
-        return lag>105000 && lag<=125000 && clock(current+1)-clock(current)<=125000 &&
-            mapOffset(current-1)===cueOffset && mapOffset(current+1)===cueOffset;
-    }
-    function cueAudio(target) {
-        correctedAt=performance.now();
-        cueOffset=mapOffset();
-        audio.currentTime=target;
-        audioStamp=Math.round(target*1e6);
-    }
     // WebKit can still have range requests in flight after pause or mute.
     // Keep at most one URL per deck for the current result. Eject, clear,
     // replacing a file or changing an in-point all reset the result.
@@ -689,169 +651,277 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     function changeMonitor(side) {
         // Cancel any outstanding demux before releasing the previous track.
         // Muted and paused decks stay that way until explicitly played.
-        if (sound===side) silence();
+        const channel=channels.find(c=>c.side===side);
+        if(!channel)return;
+        channel.silence();
         const old=audioURLs.get(side);
         if (old) URL.revokeObjectURL(old);
         audioURLs.delete(side);
-        if (sound===side && !source) startAudio();
+        if (enabled(side) && !source) channel.startAudio();
     }
     function releaseAudioURLs() {
         for (const url of audioURLs.values()) URL.revokeObjectURL(url);
         audioURLs.clear();
     }
-    function silence() {
-        if (pendingAudio) announce();
-        pendingAudio?.abort();
-        pendingAudio=null;
-        speakerTap?.controller.abort();
-        speakerTap=null;
-        token++;
-        previous=-1;
-        if(audio) {
-            audio.onloadedmetadata=audio.onerror=null;
-            audio.pause();audio.removeAttribute('src');audio.load();audio=null;
-        }
-        fadeTone();
-        if(ctx){
-            const closing=ctx;
-            ctx=null;
-            setTimeout(()=>closing.close().catch(()=>{}),30);
-        }
-        correctedAt=-Infinity;audioStamp=null;
-    }
-    function announce(){
-        hint.textContent=sound==='off'?'Muted': (files[sound]?'Source '+sound.toUpperCase()+' · native audio if present':'Demo tone '+sound.toUpperCase())+
-            (changes?' · '+changes+' timing jump'+(changes===1?'':'s'):'');
-    }
-    // A direct stop/start can splice a tone at an arbitrary sample.
-    // Crossfade on the audio clock, independently of animation frames.
-    function fadeTone() {
-        if (!toneSource) return;
-        const old=toneSource, envelope=gain, now=ctx.currentTime;
-        envelope.gain.cancelScheduledValues(now);
-        envelope.gain.setTargetAtTime(0,now,.002);
-        old.onended=()=>{old.disconnect();envelope.disconnect()};
-        old.stop(now+.016);
-        toneSource=null;
-    }
-    function cueTone(buffer) {
-        fadeTone();
-        gain=ctx.createGain();
-        gain.gain.setValueAtTime(0,ctx.currentTime);
-        gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.002);
-        gain.connect(ctx.destination);
-        toneSource=ctx.createBufferSource();
-        toneSource.buffer=buffer;
-        toneSource.playbackRate.value=rate;
-        toneSource.connect(gain);
-        toneSource.start(0,sourceTime());
-    }
-    function resumeAudio() {
-        const active=audio, stamp=token;
-        active.play().catch(()=>{
-            if (stamp!==token || active!==audio || !playing) return;
-            silence();
-            hint.textContent='Sound paused · select a speaker to retry';
-        });
-    }
-    async function startAudio() {
-        silence();announce();
-        if(sound==='off'||!playing)return;
-        anchorAudio();
-        if(sourceTime()>=audioEnd)return;
-        const stamp=token;
-        function failed() {if(stamp===token){silence();hint.textContent='Sound unavailable · try another source or codec'}}
-        try {
-            if(getResult().tones){
-                const {samples,sampleRate}=getResult().tones[sound==='a'?0:1];
-                ctx=new AudioContext();
-                const buffer=ctx.createBuffer(1,samples.length,sampleRate);
-                buffer.copyToChannel(samples,0);
-                cueTone(buffer);
-                ctx.resume().catch(failed);
-                return;
+    // Each deck owns its decoder, pending track request, cue and meter. Sharing
+    // any of these would let muting one deck also cancel or retime the other.
+    function createChannel(sound){
+        let audio=null, token=0, previous=-1, ctx, toneSource, gain, changes=0;
+        let speakerTap=null, pendingAudio=null, notice='';
+        function notify(message){notice=message;announce()}
+        const idx=(position=current)=>{
+            if(solo!==null)return position;
+            const review=getReview();
+            if(review){
+                const side=sound==='a'?0:1;
+                return review.steps[position].indices[side];
             }
-            const choice=monitorTrack?.(sound);
-            const a=audio=new Audio();
-            // Hold the cue while this decoder opens. A stalled speaker must
-            // not prevent picture playback indefinitely.
-            openingUntil=performance.now()+2000;
-            a.disableRemotePlayback=true;
-            a.volume=level();a.preload='auto';a.playbackRate=rate;
-            if (!audioURLs.has(sound)) {
-                let input=files[sound];
-                const info=getResult().metadata?.[sound==='a'?0:1], program=transportProgram?.(sound);
-                if (info?.ts || program) {
-                    // A multiplex may have a video-only decoder input. Read AAC
-                    // from the original service on the selected picture clock.
-                    // Never let the media element pick a different track.
-                    if (!program || !info) return failed();
-                    hint.textContent='Opening audio · Program '+program.program;
-                    const controller=pendingAudio=new AbortController();
-                    const {transportAudioPreview}=await import('./quick-encode.js?v=studio1815');
-                    controller.signal.throwIfAborted();
-                    input=await transportAudioPreview(program,info,controller.signal,choice);
-                    if (stamp!==token) return;
-                    pendingAudio=null;
-                    if (input===program.file || transportProgram(sound)!==program || choice!==monitorTrack?.(sound)) {
-                        silence();
-                        hint.textContent='Sound unavailable · '+(choice?'check the selected AAC track and timing':
-                            'choose an AAC track under Listen or a program with compatible audio');
-                        return;
+            const pair=getResult().pairs[position];
+            return sound==='a'?pair.reference:pair.candidate;
+        };
+        const clip=()=>getResult()?.sequences[sound==='a'?0:1];
+        let correctedAt=-Infinity, audioStamp=null, cueOffset=0, previousPosition=0;
+        let reviewOffset=null, audioEnd=Infinity, openingUntil=0;
+        const mapOffset=(position=current)=>idx(position)==null?null:clip()[idx(position)].timeUs-clock(position);
+        // Show gaps is a continuous listen. Anchor only on Play, speaker change
+        // or loop. A manual cue inside a one-sided gap advances from this deck's
+        // last picture, or from its selected in-point if there was no picture yet.
+        function anchorAudio() {
+            previousPosition=current;
+            previous=idx()??-1;
+            reviewOffset=null;
+            audioEnd=Infinity;
+            if(solo!==null || !getReview())return;
+            const r=getResult(), start=r.starts?.[sound]??clip()[0].timeUs;
+            const duration=r.metadata?.[sound==='a'?0:1]?.analysisDuration;
+            if(Number.isFinite(duration))audioEnd=start/1e6+duration;
+            while(previousPosition>=0 && idx(previousPosition)==null)previousPosition--;
+            previous=previousPosition<0?-1:idx(previousPosition);
+            reviewOffset=previousPosition<0?start:mapOffset(previousPosition);
+        }
+        const sourceTime=()=>((reviewOffset===null?clip()[idx()].timeUs:reviewOffset+clock(current))+elapsed)/1e6;
+        // A one-pair lag can trigger two decoder flushes within 125 ms. Keep B
+        // continuous only if both neighbours confirm the current audio offset.
+        // The picture map and the timing-jump indicator still show both changes.
+        function briefLag(offset) {
+            if (solo!==null || sound!=='b' || rate<1 || !current || current+1>=count()) return false;
+            const lag=cueOffset-offset;
+            return lag>105000 && lag<=125000 && clock(current+1)-clock(current)<=125000 &&
+                mapOffset(current-1)===cueOffset && mapOffset(current+1)===cueOffset;
+        }
+        function cueAudio(target) {
+            correctedAt=performance.now();
+            cueOffset=mapOffset();
+            audio.currentTime=target;
+            audioStamp=Math.round(target*1e6);
+        }
+        function silence() {
+            notice='';
+            changes=0;
+            pendingAudio?.abort();
+            pendingAudio=null;
+            speakerTap?.controller.abort();
+            speakerTap=null;
+            token++;
+            previous=-1;
+            if(audio) {
+                audio.onloadedmetadata=audio.onerror=null;
+                audio.pause();audio.removeAttribute('src');audio.load();audio=null;
+            }
+            fadeTone();
+            if(ctx){
+                const closing=ctx;
+                ctx=null;
+                setTimeout(()=>closing.close().catch(()=>{}),30);
+            }
+            correctedAt=-Infinity;audioStamp=null;
+        }
+        // A direct stop/start can splice a tone at an arbitrary sample.
+        // Crossfade on the audio clock, independently of animation frames.
+        function fadeTone() {
+            if (!toneSource) return;
+            const old=toneSource, envelope=gain, now=ctx.currentTime;
+            envelope.gain.cancelScheduledValues(now);
+            envelope.gain.setTargetAtTime(0,now,.002);
+            old.onended=()=>{old.disconnect();envelope.disconnect()};
+            old.stop(now+.016);
+            toneSource=null;
+        }
+        function cueTone(buffer) {
+            fadeTone();
+            gain=ctx.createGain();
+            gain.gain.setValueAtTime(0,ctx.currentTime);
+            gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.002);
+            gain.connect(ctx.destination);
+            toneSource=ctx.createBufferSource();
+            toneSource.buffer=buffer;
+            toneSource.playbackRate.value=rate;
+            toneSource.connect(gain);
+            toneSource.start(0,sourceTime());
+        }
+        function resumeAudio() {
+            const active=audio, stamp=token;
+            active.play().catch(()=>{
+                if (stamp!==token || active!==audio || !playing) return;
+                silence();
+                notify('Sound paused · mute and unmute to retry');
+            });
+        }
+        async function startAudio() {
+            silence();announce();
+            if(!enabled(sound)||!playing)return;
+            anchorAudio();
+            if(sourceTime()>=audioEnd)return;
+            const stamp=token;
+            function failed() {if(stamp===token){silence();notify('Sound unavailable · try another source or codec')}}
+            try {
+                if(getResult().tones){
+                    const {samples,sampleRate}=getResult().tones[sound==='a'?0:1];
+                    ctx=new AudioContext();
+                    const buffer=ctx.createBuffer(1,samples.length,sampleRate);
+                    buffer.copyToChannel(samples,0);
+                    cueTone(buffer);
+                    ctx.resume().catch(failed);
+                    return;
+                }
+                const choice=monitorTrack?.(sound);
+                const a=audio=new Audio();
+                // Hold the cue while this decoder opens. A stalled speaker must
+                // not prevent picture playback indefinitely.
+                openingUntil=performance.now()+2000;
+                a.disableRemotePlayback=true;
+                a.volume=level();a.preload='auto';a.playbackRate=rate;
+                if (!audioURLs.has(sound)) {
+                    let input=files[sound];
+                    const info=getResult().metadata?.[sound==='a'?0:1], program=transportProgram?.(sound);
+                    if (info?.ts || program) {
+                        // A multiplex may have a video-only decoder input. Read AAC
+                        // from the original service on the selected picture clock.
+                        // Never let the media element pick a different track.
+                        if (!program || !info) return failed();
+                        notify('Opening audio · Program '+program.program);
+                        const controller=pendingAudio=new AbortController();
+                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio1815');
+                        controller.signal.throwIfAborted();
+                        input=await transportAudioPreview(program,info,controller.signal,choice);
+                        if (stamp!==token) return;
+                        pendingAudio=null;
+                        if (input===program.file || transportProgram(sound)!==program || choice!==monitorTrack?.(sound)) {
+                            silence();
+                            notify('Sound unavailable · '+(choice?'check the selected AAC track and timing':
+                                'choose an AAC track under Listen or a program with compatible audio'));
+                            return;
+                        }
                     }
+                    audioURLs.set(sound,URL.createObjectURL(input));
                 }
-                audioURLs.set(sound,URL.createObjectURL(input));
-            }
-            a.src=audioURLs.get(sound);
-            a.onerror=failed;
-            a.onloadedmetadata=()=>{
-                if (stamp!==token) return;
-                const program=transportProgram?.(sound);
-                if (program) hint.textContent='Source '+sound.toUpperCase()+' · Program '+program.program+' · AAC'+
-                    (choice?' · '+(choice.language?choice.language+' · ':'')+'PID '+choice.pid:'');
-                if (!getResult()?.audioTracks?.[sound==='a'?0:1] && (a.captureStream || a.mozCaptureStream)) {
-                    const controller=new AbortController();
-                    speakerTap={controller,meter:levels.source([{video:a}],controller.signal)};
-                    speakerTap.meter.listen();
-                }
-                const target=sourceTime();
-                if (target>=audioEnd) {a.pause();return}
-                if (Math.abs(a.currentTime-target)>.015) cueAudio(target);
-                else {
-                    cueOffset=mapOffset();
-                    audioStamp=Math.round(a.currentTime*1e6);
-                    correctedAt=performance.now();
-                }
-                if(a.playbackRate!==rate)a.playbackRate=rate;
-            };
-            a.play().catch(failed);
-        } catch { failed() }
-    }
-    function followAudio() {
-        if(!playing||sound==='off')return;
-        const n=idx();
-        // A picture on the opposite deck is not a sound anchor. Keep the
-        // audio decoder running until the next real clock on this deck.
-        if(n==null)return;
-        const shift=previous<0?0:Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(previousPosition)));
-        const jumped=previous>=0 && (n-previous!==current-previousPosition || shift>15000);
-        previous=n;
-        previousPosition=current;
-        if(jumped){changes++;announce()}
-        // The review map includes every picture. Rejoining a pair may put its
-        // PTS behind the speaker. Do not replay or skip sound to chase it.
-        if(reviewOffset!==null)return;
-        if(toneSource && shift>15000)cueTone(toneSource.buffer);
-        // Keep reporting every map jump, but don't flush the audio decoder
-        // for cadence jitter or while a previous correction is still settling.
-        if(!audio || audio.readyState<1 || audio.seeking)return;
-        const offset=mapOffset();
-        if(Math.abs(offset-cueOffset)<=105000 || briefLag(offset))return;
-        const target=sourceTime(), now=performance.now();
-        if (Math.abs(audio.currentTime-target)>.105 && (shift>105000 || now-correctedAt>=350)) {
-            cueAudio(target);
-            if(audio.paused&&playing)resumeAudio();
+                a.src=audioURLs.get(sound);
+                a.onerror=failed;
+                a.onloadedmetadata=()=>{
+                    if (stamp!==token) return;
+                    const program=transportProgram?.(sound);
+                    if (program) notify('Source '+sound.toUpperCase()+' · Program '+program.program+' · AAC'+
+                        (choice?' · '+(choice.language?choice.language+' · ':'')+'PID '+choice.pid:''));
+                    if (!getResult()?.audioTracks?.[sound==='a'?0:1] && (a.captureStream || a.mozCaptureStream)) {
+                        const controller=new AbortController();
+                        speakerTap={controller,meter:levels.source([{video:a}],controller.signal)};
+                        speakerTap.meter.listen();
+                    }
+                    const target=sourceTime();
+                    if (target>=audioEnd) {a.pause();return}
+                    if (Math.abs(a.currentTime-target)>.015) cueAudio(target);
+                    else {
+                        cueOffset=mapOffset();
+                        audioStamp=Math.round(a.currentTime*1e6);
+                        correctedAt=performance.now();
+                    }
+                    if(a.playbackRate!==rate)a.playbackRate=rate;
+                };
+                a.play().catch(failed);
+            } catch { failed() }
         }
+        function followAudio() {
+            if(!playing||!enabled(sound))return;
+            const n=idx();
+            // A picture on the opposite deck is not a sound anchor. Keep the
+            // audio decoder running until the next real clock on this deck.
+            if(n==null)return;
+            const shift=previous<0?0:Math.abs((clip()[n].timeUs-clip()[previous].timeUs)-(clock(current)-clock(previousPosition)));
+            const jumped=previous>=0 && (n-previous!==current-previousPosition || shift>15000);
+            previous=n;
+            previousPosition=current;
+            if(jumped){changes++;announce()}
+            // The review map includes every picture. Rejoining a pair may put its
+            // PTS behind the speaker. Do not replay or skip sound to chase it.
+            if(reviewOffset!==null)return;
+            if(toneSource && shift>15000)cueTone(toneSource.buffer);
+            // Keep reporting every map jump, but don't flush the audio decoder
+            // for cadence jitter or while a previous correction is still settling.
+            if(!audio || audio.readyState<1 || audio.seeking)return;
+            const offset=mapOffset();
+            if(Math.abs(offset-cueOffset)<=105000 || briefLag(offset))return;
+            const target=sourceTime(), now=performance.now();
+            if (Math.abs(audio.currentTime-target)>.105 && (shift>105000 || now-correctedAt>=350)) {
+                cueAudio(target);
+                if(audio.paused&&playing)resumeAudio();
+            }
+        }
+        function advanceUs(){
+            let advance=null;
+            // With native sound, follow decoded media time. During buffering the
+            // picture holds instead of forcing the speaker to skip ahead. The
+            // media clock already reflects the playback rate. Re-anchor after a
+            // seek, and let the picture finish if the track ends early.
+            if(audio && openingUntil) {
+                if(!audio.error && !audio.ended && (audio.readyState<2 || audio.seeking) &&
+                   performance.now()<openingUntil) {
+                    return 'opening';
+                }
+                openingUntil=0;
+            }
+            if(audio && !audio.paused && !audio.ended && !audio.seeking && audio.readyState>=1) {
+                const stamp=Math.round(audio.currentTime*1e6);
+                if(audioStamp!==null && stamp>=audioStamp)advance=stamp-audioStamp;
+                // A solo audio seek may land just before the requested cue.
+                // Re-anchor without charging decoder startup time to the picture.
+                else if(solo!==null && audioStamp!==null)advance=0;
+                audioStamp=stamp;
+                if(audio.currentTime>=audioEnd)audio.pause();
+            } else audioStamp=null;
+            return advance;
+        }
+        function replay(){
+            // Reuse the decoder or tone buffer across loops.
+            anchorAudio();
+            if (toneSource) cueTone(toneSource.buffer);
+            else if (audio && audio.readyState>=1) {
+                cueAudio(sourceTime());
+                if(audio.paused)resumeAudio();
+            } else startAudio();
+        }
+        function setLevel(){
+            if(audio)audio.volume=level();
+            if(toneSource)gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.012);
+        }
+        function setRate(){
+            if(audio)audio.playbackRate=rate;
+            if(toneSource)toneSource.playbackRate.value=rate;
+        }
+        return {side:sound,silence,startAudio,followAudio,advanceUs,replay,setLevel,setRate,
+            get audio(){return audio},get speakerTap(){return speakerTap},
+            get note(){
+                const info=notice || (files[sound]?'Source '+sound.toUpperCase()+' · native audio if present':'Demo tone '+sound.toUpperCase());
+                return info+(changes?' · '+changes+' timing jump'+(changes===1?'':'s'):'');
+            },
+            get notice(){return notice}
+        };
+    }
+    const channels=['a','b'].map(createChannel);
+    function announce(){
+        if(selection==='both'){
+            const notices=channels.filter(c=>c.notice).map(c=>c.side.toUpperCase()+' · '+c.note);
+            hint.textContent=notices.join(' / ')||'A + B';
+        }else hint.textContent=channels.find(c=>enabled(c.side))?.note||'Muted';
     }
     function clock(i){
         const r=getResult(),pos=Math.max(i,0);
@@ -876,7 +946,9 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     }
     function stop() {
         const refresh=playing&&!source;
-        timer?.();timer=null;playing=false;silence();source?.pause();
+        timer?.();timer=null;playing=false;
+        for(const channel of channels)channel.silence();
+        source?.pause();
         if (refresh) el('bay-scopes').dispatchEvent(new Event('benchactive'));
         play.textContent='▶';labelControls();
         play.setAttribute('aria-pressed','false');
@@ -884,30 +956,17 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     }
     function step(t){
         if(!playing)return;
-        let advance=Math.max(0,t-last)*1000*rate;
+        const advance=Math.max(0,t-last)*1000*rate;
         last=t;
-        // With native sound, follow decoded media time. During buffering the
-        // picture holds instead of forcing the speaker to skip ahead. The
-        // media clock already reflects the playback rate. Re-anchor after a
-        // seek, and let the picture finish if the track ends early.
-        if(audio && openingUntil) {
-            if(!audio.error && !audio.ended && (audio.readyState<2 || audio.seeking) &&
-               performance.now()<openingUntil) {
-                timer=playbackFrame(step);
-                return;
-            }
-            openingUntil=0;
+        // Read both clocks so switching speakers cannot charge stale elapsed
+        // time to the picture. Only one deck drives a shared playhead.
+        let mediaTime=null;
+        for(const channel of channels)if(enabled(channel.side)){
+            const delta=channel.advanceUs();
+            if(mediaTime===null)mediaTime=delta;
         }
-        if(audio && !audio.paused && !audio.ended && !audio.seeking && audio.readyState>=1) {
-            const stamp=Math.round(audio.currentTime*1e6);
-            if(audioStamp!==null && stamp>=audioStamp)advance=stamp-audioStamp;
-            // A solo audio seek may land just before the requested cue.
-            // Re-anchor without charging decoder startup time to the picture.
-            else if(solo!==null && audioStamp!==null)advance=0;
-            audioStamp=stamp;
-            if(audio.currentTime>=audioEnd)audio.pause();
-        } else audioStamp=null;
-        elapsed+=advance;
+        if(mediaTime==='opening'){timer=playbackFrame(step);return}
+        elapsed+=mediaTime??advance;
         const n=count();
         // Consume all due PTS intervals, drawing only the latest picture.
         // A slow refresh must not slow the media clock or change the map.
@@ -919,17 +978,14 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             elapsed-=dt;
             due++;
         }
-        if(due!==from){seek(due);followAudio()}
+        if(due!==from){
+            seek(due);
+            for(const channel of channels)if(enabled(channel.side))channel.followAudio();
+        }
         if(due===n-1 && elapsed>=Math.max(1,clock(due)-clock(due-1))){
             if(loop){
                 seek(0);elapsed=0;
-                // Reuse the decoder or tone buffer across loops.
-                if (sound!=='off') anchorAudio();
-                if (toneSource) cueTone(toneSource.buffer);
-                else if (audio && audio.readyState>=1) {
-                    cueAudio(sourceTime());
-                    if(audio.paused)resumeAudio();
-                } else startAudio();
+                for(const channel of channels)if(enabled(channel.side))channel.replay();
             }
             else {stop();return}
         }
@@ -946,27 +1002,30 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         }
         const n=count();if(n<2)return;
         if(current===n-1)seek(0);
-        elapsed=0;changes=0;last=performance.now();playing=true;
+        elapsed=0;last=performance.now();playing=true;
         play.textContent='Ⅱ';labelControls();
-        play.setAttribute('aria-pressed','true');startAudio();timer=playbackFrame(step);
+        play.setAttribute('aria-pressed','true');
+        for(const channel of channels)if(enabled(channel.side))channel.startAudio();
+        timer=playbackFrame(step);
         playbackChanged();
     }
-    const home=key(playback,'rewind','Return to first pair','↤',()=>{stop();if(source)source.seek(0);else seek(0)});
+    const home=key(playback,'rewind','Return to first pair',null,()=>{stop();if(source)source.seek(0);else seek(0)});
+    icon(home,'M4 4v6h6 M4 10a8.3 8.3 0 1 1 1 7');
     const play=key(playback,'play','Play matched pairs','▶',toggle,false);
-    const repeat=key(playback,'loop','Loop matched pairs','Loop',()=>{loop=!loop;repeat.setAttribute('aria-pressed',String(loop))},false);
+    const repeat=key(playback,'loop','Loop matched pairs',null,()=>{loop=!loop;repeat.setAttribute('aria-pressed',String(loop))},false);
+    icon(repeat,'M2 12a6 6 0 0 1 6-6h9m-3.2-3.2L17 6l-3.2 3.2 M22 12a6 6 0 0 1-6 6H7m3.2-3.2L7 18l3.2 3.2');
     const speed=make('select',null,'tv-key');speed.id='speed';speed.setAttribute('aria-label','Playback speed');
     for (const v of [.25,.5,1,2])speed.add(new Option(v+'×',String(v)));
     speed.value='1';speed.onchange=()=>{
         rate=Number(speed.value);source?.speed(rate);
-        if(audio)audio.playbackRate=rate;
-        if(toneSource)toneSource.playbackRate.value=rate;
+        for(const channel of channels)channel.setRate();
     };
-    buttons.push(speed);playback.append(speed);
+    buttons.push(speed);playback.insertBefore(speed,repeat);playback.append(el('clear'));
     const views={};
     function setMode(name) {
         mode=name;lights(views,mode);
         modeTag.textContent=solo!==null?'DECK '+name.toUpperCase()
-            :({wipe:'A / B   WIPE',a:'REF   A',b:'ENC   B',delta:'DIFF   ×8'})[mode];
+            :({wipe:'A/B',a:'REF   A',b:'ENC   B',delta:'DIFF   ×8'})[mode];
         playbackChanged();
     }
     function selectSolo(side) {
@@ -982,8 +1041,11 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         if(gapVisible)modeTag.textContent='UNPAIRED';
         wipe();
     }
-    for(const [id,title,text] of [['a','Reference picture','A'],['wipe','Wipe comparison','Wipe'],['b','Encoded picture','B'],['delta','Absolute difference, eight times gain','Δ×8']])
-        views[id]=key(picture,'mode-'+id,title,text,()=>changeMode(id),id==='wipe');
+    for(const [id,title,text] of [['a','Reference picture','A'],['wipe','A/B · split view with draggable wipe','A/B'],['b','Encoded picture','B'],['delta','Absolute difference, eight times gain','Δ×8']])
+        views[id]=key(picture,'mode-'+id,title,text,()=>{
+            if(id==='wipe' && source?.openWipe) return source.openWipe();
+            changeMode(id);
+        },id==='wipe');
     monitorSize(document.querySelector('.review'),video,()=>{
         // Restore a paused preview from the displayed frame. Keep original
         // videos in place and never seek, reload or resume them on exit.
@@ -991,16 +1053,44 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         if(solo===null)wipe();
         else if(shown[solo]?.image)el('image').getContext('2d').putImageData(shown[solo].image,0,0);
     });
-    const sources={};speaker.append(label);
-    function listen(id){
-        if(id===sound && (audio || toneSource || source))return;
-        sound=id;lights(sources,sound);changes=0;
-        if(source){source.listen(sound,level());announce();return}
-        if(solo!==null&&id!=='off'&&id!==mode)return selectSolo(id==='a'?0:1);
-        startAudio();
+    const sources={};
+    function showSpeakers(){
+        for(const [id,button] of Object.entries(sources)){
+            button.setAttribute('aria-pressed',String(enabled(id)));
+            button.title=(enabled(id)?'Mute ':'Listen to ')+id.toUpperCase();
+        }
+        announce();
     }
-    for(const [id,title,text] of [['a','Listen to reference A','A'],['b','Listen to encode B','B'],['off','Mute both sources','Mute']])
-        sources[id]=key(speaker,'sound-'+id,title,text,()=>listen(id),id==='off');
+    // Playback and deck changes can explicitly route a speaker without
+    // toggling the operator's last choice, even when mixing is enabled.
+    function chooseSpeaker(id){
+        if(id===selection)return;
+        const before=selection;
+        selection=id;
+        showSpeakers();
+        if(source){source.listen(selection,level());return}
+        if(solo!==null&&id!=='off'&&id!==mode)return selectSolo(id==='a'?0:1);
+        for(const channel of channels){
+            if(!enabled(channel.side))channel.silence();
+            else if(channel.side===before||before==='both')channel.setLevel();
+        }
+        for(const channel of channels)
+            if(enabled(channel.side)&&channel.side!==before&&before!=='both')channel.startAudio();
+    }
+    function toggleSpeaker(id){
+        if(selection==='both')return chooseSpeaker(id==='a'?'b':'a');
+        if(selection===id)return chooseSpeaker('off');
+        const canMix=mix.checked&&solo===null&&!sources.a.disabled&&!sources.b.disabled;
+        chooseSpeaker(canMix&&selection!=='off'?'both':id);
+    }
+    const cone='M2 9h4l5-4v14l-5-4H2z ';
+    for(const [id,title,text] of [['a','Listen to reference A','A'],['b','Listen to encode B','B']]){
+        const button=sources[id]=key(speaker,'sound-'+id,title,text,()=>toggleSpeaker(id),false);
+        icon(button,cone+'M15 9l6 6m0-6-6 6');
+        icon(button,cone+'M15 8a6 6 0 0 1 0 8 M18 5a10 10 0 0 1 0 14');
+    }
+    mix.onchange=()=>{if(!mix.checked&&selection==='both')chooseSpeaker('off')};
+    showSpeakers();
     speaker.append(volume,percent,hint);buttons.push(volume);
     bank.append(video,speaker);document.querySelector('.transport').append(bank);
     for(const id of ['prev','next','timeline','jump','print'])el(id)?.addEventListener(id==='timeline'?'input':'click',stop,true);
@@ -1014,7 +1104,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     function refreshLevels(){
         for (const [i,side] of ['a','b'].entries()) {
             const track=getResult()?.audioTracks?.[i];
-            const audible=audio && sound===side && !audio.ended && !audio.paused;
+            const {audio,speakerTap}=channels[i];
+            const audible=audio && enabled(side) && !audio.ended && !audio.paused;
             const time=audible?audio.currentTime:undefined;
             const live=audible && !track?speakerTap?.meter.peakOf(audio):null;
             levels.preview(i,shown[i],track,time,live);
@@ -1059,9 +1150,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             for(const [i,deck] of ['a','b'].entries()){
                 views[deck].disabled=sources[deck].disabled=!getResult().sequences[i].length;
             }
-            if(sound!=='off')sound=name;
-            lights(sources,sound);
-            changes=0;announce();
+            if(selection!=='off')selection=name;
+            showSpeakers();
         }
         current=position;
         play.disabled=count()<2;home.disabled=current===0;
@@ -1076,20 +1166,20 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         const decks=value.sides ?? ['a','b'].filter(side=>files[side]);
         for(const side of ['a','b'])views[side].disabled=sources[side].disabled=!decks.includes(side);
         views.delta.disabled=true;
-        views.wipe.disabled=decks.length<2;
-        changeMode(views.wipe.disabled ? decks[0] : 'wipe');
-        source.listen(sound,level());
+        views.wipe.disabled=decks.length<2 && !value.openWipe;
+        changeMode(decks.length<2 ? decks[0] : 'wipe');
+        source.listen(selection,level());
         if (autoplay) toggle();
     }
     function reset(keepSpeaker=false){
         stop();source=null;labelControls();releaseAudioURLs();
         // A new encode can keep the selected deck, never its old decoder or audio URL.
         // Playback still waits for Play. Explicit mute survives every replacement.
-        if(!keepSpeaker || !files[sound])sound='off';
-        changes=0;lights(sources,sound);announce();
+        if(!keepSpeaker || selection==='both' || !files[selection])selection='off';
+        showSpeakers();
         draw();changeMode('wipe');
     }
-    return {draw,drawSolo,selectSolo,activateSource,reset,stop,refreshLevels,labelControls,changeMode,changeMonitor,view:()=>mode};
+    return {draw,drawSolo,selectSolo,activateSource,reset,stop,refreshLevels,labelControls,changeMode,changeMonitor,chooseSpeaker,view:()=>mode};
 }
 
 // Browser-only, in-memory tuner. Never enumerate devices or request access

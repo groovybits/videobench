@@ -41,7 +41,7 @@ require('./local-player.cjs')(async(page,file)=>{
     await answer(2,advice);
     const draft='How do I read the timeline?';
     await q('gsi-question').fill(draft);
-    await q('deck-more').locator('summary').click();
+    await q('tab-report').click();
     await q('repeat-compare').click();
     await page.waitForFunction(()=>!document.getElementById('results').hidden,null,{timeout:20000});
     assert.equal(await q('gi-model').inputValue(),'local');

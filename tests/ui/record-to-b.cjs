@@ -44,9 +44,8 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.equal(await q('play').getAttribute('aria-pressed'),'false');
     await q('record-return').click();
     assert.equal(await q('tab-report').getAttribute('aria-selected'),'true');
-    assert(await q('watch').isVisible());
+    assert(await q('play').isVisible() && await q('watch').isHidden());
     assert(await q('compare').isHidden());
-    await q('deck-more').locator('summary').click();
     assert(await q('repeat-compare').isVisible());
     await q('tab-report').click();
     const report=q('report-rates').locator('button');

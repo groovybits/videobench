@@ -20,7 +20,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('a').setInputFiles(source);
 
     async function speaker(side) {
-        assert.equal(await q('sound-'+side).getAttribute('aria-pressed'),'true',await q('speaker-note').textContent());
+        for(const deck of ['a','b'])assert.equal(await q('sound-'+deck).getAttribute('aria-pressed'),
+            String(deck===side),await q('speaker-note').textContent());
     }
     async function play(side,muted) {
         await q('play-'+side).click();
@@ -69,7 +70,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await encode('two','b');
     await q('variant').selectOption('1');
     await play('b',false);
-    await q('sound-off').click();
+    await q('sound-b').click();
     await q('play-b').click();
     await encode('reverse','off');
     await play('a',true);

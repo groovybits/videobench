@@ -28,29 +28,39 @@ run(async ({p, click, done, fixture, text}) => {
         const controller = rect('.review .controller'), report = rect('#bay-report'), tabs = rect('.selector');
         for (const selector of ['.deck-a','.deck-b','.review','.selector','#bay-report']) inside(selector,page);
         inside('#screen',monitor);
-        inside('.review .controller',monitor);
-        if (controller.top < rect('#screen').bottom-1) errors.push('controls overlap the picture');
-        const primary=rect('#compare').width ? ['#compare'] : [];
-        if (!primary.length && document.querySelector('#repeat-compare').hidden) errors.push('comparison action missing');
+        const automatic=document.querySelector('#auto-preview').checked;
+        const manual=!automatic && document.querySelector('#repeat-compare').hidden;
+        if (!!rect('#compare').width!==manual) errors.push('manual comparison control visibility');
+        if (controller.width) {
+          inside('.review .controller',monitor);
+          if (controller.top < rect('#screen').bottom-1) errors.push('controls overlap the picture');
+        }
         function checkRow(keys,area) {
           for (const key of keys) inside(key,area);
           const row = keys.map(rect);
           if (row.some((key,i)=>Math.abs(key.top-row[0].top)>1 || (i && row[i-1].right>key.left+1)))
             errors.push(keys.join(' ')+' should form one row');
         }
-        checkRow(['#watch',...primary,'#deck-more summary','#options-open'],controller);
+        const launch=rect('#watch').width>0;
+        if (launch===!!rect('#play').width) errors.push('Expected one monitor Play button');
+        if (!!controller.width!==(launch||manual)) errors.push('unexpected controller row');
+        if (controller.width) checkRow([...(launch?['#watch']:[]),...(manual?['#compare']:[])],controller);
+        checkRow(['#mode-a','#mode-wipe','#mode-b','#mode-delta'],monitor);
+        checkRow(['#options-open','#enlarge','#monitor-full'],rect('#screen'));
         for (const side of ['a','b']) {
           const deck = rect('.deck-'+side);
-          checkRow(['.deck-'+side+' .deck-encode','#play-'+side,'#inspect-'+side],deck);
+          if (!!rect('#inspect-'+side).width===automatic) errors.push('unexpected inspection control on '+side);
+          checkRow(['.deck-'+side+' .deck-encode','#play-'+side,...(automatic?[]:['#inspect-'+side])],deck);
           if (state === 'loaded') inside('#start-'+side,deck);
         }
         if (state === 'loaded') inside('#span',rect('#analysis-range'));
         if (state !== 'loaded') {
           inside('#timeline',monitor);
-          if (rect('#timeline').top < rect('#screen').bottom-1 || rect('#timeline').bottom > controller.top+1)
-            errors.push('scrubber should sit between the picture and controller');
-          checkRow(['#prev','#rewind','#play','#loop','#next'],monitor);
-          for (const key of ['#sound-a','#sound-b','#sound-off','#speaker-level']) inside(key,monitor);
+          if (rect('#timeline').top < rect('#screen').bottom-1 || rect('#timeline').bottom > rect('#play').top+1)
+            errors.push('scrubber should sit between the picture and Play');
+          checkRow(['#prev','#rewind','#play','#speed','#loop','#next','#clear'],monitor);
+          if (document.querySelectorAll('.soundkeys button').length!==2) errors.push('expected two speaker keys');
+          for (const key of ['#sound-a','#sound-b','#speaker-level']) inside(key,monitor);
         }
         if (phone) {
           if (a.right > b.left+1 || Math.abs(a.top-b.top) > 1) errors.push('decks not side by side');
@@ -58,7 +68,8 @@ run(async ({p, click, done, fixture, text}) => {
           if (rect('#screen').top >= innerHeight) errors.push('picture starts below the fold');
         } else {
           inside('#screen');
-          inside('.review .controller');
+          if (controller.width) inside('.review .controller');
+          inside('#clear');
           if (a.bottom > b.top+1 || Math.abs(a.left-b.left) > 1 || Math.max(a.right,b.right) > monitor.left+1 ||
               monitor.top >= a.bottom || monitor.bottom <= b.top)
             errors.push('A should stack above B to the left of the monitor');
@@ -87,7 +98,7 @@ run(async ({p, click, done, fixture, text}) => {
       assert.deepEqual(issues,[],state+' at '+width+'×'+height+' — '+issues.join(', '));
       // Scrolling to secondary controls is fine on phones. They must still receive taps.
       if (phone && state === 'playing') {
-        for (const id of ['watch','play-a','play-b','play','sound-a','sound-b','sound-off','speaker-level']) await p.locator('#'+id).click({trial:true});
+        for (const id of ['clear','play-a','play-b','play','sound-a','sound-b','speaker-level']) await p.locator('#'+id).click({trial:true});
       }
     }
   }
@@ -106,7 +117,7 @@ run(async ({p, click, done, fixture, text}) => {
   assert(await p.locator('#gap-result').isVisible());
   await fullWidth('#gi-gap');
   await click('clear');
-  // Hold the loaded state across resizes. Otherwise Stop can replace Compare A/B
+  // Hold the loaded state across resizes. Otherwise Stop can replace Compare clips
   // mid-measurement when the automatic preview starts on a slower browser.
   await click('options-open');
   await p.locator('#auto-preview').uncheck();

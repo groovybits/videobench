@@ -97,7 +97,7 @@ require('./local-player.cjs')(async(page,file)=>{
     });
     await q('sound-a').click();
     await page.waitForFunction(()=>!!monitor.release);
-    await q('sound-off').click();
+    await q('sound-a').click();
     await page.evaluate(()=>{monitor.release();return new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))});
     assert.equal(await count(),0);
     assert.equal(await page.evaluate(()=>monitor.tracks.size),0);
@@ -115,7 +115,7 @@ require('./local-player.cjs')(async(page,file)=>{
     await q('speaker-note').filter({hasText:/Sound unavailable/}).waitFor({state:'attached'});
     assert.equal(await count(),before,'Ambiguous AAC reached playback');
     // Ordinary MP4 must keep using the native movie element.
-    await q('sound-off').click();
+    await q('sound-a').click();
     await q('play-a').click();
     ff('-i',master,'-map','0:v','-map','0:a:0','-c','copy',file('movie.mp4'));
     await q('a').setInputFiles(file('movie.mp4'));

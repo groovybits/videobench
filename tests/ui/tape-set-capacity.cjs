@@ -41,7 +41,6 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert.match(await q('status').innerText(),/Tape full/);
     }
     await q('eject-a').click();
-    await q('deck-more').locator('summary').click();
     const clear=async yes=>{
         const [message]=await Promise.all([page.waitForEvent('dialog').then(async d=>{
             if (yes) await d.accept(); else await d.dismiss();
@@ -51,7 +50,6 @@ require('./local-player.cjs')(async(page,fixture)=>{
     };
     await clear(false);
     assert.equal(await count(),65);
-    if (!await q('clear').isVisible()) await q('deck-more').locator('summary').click();
     await clear(true);
     assert(await q('tape-take-a').isHidden());
     await q('show-tapes').click();

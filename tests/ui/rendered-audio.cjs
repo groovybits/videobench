@@ -147,7 +147,7 @@ run(async ({p,click,fixture,done,requests})=>{
       return {rows,events,rate:ctx.sampleRate,start,end:ctx.currentTime,change};
     });
     const note=await p.textContent('#speaker-note');
-    await click('play');await click('sound-off');
+    await click('play');await click('sound-'+(swap?'b':initial));
     const stats=summarize(data);
     console.log(name,JSON.stringify(stats));
     assert(stats.first<.35 && stats.last>=stats.end-.10,'output must span the measurement');

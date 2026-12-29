@@ -92,7 +92,7 @@ require('./local-player.cjs')(async(page,file)=>{
         await play(english);
         const index=await hear(english);
         await q('play-a').click();
-        await q('sound-off').click();
+        await q('sound-a').click();
         const data=await page.evaluate(i=>new Promise((resolve,reject)=>{
             const reader=new FileReader();
             reader.onload=()=>resolve(reader.result.split(',')[1]);
@@ -170,13 +170,13 @@ require('./local-player.cjs')(async(page,file)=>{
             },active),'Old audio still attached');
         }
         assert.equal(await count(),before,'Old audio restarted');
-        assert.equal(await q('sound-off').getAttribute('aria-pressed'),'true');
+        for(const deck of ['a','b'])assert.equal(await q('sound-'+deck).getAttribute('aria-pressed'),'false');
         await q('play-a').click();
         await page.waitForFunction(()=>document.querySelector('#play-a').getAttribute('aria-pressed')==='true');
         await q('sound-a').click();
         await q('speaker-note').filter({hasText:/Sound unavailable/}).waitFor({state:'attached'});
         assert.equal(await count(),before,'Ambiguous replacement played without an explicit choice');
-        await q('sound-off').click();
+        await q('sound-a').click();
         await q('play-a').click();
         console.log('PASS',program?'program switch':'source replacement',pending?'pending':'active','and unselected refusal');
     }

@@ -13,19 +13,20 @@
 
 Standalone Mac 1.8.16 is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Per-tape controls and the new file destination on B are in later source.
 
-### Next update · 1.8.18 player controls
+### 1.8.19 target · One transport and two speakers
 
-[Open the file picker from the cassette](PLAYER.md#start-at-the-decks). Keep the two decks stacked on the left, the monitor in the center and the analysis panel on the right on wide desktops. Keep both tapes side by side on phones. Give each deck Play, ENC and Analyze. Keep seeking, shared playback and comparison under the picture.
+Keep [the two tape decks](PLAYER.md#start-at-the-decks) in place. Each has its own Play, ENC and Eject keys. Both ENC keys start with B as the destination. Supported clips start analysis on load unless you switch it off. Main Play resumes the picture you chose. Select **A/B** for a split screen or **Δ×8** for the difference view. The speed menu is beside Play. The rightmost key ejects both tapes. Use the gear on the picture for settings.
 
-Before release, check empty, loaded, switched and ejected tapes, multi-file selection and cancellation on both decks. Check link entry without moving the monitor or covering controls. Verify small screens, tablets, desktop browsers and the native Apple layouts separately. The standalone Mac file picker still takes one reference at a time.
+The [two speaker keys](PLAYER.md#choose-a-start-for-each-deck) show their mute states independently. Tap a speaker to listen and tap it again to mute. **Allow both speakers** is optional on a shared timeline. Check switching, scrubbing, replacing a tape during playback, and leaving full screen on each supported platform. Keep the current app downloads until their own checks pass.
 
-### Encoding work in parallel
+### Next · Encoding on this device
 
-Use **ENC** on either deck and show what this device can encode, play or save before starting. Prioritize H.264 with AAC in MP4, MPEG-TS and HLS. Next come HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 playback coverage. Verify each file and playback path before expanding to WebM, ProRes and MXF. Keep the original master available when playback needs a preview. Sending media to a paired computer or container will require explicit approval.
+1. **Choose an output.** Show what this device and source can do. Dim unavailable choices and explain what is missing. Offer only applicable advanced controls in the app. Keep commands for external FFmpeg in their own section.
+2. **Save and inspect.** Write to a file, finish it, then reopen the saved bytes on B with permission. Show track and packet information when playback is unavailable. Offer stills only if a picture can be decoded. Protect the original and the previous B on failure or cancellation.
+3. **Expand broadcast delivery.** Start with H.264 and AAC in MP4, MPEG-TS and HLS. Next check HEVC in fragmented MP4 HLS and compatible TS, MPEG-2 video in TS with AAC, AC-3 or MP2, and wider AV1 coverage. Check picture timing, aspect ratio, color, sound, captions and metadata independently. Warn about losses before export.
+4. **Add codecs through a common interface.** Report each implementation’s ability to read, encode, package, inspect and play separately. Use a saved-file test for each combination. VVC is a future experiment. Recognizing its TS stream type does not establish decoding or encoding support.
 
-Check picture timing, color, audio tracks, captions and metadata for each supported output. Warn before a setting would discard or convert a track. Cancel a job and verify both tapes are intact. Publish results separately for each platform, including unsupported combinations.
-
-Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
+Review rights to apps, artwork, guides and third-party codecs before distribution. The [current licensing terms](README.md) remain in effect. Sending media to a paired computer or container requires explicit approval.
 
 ### 1.8.18 · Save a whole recording
 

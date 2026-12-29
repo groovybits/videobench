@@ -183,7 +183,7 @@ async function run(test, options = {}) {
       return tools;
     }
     const click = async id => {
-      if (id==='clear' || id==='inspect-both') await p.locator('#deck-more summary').click();
+      if (id==='inspect-both' || id==='repeat-compare') await p.locator('#tab-report').click();
       await p.locator('#' + id).click();
     };
     const text = id => p.locator('#' + id).innerText();

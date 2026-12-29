@@ -26,7 +26,7 @@ run(async ({p,click})=>{
     assert(boxes.screen.height>=boxes.panel.height-1,'Strip must overlay the picture');
     assert(boxes.strip.width>=boxes.panel.width-1,'Transport should span the monitor');
     // The same control nodes must remain reachable in each monitor layout.
-    const groups=await p.locator('.keybank [role="group"]').evaluateAll(rows=>rows.map(group=>{
+    const groups=await p.locator('.keybank [role="group"]:not(#monitor-tools)').evaluateAll(rows=>rows.map(group=>{
       const parent=group.getBoundingClientRect();
       const keys=Array.from(group.querySelectorAll('button,select,input'));
       const clipped=keys.filter(key=>{
@@ -37,7 +37,8 @@ run(async ({p,click})=>{
       });
       return [group.getAttribute('aria-label'),keys.length,clipped.map(key=>key.id)];
     }));
-    assert.deepEqual(groups,[['Playback',4,[]],['Video',4,[]],['Audio',4,[]]]);
+    assert.deepEqual(await p.locator('.soundkeys button').evaluateAll(keys=>keys.map(k=>k.id)),['sound-a','sound-b']);
+    assert.deepEqual(groups,[['Playback',4,[]],['Video',4,[]],['Audio',3,[]]]);
     assert(await p.locator('.monitor-close svg').isVisible());
     assert(await p.locator('#enlarge svg').isVisible());
     assert(Math.abs(boxes.stage.width / boxes.stage.height-16/9)<.025, JSON.stringify(boxes));

@@ -32,8 +32,8 @@ run(async ({p, click, text, done, fixture, media, requests, openTools}) => {
     assert.equal(await p.locator('.q-report').count(),0);
     assert(await p.locator('#compare').isDisabled());
     assert(await p.locator('#play').isDisabled());
-    assert.equal(await p.locator('#sound-off').getAttribute('aria-pressed'), 'true');
     for (const id of ['a','b']) {
+      assert.equal(await p.locator('#sound-'+id).getAttribute('aria-pressed'), 'false');
       assert.equal(await p.locator('#url-'+id).inputValue(), '');
       assert.equal(await p.locator('#'+id).inputValue(), '');
     }

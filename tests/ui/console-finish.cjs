@@ -40,7 +40,7 @@ require('./local-player.cjs')(async page=>{
     await applied('silver');
     await saved();
     const silver=await styles();
-    const keys=await page.evaluate(()=>['#tab-streams','#play-a','#play-b','#encoder-open','#show-tapes','#options-open'].map(
+    const keys=await page.evaluate(()=>['#tab-streams','#play-a','#play-b','#encoder-open','#show-tapes','#clear'].map(
         id=>getComputedStyle(document.querySelector(id)).backgroundImage));
     assert(keys[0].includes('gradient') && keys.every(item=>item===keys[0]),'Silver keys should match the inactive tabs');
     assert.deepEqual(silver.signals,original.signals);

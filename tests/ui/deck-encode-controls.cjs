@@ -28,7 +28,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         const key=deck.getByRole('button',{name:'Encode from '+tag,exact:true});
         assert(await key.isEnabled());
         assert.equal(await key.getAttribute('id'),side==='a'?'encoder-open':'encoder-open-b');
-        assert(await deck.getByRole('button',{name:'Analyze '+tag,exact:true}).isVisible());
+        assert(await deck.getByRole('button',{name:'Inspect '+tag+' only',exact:true}).isVisible());
         await key.focus();
         await page.keyboard.press('Enter');
         await dialog.waitFor();
@@ -62,6 +62,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await load('a');
     await load('b');
     assert(await q('compare').isEnabled());
+    assert.equal(await q('compare').innerText(),'Compare clips');
+    assert.equal(await q('clear').getAttribute('aria-label'),'Eject both decks');
     async function replaceB(accept) {
         const [message]=await Promise.all([
             page.waitForEvent('dialog').then(async d=>{
@@ -189,8 +191,11 @@ require('./local-player.cjs')(async(page,fixture)=>{
                 const deck='.deck-'+side;
                 checkRow(box(deck),[deck+' .deck-encode',deck+' #play-'+side,deck+' #inspect-'+side]);
             }
-            checkRow(controller,['#watch','#compare','#deck-more summary','#options-open']);
-            checkRow(monitor,['#prev','#rewind','#play','#loop','#next']);
+            if (box('#watch').width) errors.push('Duplicate Play');
+            checkRow(controller,['#compare']);
+            checkRow(monitor,['#mode-a','#mode-wipe','#mode-b','#mode-delta']);
+            checkRow(box('#screen'),['#options-open','#enlarge','#monitor-full']);
+            checkRow(monitor,['#prev','#rewind','#play','#speed','#loop','#next','#clear']);
             if (document.documentElement.scrollWidth>innerWidth+1) errors.push('page overflow');
             return errors;
         });

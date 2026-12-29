@@ -249,7 +249,7 @@ run(async (p,fixture) => {
     await compare();
     await cadence();
     assert.match(await el('scan-readout-b').innerText(),/960×540/);
-    await el('deck-more').locator('summary').click(); await el('clear').click();
+    await el('clear').click();
     assert(!await el('picture-on').isChecked());
     assert.deepEqual(await p.evaluate(()=>window.scanTest.unexpected),[]);
     process.exitCode=0;

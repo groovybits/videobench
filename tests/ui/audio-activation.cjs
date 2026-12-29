@@ -51,7 +51,6 @@ run(async (p,fixture)=>{
     assert.equal(await report(),'Audio measured · A + B · Open levels');
     await closed();
     console.log('PASS manual cancel and retry update the report and close audio');
-    await el('deck-more').locator('summary').click();
     await click('repeat-compare');
     await click('stop');
     await done();

@@ -43,7 +43,7 @@ run(async ({p,click,text,done,fixture,requests}) => {
   assert.deepEqual((await state()).map(v=>v.muted),[false,true]);
   await click('sound-b');
   assert.deepEqual((await state()).map(v=>v.muted),[true,false]);
-  await click('sound-off');
+  await click('sound-b');
   await click('mode-b');
   assert(await el('wipe').isHidden());
   await click('mode-wipe');
@@ -73,7 +73,7 @@ run(async ({p,click,text,done,fixture,requests}) => {
     const pair = await state();
     assert(Date.now()-then>=61000);
     assert(pair.every((v,i)=>v.paused && Math.abs(v.time-[126,126][i])<.1),JSON.stringify(pair));
-    await click('sound-off');
+    await click('sound-a');
     console.log('PASS full 125 seconds at 2× with a speaker handoff and zero mid-play seeks on either audible deck.');
   }
   await seek(72625);
@@ -95,10 +95,13 @@ run(async ({p,click,text,done,fixture,requests}) => {
   await click('rewind');
   assert.equal(await el('timeline').inputValue(),'0');
   await seek(65000);
-  await click('cue-now');
-  assert.equal(await videos.count(),0);
-  assert.equal(await el('start-a').inputValue(),'66.000');
-  assert.equal(await el('start-b').inputValue(),'69.000');
+  await click('play');
+  await p.waitForFunction(()=>document.querySelector('#timeline').valueAsNumber>65200);
+  await click('play');
+  assert.equal(await videos.count(),2);
+  assert.equal(Number(await el('start-a').inputValue()),1);
+  assert.equal(Number(await el('start-b').inputValue()),4);
+  if(await el('start-b').isHidden())await click('deck-setup');
   await el('start-b').fill('140');
   await watch();
   assert.match(await text('status'),/B .*Start must be before/);
@@ -107,7 +110,6 @@ run(async ({p,click,text,done,fixture,requests}) => {
   await watch();
   await seek(4000);
   assert.match(await text('clock-b'),/End/);
-  assert(await el('cue-now').isDisabled());
   assert.equal(await el('timeline').getAttribute('max'),'60000');
   await click('eject-b');
   assert.equal(await videos.count(),0);
@@ -129,5 +131,5 @@ run(async ({p,click,text,done,fixture,requests}) => {
   await done();
   assert.equal(await text('count'),'23');
   assert.deepEqual(requests,[]);
-  console.log('PASS full-length native playback, starts, wipe, sound, end, cue, solo, cleanup and analysis.');
+  console.log('PASS full-length native playback, starts, wipe, sound, end, resume, solo, cleanup and analysis.');
 });

@@ -60,7 +60,7 @@ run(async ({p,click,text,requests}) => {
     }
     return {samples,scopeWrites:ops.scopeWrites,stripFills:ops.stripFills};
   });
-  await click('sound-off');
+  await click('sound-b');
   const lastClock = await text('counter-a');
   await p.evaluate(()=>{window.smoothOps.labels=[];});
   await p.locator('#tab-report').press('ArrowRight');

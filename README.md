@@ -34,9 +34,11 @@ Choose **Settings → Console finish** to switch from the Light Silver default t
 
 [Follow the clocks across two graphs](PLAYER.md#follow-a-picture-across-graphs). The [keyboard walkthrough](PLAYER.md#try-a-missing-frame) also covers stepping through a gap.
 
-Load your original in A and a copy in B. To make your own copy, choose **ENC** (Encode) on tape A, then **Balanced → Encode A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Analyze**.
+Load your original in A and a copy in B. To make your own copy, choose **ENC** (Encode) on tape A, then **Balanced → Encode A → B**. With **Analyze on load** enabled, **View report** opens the comparison after recording. The monitor stays paused until you press **Play**. If you turned automatic analysis off, choose **Compare clips** in this source build.
 
 In the web player and TestFlight, use **ENC → From → To** to choose the decks. In TestFlight, **Encoder → On device** offers [H.264 or HEVC for eligible clips](desktop/ios/README.md#try-the-on-device-encoder). You can record in either direction or confirm replacing the source on the same deck. The original file on disk stays unchanged. Open the readout beneath a tape for codec, frame timing, color tags and individual streams when available. See [release milestones](ROADMAP.md#in-progress-and-next) for native app updates.
+
+**Listen while you watch.** In this source build, **▶** resumes the selected view. Use **A/B** to return to the split picture. Tap a speaker to listen, tap it again to mute or tap the other one to switch. Enable [both speakers](PLAYER.md#choose-a-start-for-each-deck) under Advanced playback for independent monitoring on a shared timeline.
 
 **Load a deck.** Click the cassette or drop videos on its slot. The web player accepts up to six local videos at a time on A or B. Use **URL** for a public link. [See the deck controls and platform differences](PLAYER.md#start-at-the-decks).
 

@@ -26,7 +26,6 @@ require('./local-player.cjs')(async page=>{
     await page.evaluate(()=>jobs[0]('Check the old report.'));
     await q('report-writer').click();
     await page.waitForFunction(()=>window.jobs.length===2);
-    await q('deck-more').locator('summary').click();
     await q('clear').click();
     await page.evaluate(()=>jobs[1]('Check the old report.'));
     await q('gi-overview').waitFor({state:'hidden'});

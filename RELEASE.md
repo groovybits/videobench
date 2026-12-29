@@ -89,7 +89,7 @@ Open **Encode**, select **Balanced** and make a short copy in B. Then choose a p
 
 **Ratings** collects personal scores and blind comparisons. **Report** shows the measurements. Choose Scopes, Streams, Picture, Cadence, Audio or A/V sync to inspect the current clips. [Tools & setup](https://ensomnia.net/lab/videobench/tools.html) opens separately for launch commands, native reports and FFmpeg recipes.
 
-**Play** opens one or two local clips from your chosen starts. Scrub, drag the wipe or switch speakers. A shorter deck holds its final picture while the other continues. This view follows elapsed time and produces no matches or scores. **Set starts here** cues the displayed source clocks for analysis.
+**Play** opens one or two local clips from your chosen starts. Scrub, drag the wipe or switch speakers. A shorter deck holds its final picture while the other continues. This view follows elapsed time and produces no matches or scores. Pause or scrub and press **Play** to resume. **↺** returns to the chosen starts.
 
 Local playback runs to the end by default, including on Labs. To limit playback on a self-hosted copy, change `<body data-playback-limit-seconds="0">` in [index.html](lab/videobench/index.html) to use a positive whole number such as `120`. This caps each local deck from its selected start. Zero disables the cap. Set the analysis interval separately.
 
@@ -478,7 +478,7 @@ A source push, a container release and a live website update are separate steps.
 1. From the last verified checkout, run the pack command below with a distinct rollback filename. Check it and run the live comparison before changing the site. Stop if the current page differs from the known-good build.
 2. From the intended release checkout, run the offline checks and prepare a new player archive outside the repository. The packer opens the ZIP again and checks each byte, the exact player paths, file order, timestamps and Unix mode 0644. Both release workflows test for a private index, a symlink, a path escape, an altered file and a missing file.
 3. Upload only the checked archive to the private hosting folder. Extract into the correct website root, keeping the included lab/videobench/ prefix. Use the Labs packer for changes spanning multiple sections of the site.
-4. Immediately run the live check below from the same release checkout. Require HTTP 200 with the expected bytes for the player directory and each of its assets. In a fresh browser select **Test Tapes → Quick test card → Run reel** with **Loop** and **Play**. Load a local file longer than two minutes. Verify the timeline extends beyond 120 seconds and **Set starts here** cues the expected clocks. Check a selected analysis interval and a full short clip.
+4. Immediately run the live check below from the same release checkout. Require HTTP 200 with the expected bytes for the player directory and each of its assets. In a fresh browser select **Test Tapes → Quick test card → Run reel** with **Loop** and **Play**. Load a local file longer than two minutes. Verify the timeline extends beyond 120 seconds and **Play** resumes from a scrub without changing the deck starts. Check a selected analysis interval and a full short clip.
 5. On a failed check restore the checked rollback ZIP immediately, switch to the previous checkout and rerun the live check. Record the commit, archive digest, public URL and check results. Promote the deployment record only after all checks pass.
 
 Offline commands
