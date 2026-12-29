@@ -12,7 +12,7 @@ Choose **Encode A → B** or **Replace B** if B already holds a clip. Read the s
 
 **Analyze on load** starts the comparison when the new B is ready. When the pair counts appear, choose **View report** and open the bitrate line in **Report** to [compare the finished files and tracks](ANALYZERS.md#compare-bitrates). With automatic analysis off, choose **Analyze** when ready.
 
-**Save a local HLS copy in the 1.8.16 web player.** Check [format support on your device](https://ensomnia.net/lab/formats/). With the transport writer available, load a short H.264 MP4 with stereo AAC on A. Choose **MPEG-TS · H.264 · 1080p · AAC**, then **Encode MPEG-TS → B**. Choose **Save TS** for the recording or **Save HLS ZIP** for one on-demand rendition. [Unzip the archive and keep the segments beside `index.m3u8`](PLAYER.md#transport-delivery).
+**Save a local HLS copy in the 1.8.17 web player.** Check [format support on your device](https://ensomnia.net/lab/formats/). With the transport writer available, load a short H.264 MP4 with stereo AAC on A. Choose **MPEG-TS · H.264 · 1080p · AAC**, then **Encode MPEG-TS → B**. Choose **Save TS** for the recording or **Save HLS ZIP** for one on-demand rendition. [Unzip the archive and keep the segments beside `index.m3u8`](PLAYER.md#transport-delivery).
 
 **Run a separate FFmpeg recipe.** To set the segment duration yourself, choose **HLS · H.264 · 1080p · TS segments**. Use **Copy command** or **Save command**, then run the command in a terminal with FFmpeg installed. Copying or saving the recipe leaves B unchanged.
 
