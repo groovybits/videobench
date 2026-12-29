@@ -124,6 +124,9 @@ function reelKind() {
 const packetOnly = {a:false, b:false};
 // A saved disk file may have metadata but no browser File or video decoder.
 let savedB=null;
+// The Mac picker can verify an original even when WebKit cannot display it.
+// Keep this File out of playback, recording, previews and tape persistence.
+let scoreOnlyB=null;
 // The saved delivery occupies B even when WebKit has no playable File.
 const deckOccupied=side=>!!files[side] || !!packetOnly[side] || (side==='b' && !!savedB);
 let task = null, result = null, movie = null;
@@ -249,7 +252,10 @@ const hlsSegments = new WeakSet(), directClips = new WeakSet();
 const hasLiveInput=()=>sides.some(side=>hlsSegments.has(files[side]));
 // A direct download stays a URL preview until the operator confirms a local copy.
 // This never grants filesystem access or turns an HLS segment into a master.
-const scoreFile=side=>fromURL[side] ? (!desktop && !hlsSegments.has(files[side]) ? files[side] : null) : localFiles[side];
+const scoreFile=side=>{
+    if (fromURL[side]) return !desktop && !hlsSegments.has(files[side]) ? files[side] : null;
+    return desktop && side==='b' && savedB ? scoreOnlyB : localFiles[side];
+};
 const canScore=()=>!hasLiveInput() && !(desktop && sides.some(side=>fromURL[side]));
 for (const side of sides) {
     const box = document.createElement('details'), toggle = document.createElement('summary');
@@ -617,7 +623,8 @@ function updateGuide(opening, available) {
             '. Packet graphs still cover the original recording.';
         control=track;
     } else if (savedB) {
-        guide='B is saved on disk. View its statistics or choose Show still. Open picture to try playback.';
+        guide=scoreOnlyB ? 'B is saved on disk. Try VMAF with the original or choose Show still.' :
+            'B is saved on disk. View its statistics or choose Show still. Open picture to try playback.';
         control=$('saved-b-stats');
     } else if (available.length===2) {
         guide=encodePair ? 'B'+(activeVariant+1)+' selected. Choose Compare clips to refresh its preview. Save both copies in TapeDeck.' :
@@ -818,6 +825,7 @@ function reset(message, help = '', keepSpeaker = false) {
 }
 function choose(side, file, remote = false, disk=null) {
     if (side==='b') {
+        scoreOnlyB=null;
         savedB=disk;
         $('saved-b-stats')?.remove();
     }
@@ -9173,10 +9181,23 @@ function mountSavedB(info,folder,settings) {
         } catch {if(current())note.textContent=unchanged;}
         finally {still.disabled=false;}
     };
-    open.onclick=()=>{if(current() && !task){picker.value='';picker.click();}};
+    const clearOriginal=()=>{
+        if (!scoreOnlyB) return;
+        scoreOnlyB=null;
+        note.textContent='Saved on disk · Stats only';
+        vmaf.changed();
+        sync();
+    };
+    open.onclick=()=>{
+        if (!current() || task || open.disabled) return;
+        clearOriginal();
+        picker.value='';
+        picker.click();
+    };
     picker.onchange=async()=>{
         const f=picker.files[0];
-        if(!current() || task || !f)return;
+        if(!current() || task || open.disabled || !f)return;
+        clearOriginal();
         open.disabled=true;
         note.textContent='Checking picture…';
         try {
@@ -9184,13 +9205,28 @@ function mountSavedB(info,folder,settings) {
             const ms=f.lastModified;
             if(f.size!==info.size || f.name!==info.name ||
                 (Math.abs(ms-info.modified)>1 && ms!==Math.floor(info.modified/1000)*1000))throw Error();
-            await verifyDeliveryPicture(f,new AbortController().signal);
-            if(!current()||task)return;
-            // Recheck the active native grant and file identity after decoding.
+            let playable=true;
+            try { await verifyDeliveryPicture(f,new AbortController().signal); }
+            catch {
+                if (!/^output\.(mp4|mov|webm|mxf)$/.test(f.name) || f.size>256*1024**2) throw Error();
+                playable=false;
+            }
+            if(!current())return;
+            if(task)throw Error();
+            // Even without a picture, require the exact current disk grant.
+            // Native VMAF also rechecks the original and the report digests.
             const verified=await desktop.postMessage({op:'verifySavedBPicture',token:info.token,
                 name:f.name,size:f.size,modified:ms});
             if(verified!==true)throw Error();
-            if(!current()||task)return;
+            if(!current())return;
+            if(task)throw Error();
+            if (!playable) {
+                scoreOnlyB=f;
+                note.textContent='Playback unavailable. Try VMAF with the saved original.';
+                vmaf.changed();
+                sync();
+                return;
+            }
             acceptedDeliveries.add(f);
             select('b',[f],{savedMovie:true});
         } catch {if(current())note.textContent=unchanged;}

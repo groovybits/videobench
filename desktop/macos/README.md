@@ -153,6 +153,10 @@ After a stop request, FFmpeg has 30 seconds to finish. VideoBench allows five mi
 
 B shows the reported frame dimensions, video and audio codecs, duration, file size and average file bitrate when available. **Show still** asks FFmpeg for the first picture. **Open picture** checks whether the player can open the saved movie. You can keep the file and read the statistics even if neither picture option works. These figures describe the saved file. They do not establish playback, audio continuity or picture quality.
 
+If **Open picture** cannot show the first frame, the Mac can still offer **VMAF** for a verified, complete MP4, MOV, WebM or MXF delivery on B. Keep a local reference in A. Open **VMAF → VMAF options → Run VMAF** to request a check of the two original files. Each file must fit the native 256 MiB limit and pass the usual codec, picture and color checks. A preview, still or successful file selection alone cannot establish a score.
+
+This fallback leaves B in statistics mode. Playback, encoding from B and saving B to a tape still need a playable picture. Trying **Open picture** again clears the previous selection for scoring. Partial recordings and TS deliveries are outside this fallback.
+
 To archive a local tape, first open a compatible movie on B or eject B to archive A alone. Ejecting a disk-backed file leaves it in its delivery folder.
 
 ## Select an experiment interval
