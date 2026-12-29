@@ -34,6 +34,14 @@ Selecting the same recording twice is a useful pipeline check. The browser can s
 
 The generated 24-second browser self-comparison scored 576 of 576 pictures at 24 fps. A separate native run compared a rotated 25 fps MOV with an upright encode and scored 600 of 600 matching positions. Both used a 360 × 640 grid. The [native phone check](desktop/macos/tests/scaled/check.sh) also exercises the boundary between the regional and long-file paths. Run it with `--phone`. The duration and pixel limits can switch off the extra regional pass. Check the actual coverage on each recording.
 
+## Saved transport streams on Mac
+
+In the standalone Mac source build, **Save to file & load B…** can check the original TS against a local reference without first playing it. Choose a progressive H.264, HEVC or MPEG-2 video output with one program and at most one audio track. The saved TS must fit within 256 MiB. The usual decoder, picture, timing and color limits still apply.
+
+For this route, the app checks the requested program number, map PID, video PID and codec, and any audio PID and codec against the saved file. It compares FFprobe’s program and stream lists and reads the program association and map tables throughout the recording. The local writer uses one packet per table. A split, damaged or changing table prevents direct review. A saved file with statistics remains available for inspection.
+
+Use **MPEG-TS** to examine a separate recording or a file with several programs. VMAF measures picture quality. Check audio, captions and delivery timing separately.
+
 ## Which clips work?
 
 Try **Alpine light 360p** in A and **Alpine light 180p** in B. Choose **Run VMAF**. Both the browser and Mac app fit B to A’s display size, 640 × 360 in this example. The default bicubic resize preserves the picture shape and adds black borders if needed. Keep the reference in A across runs. Swapping decks changes the scoring size and the meaning of the score.

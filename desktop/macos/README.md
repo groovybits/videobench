@@ -142,6 +142,8 @@ In the standalone Mac development build, choose a local MP4 or MOV on A. Open **
 
 **Compare saved versions.** Keep A in place and use **Save to file & load B…** twice. The picker on B shows the last six successful saves in this window, newest selected. B1 and B2 refer to the order you saved them, even if both files are named `output.mp4`. Selecting one checks it again and shows its file details. For playback, choose **Open picture** and pick the file from that delivery folder. For VMAF, a checked AV1 review MP4 or complete AV1 WebM can use its saved original directly.
 
+**Check a saved transport stream.** For a progressive H.264, HEVC or MPEG-2 TS up to 256 MiB, look for the program number, video PID and the message that VMAF uses the saved TS. You can score the original without opening the picture. With **Analyze on load** and **VMAF after analysis** enabled, closing the encoder or selecting a verified version requests a comparison. If B says **Stats only**, keep the file and inspect its program in **MPEG-TS**. [What the Mac checks](../../NATIVE-VMAF.md#saved-transport-streams-on-mac).
+
 If the file has changed or moved, B keeps its current selection. Replacing or ejecting either deck outside this workflow, reloading the player or closing the window clears the list. The files stay on disk, including older saves that leave the list.
 
 The saved file is outside the temporary deck’s 48 MiB allowance. This route needs Homebrew FFmpeg and FFprobe, enough free disk space and a job that finishes within six hours.

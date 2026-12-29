@@ -135,6 +135,63 @@ do {
     print("PASS local VOD sequence, duration, map and end checks")
 }
 
+// Use only the temporary output. A later good PMT must not mask a damaged
+// packet or a short-lived version change in the middle of the movie.
+func checkTransport(_ plan: DeliveryEncode, _ file: Pick) throws {
+    let route = DeliveryEncode.SavedTransport(plan)!
+    let bytes = try Data(contentsOf: file.url)
+    let packets = stride(from: 0, to: bytes.count, by: 188)
+    let maps = packets.filter { Int(bytes[$0+1] & 31) * 256 + Int(bytes[$0+2]) == route.pmt }
+    precondition(maps.count >= 3)
+    let middle = maps[maps.count/2]
+    let copy = temp.appendingPathComponent("table-test.ts")
+    func refused(_ changed: Data) throws {
+        try changed.write(to:copy, options:.atomic)
+        let accept = try route.verify(Pick(copy)!, task:VMAFJob())
+        precondition(!accept)
+    }
+    var damaged = bytes
+    damaged[middle+3] ^= 1
+    try refused(damaged)
+    damaged = bytes
+    damaged.removeSubrange(middle..<(middle+188))
+    try refused(damaged)
+    damaged = bytes
+    for i in maps { damaged[i+10] ^= 2 }
+    try refused(damaged) // identical repeats with invalid CRC
+    try refused(bytes.dropLast())
+    // This FFmpeg delivery uses program 1, PID 256 and AAC on PID 257.
+    // Take one complete, CRC-valid PMT from version 1 of the same map.
+    let other = try Data(contentsOf:temp.appendingPathComponent("version1.ts"))
+    let alt = stride(from:0,to:other.count,by:188).first {
+        Int(other[$0+1] & 31) * 256 + Int(other[$0+2]) == route.pmt
+    }!
+    precondition(other[alt+10] != bytes[middle+10])
+    func changedVersion(_ places: [Int]) -> Data {
+        var changed = bytes
+        for i in places { changed.replaceSubrange(i+4..<i+188,with:other[alt+4..<alt+188]) }
+        return changed
+    }
+    try refused(changedVersion([middle]))
+    try changedVersion(maps).write(to:copy,options:.atomic)
+    let stable = try route.verify(Pick(copy)!, task:VMAFJob())
+    precondition(stable)
+    for changes in [["service":"2"],["pmtPid":"4097"],["videoPid":"441"],["audioPid":"442"],
+                    ["audio":"none"],["audio":"mp2"],["codec":"hevc"]] {
+        let wrong = try recipe(changes.merging(["container":"ts"]) { _,v in v })
+        let accept = try DeliveryEncode.SavedTransport(wrong)!.verify(file, task:VMAFJob())
+        precondition(!accept)
+    }
+    let interlaced = try recipe(["container":"ts","scan":"tff","fps":"25"])
+    precondition(DeliveryEncode.SavedTransport(interlaced) == nil)
+    let stopped = VMAFJob()
+    stopped.cancel()
+    let cancelled = try route.verify(file, task:stopped)
+    let untouched = try Data(contentsOf:file.url)
+    precondition(!cancelled && untouched == bytes)
+    print("PASS saved TS requires stable repeated tables, complete packets and the requested program, codecs and PIDs")
+}
+
 for format in ["mp4", "ts", "hls", "mov"] {
     let plan = try recipe(format == "mov" ?
         ["container":"mov", "codec":"prores", "profile":"hq", "pixel":"yuv422p10le", "audio":"pcm"] :
@@ -155,7 +212,13 @@ for format in ["mp4", "ts", "hls", "mov"] {
         precondition(plan.supportsSavedB)
         let saved = try stage.savedB(master:master, previous:nil, task:VMAFJob())
         let fields = saved.payload
-        precondition(Set(fields.keys) == ["name","size","modified","token","width","height","videoCodec","audioCodec","duration","bitrate"])
+        var expected: Set<String> = ["name","size","modified","token","width","height","videoCodec","audioCodec","duration","bitrate"]
+        if format == "ts" {
+            expected.formUnion(["scoreOriginal","scoreProgram","scoreVideoPID"])
+            precondition(fields["scoreOriginal"] as? Bool == true)
+            precondition(fields["scoreProgram"] as? Int == 1 && fields["scoreVideoPID"] as? Int == 256)
+        }
+        precondition(Set(fields.keys) == expected)
         let report = try JSONSerialization.data(withJSONObject:fields)
         precondition(!String(decoding:report, as:UTF8.self).contains("/") && report.count < 1024)
         precondition(fields["width"] as? Int == 320 && fields["height"] as? Int == 180)
@@ -167,6 +230,7 @@ for format in ["mp4", "ts", "hls", "mov"] {
         precondition(saved.select("wrong", decks:["a":master]) == nil)
         let actual = saved.select(saved.token, decks:["a":master])!
         precondition(actual.size == fields["size"] as? Int && actual.url.lastPathComponent == file)
+        if format == "ts" { try checkTransport(plan,actual) }
         precondition(saved.select(saved.token, decks:["a":master]) == nil)
         precondition(saved.playback(marker, deck:master) == nil && saved.playback(marker + "x", deck:actual) == nil)
         precondition(saved.playback(marker, deck:actual) == actual.url)

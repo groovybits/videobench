@@ -16,16 +16,24 @@ require('./local-player.cjs')(async(p,fixture)=>{
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(msg) {
             if (msg.op==='modelAvailability') return 'unsupported';
             if (msg.op==='deliveryCapabilities') return {
-                encoders:['libx264','aac'],pixelFormats:{libx264:['yuv420p']}};
+                encoders:['libx264','libx265','mpeg2video','aac','mp2'],
+                pixelFormats:{libx264:['yuv420p'],libx265:['yuv420p10le'],mpeg2video:['yuv420p']}};
             if (msg.op==='vmaf') {
-                test.calls.push(msg);
-                throw Error('Unexpected scoring request');
+                test.calls.push({...msg,active:test.current?.token});
+                throw Error('Stopped at native request');
             }
             if (msg.op==='encodeDeliveryFileB') {
                 if (test.cancel) return null;
                 const i=test.saves.length;
                 const savedB={name:'output.mp4',size,modified:1798498800000+i*1000,token:token(),
                     videoCodec:'h264',width:320,height:180,audioCodec:'aac',duration:2};
+                if (msg.settings.container==='ts') {
+                    const {codec,audio,size,service,videoPid}=msg.settings;
+                    const [width,height]=size.split('x').map(Number);
+                    Object.assign(savedB,{name:'output.ts',width,height,audioCodec:audio,
+                        videoCodec:codec==='mpeg2'?'mpeg2video':codec,scoreOriginal:true,
+                        scoreProgram:Number(service),scoreVideoPID:Number(videoPid),...test.override});
+                }
                 test.saves.push(savedB);
                 return {folder:'VideoBench Delivery '+(i+1),file:savedB.name,files:1,savedB,
                     ...(test.legacy?{}:{recallSavedB:true})};
@@ -67,17 +75,23 @@ require('./local-player.cjs')(async(p,fixture)=>{
     },index);
     const selected=()=>menu.evaluate(el=>el.selectedIndex);
     const labels=()=>menu.locator('option').allTextContents();
-    const folder=i=>'VideoBench Delivery '+i+' / output.mp4';
-    async function expectFolder(i) {
-        await p.waitForFunction(name=>document.getElementById('name-b').title===name,folder(i));
+    async function expectFolder(i,name='output.mp4') {
+        await p.waitForFunction(title=>document.getElementById('name-b').title===title,
+            'VideoBench Delivery '+i+' / '+name);
         await stats.waitFor({state:'attached'});
     }
-    async function save(i) {
+    async function save(i,tsPreset) {
         await q('encoder-open').click();
         await advanced(p);
-        await q('delivery-preset').selectOption('14');
+        await q('delivery-preset').selectOption(tsPreset || '14');
+        if (tsPreset) {
+            await q('out-scan').selectOption('progressive');
+            await q('out-service').fill(tsPreset==='10'?'102':'101');
+            if (tsPreset==='10') await q('out-videoPid').fill('441');
+            assert.equal(await q('out-container').inputValue(),'ts');
+        }
         await q('delivery-file-b').click();
-        if (i) await expectFolder(i);
+        if (i) await expectFolder(i,tsPreset?'output.ts':'output.mp4');
         else await q('delivery-feedback').filter({hasText:/cancelled.*B is unchanged/i}).waitFor();
         await q('encoder-close').click();
     }
@@ -85,11 +99,15 @@ require('./local-player.cjs')(async(p,fixture)=>{
         assert(await menu.isHidden());
         assert.deepEqual(await labels(),[]);
     }
-    async function manual(enabled) {
+    async function manual(enabled,run=false) {
         await q('tab-vmaf').click();
         await q('vmaf-inspect').click();
         await q('vmaf-view').waitFor();
         assert.equal(await q('vmaf-run').isEnabled(),enabled);
+        if (run) {
+            await q('vmaf-run').click();
+            await q('vmaf-state').filter({hasText:'Stopped at native request'}).waitFor();
+        }
         await q('vmaf-close').click();
     }
     await save(1);
@@ -186,4 +204,62 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.equal((await calls('recallSavedB')).length,5);
     assert.deepEqual(await calls('vmaf'),[]);
     console.log('PASS Mac B versions, refusal, fresh selection, picture eligibility, retention, reset and legacy bridge');
+
+    // A single verified TS program can be scored without opening a picture.
+    // These replies model grants only. Stop before any real scoring work.
+    await p.reload();
+    const analyze=on=>q('auto-preview').evaluate((el,on)=>el.checked=on,on);
+    const score=on=>q('auto-vmaf').evaluate((el,on)=>{
+        el.checked=on;
+        el.dispatchEvent(new Event('change'));
+    },on);
+    const expectRequests=async (...indices)=>{
+        const want=indices.map(i=>tokens[i]);
+        await p.waitForFunction(n=>window.versionTest.calls.filter(m=>m.op==='vmaf').length>=n,want.length);
+        assert.deepEqual((await calls('vmaf')).map(m=>m.active),want);
+    };
+    await analyze(false);
+    await q('a').setInputFiles(fixture('sound-a.mp4'));
+    await analyze(true);
+    await save(1,'15'); // AVC
+    await expectRequests(0);
+    assert.match(await stats.innerText(),/Program 101 · Video PID 256/);
+    await save(2,'10'); // HEVC
+    await expectRequests(0,1);
+    assert.match(await stats.innerText(),/Program 102 · Video PID 441/);
+    await select(0);
+    await expectFolder(1,'output.ts');
+    await expectRequests(0,1,2); // recalled AVC has a new native grant
+    assert.match(await stats.innerText(),/Program 101 · Video PID 256/);
+
+    await analyze(false);
+    await save(3,'12'); // MPEG-2, manual while Analyze on load is off
+    await manual(true);
+    await expectRequests(0,1,2);
+    await analyze(true);
+    await score(false);
+    await select(1);
+    await expectFolder(2,'output.ts');
+    await manual(true,true);
+    await expectRequests(0,1,2,4);
+    await score(true);
+    await select(2);
+    await expectFolder(3,'output.ts');
+    await expectRequests(0,1,2,4,5);
+    assert.match(await stats.innerText(),/MPEG-2 · MP2/);
+    assert.match(await stats.innerText(),/VMAF uses the saved TS/);
+
+    let i=3;
+    for (const override of [{scoreOriginal:false},{scoreProgram:0},{scoreVideoPID:8191},
+                            {scoreVideoPID:null},{size:256*1024**2+1}]) {
+        await configure({override});
+        await save(++i,'15');
+        assert.match(await stats.innerText(),/Stats only/);
+        assert.doesNotMatch(await stats.innerText(),/Video PID/);
+        await manual(false);
+    }
+    await expectRequests(0,1,2,4,5);
+    assert.deepEqual(await calls('verifySavedBPicture'),[]);
+    assert.equal(await q('name-a').textContent(),'sound-a.mp4');
+    console.log('PASS saved TS program, fresh B versions, both automatic opt-outs and unverified grant refusals');
 });

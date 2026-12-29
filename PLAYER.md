@@ -157,6 +157,8 @@ Check the orientation of a portrait copy. If the message says the device rendere
 
 Choose **ENC** on A to check the source and selected encoder before recording. The browser reads movie metadata and asks WebCodecs about the H.264 settings when it knows the picture size and timing. For a selected TS program or a phone video that needs the local decoder, it may need to read pictures during recording to finish the check. On Mac, use **Advanced settings → Check again** to refresh the list of FFmpeg encoders. These checks leave B unchanged.
 
+**Review a saved MPEG-TS on Mac.** In the standalone Mac source build, load a local MP4 or MOV on A. Choose **ENC → Advanced settings**, a progressive H.264, HEVC or MPEG-2 TS preset and **Save to file & load B…**. Check the program number and video PID on B. When B says VMAF uses the saved TS, close the encoder to start automatic review or use **VMAF → VMAF options → Run VMAF**. Keep A in place to compare another save. [Eligibility and limits](NATIVE-VMAF.md#saved-transport-streams-on-mac).
+
 ### Re-encode H.264 at a different frame rate
 
 In the 1.8.24 **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.

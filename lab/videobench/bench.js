@@ -128,7 +128,7 @@ let savedB=null;
 // and one-use identifiers here, even after a saved picture opens for playback.
 let savedTakes=[], currentTake=null, savedTakeNumber=0;
 // The Mac picker can verify an original even when WebKit cannot display it.
-// A fresh native AV1 grant can also stand in for the picker in VMAF alone.
+// A checked AV1 or single-program TS grant can replace the picker for VMAF.
 // Neither belongs in playback, recording, previews or tape persistence.
 let scoreOnlyB=null;
 let savedPictureCheck=null;
@@ -9248,19 +9248,28 @@ function mountSavedB(info,folder,settings,reviewAV1=false,recalled=false) {
     };
     const positive=n=>Number.isFinite(n) && n>0;
     const size=positive(info.width)&&positive(info.height)?info.width+'×'+info.height:'Size unknown';
-    const codec=info.videoCodec==='h264'?'H.264':info.videoCodec?.toUpperCase()||'Video unknown';
-    const audio=info.audioCodec?.toUpperCase() || (reviewAV1?'No audio':'Audio unreported');
+    const codec=info.videoCodec==='h264'?'H.264':info.videoCodec==='mpeg2video'?'MPEG-2':
+        info.videoCodec?.toUpperCase()||'Video unknown';
+    const av1=info.videoCodec==='av1' && (info.name==='output.webm' || (reviewAV1 && info.name==='output.mp4'));
+    const singleTS=info.name==='output.ts' && Number.isInteger(info.scoreProgram) &&
+        info.scoreProgram>0 && info.scoreProgram<=65535 && Number.isInteger(info.scoreVideoPID) &&
+        info.scoreVideoPID>=32 && info.scoreVideoPID<=8186 && ['h264','hevc','mpeg2video'].includes(info.videoCodec);
+    const direct=info.scoreOriginal===true && Number.isSafeInteger(info.size) && info.size>0 &&
+        info.size<=256*1024**2 && (av1 || singleTS);
+    const silent=reviewAV1 || (direct && singleTS && info.audioCodec==='');
+    const audio=info.audioCodec?.toUpperCase() || (silent?'No audio':'Audio unreported');
     if(partial)row('strong','Partial recording · Stop requested');
     row('strong',size+' · '+codec+' · '+audio);
     row('span',(info.size/1048576).toFixed(1)+' MiB · '+(positive(info.duration)?info.duration.toFixed(2)+' s':'Duration unknown'));
     row('span',positive(info.bitrate)?'File rate '+(info.bitrate/1e6).toFixed(2)+' Mb/s':'File rate unavailable');
-    const direct=info.scoreOriginal===true && info.videoCodec==='av1' && info.size<=256*1024**2 &&
-        (info.name==='output.webm' || (reviewAV1 && info.name==='output.mp4'));
     if (direct) {
         scoreOnlyB=info;
         vmaf.changed();
     }
-    const savedNote=direct?'VMAF uses the saved AV1 original. Open picture is optional.':
+    if (direct && singleTS) row('span','Program '+info.scoreProgram+' · Video PID '+info.scoreVideoPID);
+    const savedNote=direct && singleTS?'VMAF uses the saved TS. Playback is optional.':
+        direct?'VMAF uses the saved AV1 original. Open picture is optional.':
+        info.name==='output.ts'?'Stats only · Open the saved file in MPEG-TS to inspect its program.':
         reviewAV1?'For VMAF, choose Open picture → output.mp4.':'Saved on disk · Stats only';
     const note=row('span',savedNote);
     note.setAttribute('role','status');
@@ -9274,7 +9283,7 @@ function mountSavedB(info,folder,settings,reviewAV1=false,recalled=false) {
     picker.type='file';
     picker.hidden=true;
     const current=()=>savedB===info && box.isConnected;
-    const unchanged='Picture unavailable. Saved file and statistics kept.';
+    const unchanged=direct && singleTS?'Picture unavailable. '+savedNote:'Picture unavailable. Saved file and statistics kept.';
     still.onclick=async()=>{
         if(task||!current())return;
         still.disabled=true;
@@ -9381,7 +9390,7 @@ function mountSavedB(info,folder,settings,reviewAV1=false,recalled=false) {
     };
     $('format-b').after(box);
     sync();
-    status(recalled?'B'+currentTake.number+' · '+info.name+' selected. '+(direct?savedNote:'Open picture for playback or VMAF.'):
+    status(recalled?'B'+currentTake.number+' · '+info.name+' selected. '+(direct || info.name==='output.ts'?savedNote:'Open picture for playback or VMAF.'):
         'Saved '+info.name+' in '+folder+'. B shows file statistics. Playback is optional.');
 }
 

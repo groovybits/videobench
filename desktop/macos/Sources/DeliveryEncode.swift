@@ -372,6 +372,119 @@ struct DeliveryEncode {
 
     // Keep partial segments private. Only the still-current main-thread job
     // may publish the complete directory after the process exits successfully.
+    // Only our own single-program TS deliveries qualify for direct review.
+    // Compare the resolved output options, both FFprobe stream lists and every
+    // PAT/PMT occurrence. An unsupported table layout still permits file stats.
+    struct SavedTransport {
+        let service, pmt, video: Int
+        let videoCodec: String
+        let audio: Int?
+        let audioCodec: String?
+
+        init?(_ plan: DeliveryEncode) {
+            let args = plan.arguments
+            let ids = args.indices.dropLast().compactMap { args[$0] == "-streamid" ? args[$0 + 1] : nil }
+            let silent = args.contains("-an")
+            guard plan.file == "output.ts", plan.option("-vf")?.contains("interlace=scan=") == false,
+                  let service = plan.option("-mpegts_service_id").flatMap(Int.init),
+                  let pmt = plan.option("-mpegts_pmt_start_pid").flatMap(Int.init),
+                  ids.count == (silent ? 1 : 2), ids[0].hasPrefix("0:"),
+                  let video = Int(ids[0].dropFirst(2)),
+                  let codec = plan.option("-c:v"),
+                  let name = ["libx264":"h264", "libx265":"hevc", "mpeg2video":"mpeg2video"][codec]
+            else { return nil }
+            self.service = service
+            self.pmt = pmt
+            self.video = video
+            videoCodec = name
+            if silent {
+                audio = nil
+                audioCodec = nil
+            } else {
+                guard ids[1].hasPrefix("1:"), let pid = Int(ids[1].dropFirst(2)),
+                      let sound = plan.option("-c:a"), ["aac","mp2","ac3"].contains(sound)
+                else { return nil }
+                audio = pid
+                audioCodec = sound
+            }
+        }
+
+        // The local writer places a single complete section at pointer zero.
+        // Reject split sections, discontinuities and changes, even when a later
+        // repetition restores the original map.
+        func verify(_ file: Pick, task: VMAFJob) throws -> Bool {
+            guard (1...256 * 1024 * 1024).contains(file.size), file.size % 188 == 0,
+                  file.current else { return false }
+            let (reader, size) = try DeliveryEncode.reviewFile(file.url)
+            defer { try? reader.close() }
+            guard size == file.size else { return false }
+            var tables = [Int:[UInt8]](), counters = [Int:Int]()
+            var remaining = size
+            while remaining > 0 {
+                let count = min(188 * 2048, remaining)
+                guard !task.isCancelled, let bytes = try reader.read(upToCount: count),
+                      bytes.count == count else { return false }
+                let ok = bytes.withUnsafeBytes { (p: UnsafeRawBufferPointer) -> Bool in
+                    for i in stride(from: 0, to: count, by: 188) {
+                        guard p[i] == 0x47, p[i+1] & 0x80 == 0 else { return false }
+                        let pid = Int(p[i+1] & 31) * 256 + Int(p[i+2])
+                        guard pid == 0 || pid == pmt else { continue }
+                        let cc = Int(p[i+3] & 15)
+                        guard p[i+1] & 0x40 != 0, p[i+3] & 0xf0 == 0x10, p[i+4] == 0,
+                              counters[pid].map({ ($0 + 1) % 16 == cc }) ?? true else { return false }
+                        counters[pid] = cc
+                        let payload = p[(i+5)..<(i+188)]
+                        if let first = tables[pid] {
+                            guard payload.elementsEqual(first) else { return false }
+                        } else {
+                            let section = Array(payload)
+                            guard accepts(section, pat: pid == 0) else { return false }
+                            tables[pid] = section
+                        }
+                    }
+                    return true
+                }
+                guard ok else { return false }
+                remaining -= count
+            }
+            return tables.count == 2 && file.current && !task.isCancelled
+        }
+
+        private func accepts(_ s: [UInt8], pat: Bool) -> Bool {
+            func word(_ i: Int) -> Int { Int(s[i]) * 256 + Int(s[i+1]) }
+            let end = 3 + (word(1) & 0xfff)
+            guard end >= 16, end <= s.count, s[0] == (pat ? 0 : 2), s[1] & 0xf0 == 0xb0,
+                  s[5] & 1 == 1, s[6] == 0, s[7] == 0, s[end...].allSatisfy({ $0 == 0xff })
+            else { return false }
+            var crc = UInt32.max
+            for byte in s[..<end] {
+                crc ^= UInt32(byte) << 24
+                for _ in 0..<8 { crc = (crc << 1) ^ (crc >> 31 == 0 ? 0 : 0x04c11db7) }
+            }
+            guard crc == 0 else { return false }
+            if pat { return end == 16 && word(8) == service && word(10) & 0x1fff == pmt }
+            guard word(3) == service, word(8) & 0x1fff == video else { return false }
+            let limit = end - 4
+            var i = 12 + (word(10) & 0xfff)
+            var streams: [Int:UInt8] = [:]
+            while i < limit {
+                guard i + 5 <= limit else { return false }
+                let pid = word(i+1) & 0x1fff
+                guard streams[pid] == nil else { return false }
+                streams[pid] = s[i]
+                i += 5 + (word(i+3) & 0xfff)
+            }
+            let videoTypes: [String:UInt8] = ["h264":0x1b, "hevc":0x24, "mpeg2video":0x02]
+            guard i == limit, let type = videoTypes[videoCodec], streams.removeValue(forKey: video) == type
+            else { return false }
+            if let audio, let audioCodec {
+                let types: [String:UInt8] = ["aac":0x0f, "mp2":0x03, "ac3":0x81]
+                guard let sound = types[audioCodec], streams.removeValue(forKey: audio) == sound else { return false }
+            }
+            return streams.isEmpty
+        }
+    }
+
     final class Staged {
         let path: URL
         private let destination: URL
@@ -386,6 +499,7 @@ struct DeliveryEncode {
         private var verified: [String:Entry] = [:]
         fileprivate private(set) var parts: [URL] = []
         fileprivate var selectedAudio: AudioTrack?
+        fileprivate var savedTransport: SavedTransport?
         private var owned = false
 
         init(parent: URL, file: String) throws {
@@ -504,11 +618,13 @@ struct DeliveryEncode {
             let url = destination.appendingPathComponent(file)
             guard let pick = Pick(url), pick.url.path == url.path, pick.size <= 9_007_199_254_740_991
             else { throw Failure.output }
-            var facts = try DeliveryEncode.inspectSaved(pick, format: format, task: task)
-            // A complete checked review MP4 or AV1 WebM can be read directly
-            // for scoring. Ordinary MP4 and partial files keep the picker path.
-            if (file == "output.webm" || (av1Review && file == "output.mp4")),
-               facts["videoCodec"] as? String == "av1", (1...256 * 1024 * 1024).contains(pick.size) {
+            var facts = try DeliveryEncode.inspectSaved(pick, format: format, task: task, expected: savedTransport)
+            // Only these checked originals can bypass the picture picker.
+            // Ordinary MP4 and partial files keep the picker path.
+            let review = (file == "output.webm" || (av1Review && file == "output.mp4")) &&
+                facts["videoCodec"] as? String == "av1"
+            let singleVideo = file == "output.ts" && facts["scoreProgram"] != nil
+            if (review || singleVideo) && (1...256 * 1024 * 1024).contains(pick.size) {
                 facts["scoreOriginal"] = true
             }
             guard let source = Revision(master.url), let fileRevision = Revision(pick.url),
@@ -643,13 +759,24 @@ struct DeliveryEncode {
         }
     }
 
-    private static func inspectSaved(_ pick: Pick, format: String, task: VMAFJob) throws -> [String:Any] {
+    private static func inspectSaved(_ pick: Pick, format: String, task: VMAFJob,
+                                     expected: SavedTransport? = nil) throws -> [String:Any] {
         struct Report: Decodable {
-            struct Stream: Decodable {
+            struct Stream: Decodable, Equatable {
                 let codec_type: String
                 let codec_name: String?
-                let width, height: Int?
+                let width, height, index: Int?
+                let id: String?
+                var pid: Int? {
+                    guard let id, id.hasPrefix("0x") else { return nil }
+                    return Int(id.dropFirst(2), radix: 16)
+                }
             }
+            struct Program: Decodable {
+                let program_id, pmt_pid, pcr_pid: Int?
+                let streams: [Stream]?
+            }
+            let programs: [Program]?
             struct Format: Decodable { let duration, bit_rate, size: String? }
             let streams: [Stream]
             let format: Format
@@ -662,7 +789,9 @@ struct DeliveryEncode {
         let report = scratch.path.appendingPathComponent("report.json")
         var args = [probe.path, "-v", "error", "-protocol_whitelist", "file", "-f", format]
         if format == "mov" { args += ["-enable_drefs", "0", "-use_absolute_path", "0"] }
-        args += ["-show_entries", "stream=codec_type,codec_name,width,height:format=duration,bit_rate,size",
+        let stream = "codec_type,codec_name,width,height" + (format == "mpegts" ? ",index,id" : "")
+        let program = format == "mpegts" ? "program=program_id,pmt_pid,pcr_pid:program_stream=" + stream + ":" : ""
+        args += ["-show_entries", program + "stream=" + stream + ":format=duration,bit_rate,size",
                  "-of", "json", "-o", report.path, "-i", pick.url.path]
         try task.invoke(args, ["HOME=" + scratch.path.path, "TMPDIR=" + scratch.path.path, "LC_ALL=C"],
                         scratch.path, timeoutSeconds: 30)
@@ -682,6 +811,18 @@ struct DeliveryEncode {
             "width":NSNull(), "height":NSNull(), "duration":NSNull(), "bitrate":NSNull()]
         if let width = video.width, width > 0 { result["width"] = width }
         if let height = video.height, height > 0 { result["height"] = height }
+        if format == "mpegts", let expected, let programs = facts.programs, programs.count == 1,
+           programs[0].program_id == expected.service, programs[0].pmt_pid == expected.pmt,
+           programs[0].pcr_pid == expected.video, programs[0].streams == facts.streams,
+           facts.streams.count == (expected.audio == nil ? 1 : 2),
+           video == facts.streams.first, video.index == 0, video.pid == expected.video, video.codec_name == expected.videoCodec,
+           (video.width ?? 0) > 0, (video.height ?? 0) > 0,
+           facts.streams.dropFirst().allSatisfy({ $0.index == 1 && $0.pid == expected.audio &&
+               $0.codec_type == "audio" && $0.codec_name == expected.audioCodec }),
+           (try? expected.verify(pick, task: task)) == true {
+            result["scoreProgram"] = expected.service
+            result["scoreVideoPID"] = expected.video
+        }
         if let seconds = facts.format.duration.flatMap(Double.init), seconds.isFinite, seconds > 0 {
             result["duration"] = seconds
         }
@@ -908,6 +1049,7 @@ struct DeliveryEncode {
         }
         guard master.current else { throw Failure.master }
         let stage = try Staged(parent: parent, file: deckName ?? file)
+        if file == "output.ts" { stage.savedTransport = SavedTransport(self) }
         var output = arguments
         let transport = file == "output.ts" || file == "output.m3u8"
         if transport && !arguments.contains("-an") {
