@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Exercise the actual deck keys. No analysis, comparison, or autoplay.
+const assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process');
+const {readFileSync}=require('node:fs');
+const pcm=file=>execFileSync('ffmpeg',['-nostdin','-v','error','-i',file,'-map','0:a:0','-f','s16le','pipe:1']);
+// Strip parameter sets and metadata. Merely rewriting the MP4 must not pass.
+const slices=file=>execFileSync('ffmpeg',['-nostdin','-v','error','-i',file,'-map','0:v:0','-c:v','copy',
+    '-bsf:v','h264_mp4toannexb,filter_units=pass_types=1-5','-f','h264','pipe:1']);
+const webkit=process.env.VIDEOBENCH_WEBKIT==='1';
+
+require('./local-player.cjs')(async(page,fixture)=>{
+    const q=id=>page.locator('#'+id);
+    const opposite=side=>side==='a'?'b':'a';
+    const name=side=>'sound-'+side+'.mp4';
+    const dialog=q('encoder-view');
+    const close=()=>q('encoder-close').click();
+    const load=side=>q(side).setInputFiles(fixture(name(side)));
+    await q('options-open').click();
+    for (const id of ['auto-preview','auto-audio','auto-vmaf']) await q(id).uncheck();
+    await q('options-close').click();
+
+    async function open(side,expected='') {
+        const tag=side.toUpperCase(), target=opposite(side);
+        const deck=page.locator('.deck-'+side);
+        const key=deck.getByRole('button',{name:'Encode from '+tag,exact:true});
+        assert(await key.isEnabled());
+        assert.equal(await key.getAttribute('id'),side==='a'?'encoder-open':'encoder-open-b');
+        assert(await deck.getByRole('button',{name:'Analyze '+tag,exact:true}).isVisible());
+        await key.focus();
+        await page.keyboard.press('Enter');
+        await dialog.waitFor();
+        assert.equal(await q('encoder-from').inputValue(),side);
+        assert.equal(await q('encoder-to').inputValue(),target);
+        assert.equal(await q('encoder-title').innerText(),'Encode from '+tag);
+        assert.equal(await q('encoder-source').locator('span').textContent(),expected || 'Choose source video');
+        if (!expected) assert(await q('encoder-run').isDisabled(),'Empty deck must never encode its neighbor');
+        assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    }
+
+    for (const side of ['a','b']) {
+        const target=opposite(side);
+        assert(await q('inspect-'+side).isDisabled());
+        await open(side);
+        await close();
+        await load(side);
+        assert(await q('inspect-'+side).isEnabled());
+        assert(await q('inspect-'+target).isDisabled());
+        assert(await q('compare').isDisabled());
+        await open(target); // Even with a single occupied deck, the empty key stays explicit.
+        await close();
+        await open(side,name(side));
+        await close();
+        await q('eject-'+side).click();
+    }
+
+    const original={a:pcm(fixture(name('a'))),b:pcm(fixture(name('b')))};
+    assert(!original.a.equals(original.b) && Object.values(original).every(samples=>samples.some(n=>n!==0)));
+    await load('a');
+    await load('b');
+    assert(await q('compare').isEnabled());
+    for (const side of ['a','b']) {
+        const target=opposite(side);
+        await open(side,name(side));
+        if (webkit) {
+            // Some WebKit builds cannot encode this profile. Keep the routing check independent.
+            await close();
+            continue;
+        }
+        const source=fixture(name(side)), before=readFileSync(source);
+        await q('encoder-preflight[data-state=ready]').waitFor();
+        assert(await q('encoder-copy-audio').isChecked());
+        assert.match(await q('encoder-run').innerText(),new RegExp('Replace '+target.toUpperCase()));
+        await q('encoder-run').click();
+        const save=dialog.getByRole('button',{name:'Save MP4',exact:true});
+        await save.waitFor({timeout:30000}).catch(async e=>{throw Error(await q('encoder-status').innerText(),{cause:e});});
+        const [download]=await Promise.all([page.waitForEvent('download'),save.click()]);
+        const output=await download.path();
+        assert.equal(await q('name-'+side).textContent(),name(side));
+        assert.equal(await q('name-'+target).textContent(),download.suggestedFilename());
+        assert(readFileSync(source).equals(before));
+        const {streams}=JSON.parse(execFileSync('ffprobe',['-v','error','-count_frames',
+            '-show_entries','stream=codec_name,nb_read_frames','-of','json',output]));
+        assert.deepEqual(streams.map(s=>s.codec_name).sort(),['aac','h264']);
+        const frames=Number(streams.find(s=>s.codec_name==='h264').nb_read_frames);
+        assert.equal(frames,side==='a'?48:47);
+        const inputSlices=slices(source), outputSlices=slices(output);
+        assert(inputSlices.length && outputSlices.length && !outputSlices.equals(inputSlices),'Expected a new H.264 encode');
+        assert(pcm(output).equals(original[side]),'AAC samples must come from '+side);
+        await close();
+        assert.equal(await q('play').getAttribute('aria-pressed'),'false');
+        assert(await q('stop').isHidden());
+        await open(side,name(side)); // Original still selected, even after delivery.
+        await close();
+        console.log('PASS re-encoded H.264 slices and original AAC',side,'→',target,frames,'pictures');
+        if (side==='a') await load('b'); // Restore the independently identifiable B source.
+    }
+    // Inspect the transport on a loaded deck without starting a comparison.
+    await q('play-b').click();
+    await page.waitForFunction(()=>document.getElementById('play-b').getAttribute('aria-pressed')==='true');
+    await q('play-b').click();
+    const position=await q('timeline').inputValue();
+    await q('options-open').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('f');
+    assert.equal(await q('timeline').inputValue(),position);
+    assert.equal(await page.locator('.review').getAttribute('data-view'),null);
+    for (const width of [320,390,960,1440,1560]) {
+        await page.setViewportSize({width,height:840});
+        const issues=await page.evaluate(async()=>{
+            await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+            const box=s=>document.querySelector(s).getBoundingClientRect();
+            const errors=[];
+            const a=box('.deck-a'), b=box('.deck-b'), monitor=box('.review');
+            if (innerWidth<960 ? (a.right>b.left+1 || Math.max(a.bottom,b.bottom)>monitor.top+1)
+                               : (a.right>monitor.left+1 || monitor.right>b.left+1)) errors.push('tapes overlap');
+            for (const row of [['#play-a','#watch','#play-b','#compare','#deck-more summary','#options-open'],
+                               ['#prev','#rewind','#play','#loop','#next']]) {
+                const keys=row.map(box);
+                if (keys.some((k,i)=>!k.width || k.left<monitor.left || k.right>monitor.right ||
+                    Math.abs(k.top-keys[0].top)>1 || i && keys[i-1].right>k.left+1)) errors.push(row.join(' '));
+            }
+            if (document.documentElement.scrollWidth>innerWidth+1) errors.push('page overflow');
+            return errors;
+        });
+        assert.deepEqual(issues,[],width+'px '+issues.join(', '));
+    }
+    await q('play').click();
+    await q('rewind').click();
+    assert.equal(await q('play').getAttribute('aria-pressed'),'false');
+    assert.equal(await q('watch').getAttribute('data-target'),'A+B');
+    console.log('PASS manual playback, stepped transport layout and rewind');
+    console.log('PASS keyboard deck routing on empty, single and paired decks',webkit?'(WebKit controls only)':'(Chrome)');
+});

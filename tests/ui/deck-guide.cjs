@@ -14,10 +14,10 @@ require('./local-player.cjs')(async(page, fixture) => {
         await page.setViewportSize({width,height});
         await check('Add reference','Add encode','Choose reference');
         assert.equal(await page.locator('#show-tapes:visible').count(),1);
-        const [rack,tapes,signals,a,b,encode,play,settings]=await Promise.all(
-            ['.rack','#show-tapes','#show-signals','.deck-a','.deck-b','#encoder-open','#watch','#options-open']
+        const [tapes,signals,a,b]=await Promise.all(
+            ['#show-tapes','#show-signals','.deck-a','.deck-b']
                 .map(selector=>page.locator(selector).boundingBox()));
-        assert(tapes.width+signals.width>=rack.width*.89 && tapes.y+tapes.height<=a.y+1);
+        assert(tapes.width>0 && tapes.y+tapes.height<=Math.min(a.y,b.y)+1);
         assert(tapes.x+tapes.width<=signals.x && Math.abs(tapes.y-signals.y)<1 && Math.abs(tapes.width-signals.width)<1);
         await q('show-signals').click();
         await page.waitForFunction(()=>document.querySelectorAll('#signal-grid canvas[data-ready]').length===
@@ -51,18 +51,25 @@ require('./local-player.cjs')(async(page, fixture) => {
         assert(await q('my-library').isVisible() && await q('demo-kind').isHidden());
         await q('close-tapes').click();
         await check('Add reference','Add encode','Choose reference');
-        assert(encode.y>=b.y+b.height-1 && Math.abs(encode.y-play.y)<1 && Math.abs(encode.y-settings.y)<1);
-        assert.equal(encode.width,encode.height);
-        assert(encode.x+encode.width<=play.x && play.x-(encode.x+encode.width)<=6);
+        for (const side of ['a','b']) {
+            const tag=side.toUpperCase(), deck=page.locator('.deck-'+side);
+            const encode=deck.getByRole('button',{name:'Encode from '+tag,exact:true});
+            const inspect=deck.getByRole('button',{name:'Analyze '+tag,exact:true});
+            assert.equal((await encode.textContent()).trim(),'ENC');
+            assert.equal((await inspect.textContent()).trim(),'Analyze');
+            assert(await encode.isEnabled() && await inspect.isDisabled());
+            await encode.focus();
+            await page.keyboard.press('Enter');
+            await q('encoder-view').waitFor();
+            assert.equal(await q('encoder-from').inputValue(),side);
+            assert.equal(await q('encoder-to').inputValue(),side==='a'?'b':'a');
+            await q('encoder-close').click();
+        }
         assert(await q('watch').isDisabled());
-        assert.equal(await q('encoder-open').getAttribute('aria-label'),'Encode');
-        assert.equal((await q('encoder-open').textContent()).trim(),'ENC');
+        assert(await q('compare').isDisabled());
+        assert.equal(await q('compare').innerText(),'Compare A/B');
         assert.equal((await q('camera-record').textContent()).trim(),'Record');
         assert.equal(await page.locator('.rack [aria-controls="vmaf-view"]').count(),0);
-        await q('encoder-open').focus();
-        await page.keyboard.press('Enter');
-        await q('encoder-view').waitFor();
-        await q('encoder-close').click();
         assert.equal(await page.locator('#options-open svg').count(),1);
         assert.equal(await page.locator('.instrument-label button').count(),1);
         assert(await q('graphs-open').isDisabled());
@@ -73,7 +80,7 @@ require('./local-player.cjs')(async(page, fixture) => {
         await chooser.setFiles(fixture('sound-a.mp4'));
         await check('File loaded','Add encode','Analyze');
         await q('b').setInputFiles(fixture('sound-b.mp4'));
-        await check('File loaded','File loaded','Analyze');
+        await check('File loaded','File loaded','Compare A/B');
         await q('eject-a').click();
         await check('Add reference','File loaded','Analyze');
         await q('deck-more').locator('summary').click(); await q('clear').click();

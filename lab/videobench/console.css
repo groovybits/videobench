@@ -1810,16 +1810,21 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  .rack .deck-tools svg{flex:none;width:20px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
  .rack .deck-tools #show-tapes{color:#abffe9;background:linear-gradient(#364d54,#21383e);border-color:#111c21;letter-spacing:.02em}
  .rack .deck-tools #show-tapes svg{width:22px;height:17px}
- .tape-transport{display:grid;grid-template-columns:minmax(78px,28%) auto minmax(0,1fr);gap:5px;container-type:inline-size;align-items:stretch;margin:2px 0 4px}
- .rack .deck-inspect{display:flex;justify-content:center;align-items:center;gap:4px;min-width:34px;min-height:32px;padding:0 5px;color:var(--channel);font:650 .76rem/1 system-ui}
- .deck-inspect svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
- @container (max-width:258px){.deck-inspect span{display:none}}
- .rack .deck-play,#watch{display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;font:700 .8rem/1 system-ui}
- .rack .deck-play{min-height:36px;padding:4px;color:var(--channel)}
- .rack :is(.deck-play,#watch)::before{content:"";width:0;height:0;border-left:9px solid currentColor;border-block:6px solid transparent}
- .rack :is(.deck-play,#watch)[aria-pressed=true]::before{height:12px;width:4px;border:0;border-inline:3px solid currentColor}
- .rack .deck-play[aria-pressed=true]{color:#071d21;background:var(--channel);box-shadow:inset 0 0 0 1px #fff5,0 0 8px var(--channel)}
- .rack .deck:has(.deck-play[aria-pressed=true]) .led,.rack:has(#watch[aria-pressed=true]) .deck .led{background:white;box-shadow:0 0 9px 2px var(--channel)}
+ .tape-transport{display:grid;grid-template-columns:40px minmax(64px,32%) minmax(0,1fr);gap:5px;
+   container-type:inline-size;align-items:stretch;margin:2px 0 4px}
+ .rack .deck-inspect,.rack .deck-encode{display:flex;justify-content:center;align-items:center;
+   min-width:0;min-height:38px;padding:0 2px;color:var(--channel);font:700 .8rem/1 system-ui}
+ .rack .deck-encode{flex-direction:column;gap:1px;padding-bottom:2px;
+   color:#fff0e7;letter-spacing:.09em;font:800 .61rem/1 system-ui}
+ .deck-encode svg{width:18px;height:18px;fill:#ff5049;stroke:#581713;stroke-width:1.2;filter:drop-shadow(0 1px #ffffff45)}
+ .deck-encode:disabled svg{fill:#af6966}
+ .review #play-a{--channel:var(--aqua)}
+ .review #play-b{--channel:var(--warm)}
+ .review :is(.deck-play,#watch)::before{content:"";width:0;height:0;border-left:9px solid currentColor;border-block:6px solid transparent}
+ .review :is(.deck-play,#watch)[aria-pressed=true]::before{height:12px;width:4px;border:0;border-inline:3px solid currentColor}
+ .review .controller .deck-playback :is(#play-a,#play-b)[aria-pressed=true]{color:#071d21;background:var(--channel);box-shadow:inset 0 0 0 1px #fff5,0 0 8px var(--channel)}
+ .bench:has(#play-a[aria-pressed=true]) .deck-a .led,
+ .bench:has(#play-b[aria-pressed=true]) .deck-b .led,.bench:has(#watch[data-target="A+B"][aria-pressed=true]) .deck .led{background:white;box-shadow:0 0 9px 2px var(--channel)}
  .signal-bank{min-width:0;display:grid;align-content:center;gap:3px;border-radius:4px;padding:4px 6px;background:linear-gradient(175deg,#02090c,#102128);box-shadow:inset 0 1px 4px #000,0 1px #82909c85;user-select:none}
  .signal-line{display:grid;grid-template-columns:2ch 1fr 4ch;align-items:center;gap:5px;font:600 .65rem/1 var(--mono);color:#c3d4db}
  .signal-line output{color:#a8efd6;text-align:right;font:inherit;letter-spacing:0}
@@ -1861,21 +1866,18 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 @media screen and (min-width:1180px) and (max-height:860px){
  .rack .deck .time-window{padding-block:4px}
  .rack .deck .feed summary,.rack .select-file{min-height:22px;padding-block:1px}
- .rack .deck-play,.rack .deck-tools button{min-height:32px}
+ .rack .tape-transport button,.rack .deck-tools button{min-height:32px}
  .rack .deck:has(.cue:not([hidden])){padding-block:4px}
  .rack .deck:has(.cue:not([hidden])) .pick{height:50px}
  .rack #variant-switch{margin-top:1px}
- .rack #local-actions,.rack .controller,.rack #analysis-range{padding-block:4px 1px}
+ .review #local-actions,.rack .controller,.rack #analysis-range{padding-block:4px 1px}
  .tape-transport{margin:2px 0}
 }
 @media screen and (max-width:665px),screen and (max-width:960px) and (max-height:540px){
  .rack .deck-tools{padding:0 1px 1px;gap:4px}
  .rack .deck-tools button{padding:3px;gap:5px;min-height:41px;font-size:clamp(.73rem,3.5vw,.9rem)}
- .rack .tape-transport{grid-template-columns:minmax(55px,41%) 30px minmax(0,1fr);gap:3px;margin:3px 0 4px}
- .rack .deck-inspect{padding:0;min-width:30px}
- .rack .deck-inspect span{display:none}
- .rack .deck-play{padding:0;gap:3px;font-size:clamp(.66rem,2.96vw,.83rem);min-height:36px}
- .rack .deck-play:before{border-left-width:7px;border-block-width:5px}
+ .rack .tape-transport{grid-template-columns:38px minmax(52px,36%) minmax(0,1fr);gap:3px;margin:3px 0 4px}
+ .rack .deck-inspect{font-size:clamp(.68rem,3.1vw,.8rem)}
  .signal-bank{padding-inline:3px}
  .signal-line{gap:3px;font-size:.6rem;grid-template-columns:2ch 1fr}
  .signal-line output{display:none}
@@ -1906,9 +1908,9 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  .rack .deck-tools button{min-height:36px}
  .rack .deck .feed summary,.rack .select-file{min-height:27px;padding-block:3px}
  .rack .deck .tape-transport{margin:0 0 2px}
- .rack .deck-play{min-height:33px}
- .rack #local-actions,.rack .controller{padding-block:0 2px}
- .rack #local-actions .key,.rack .controller .key{min-height:35px}
+ .rack .tape-transport button{min-height:36px}
+ .review #local-actions,.rack .controller{padding-block:0 2px}
+ .review #local-actions .key,.rack .controller .key{min-height:35px}
  .rack .cue{padding-bottom:2px}
 }
 @media screen and (min-width:1180px) and (max-width:1365px){
@@ -1924,7 +1926,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 }
 @media screen{
  .review.review[data-view] #vmaf-strip:not([hidden]){display:none}
- .rack .deck-play:disabled{color:#a3b1b8}
+ .review .controller .deck-playback :is(#play-a,#play-b):disabled{color:#a3b1b8}
  .rack .deck-tools #show-tapes:hover:enabled{background:#a2f5dc;color:#102e28}
 }
 
@@ -2075,7 +2077,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 /* TapeDeck is the single reel picker. Give the primary action the space
    left after Clear, even when the phone folds the start-time controls. */
 @media screen{
- .rack .controller .primary{max-width:none;flex:1 1 auto}
+ .review .controller .primary{max-width:none;flex:1 1 auto}
  .rack #show-tapes>span{display:grid;gap:1px;line-height:1.05}
 
 }
@@ -2273,40 +2275,36 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  #tape-window .demo-encode-actions button{flex:1 1 auto}
 }
 
-/* One bank of cassette keys below the two decks. Keep Play in place
-   even before the first recording is loaded. */
+/* A, main Play and B stay together when the analysis action changes. */
 @media screen {
- .rack .controller{
-   --cap:44px;display:grid;grid-template-columns:var(--cap) minmax(0,1fr) auto var(--cap);
+ .review .controller{
+   --cap:44px;display:grid;grid-template-columns:minmax(121px,1.7fr) minmax(0,1fr) minmax(39px,.62fr) var(--cap);
    gap:4px;align-items:center;padding:6px 3px 5px;
  }
- .rack .controller #local-actions{display:contents}
- .rack .controller:has(#local-actions :is(#inspect,#compare,#stop):not([hidden])){
-   grid-template-columns:var(--cap) minmax(0,1.15fr) minmax(0,1fr) auto var(--cap)
- }
- .rack .controller :is(#local-actions > button,#options-open,#deck-more summary){
-   display:flex;align-items:center;justify-content:center;gap:5px;height:var(--cap);min-height:0;
-   padding:0 5px 3px;border-radius:3px;border:1px solid #090e11;
+ .review .controller #local-actions{display:contents}
+ .deck-playback{display:grid;grid-template-columns:minmax(0,1fr) minmax(56px,1.55fr) minmax(0,1fr);gap:3px}
+ .review .controller:not(:has(#local-actions :is(#inspect,#compare,#stop):not([hidden]))) .deck-playback{grid-column:1/3}
+ .review .controller :is(#local-actions > button,.deck-playback button,#options-open,#deck-more summary){
+   display:flex;align-items:center;justify-content:center;gap:3px;height:var(--cap);min-height:0;
+   padding:0 2px 3px;border-radius:3px;border:1px solid #090e11;
    background:linear-gradient(#66717a,#46505a 10%,#374149 76%,#313a42 89%,#1c252b 90%);
    box-shadow:inset 0 1px #ffffff58,inset 1px 0 #ffffff1f,inset -1px 0 #0004,0 2px 2px #070b0ec4;
-   font:700 .75rem/1 system-ui;white-space:nowrap
+   font:700 .75rem/1.12 system-ui;white-space:nowrap
  }
- .rack .controller #local-actions #encoder-open{
-   flex-direction:column;gap:2px;text-transform:uppercase;letter-spacing:.09em;
-   font:800 .61rem/1 system-ui;color:#fff0e7
- }
- .rack #encoder-open svg{width:19px;height:19px;fill:#ff5049;stroke:#581713;stroke-width:1.2;filter:drop-shadow(0 1px #ffffff45)}
- .rack #encoder-open:disabled svg{fill:#af6966}
- .rack .controller #local-actions #watch{
-   font-size:.79rem;text-transform:uppercase;letter-spacing:.06em;gap:7px;
+ .review .controller #local-actions #compare{white-space:normal}
+ .review .controller #deck-more summary{gap:2px;font-size:.7rem;padding-inline:0}
+ .review .controller .deck-playback :is(#play-a,#play-b){font-size:0;color:var(--channel);gap:0}
+ .deck-playback .deck-play:after{content:attr(data-channel);margin-left:4px;font:800 .87rem/1 var(--mono)}
+ .review .controller .deck-playback #watch{
+   font-size:.72rem;text-transform:uppercase;letter-spacing:.01em;gap:3px;
    color:#233933;background:linear-gradient(#f4f5eb,#d7dcd3 12%,#c1c8c1 88%,#858e8c 89%)
  }
- .rack .controller #local-actions #watch:disabled{color:#586462;filter:brightness(.81)}
- .rack .controller #local-actions #watch[aria-pressed=true]{background:linear-gradient(#a8fbe3,#76d4ba 80%,#498c79 90%)}
- .rack .controller :is(#local-actions > button,#options-open,#deck-more summary):active:not(:disabled){
+ .review .controller .deck-playback #watch:disabled{color:#586462;filter:brightness(.81)}
+ .review .controller .deck-playback #watch[aria-pressed=true]{background:linear-gradient(#a8fbe3,#76d4ba 80%,#498c79 90%)}
+ .review .controller :is(#local-actions > button,.deck-playback button,#options-open,#deck-more summary):active:not(:disabled){
    transform:translateY(2px);box-shadow:inset 0 2px 4px #04090c88
  }
- .rack .controller #options-open svg{width:19px;height:19px}
+ .review .controller #options-open svg{width:19px;height:19px}
  #deck-more{position:relative;margin:0}
  #deck-more summary{display:flex;gap:6px;align-items:center;justify-content:center;cursor:pointer;list-style:none;font-weight:650}
  #deck-more summary::-webkit-details-marker{display:none}
@@ -2315,12 +2313,12 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  #deck-more>div{position:absolute;z-index:5;right:0;bottom:calc(100% + 5px);display:grid;gap:6px;padding:7px;min-width:170px;background:#18242c;border:1px solid #73848c;border-radius:6px;box-shadow:0 5px 15px #000a}
  #deck-more>div .key{min-height:41px;text-align:left}
  #deck-more #clear:enabled{color:var(--warm)}
- .rack .controller #local-actions #stop{color:#402314;background:linear-gradient(#ffcfab,#f7a570)}
+ .review .controller #local-actions #stop{color:#402314;background:linear-gradient(#ffcfab,#f7a570)}
 }
 
 @media screen and (max-width:360px),screen and (max-height:540px) {
- .rack .controller{--cap:40px;gap:3px;padding-inline:0}
- .rack .controller #local-actions #watch{font-size:.72rem;letter-spacing:.01em;gap:4px}
+ .review .controller{--cap:40px;gap:3px;padding-inline:0}
+ .review .controller #deck-more summary:after{display:none}
 }
 
 /* A local text selection for the system menu, separate from chat providers. */
@@ -2455,7 +2453,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
   fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
  .selector #tab-gsi .ai-brain{order:-1}
 }
-@media screen and (max-width:410px),screen and (min-width:860px) and (max-width:1520px){
+@media screen and (max-width:410px),screen and (min-width:860px) and (max-width:1980px){
  .selector [role=tab]{flex-direction:column;gap:2px;padding:4px 1px}
 }
 @media screen and (min-width:1180px) and (max-width:1299px){
@@ -2835,7 +2833,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 
 /* Leave the picture and touch targets intact on short portrait displays. */
 @media screen and (max-width:665px) and (max-height:790px) {
-  .rack .controller{padding-block:2px}
+  .review .controller{padding-block:2px}
   .rack .pick.picked .tape{animation:none;transform:none}
 }
 @media screen and (max-width:380px) and (max-height:700px) {
@@ -3179,3 +3177,146 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 #tape-members button{padding:6px;flex:none}
 /* Keep the focus ring inside the scrolling list, even on the last row. */
 #tape-members button:focus-visible{outline-offset:-4px}
+
+/* Keep the two tape modules and the picture on one instrument panel. The
+   grid shares rows with the original rack, so opening a picker or changing
+   monitor size never detaches a playing movie from the document. */
+@media screen {
+ .rack .deck .tape-transport{
+   order:5;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);
+   gap:6px;margin:0;padding-top:6px
+ }
+ .rack .tape-transport .signal-bank{grid-area:1/1/2/-1;min-height:35px;padding:5px 7px}
+ .rack .tape-transport .signal-line{grid-template-columns:2ch minmax(0,1fr) 4ch;gap:4px}
+ .rack .tape-transport .signal-line output{display:block}
+ .rack .tape-transport button{min-height:44px;font:700 .8rem/1.1 system-ui;color:#e3ecf1}
+ .rack .tape-transport .deck-encode{flex-direction:row;align-items:center;gap:4px;letter-spacing:.025em}
+ .rack .tape-transport .deck-encode svg{width:13px;height:13px}
+ .review .controller .deck-playback #watch:enabled{color:#0a2c2d;background:linear-gradient(#adf8e6,#72d3b8 84%,#398772 88%);font-weight:850}
+}
+@supports (grid-template-rows:subgrid) {
+ @media screen and (min-width:960px){
+   .bench{
+     --wings:clamp(248px,25%,355px);
+     grid-template-columns:var(--wings) minmax(0,1fr) var(--wings);
+     grid-template-rows:max-content auto max-content max-content;grid-auto-rows:auto;
+     align-items:stretch;align-content:start;gap:0 10px;min-height:0;
+   }
+   .bench>.inputs,.bench>.inputs>.rack{
+     display:grid;grid-area:1/1/-1/-1;grid-template-columns:subgrid;grid-template-rows:subgrid;
+     align-items:stretch;gap:inherit;min-height:0;max-height:none;position:relative;top:auto;
+   }
+   .bench>.inputs>.rack{padding:6px 8px 8px}
+   .bench .rack>.bar{grid-area:1/1/2/-1;min-height:40px;height:auto;padding:0 0 6px 7px;margin-right:52%}
+   .bench .rack>.deck-tools{grid-area:1/1/2/-1;width:50%;justify-self:end;padding:0 0 6px}
+   .bench .rack>.deck{justify-content:flex-start;min-width:0;margin:0;gap:5px;padding:12px clamp(14px,1.16vw,22px)}
+   .bench .rack>.deck-a{grid-area:2/1/3/2}
+   .bench .rack>.deck-b{grid-area:2/3/3/4}
+   .bench .rack .deck .tape-transport{margin-top:auto}
+   .bench .rack .deck .deck-top{gap:5px}
+   .bench .rack .deck .cue{grid-template-columns:auto 27px minmax(35px,1fr) 27px auto;gap:3px}
+   .bench .rack .deck .cue button{padding-inline:3px}
+   .bench .rack .deck .cue input{min-width:0;padding-inline:1px}
+   .bench .rack>.deck:before,.bench .rack>.deck:after,
+   .bench>.review:not([data-view]):before,.bench>.review:not([data-view]):after{width:10px}
+   .bench .rack .deck-name{font-size:clamp(.8rem,6.3cqi,.96rem);gap:5px}
+   .bench .rack .deck .cue label{font-size:.68rem;white-space:nowrap}
+   .bench .rack .deck .cue button{font-size:.72rem}
+   .bench .rack .deck .time-window{padding:5px;font-size:clamp(.66rem,5.25cqi,.85rem)}
+   .bench .rack .deck .cue input::-webkit-inner-spin-button{appearance:none}
+   .bench .rack>#analysis-range{grid-area:3/2/4/3;align-self:center;padding:6px 0 0}
+   .bench .rack>#avc-preview{grid-area:4/2/5/3}
+   .bench>.review:not(:fullscreen):not([data-view]){
+     grid-area:2/2/3/3;min-height:0;max-height:none;height:auto;align-self:stretch;
+     position:relative;top:auto;padding:0 16px 10px;justify-content:center
+   }
+   .bench>.review:not(:fullscreen):not([data-view]) .bezel{width:100%;align-self:center}
+   .bench>.review:not(:fullscreen):not([data-view]) .bar{min-height:32px}
+   .bench>.review:not(:fullscreen):not([data-view]) .transport{padding-top:7px}
+   .bench:before,.bench:after{grid-area:1/1/-1/-1}
+ }
+ @media screen and (min-width:960px) and (max-width:1559px){
+   main{display:block}
+   .bench{padding:0 0 16px}
+   .bench:before,.bench:after{inset-inline:-.6%}
+   #status{margin:12px 0 15px}
+   .instrument-label{min-height:34px}
+   .bay{min-height:0}
+ }
+ @media screen and (min-width:1560px){
+   body{--readout:clamp(446px,30vw,610px)}
+   .bench{align-self:start;position:sticky;top:7px}
+ }
+ @media screen and (max-width:959px) {
+   .bench{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:repeat(6,auto);align-items:stretch;gap:0 5px}
+   .bench>.inputs,.bench>.inputs>.rack{
+     display:grid;grid-area:1/1/-1/-1;grid-template-columns:subgrid;grid-template-rows:subgrid;
+     align-items:stretch;gap:inherit
+   }
+   .bench .rack>.bar{grid-area:1/1/2/-1}
+   .bench .rack>.deck-tools{grid-area:2/1/3/-1}
+   .bench .rack>.deck{min-width:0;margin:0;justify-content:flex-start}
+   .bench .rack>.deck-a{grid-area:3/1/4/2}
+   .rack:has(#deck-setup[aria-expanded=false]) .pick input{max-width:100%;min-width:0;overflow:hidden}
+   .bench .rack>.deck-b{grid-area:3/2/4/3}
+   .bench .rack .deck .tape-transport{margin:auto 0 5px;gap:4px}
+   .bench .rack .deck .tape-transport button{min-height:40px;font-size:clamp(.7rem,3.15vw,.84rem)}
+   .bench .rack>#analysis-range{grid-area:5/1/6/-1}
+   .bench .rack>#avc-preview{grid-area:6/1/7/-1}
+   .bench>.review:not(:fullscreen):not([data-view]){grid-area:4/1/5/-1;margin:5px 4px 0;min-width:0}
+ }
+}
+
+@media screen {
+ /* In expanded modes the monitor already has its own transport. Leave those
+    modes alone and lay out the existing keys as a single row at the bench. */
+ .review:is(:fullscreen,[data-view]) .controller{display:none}
+ .review:not(:fullscreen):not([data-view]) .controller{margin-top:7px;padding:0;width:100%;min-width:0}
+ .review:not(:fullscreen):not([data-view]) .transport{
+    display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
+    gap:5px;align-items:center
+ }
+ .review:not(:fullscreen):not([data-view]) .transport :is(.scrub,.keybank,.vb-group:not(.soundkeys)){display:contents}
+ .review:not(:fullscreen):not([data-view]) .transport :is(.row,#cue-now,.soundkeys){grid-column:1/-1}
+ .review:not(:fullscreen):not([data-view]) .transport :is(#timeline,#review-timeline){grid-area:2/1/3/-1;width:100%;margin:0}
+ .review:not(:fullscreen):not([data-view]) .transport :is(#prev,#rewind,#play,#loop,#next){
+   grid-row:3;width:100%;min-width:0;min-height:42px;justify-content:center;
+   font:750 .81rem/1.1 var(--mono);border-radius:3px
+ }
+ .review:not(:fullscreen):not([data-view]) .transport #prev{grid-column:1}
+ .review:not(:fullscreen):not([data-view]) .transport #rewind{grid-column:2}
+ .review:not(:fullscreen):not([data-view]) .transport #rewind:before{content:'■';font:1rem/1 system-ui}
+ .review:not(:fullscreen):not([data-view]) .transport #play{grid-column:3/6;text-shadow:none;font-size:.84rem}
+ .review:not(:fullscreen):not([data-view]) .transport #play:enabled{color:#0b2d2d;background:linear-gradient(#a9f7e3,#74d4bc 85%,#439a87 89%)}
+ .review:not(:fullscreen):not([data-view]) .transport #play:after{content:'PLAY';margin-left:5px}
+ .review:not(:fullscreen):not([data-view]) .transport #play[aria-pressed=true]:after{content:'PAUSE'}
+ .review:not(:fullscreen):not([data-view]) .transport #loop{grid-column:6}
+ .review:not(:fullscreen):not([data-view]) .transport #next{grid-column:7}
+ .review:not(:fullscreen):not([data-view]) .scrub button span{display:none}
+ .review:not(:fullscreen):not([data-view]) .scrub button svg{display:block;width:19px;height:19px}
+ .review:not(:fullscreen):not([data-view]) .transport .vb-group:not(.soundkeys) :is(.tv-key,#enlarge,#monitor-full){min-width:0;width:100%;padding-inline:1px}
+ .review:not(:fullscreen):not([data-view]) .transport :is(#speed,#enlarge,#monitor-full,#mode-delta){grid-area:auto}
+ .review:not(:fullscreen):not([data-view]):has(#play:enabled) .controller #watch{
+    font-size:0;gap:0;color:var(--aqua);background:linear-gradient(#515f6a,#33434e 86%,#162431 90%)
+ }
+ .review:not(:fullscreen):not([data-view]):has(#play:enabled) .controller #watch:after{
+    margin-left:4px;content:attr(data-target);font:800 .8rem/1 var(--mono)
+ }
+ .review:not(:fullscreen):not([data-view]):has(#play:enabled) .controller #watch[aria-pressed=true]{color:#11222c;background:var(--aqua)}
+ .review:not(:fullscreen):not([data-view]) .transport:has(#play:disabled):has(#timeline:disabled):has(#prev:disabled):has(#next:disabled) :is(#prev,#next,#play,#loop,#rewind,#timeline:disabled,.clocks){display:none}
+ .review:not(:fullscreen):not([data-view]) .transport #enlarge span{display:none}
+ .review:not(:fullscreen):not([data-view]) .transport #enlarge svg{display:block;width:17px}
+ .review:not(:fullscreen):not([data-view]) .transport .tv-key{font-size:.74rem}
+ .review:not(:fullscreen):not([data-view]) .transport .soundkeys{min-width:0}
+ .review:not(:fullscreen):not([data-view]) .transport :is(#prev,#loop,#next){font-size:.74rem}
+ .review:not(:fullscreen):not([data-view]) .transport .playback-keys #speed{font-size:.72rem;text-align:center;appearance:none}
+ .review:not(:fullscreen):not([data-view]) .transport #cue-now{position:absolute;top:4px;left:0;width:112px;min-height:30px;margin:0;font-size:.7rem}
+ .review:not(:fullscreen):not([data-view]) .transport{position:relative}
+ .review:not(:fullscreen):not([data-view]) .transport:has(#cue-now:not([hidden]))>.row:first-child{justify-content:flex-end;min-height:27px}
+ .review:not(:fullscreen):not([data-view]) .transport:has(#cue-now:not([hidden])) #identity{display:none}
+ .review:not(:fullscreen):not([data-view]) .transport .soundkeys .tv-key{width:auto;min-width:35px;padding-inline:5px}
+ .review:not(:fullscreen):not([data-view]) .transport #speaker-level{width:auto;min-width:46px}
+ .review:not(:fullscreen):not([data-view]) .transport #monitor-full{justify-content:center}
+ .review:not(:fullscreen):not([data-view]) .transport #enlarge{display:flex;justify-content:center}
+ .review:not(:fullscreen):not([data-view]) .transport .vb-group #rewind{font-size:0}
+}

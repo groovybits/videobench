@@ -22,28 +22,41 @@ run(async ({p, click, done, fixture, text}) => {
               r.right > box.right+1 || r.bottom > box.bottom+1) errors.push(selector+' hidden or clipped');
         }
         if (document.documentElement.scrollWidth > innerWidth+1) errors.push('page overflow');
-        const rack = rect('.rack'), monitor = rect('.review'), report = rect('#bay-report');
-        inside('.rack');
-        inside('#screen');
-        for (const key of ['#compare','#deck-more summary']) inside(key,rack);
-        if (state === 'loaded') {
-          for (const key of ['#start-a','#start-b','#span','#watch','#inspect-a','#inspect-b']) inside(key,rack);
+        // The rack now spans the whole bench, including the monitor's grid cells.
+        // On narrow displays the monitor and report can extend below the fold.
+        const page = {...viewport,bottom:document.documentElement.scrollHeight};
+        const a = rect('.deck-a'), b = rect('.deck-b'), monitor = rect('.review');
+        const controller = rect('.review .controller'), report = rect('#bay-report'), tabs = rect('.selector');
+        for (const selector of ['.deck-a','.deck-b','.review','.selector','#bay-report']) inside(selector,page);
+        inside('#screen',monitor);
+        inside('.review .controller',monitor);
+        if (controller.top < rect('#screen').bottom-1) errors.push('controls overlap the picture');
+        const primary=rect('#compare').width ? ['#compare'] : [];
+        if (!primary.length && document.querySelector('#repeat-compare').hidden) errors.push('comparison action missing');
+        for (const key of [...primary,'#deck-more summary','#play-a','#watch','#play-b','#options-open'])
+          inside(key,controller);
+        for (const side of ['a','b']) {
+          const deck = rect('.deck-'+side);
+          inside('.deck-'+side+' .deck-encode',deck);
+          inside('#inspect-'+side,deck);
+          if (state === 'loaded') inside('#start-'+side,deck);
         }
+        if (state === 'loaded') inside('#span',rect('#analysis-range'));
         if (state !== 'loaded') {
-          for (const key of ['#play','#sound-a','#sound-b','#sound-off']) inside(key,monitor);
+          const transport = ['#prev','#rewind','#play','#loop','#next'];
+          for (const key of [...transport,'#sound-a','#sound-b','#sound-off','#speaker-level']) inside(key,monitor);
+          const row = transport.map(rect);
+          if (row.some((key,i)=>Math.abs(key.top-row[2].top)>1 || (i && row[i-1].right>key.left+1)))
+            errors.push('transport keys should form one row with Play in the middle');
         }
         if (phone) {
-          if (state === 'playing' && innerWidth >= 390) {
-            for (const key of ['#play','#sound-a','#sound-b','#speaker-level']) inside(key);
-          }
-          const a = rect('.deck-a'), b = rect('.deck-b');
-          if (a.right > b.left || Math.abs(a.top-b.top) > 1) errors.push('decks not side by side');
-          if (monitor.top < rack.bottom || report.top < monitor.bottom) errors.push('overlapping sections');
+          if (a.right > b.left+1 || Math.abs(a.top-b.top) > 1) errors.push('decks not side by side');
+          if (monitor.top < Math.max(a.bottom,b.bottom)-1) errors.push('monitor overlaps the tapes');
+          if (rect('#screen').top >= innerHeight) errors.push('picture starts below the fold');
         } else {
-          inside('.review');
-          inside('.selector');
-          inside('#bay-report');
-          if (rack.right > monitor.left || monitor.right > report.left) errors.push('columns overlap');
+          inside('#screen');
+          inside('.review .controller');
+          if (a.right > monitor.left+1 || monitor.right > b.left+1) errors.push('monitor should sit between A and B');
           if (state === 'demo') {
             for (const value of ['#count','#coverage-a','#coverage-b','#quality','#gap-analyze','#trial-drawer summary'])
               inside(value,report);
@@ -51,12 +64,20 @@ run(async ({p, click, done, fixture, text}) => {
             if (gap.right>trial.left || Math.abs(gap.top-trial.top)>1) errors.push('picture checks overlap or stack');
           }
         }
+        if (report.top < tabs.bottom-1) errors.push('report overlaps tabs');
+        if (innerWidth < 1560) {
+          if (tabs.top < Math.max(a.bottom,b.bottom,monitor.bottom)-1) errors.push('tabs should follow the bench');
+        } else {
+          inside('.selector');
+          inside('#bay-report');
+          if (Math.min(tabs.left,report.left) < b.right-1) errors.push('analysis should sit beside deck B');
+        }
         return errors;
       },{phone,state});
       assert.deepEqual(issues,[],state+' at '+width+'×'+height+' — '+issues.join(', '));
       // Scrolling to secondary controls is fine on phones. They must still receive taps.
       if (phone && state === 'playing') {
-        for (const id of ['play','sound-a','sound-b','sound-off']) await p.locator('#'+id).click({trial:true});
+        for (const id of ['watch','play-a','play-b','play','sound-a','sound-b','sound-off','speaker-level']) await p.locator('#'+id).click({trial:true});
       }
     }
   }
@@ -75,7 +96,7 @@ run(async ({p, click, done, fixture, text}) => {
   assert(await p.locator('#gap-result').isVisible());
   await fullWidth('#gi-gap');
   await click('clear');
-  // Hold the loaded state across resizes. Otherwise Stop can replace Analyze
+  // Hold the loaded state across resizes. Otherwise Stop can replace Compare A/B
   // mid-measurement when the automatic preview starts on a slower browser.
   await click('options-open');
   await p.locator('#auto-preview').uncheck();
