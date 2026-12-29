@@ -3083,7 +3083,11 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  #finish-status{display:block;min-height:1.4em;color:#c4d9de}
  #options-view>h3{padding-top:12px;border-top:1px solid #465a64}
 
- body[data-finish=silver]{--finish:var(--silver)}
+ body[data-finish=silver]{
+   --finish:var(--silver);
+   --key-silver:linear-gradient(#e6ecf0,#ced8df 30%,#b3c0c9 84%,#98a9b6 96%,#8294a0);
+   --cap-shadow:inset 0 1px #fff,inset 0 -1px #50637055,0 1px 2px #15222b7a
+ }
  body[data-finish=macroblock]{--finish:var(--blocks)}
  body:is([data-finish=silver],[data-finish=macroblock])
    #bay-report:has(>.receipt:not([hidden])){background:var(--finish)}
@@ -3114,7 +3118,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
    background:#233039;border-radius:3px;box-shadow:0 3px 0 3px #233039,0 4px 0 3px #ffffff4d}
  body[data-finish=silver] .selector button[aria-selected=false]:not(:hover,:focus-visible){
    color:#101d25;background:var(--key-silver);
-   border-color:#52636d;box-shadow:inset 0 1px white,0 2px 2px #15222b88}
+   border-color:#52636d;box-shadow:var(--cap-shadow)}
  body[data-finish=silver] .selector button[aria-selected=true]{border-color:#0c3934;box-shadow:inset 0 0 0 1px #14584a}
  body[data-finish=silver] .selector button[aria-selected=true]:focus-visible{outline-color:#103c36}
  body[data-finish=silver] :is(.rack,.review:not([data-view],:fullscreen)>.bar)
@@ -3502,7 +3506,7 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  body[data-finish=silver] .bench .instrument-label #graphs-open {
    &:not([aria-pressed=true],.on-air,:active) {
      background:var(--key-silver);border-color:#41515b;color:#101d25;
-     text-shadow:0 1px #fff6;box-shadow:inset 0 1px #fff,0 2px 2px #15222b88
+     text-shadow:0 1px #fff6;box-shadow:var(--cap-shadow)
    }
    &:disabled {color:#45555f;opacity:.72;text-shadow:none}
  }
@@ -3516,9 +3520,13 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
    treatment. Never filter the picture monitor, scopes or their parent. */
 @media screen {
  body[data-finish=silver]{
-   --ink-a:#005c52;--ink-b:#8c3705;--dial:linear-gradient(176deg,#fff,#eff3f0);
+   --ink-a:#005c52;--ink-b:#8c3705;--dial:linear-gradient(176deg,#f9fcfc,#eff4f4 68%,#e6eeef);
    --rim:inset 0 1px 4px #52647770,0 1px #fff8
  }
+ body[data-finish=silver] .deck-inputs{
+   background:#394d59;box-shadow:inset 0 1px 3px #101c24bc,0 1px #fff9
+ }
+ body[data-finish=silver] .deck-inputs .tuner-label{color:#eff7fa}
  body[data-finish=silver] .deck-a{--ink:var(--ink-a)}
  body[data-finish=silver] .deck-b{--ink:var(--ink-b)}
  body[data-finish=silver] .bench .rack :is(.tape-format,.time-window,.signal-bank,.cue input,select),
@@ -3533,14 +3541,21 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  body[data-finish=silver] .bench .rack .ts-select.needs-video select{border-color:#ac3208;box-shadow:inset 0 0 0 1px #ac3208}
  body[data-finish=silver] #analysis-range input::placeholder{color:#425560}
  body[data-finish=silver] .bench .review:not([data-view],:fullscreen)>.transport{
-   background:linear-gradient(#a0adb6,#b5c0c8 65%,#9daab3);
-   color:#17272e;box-shadow:inset 0 1px 2px #192b39bb,0 1px #fff9;color-scheme:light
+   /* Carry the brushed finish under the scrubber and down to the speaker keys. */
+   background:linear-gradient(175deg,#ffffff24,#e7eff45c 60%,#dde9ef18),var(--silver);
+   border-color:#546774;color:#17272e;color-scheme:light;
+   box-shadow:inset 0 1px 2px #24394861,inset 0 -1px #ffffff57,0 1px #fffc;
+   & :is(#prev,#next,#rewind,#play,#loop):not([aria-pressed=true],:active){
+     border-color:#40515c;box-shadow:var(--cap-shadow)
+   }
  }
  body[data-finish=silver] .review:not([data-view],:fullscreen) .transport {
    & :is(.soundkeys>span,.speaker-note,.speaker-percent,.identity,#position,.clocks){color:#14232b;text-shadow:none}
    & :is(#clock-a,#speaker-volume){color:var(--ink-a)}
    & #clock-b{color:var(--ink-b)}
-   & input[type=range]{accent-color:var(--ink-a)}
+   & :is(#timeline,#review-timeline,input[type=range]){
+     color-scheme:dark;accent-color:#74dfc5
+   }
    & .tv-key[aria-pressed=true]{background:#9de8d6;border-color:#125a52;color:#143834;text-shadow:none}
    & :is(#prev,#next,#rewind,#play,#loop):disabled{filter:none}
    & :focus-visible{outline-color:#003e6a}

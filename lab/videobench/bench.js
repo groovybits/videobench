@@ -6080,8 +6080,9 @@ function sourceSession(clips,signal) {
     const stamp = seconds => counter({timeUs:seconds*1e6});
     function update(elapsed) {
         current = Math.max(0, Math.min(duration, elapsed));
-        slider.value = Math.round(current*1000);
-        slider.setAttribute('aria-valuetext', current.toFixed(3)+' seconds');
+        const ms = Math.round(current*1000);
+        slider.value = ms;
+        slider.setAttribute('aria-valuetext', (ms/1000).toFixed(3)+' seconds');
         display('position', stamp(current).split('.')[0]+' / '+stamp(duration).split('.')[0]);
         $('prev').disabled = current === 0;
         $('next').disabled = current >= duration;
@@ -6111,11 +6112,19 @@ function sourceSession(clips,signal) {
         targetRate = rate;
         for (const c of clips) if (c.video.playbackRate !== rate) c.video.playbackRate = rate;
     }
+    const sounding = () => clips.find(c => !c.video.muted && !c.video.paused &&
+        !c.video.ended && current<c.length);
     function pause() {
+        // Sample the same clock as playback before losing the audible deck.
+        // A scrub already owns the slider when its capture handler pauses us.
+        const leader = sounding() ?? master;
+        const refresh = timer && slider.valueAsNumber === Math.round(current*1000);
         generation++;
         timer?.();
         timer = null;
         for (const c of clips) c.video.pause();
+        if (refresh && !leader.video.seeking && !(desktop && document.hidden))
+            update(leader.video.currentTime - leader.start);
     }
     function play(rate, loop) {
         meters.listen();
@@ -6133,8 +6142,7 @@ function sourceSession(clips,signal) {
             // The ears hear decoder seeks, even if the picture looks smooth.
             // Track the selected sound until it ends. Only the muted deck
             // may be nudged to catch up. The longest clip still sets the end.
-            const audible = clips.find(c => !c.video.muted && !c.video.paused &&
-                !c.video.ended && current<c.length);
+            const audible = sounding();
             const leader = audible ?? master;
             let elapsed = leader.video.ended ? duration : leader.video.currentTime - leader.start;
             // WebKit may freeze muted video elements while the window is
@@ -6303,6 +6311,16 @@ function mainTarget() {
 }
 function playbackChanged() {
     const active=$('play').getAttribute('aria-pressed')==='true' && playbackTarget();
+    if (movie && movie.playing!==!!active) {
+        movie.playing=!!active;
+        const target=movie.sides.length===2?'both decks':'deck '+movie.sides[0].toUpperCase();
+        const playing='Playing '+target+'. '+
+            (Number.isFinite(PLAY_SECONDS) ? 'Playback limited to '+PLAY_SECONDS+' s. ' : '')+
+            'Pause and choose Set starts here to analyze from this point.';
+        if (active) status(playing);
+        // Leave newer warnings, loading messages and saved-position notes intact.
+        else if ($('status').textContent===playing) status('Paused '+target+'.');
+    }
     for (const side of ['a','b','both']) {
         const key=$(side==='both'?'watch':'play-'+side);
         const target=side==='both'?mainTarget():side;
@@ -6393,7 +6411,7 @@ async function watch(target,bookmark) {
             finally { clearTimeout(timeout); }
         });
         check(signal);
-        movie = {...sourceSession(clips,signal), sides:loaded, dispose:() => controller.abort()};
+        movie = {...sourceSession(clips,signal), sides:loaded, playing:false, dispose:() => controller.abort()};
         if (elapsed>0 && clips.some(c=>elapsed<c.length)) movie.seek(elapsed);
         player.activateSource(movie,!bookmark);
         if (bookmark) {
@@ -6402,8 +6420,7 @@ async function watch(target,bookmark) {
             bookmark.note.textContent='Paused at the saved times. Seeking is approximate.';
             status(label+' · '+bookmark.note.textContent+(bookmark.gap?
                 ' Analyze to check the gap.':' Compare A/B to verify the preview pair.'));
-        } else status((target==='both'?'Playing both decks. ':'Playing deck '+target.toUpperCase()+'. ')+
-            (Number.isFinite(PLAY_SECONDS) ? 'Playback limited to '+PLAY_SECONDS+' s. ' : '')+'Pause and choose Set starts here to analyze from this point.');
+        }
         if (speaker) $('sound-'+(target==='both'?speaker:target)).click();
     } catch (e) {
         const reason = signal.aborted ? signal.reason : e;
