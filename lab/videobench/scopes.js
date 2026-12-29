@@ -623,10 +623,23 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     // gentle 0.055 ceiling without scaling the samples sent to the graphs.
     const demoGain=()=>level()/12;
     const percent=make('output',volume.value+'%','speaker-percent');
+    const deviceVolume=make('small','Use device volume','device-volume');
+    deviceVolume.hidden=true;
+    function showVolumeControl(adjustable){
+        volume.hidden=percent.hidden=!adjustable;
+        deviceVolume.hidden=adjustable;
+    }
+    function routeSource(){
+        showVolumeControl(source.listen(selection,level())!==false);
+    }
+    function setMediaLevel(element){
+        try { element.volume=level(); } catch { showVolumeControl(false);return; }
+        if(Math.abs(element.volume-level())>.001)showVolumeControl(false);
+    }
     percent.setAttribute('for',volume.id);
     volume.oninput=()=>{
         percent.textContent=volume.value+'%';
-        source?.listen(selection,level());
+        if(source)routeSource();
         for(const channel of channels)channel.setLevel();
     };
     const hint=make('small','Sound off','speaker-note');
@@ -790,7 +803,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                 // not prevent picture playback indefinitely.
                 openingUntil=performance.now()+2000;
                 a.disableRemotePlayback=true;
-                a.volume=level();a.preload='auto';a.playbackRate=rate;
+                setMediaLevel(a);a.preload='auto';a.playbackRate=rate;
                 if (!audioURLs.has(sound)) {
                     let input=files[sound];
                     const info=getResult().metadata?.[sound==='a'?0:1], program=transportProgram?.(sound);
@@ -900,7 +913,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             } else startAudio();
         }
         function setLevel(){
-            if(audio)audio.volume=level();
+            if(audio)setMediaLevel(audio);
             if(toneSource)gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.012);
         }
         function setRate(){
@@ -1068,7 +1081,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         const before=selection;
         selection=id;
         showSpeakers();
-        if(source){source.listen(selection,level());return}
+        if(source){routeSource();return}
         if(solo!==null&&id!=='off'&&id!==mode)return selectSolo(id==='a'?0:1);
         for(const channel of channels){
             if(!enabled(channel.side))channel.silence();
@@ -1091,7 +1104,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     }
     mix.onchange=()=>{if(!mix.checked&&selection==='both')chooseSpeaker('off')};
     showSpeakers();
-    speaker.append(volume,percent,hint);buttons.push(volume);
+    speaker.append(volume,percent,deviceVolume,hint);buttons.push(volume);
     bank.append(video,speaker);document.querySelector('.transport').append(bank);
     for(const id of ['prev','next','timeline','jump','print'])el(id)?.addEventListener(id==='timeline'?'input':'click',stop,true);
     if (!macHost) document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
@@ -1168,11 +1181,11 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         views.delta.disabled=true;
         views.wipe.disabled=decks.length<2 && !value.openWipe;
         changeMode(decks.length<2 ? decks[0] : 'wipe');
-        source.listen(selection,level());
+        routeSource();
         if (autoplay) toggle();
     }
     function reset(keepSpeaker=false){
-        stop();source=null;labelControls();releaseAudioURLs();
+        stop();source=null;labelControls();releaseAudioURLs();showVolumeControl(true);
         // A new encode can keep the selected deck, never its old decoder or audio URL.
         // Playback still waits for Play. Explicit mute survives every replacement.
         if(!keepSpeaker || selection==='both' || !files[selection])selection='off';

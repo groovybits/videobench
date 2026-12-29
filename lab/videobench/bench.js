@@ -6132,12 +6132,17 @@ function sourceSession(clips,signal) {
         for (const c of clips) c.video.currentTime = c.start + Math.min(c.length, current);
     }
     function listen(sound, level) {
+        let adjustable=true;
         for (const c of clips) {
             const muted=sound!=='both' && c.side!==sound;
             if(!muted && c.video.playbackRate!==targetRate) c.video.playbackRate=targetRate;
-            if (c.video.volume !== level) c.video.volume = level;
+            // Some device players ignore a volume write or only expose system volume.
+            try { if (c.video.volume!==level)c.video.volume=level; }
+            catch { adjustable=false; }
+            if(Math.abs(c.video.volume-level)>.001)adjustable=false;
             if (c.video.muted !== muted) c.video.muted = muted;
         }
+        return adjustable;
     }
     function speed(rate) {
         targetRate = rate;
@@ -6331,6 +6336,16 @@ function mainTarget() {
 }
 function playbackChanged() {
     const active=$('play').getAttribute('aria-pressed')==='true' && playbackTarget();
+    if(movie && movie.playing!==!!active){
+        movie.playing=!!active;
+        const target=movie.sides.length===2?'both decks':'deck '+movie.sides[0].toUpperCase();
+        const playing='Playing '+target+'. '+
+            (Number.isFinite(PLAY_SECONDS)?'Playback limited to '+PLAY_SECONDS+' s. ':'')+
+            'Pause or scrub, then press Play to resume.';
+        if(active)status(playing);
+        // A newer warning or saved cue takes priority over this label.
+        else if($('status').textContent===playing)status('Paused '+target+'.');
+    }
     for (const side of ['a','b','both']) {
         const key=$(side==='both'?'watch':'play-'+side);
         const target=side==='both'?mainTarget():side;
@@ -6437,8 +6452,6 @@ async function watch(target,bookmark) {
             status(label+' · '+bookmark.note.textContent+(bookmark.gap?
                 ' Analyze to check the gap.':' Compare clips to verify the preview pair.'));
         } else if (joinPaused) status('Paused · A/B. Press Play to continue.');
-        else status((target==='both'?'Playing both decks. ':'Playing deck '+target.toUpperCase()+'. ')+
-            (Number.isFinite(PLAY_SECONDS) ? 'Playback limited to '+PLAY_SECONDS+' s. ' : '')+'Pause or scrub, then press Play to resume.');
         if (speaker) player.chooseSpeaker(target==='both'?speaker:target);
     } catch (e) {
         const reason = signal.aborted ? signal.reason : e;

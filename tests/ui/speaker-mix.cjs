@@ -134,5 +134,17 @@ require('./local-player.cjs')(async(p,file)=>{
     for(const v of old)assert(await v.evaluate(n=>!n.isConnected&&n.paused&&!n.hasAttribute('src')));
     for(const id of auto)assert(!await q(id).isChecked());
     assert(await q('results').isHidden());
+    // Reproduce a media backend with a read-only device volume, preserving
+    // the real mute flags and Play controls.
+    await videos.evaluateAll(vs=>vs.forEach(v=>Object.defineProperty(v,'volume',{get:()=>1,set:()=>{}})));
+    await click('sound-b');
+    assert(!await q('speaker-level').isVisible());
+    assert(!await p.locator('.speaker-percent').isVisible());
+    assert(await p.locator('.device-volume').isVisible());
+    assert((await videos.evaluateAll(vs=>vs.every(v=>v.muted))));
+    await click('play');
+    assert.match(await q('status').textContent(),/^Paused both decks/);
+    await click('play');
+    assert.match(await q('status').textContent(),/^Playing both decks/);
     console.log('PASS 440/880 Hz local A/B, exclusive, half-gain mix, level, views, pause, seek, end, replay, muted replacement with 660 Hz');
 },'empty');

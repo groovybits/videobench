@@ -3594,6 +3594,8 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
  .review .transport .soundkeys :is(#sound-a,#sound-b)[aria-pressed=false] svg:last-of-type,
  .review .transport .soundkeys :is(#sound-a,#sound-b)[aria-pressed=true] svg:first-of-type{display:none}
  .review:not(:fullscreen):not([data-view]) .transport .soundkeys :is(#sound-a,#sound-b){min-width:48px}
+ .review .transport .soundkeys :is(#speaker-level,.speaker-percent,.device-volume)[hidden]{display:none}
+ .review .transport .soundkeys .device-volume{margin-left:4px;font:600 .72rem/1.25 var(--mono)}
  /* Reserve the status line so switching speakers never moves the fader. */
  .review:not(:fullscreen):not([data-view]) .transport .soundkeys #speaker-note{flex:1 0 100%;margin:0}
 }
