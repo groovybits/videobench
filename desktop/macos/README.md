@@ -6,7 +6,7 @@ The signed and notarized desktop app runs on Intel and Apple silicon Macs with m
 
 Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.8.16 (64)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
 
-**VideoBench 1.8.18 · Mac build 33.0** identifies the current source and builder settings. The signed and notarized standalone candidate uses player 1.8.16 and build 33.0. The direct download stays on 1.1.0 during stability checks. Assign a new build number before signing a different binary.
+**VideoBench 1.8.19 · Mac build 33.0** identifies the current source and builder settings. The signed and notarized standalone candidate uses player 1.8.16 and build 33.0. The direct download stays on 1.1.0 during stability checks. Assign a new build number before signing a different binary.
 
 ## Record a camera take
 

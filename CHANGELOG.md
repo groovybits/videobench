@@ -1,5 +1,15 @@
 # Perception Studio changes
 
+## VideoBench 1.8.19 · One Play key and a simpler tape picker
+
+- The deck menu shows the filename as soon as you open a clip. Choose **Keep** in the menu to add that file to the working tape. Opening a single file leaves your collection alone.
+- Choose **ENC** on A or B. Both start with B as the destination. Check the destination before replacing a clip. Supported files start analysis automatically unless you switch it off.
+- Press Play to resume the current view at the paused or scrubbed position. Select **A/B** for a split view or **Δ×8** for differences. The speed menu sits beside Play. The far-right eject symbol clears both decks.
+- The two speaker keys start muted. Tap one to listen, tap the other to switch, or tap the active one to mute. To listen to both on a shared timeline, enable **Settings → Advanced playback → Allow both speakers**.
+- The player reports a pause immediately and shows **Use device volume** when the browser overrides its volume setting.
+
+Short supported encodes can load directly into B. **Full file** still saves a separate file and leaves both decks in place. Automatic handoff of full files to B is [planned](ROADMAP.md#next--encoding-on-this-device).
+
 ## VideoBench 1.8.18 · Compact tape decks and full-file exports
 
 - Light Silver is the new default. Brushed gray panels and silver keys frame light dials with dark readings. Saved finish choices take precedence. Macroblock uses a new arrangement of colored tiles each time the player opens.
