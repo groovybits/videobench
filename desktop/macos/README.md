@@ -138,7 +138,9 @@ Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. Start with 336 Mi
 
 ## Save a large file and inspect it on B
 
-In the standalone Mac development build, choose a local MP4 or MOV on A. Open **ENC → Advanced settings** and pick a supported single-file MP4, MOV, MPEG-TS, MXF or WebM preset. Use **Save to file & load B…** and choose the parent folder. The app writes the result into a new delivery folder, checks it and puts file details on B. Use **Encode to folder…** if you want to keep B unchanged or deliver an HLS package.
+**Save from B without replacing it.** In this development build, pick an original local MP4 or MOV on B. Open **ENC** on B and leave **From** and **To** on B. Choose **Advanced settings**, check the preset and choose **Encode B to folder…**. Confirm the source name in the folder sheet. This uses the same local encoders as A. It creates a new delivery folder even with A empty. Playback copies, dropped files and selected TS programs are excluded. If the file changes, select it again. Use **Return to Mac settings** for a quick replacement on B.
+
+**Save from A and load B.** In the standalone Mac development build, choose a local MP4 or MOV on A. Open **ENC → Advanced settings** and pick a supported single-file MP4, MOV, MPEG-TS, MXF or WebM preset. Use **Save to file & load B…** and choose the parent folder. The app writes the result into a new delivery folder, checks it and puts file details on B. Use **Encode to folder…** if you want to keep B unchanged or deliver an HLS package.
 
 **Compare saved versions.** Keep A in place and use **Save to file & load B…** twice. The picker on B shows the last six successful saves in this window, newest selected. B1 and B2 refer to the order you saved them, even if both files are named `output.mp4`. Selecting one checks it again and shows its file details. For playback, choose **Open picture** and pick the file from that delivery folder. For VMAF, a checked AV1 review MP4 or complete AV1 WebM can use its saved original directly.
 

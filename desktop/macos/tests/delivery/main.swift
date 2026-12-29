@@ -381,6 +381,47 @@ for (kind,codec,pixel) in [("ts","h264","yuv420p"), ("hls","h264","yuv420p"), ("
 let reversed = Pick(temp.appendingPathComponent("reversed.mp4"))!
 let untagged = Pick(temp.appendingPathComponent("untagged.mp4"))!
 let videoOnly = Pick(temp.appendingPathComponent("video-only.mp4"))!
+// Folder output from B must never silently substitute A or a playback copy.
+do {
+    typealias Source = DeliveryEncode.FolderB
+    let generation = UUID()
+    let decks = ["a":master, "b":reversed]
+    let settings = common.merging(["container":"ts", "audioIndex":"0"]) { _,new in new }
+    let file: [String:Any] = ["name":reversed.url.lastPathComponent, "size":reversed.size,
+                              "modified":floor(reversed.modified.timeIntervalSince1970 * 1000)]
+    let request: [String:Any] = ["op":"encodeDeliveryFromB", "source":file, "settings":settings]
+    let source = Source(request, decks:decks, generation:generation)!
+    precondition(source.master.identity == reversed.identity && source.master.identity != master.identity)
+    precondition(Source(request, decks:["b":reversed], generation:generation) != nil)
+    for bad in [["a":reversed], ["b":master],
+                ["b":Pick(reversed.url, original:master)!],
+                ["b":Pick(reversed.url, recording:TransportRecording(master, program:1, pid:256))!],
+                ["b":Pick(reversed.url, label:"Clip (TS preview).mp4")!]] {
+        precondition(Source(request, decks:bad, generation:generation) == nil)
+    }
+    for (key, value) in [("op","encodeDelivery"), ("path","unused"), ("to","b")] {
+        var invalid = request
+        invalid[key] = value
+        precondition(Source(invalid, decks:decks, generation:generation) == nil)
+    }
+    precondition(!source.current(["b":master], generation:generation))
+    precondition(!source.current(decks, generation:UUID()))
+    let plan = try DeliveryEncode(settings:settings, player:player)
+    let folder = temp.appendingPathComponent("from-b")
+    try FileManager.default.createDirectory(at:folder, withIntermediateDirectories:false)
+    do {
+        let stage = try plan.run(master:source.master, parent:folder, task:VMAFJob())
+        precondition((try? source.publish(stage, decks:decks, generation:UUID())) == nil)
+    }
+    let leftovers = try FileManager.default.contentsOfDirectory(atPath:folder.path)
+    precondition(leftovers.isEmpty)
+    let stage = try plan.run(master:source.master, parent:folder, task:VMAFJob())
+    let result = try source.publish(stage, decks:decks, generation:generation)
+    precondition(result["file"] as? String == "output.ts" && result["files"] as? Int == 1)
+    precondition(master.current && reversed.current && source.current(decks, generation:generation))
+    print("PASS B-only folder delivery, no A fallback, stale selection and playback copy refusals")
+}
+
 _ = try checkReview(kind:"ts", codec:"h264", pixel:"yuv420p", audio:"aac", variant:"second-")
 _ = try checkReview(kind:"hls", codec:"h264", pixel:"yuv420p", audio:"aac", master:reversed, variant:"reversed-")
 _ = try checkReview(kind:"ts", codec:"h264", pixel:"yuv420p", audio:"aac", master:untagged, variant:"unknown-")
