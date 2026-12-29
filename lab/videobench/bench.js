@@ -9,7 +9,7 @@ import { example, demoTones, drawTestCard } from './demo.js?v=studio023';
 import { transport, deckSignals, openCamera, paintPreview, counter, playbackFrame, reviewSteps, likelyCopyPairs } from './scopes.js?v=studio1815';
 import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js?v=studio187';
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio187';
-import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio1815';
+import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio1821';
 import { mountTapeText } from './tape-text.js?v=studio185';
 import { createPacketMeter, readTransportAAC, summaryMaxBytes } from './transport-picture.js?v=studio1815';
 import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
@@ -8489,7 +8489,8 @@ function deliveryQuickCopy(active,recordedAudio) {
     const fps=v.fps && v.fps!=='source'?v.fps:undefined;
     if (fps && (v.codec!=='h264' || !['24000/1001','24','25','30000/1001','30','50','60000/1001','60'].includes(fps)))
         throw Error('Choose H.264 and a supported frame rate, or use Source.');
-    if (v.mode!=='vbr' || !/^\d{1,6}$/.test(String(v.bitrate)) || +v.bitrate<100 || +v.bitrate>20000)
+    const constant=v.codec==='h264' && v.mode==='cbr';
+    if ((v.mode!=='vbr' && !constant) || !/^\d{1,6}$/.test(String(v.bitrate)) || +v.bitrate<100 || +v.bitrate>20000)
         throw Error('Choose Target bitrate from 100 to 20,000 kb/s for a browser copy.');
     const sourceSize=v.size==='source';
     if (!sourceSize && (typeof v.size!=='string' || !/^[1-9]\d{1,3}x[1-9]\d{1,3}$/.test(v.size)))
@@ -8514,7 +8515,7 @@ function deliveryQuickCopy(active,recordedAudio) {
         (v.audio==='none'?'Video only.':recordedAudio==='compatible'?'The recorded AAC is compatible and will be copied.':
             recordedAudio==='absent'?'No audio track in A. This copy will be video only.':
             'Copies source AAC if present. Incompatible audio stops recording.');
-    return {...(fps?{fps}:{}),...(hevc || av1?{codec:v.codec}:{}),container:v.container,profile:v.profile,width,height,sourceSize,gop,bitrate_kbps,copyAudio:v.audio==='aac',message};
+    return {...(fps?{fps}:{}),...(constant?{bitrateMode:'constant'}:{}),...(hevc || av1?{codec:v.codec}:{}),container:v.container,profile:v.profile,width,height,sourceSize,gop,bitrate_kbps,copyAudio:v.audio==='aac',message};
 }
 
 // The Mac saves the delivery first. Only a checked MP4 from that output enters B.
@@ -9518,6 +9519,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             quick.message='Program 101 · Encode H.264 PID 256'+
                 (quick.copyAudio?' · Copy AAC to PID 257.':' · Video only. Audio omitted.');
         }
+        if (quick.bitrateMode) quick.message+=' Constant video bitrate requested. Actual rates can vary. Transport rate is separate.';
         quick.message=quick.message.replace('No audio track in A.', 'No audio track in '+input.toUpperCase()+'.');
         return quick;
     }
@@ -9542,7 +9544,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             codec:wrapper.value==='mp4'?['h264','hevc','av1']:['h264'],
             profile:codec.value==='h264'?['auto','baseline','main','high']:['auto','main'],
             fps:codec.value==='h264'?[...controls.fps.options].map(o=>o.value):['source'],
-            pixel:['yuv420p'],mode:['vbr'],audio:['aac','none']
+            pixel:['yuv420p'],mode:codec.value==='h264' && check?.constant?['vbr','cbr']:['vbr'],audio:['aac','none']
         };
         const reasons={
             container:codec.value!=='h264'?'Choose H.264 before changing the container.':'This browser recorder writes MP4 or MOV'+(ts?' and H.264 TS.':'.'),
@@ -9550,7 +9552,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             profile:'Use an 8-bit profile for this encoder.',
             fps:'Choose H.264 to change the frame rate in this browser.',
             pixel:'The browser recorder writes 8-bit 4:2:0.',
-            mode:'The recorder uses a target bitrate of 100–20,000 kb/s.',
+            mode:'Constant bitrate requires confirmed H.264 support for these settings. Constant quality requires FFmpeg.',
             size:'Use even dimensions up to 1920 per side and 2,073,600 pixels.',
             audio:'The browser copies compatible AAC or leaves audio out.'
         };
@@ -10560,7 +10562,8 @@ function mountEncoderEditor(selectDeckFiles) {
         return [
             {option:'Video',requested:codec+' '+(options.container??'mp4').toUpperCase()+' · '+(av1?'Main':profile(options.profile??'auto')),
                 resolved:'WebCodecs · '+track.container.toUpperCase(),observed:profile(track.profile)+level+' · '+track.codec},
-            {option:'Rate',requested:options.bitrate_kbps+' kb/s',resolved:track.targetKbps+' kb/s target',
+            {option:'Rate',requested:options.bitrate_kbps+' kb/s'+(options.bitrateMode?' constant video':''),
+                resolved:track.targetKbps+' kb/s target'+(track.requestedBitrateMode?' · WebCodecs constant request':''),
                 observed:measuredRate(track.videoBps,options.bitrate_kbps)+' · '+track.bytes.toLocaleString()+' bytes total'},
             {option:'Size',requested:options.sourceSize?'Source':options.width?options.width+' × '+options.height:'Auto',
                 resolved:track.width+' × '+track.height,observed:track.width+' × '+track.height+' · Verified in '+track.container.toUpperCase()},
@@ -10927,7 +10930,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     guard();
                     let track,sound;
                     movie=await encodeBrowser(master,{width:spec.width,height:spec.height,kbps:spec.bitrate_kbps,
-                        sourceSize:spec.sourceSize,fps:spec.fps,gop:spec.gop,container:spec.container,profile:spec.profile,codec:spec.codec,
+                        sourceSize:spec.sourceSize,fps:spec.fps,bitrateMode:spec.bitrateMode,gop:spec.gop,container:spec.container,profile:spec.profile,codec:spec.codec,
                         deviceTake:deviceTakes.has(master),copyAudio:spec.copyAudio,
                         transport,
                         transportOutput:spec.transportOutput===true,
@@ -10936,7 +10939,9 @@ function mountEncoderEditor(selectDeckFiles) {
                         (n,total)=>meter.show('encoding','Frame '+n+' of '+total,n/total),
                         (stage,details)=>meter.show(stage,details));
                     guard();
-                    if (track?.container!==spec.container || track.requestedFps!==spec.fps || !track.codec?.startsWith(spec.codec==='av1'?'av01.':spec.codec==='hevc'?'hvc1.':'avc1.') ||
+                    if (track?.container!==spec.container || track.requestedFps!==spec.fps ||
+                            track.requestedBitrateMode!==spec.bitrateMode || (spec.bitrateMode && track.targetKbps!==spec.bitrate_kbps) ||
+                            !track.codec?.startsWith(spec.codec==='av1'?'av01.':spec.codec==='hevc'?'hvc1.':'avc1.') ||
                             (spec.profile!=='auto' && track.profile!==spec.profile))
                         throw Error('Unable to verify the requested movie format. '+label+' is unchanged.');
                     if (spec.copyAudio && !['copied','absent'].includes(sound?.status))
@@ -10976,6 +10981,9 @@ function mountEncoderEditor(selectDeckFiles) {
                         ' · AAC PID 257 · '+(transportAudio.language || 'Language unspecified')+
                         ' · '+copiedAACFormat(transportAudio):' · Video only');
                     done.replaceChildren(handoff,back,compare,quality,save,node('p','record-handoff',summary));
+                    if (browserTrack.requestedBitrateMode) done.append(node('p','record-handoff',
+                        'Constant video rate requested · '+browserTrack.targetKbps+' kb/s. Before packaging, '+
+                        measuredRate(browserTrack.videoBps,browserTrack.targetKbps)+'. Transport rate is separate.'));
                     if (browserTrack.copiedAudio) {
                         const note=node('p','record-handoff','MPEG-TS omits the movie’s audio trims. '+
                             'The saved file may include extra audio at the start or end. Keep the original for exact cuts.');
@@ -11399,7 +11407,7 @@ function mountEncoderEditor(selectDeckFiles) {
         const target=to.value, quickCopy=!desktop && !advanced && !proposal && side!==target;
         const audio=copyAudio.checked;
         const key=side+target+(advanced && plans[0]?.transportOutput?'ts'+plans[0].copyAudio:'')+(desktop?'grant':quickCopy?JSON.stringify({audio,plans}):
-            JSON.stringify(plans,['width','height','bitrate_kbps','sourceSize','profile','codec','container','copyAudio','fps']));
+            JSON.stringify(plans,['width','height','bitrate_kbps','bitrateMode','sourceSize','profile','codec','container','copyAudio','fps']));
         if (probe?.key!==key) {
             clearProbe();
             const control=new AbortController();
@@ -11411,7 +11419,10 @@ function mountEncoderEditor(selectDeckFiles) {
                 refresh();
             };
             const specific=plans.find(p=>['hevc','av1'].includes(p.codec))?.codec;
-            const unknown=()=>!desktop && specific?
+            const constant=advanced && plans[0]?.bitrateMode==='constant';
+            const unknown=()=>constant?
+                finish('blocked','Could not confirm constant video bitrate. Choose Target bitrate or retry.',checkingOutput):
+                !desktop && specific?
                 finish('blocked','Could not verify '+specific.toUpperCase()+' support. Try again or choose H.264 MP4.',checkingOutput):
                 finish('unknown','Could not verify recording support. Try again or use FFmpeg.');
             current.timer=setTimeout(()=>{unknown();control.abort();},8000);
@@ -11445,6 +11456,18 @@ function mountEncoderEditor(selectDeckFiles) {
                         input={...input,source};
                     }
                     const support=await result.module.checkRecordingEncoder(input,outputs,control.signal);
+                    if (control.signal.aborted) return;
+                    if (constant) current.constant=true;
+                    else if (advanced && !specific && outputs.length===1) {
+                        // Check the optional mode separately. Do not hold up a normal copy or
+                        // apply an answer from an older file, route, or set of output settings.
+                        const request={...outputs[0],bitrateMode:'constant'};
+                        result.module.checkRecordingEncoder(input,[request],control.signal).then(()=>{
+                            if (probe!==current || control.signal.aborted || !dialog.open || job || !done.hidden) return;
+                            current.constant=true;
+                            refresh();
+                        },()=>{}); // Unconfirmed mode stays dimmed.
+                    }
                     const {trim}=result.input;
                     current.trim=!!trim;
                     const description=trim?(input.conversion?input.conversion+' ':'')+recordingWindow(trim):support;
@@ -11468,7 +11491,7 @@ function mountEncoderEditor(selectDeckFiles) {
             return show(state,text);
         }
         return {...show(probe.state,probe.text,probe.settings,probe.trim),sourceAAC:probe.sourceAAC,
-            audioIssue:probe.audioIssue,sizeWarning:probe.sizeWarning};
+            audioIssue:probe.audioIssue,sizeWarning:probe.sizeWarning,constant:probe.constant};
     }
     function refresh() {
         const side=from.value, file=localFiles[side], origin=side.toUpperCase(), target=destination();

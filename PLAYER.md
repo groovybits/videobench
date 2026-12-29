@@ -140,6 +140,8 @@ In the 1.8.20 **Browser** editor, **Advanced settings** opens on either deck. Ch
 
 **Source** retains the original presentation times. Choose 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps to drop or repeat pictures. The fractional choices use 24000/1001, 30000/1001 and 60000/1001. The last picture holds until the original end, so a short clip’s average can differ slightly from the target. Compatible AAC is copied with its original timing in the movie. MPEG-TS cannot carry movie edit trims. See the note before saving a TS.
 
+**Rate control** starts at **Target bitrate**. If the browser confirms support for the selected H.264 settings, choose **Constant bitrate** to request steadier video output. Check the measured average in **Output details**. A short or static shot can use far fewer bits than requested. MPEG-TS transport rate is a separate setting.
+
 To compare two encodes, keep **From A → To B** for both passes. Change only **Video kb/s**, **Frame size**, **Output fps**, profile or the keyframe interval between passes. Check **Output details** for the measured result. A 30 fps clip encoded at 60 fps can reach the 3,600-picture limit in one minute. The editor stops a conversion that would exceed the limit. A full-file job has its own settings.
 
 Dimmed choices require a different combination or encoder. Use **External FFmpeg** on A → B to generate a command for a separate computer. Use **Load finished file into B…** to open a playable output. The dedicated Apple device encoder keeps source timing. The standalone Mac app has a **Frame rate (fps)** control under codec and timing settings.
@@ -317,6 +319,12 @@ From **Scopes**, press Shift+Tab and Enter to open **Graphs**. On the Quick test
 A missing picture shifts the numbering on one deck. Use the two time readouts to see which pictures are paired. If either clock disagrees with a timed VMAF record, the missing score stays blank. Packet arrival time needs a receiver clock and stays separate.
 
 **Where did the picture change?** Open **Picture → Preview measurements → Intervals** for near-black and still runs. Check both decks and unpaired sections. [Inspect levels, precision, blockiness and motion in the CLI report](PICTURE-QUALITY.md#locate-picture-defects).
+
+### See scenes on a graph
+
+After the picture preview runs, open **Graphs**. When the player detects a cut, a numbered strip above the graph shows the scenes on that deck’s clock. The highlighted section follows the cursor. Zoom in for short scenes. The strip ends with the sampled preview even if audio or scores continue.
+
+Open **Range & limits → Analysis range** to inspect one scene. **Picture → Scene cues** lets you step before and after a suspected cut. Flash markers stay inside the current scene. These are estimates from sampled pictures. A fast edit can fall between samples.
 
 ### Export graph readings
 
