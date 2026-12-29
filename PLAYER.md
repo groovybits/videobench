@@ -2,6 +2,8 @@
 
 [Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install](INSTALL.md) · [Test tapes](#run-a-demo-without-bringing-a-clip) · [Camera](#compare-a-camera-recording) · [Playback](#get-started) · [Quality](#full-resolution-quality) · [Help](SUPPORT.md)
 
+[Desktop controls](docs/monitor-decks.png) · [Phone controls](docs/monitor-phone.png) · [H.264 settings](docs/encode-options.png) · [Which build do I have?](ROADMAP.md#available-now) · [Encoding options](ENCODER-PLAN.md#delivery-editor)
+
 ## What can I do on this device?
 
 Start with **Test Tapes → Quick test card → Run reel**. Check for **23 matched pairs**, turn on **Gaps** to find the extra A picture, then open **Report → Save CSV**. The file has one row per matched pair. A missing score is different from a score of zero.
@@ -15,7 +17,7 @@ Start with **Test Tapes → Quick test card → Run reel**. Check for **23 match
 | Check a broadcast | Inspect a recorded TS or compatible public HLS | Try an included MPEG-TS reel | [Tune two live feeds](desktop/macos/README.md#compare-two-captures) or open a file |
 | Save a comparison | TapeDeck in this browser profile | TapeDeck in the app | [Local tape folder](desktop/macos/README.md#local-tapes-on-the-mac) |
 
-These are the controls to look for. Device, codec and permission checks can limit them. [See the tests and their limits](#what-has-been-tested) or [choose an installation](INSTALL.md).
+These are the controls to look for. Device, codec and permission checks can limit them. [See the tests and their limits](#what-the-tests-cover) or [choose an installation](INSTALL.md).
 
 ## Compare a camera recording
 
@@ -60,7 +62,7 @@ Click the empty slot or the loaded cassette to choose files. Dropping files on t
 * **URL** opens an address field in the same row. The letter shows which deck will receive the clip on a phone. **Load** contacts the host. The **i** button explains link requirements. Close the field with **×** or Escape to clear it.
 * **Capture** opens the browser camera or screen picker where supported. In the standalone Mac app, **Tuner** opens the network receiver and **Camera** opens device recording. In the iPhone and iPad apps, choose an existing recording from Photos or Files.
 
-[See the phone layout](docs/quick-card-phone.png) or [see both decks on a computer](docs/quick-card.png). The console artwork in the header opens **About Perception Studio** with your current build.
+[See the side-by-side phone decks](docs/monitor-phone.png) or [see the stacked desktop decks](docs/monitor-decks.png). The console artwork in the header opens **About Perception Studio** with your current build.
 
 Choose **Settings → Console finish** to change the casing. Light Silver is the default. It uses brushed gray panels, silver keys and pale dials. Select Classic Dark for dark panels and luminous readings. Macroblock draws a fresh arrangement of colored tiles when you open the player. The picture and color scopes keep their original colors. The choice stays on this device when local storage is available.
 

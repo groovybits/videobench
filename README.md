@@ -6,9 +6,13 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 **[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [Downloads](https://ensomnia.net/lab/downloads/) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store) · [Manuals](https://ensomnia.net/lab/manuals/) · [Use cases](https://ensomnia.net/lab/features/#use-cases) · [Get help](SUPPORT.md)
 
+[Encoding guide](ENCODER-PLAN.md#delivery-editor) · [Formats by device](https://ensomnia.net/lab/formats/) · [Road to 2.0](ROADMAP.md#encoding-and-delivery) · [Four workflows for 3.0](ROADMAP.md#four-workflows-for-30)
+
 ## Choose a way to run it
 
-[VideoBench on the web](https://ensomnia.net/lab/videobench/) and the [direct Mac download 1.1.0](https://ensomnia.net/lab/downloads/) are public. Existing internal testers can install [Perception Studio 1.8.19 (65)](desktop/ios/README.md#test-1819-65) in TestFlight on iPhone, iPad and Mac Catalyst. The signed and notarized standalone Mac 1.8.19 (34.0) installer is [undergoing stability checks](ROADMAP.md#in-progress-and-next).
+[VideoBench on the web](https://ensomnia.net/lab/videobench/) and the [source and Linux packages](RELEASE-NOTES.md) are at **1.8.24**. Check the version beside the player name.
+
+The [direct Mac download](https://ensomnia.net/lab/downloads/) is **1.1.0**. Existing internal testers can install [Perception Studio 1.8.19 (65)](desktop/ios/README.md#test-1819-65) in TestFlight on iPhone, iPad and Mac Catalyst. The signed and notarized standalone Mac 1.8.19 (34.0) installer is [undergoing stability checks](ROADMAP.md#in-progress-and-next).
 
 | Device | Start here |
 | --- | --- |
@@ -17,17 +21,17 @@ Compare a video with an encode or another recording. Find the same scene after a
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
 | Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.24 suite locally](INSTALL.md#run-from-source). |
 
-[Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-has-been-tested)
+[Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-the-tests-cover)
 
-[![Two H.264 files paused at 4.250 seconds with A/B split view, separate deck speakers, stream bitrates and audio levels.](docs/monitor-decks.png)](docs/monitor-decks.png)
+[![VideoBench 1.8.24 in Light Silver. The desktop player shows HD color bars on A, a 720p recording on B and the report on the right.](docs/monitor-decks.png)](docs/monitor-decks.png)
 
-**Player in this source build** · [Phone view](docs/monitor-phone.png) · [Operator guide](docs/studio/manual.md) · [Saved tapes](docs/tapedeck.png)
+**Browser 1.8.24** · [Side-by-side decks on a phone](docs/monitor-phone.png) · [H.264 options for A → B](docs/encode-options.png) · [Operator guides](docs/studio/README.md) · [Earlier saved tape view](docs/tapedeck.png)
 
 Choose **Settings → Console finish** to switch from the Light Silver default to Classic Dark or Macroblock. Your choice changes the console without altering the video. Select the console artwork in the header for the app version and help.
 
 ## Try your first comparison
 
-[See the Quick test card in Scopes](docs/quick-card.png) · [Earlier phone layout](docs/quick-card-phone.png)
+[Quick test card in the earlier Scopes layout](docs/quick-card.png) · [Earlier phone layout](docs/quick-card-phone.png)
 
 1. Open **Test Tapes → Quick test card → Run reel**. The example comes with the player.
 2. Open **Scopes**. You should see **23 matched pairs**. On pair 10, deck A shows 1.250 seconds and B shows 1.125 seconds. B skipped one sample.
@@ -58,9 +62,9 @@ Local files are processed on your device. [External review and URL inputs are op
 
 **Check an AV1 MP4 on A or B.** Browser player 1.8.24 supports more AV1 recordings that store pictures ahead of display. Open [VMAF](NATIVE-VMAF.md) to check the original pictures. Playback, encoding and analysis each require separate capabilities on your device.
 
-**Change the frame rate.** In browser player 1.8.24, choose **ENC** on either deck. Check **From** and **To**, select H.264 or a compatible [HEVC](PLAYER.md#browser-hevc) or [AV1](PLAYER.md#browser-av1) MP4 preset, then change **Output fps**. For example, to make a 25 fps copy of B, leave B selected in both fields. Choose **Replace B** and confirm. [Check the output and timing limits](PLAYER.md#re-encode-h264-at-a-different-frame-rate).
+**Change the frame rate.** [See the H.264 controls](docs/encode-options.png). In browser player 1.8.24, choose **ENC** on either deck. Check **From** and **To**, select H.264 or a compatible [HEVC](PLAYER.md#browser-hevc) or [AV1](PLAYER.md#browser-av1) MP4 preset, then change **Output fps**. For example, to make a 25 fps copy of B, leave B selected in both fields. Choose **Replace B** and confirm. [Check the output and timing limits](PLAYER.md#re-encode-h264-at-a-different-frame-rate).
 
-**Make a transport stream or HLS download.** Check [encoding support by device](https://ensomnia.net/lab/formats/). In the 1.8.24 web player with the transport writer, load a short H.264 MP4 with stereo AAC on A and choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. [Encode to B, save the TS and download a playlist with its segments](PLAYER.md#transport-delivery). Portrait pictures keep their shape with black bars at the sides. The browser warns when the temporary MP4 approaches 64 MiB. The TS and HLS media limit is 96 MiB. The local server and container need a [separate writer build](tools/transport-remux/README.md).
+**Make a transport stream or HLS download.** Check [encoding support by device](https://ensomnia.net/lab/formats/). In a browser build with the transport writer, load a short H.264 MP4 with stereo AAC on A and choose **ENC → Advanced settings → Delivery preset → MPEG-TS · H.264 · 1080p · AAC**. [Encode to B, save the TS and download a playlist with its segments](PLAYER.md#transport-delivery). Portrait pictures keep their shape with black bars at the sides. The browser warns when the temporary MP4 approaches 64 MiB. The short route allows up to 96 MiB of TS media. For a longer recording, [Full file](PLAYER.md#full-file) can save a larger TS or HLS ZIP at the original frame rate. Automatic loading on B is limited to 96 MiB. The local server and container need a [separate writer build](tools/transport-remux/README.md).
 
 **Encode AV1 to B.** In the 1.8.24 browser player, load a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → Delivery preset → MP4 · AV1 · 8-bit · Source**. Check the audio choice before replacing B. Use **Save AV1 MP4** to keep the file. [Check browser requirements and limits](PLAYER.md#browser-av1).
 

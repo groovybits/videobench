@@ -6,7 +6,9 @@ Anyone can use the [public web player](https://ensomnia.net/lab/videobench/). Ch
 
 The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.1.0](../macos/README.md).
 
-[Preview the shared player at phone width](../../docs/quick-card-phone.png) · Captured in WebKit using the built-in Quick test card.
+[Side-by-side decks at phone width](../../docs/monitor-phone.png) · [Desktop layout](../../docs/monitor-decks.png) · [Encoding roadmap](../../ROADMAP.md#encoding-and-delivery)
+
+The pictures show the shared browser interface. Check [current builds](../../ROADMAP.md#available-now) before looking for the same controls in TestFlight.
 
 <a id="test-1819-65"></a>
 <a id="test-1816-64"></a>
@@ -67,7 +69,7 @@ After encoding A to B, choose **Play B** and the **B** speaker. Repeat at a diff
 1. In VideoBench, choose **Test Tapes → Quick test card → Run reel**. Expect 23 pairs and one gap.
 2. In the phone’s **Camera** app, film five seconds of moving text or a slow pan across a bookshelf. Return to VideoBench and tap **Choose** on A to select the recording from Photos or Files. Keep the original. A short H.264 MP4 or MOV is a good first test.
 3. Choose **ENC → Balanced → Encode A → B** to encode a copy. Save an existing B before choosing **Replace B**. For build 51, dismiss the keyboard after editing the bitrate.
-4. With **Analyze on load** enabled, wait for the pair count and tap **View report**. Otherwise tap **Analyze**. Pause on the moving text, slide the wipe and compare the letters. Tap **Play B** to watch the copy. [Check limits or recover a completed MP4](../../SUPPORT.md#recording-and-playback).
+4. With **Analyze on load** enabled, wait for the pair count and tap **View report**. Otherwise use **Compare clips**. Pause on the moving text, choose **A/B**, slide the wipe and compare the letters. Tap **Play B** to watch the copy. [Check limits or recover a completed MP4](../../SUPPORT.md#recording-and-playback).
 5. [Share the result](#sharing-a-comparison) or [save a tape](#opening-a-saved-tape).
 
 **Encode A → B** uses a clip already on A. For a new recording with a live preview inside the player, try [Tuner in a supported browser](../../PLAYER.md#compare-a-camera-recording). The native mobile app uses the system picker.
@@ -82,7 +84,7 @@ On-device writing requires Foundation Models, iOS or iPadOS 26 or later and an a
 
 ## Sharing a comparison
 
-Load clips on A and B, tap **Analyze** and choose **Save CSV** in the report. This shares the matched sample measurements without attaching either clip. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep working in the app.
+Load clips on A and B. When analysis finishes, open the report and choose **Save CSV**. This shares the matched sample measurements without attaching either clip. In the iOS share sheet, choose **Save to Files** or a destination you trust. Cancel to keep working in the app.
 
 Choose **Save MP4** or **Save MOV** after a supported encode to share the video. If the first picture fails to open and **ENC** offers a save button, save the copy before closing the encoder and check playback in another player. The share sheet also accepts the player’s annotated MP4 copies and JSON exports for settings, ratings, reviews, VMAF and TapeDeck. A review may contain your notes. `Tape.json` can include file fingerprints and measurements. Keep the original recordings separately. The app removes its temporary export when you finish or cancel sharing. Use the web player for other download formats.
 

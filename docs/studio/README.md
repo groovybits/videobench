@@ -4,6 +4,12 @@
 
 ## Current operator guide
 
+[Desktop layout](../monitor-decks.png) · [Phone layout](../monitor-phone.png) · [H.264 options](../encode-options.png) · [Current builds](../../ROADMAP.md#available-now) · [Encoding and delivery](../../ROADMAP.md#encoding-and-delivery) · [Four workflows for 3.0](../../ROADMAP.md#four-workflows-for-30)
+
+For today’s controls, start with the [player reference](../../PLAYER.md) and [delivery editor](../../ENCODER-PLAN.md#delivery-editor). Select **ENC** on the source deck. Check the destination and the selected sound before replacing a take.
+
+### Illustrated guide for version 1.0
+
 Use the [illustrated guide](manual.md) or [four-page PDF](site/manual.pdf) to find an unpaired picture, follow a cursor across graphs, record a copy and keep a comparison. The examples use the 1.0 player. [Installation](../../INSTALL.md) covers the hosted player, Mac app, mobile options and local tools.
 
 The [release roadmap](../../ROADMAP.md) tracks what ships. For details, see the [player reference](../../PLAYER.md), [picture quality](../../PICTURE-QUALITY.md), [recording controls](../../ENCODER-PLAN.md) and [report sharing](../../SHARING.md).
