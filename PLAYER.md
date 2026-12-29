@@ -167,7 +167,7 @@ In **Cadence**, select **Gap ›** to inspect the missing picture with its neigh
 
 Open **TapeDeck** above the tapes to find your recordings. Load the original in A and a copy in B, or make a copy with **ENC**.
 
-* **ENC** on a tape sets **From** to that deck and **To** to the other deck. Check the destination before you confirm. Opening the settings leaves both tapes unchanged.
+* **ENC** starts with **A → B** on tape A and **B → B** on tape B. Change **To** to **A** to send a copy there instead. Encoding back to the same tape asks for confirmation and leaves the source file on disk unchanged. Opening the settings leaves both tapes unchanged.
 * Choose **Play A** on tape A or **Play B** on tape B to watch one recording at a time. Use these buttons when the previews have no shared timeline.
 * **Analyze** on a tape inspects that deck alone and replaces the current report.
 
@@ -373,7 +373,7 @@ Choose **TapeDeck** to open the VideoBench archive. The web player can save and 
 
 **Save a tape in the browser.** With a local clip on either deck, open **TapeDeck → My tapes**, enter a name and choose **Save tape**. Check the confirmation for what was saved. Keep your original files. Clearing site data can erase your tapes.
 
-**Keep more than one version.** On the web, choose **+ Source** to keep a local clip before replacing it. Completed camera takes and local encodes join the working tape automatically. Each deck’s **On this tape…** menu lists sources and copies, with the parent number when available. Load any version into A or B, choose **ENC** on that tape, then check **From** and **To**. Save the tape before clearing the bench or closing the page. The set holds up to 64 entries, subject to storage and file limits. The report covers the selected comparison.
+**Keep more than one version.** On the web, choose **+ Source** on either deck to keep the loaded file before replacing it. You can keep a movie from Test Tapes while its preview runs. When the source is already on the working tape, its entry appears in the picker. The Quick test card generates pictures and tones in memory. Choose a movie reel for a file you can keep. Completed camera takes and local encodes join the working tape automatically. Each deck’s **On this tape…** menu lists sources and copies, with the parent number when available. Load any version into A or B, choose **ENC** on that tape, then check **From** and **To**. Save the tape before clearing the bench or closing the page. The set holds up to 64 entries, subject to storage and file limits. The report covers the selected comparison.
 
 Open **TapeDeck** to check the list before saving. **Remove** takes an inactive item out of both menus. It leaves the original file and previous saves intact. For a selected local broadcast program the tape keeps the full source, including other services. Older saves labeled **Selected video only** can replay only the stream they kept.
 

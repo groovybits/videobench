@@ -26,7 +26,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await dialog.waitFor();
         assert(await stop.isHidden());
         assert.equal(await q('encoder-from').inputValue(),source);
-        assert.equal(await q('encoder-to').inputValue(),source==='a'?'b':'a');
+        assert.equal(await q('encoder-to').inputValue(),'b');
         await q('encoder-close').click();
         await dialog.waitFor({state:'hidden'});
     }

@@ -629,7 +629,7 @@ function sync() {
             key.title=side==='b' && savedB ? 'Open the saved picture before encoding from B.' :
                 'Choose a local video on '+side.toUpperCase()+' before encoding.';
         } else {
-            key.title='Encode from '+side.toUpperCase()+' to '+(side==='a'?'B':'A')+' or choose a destination';
+            key.title='Encode from '+side.toUpperCase()+' to B or choose a destination';
         }
     }
     $('compare-programs').hidden=desktop || !(recordings.a?.options?.length>1 && recordings.a.video);
@@ -2049,6 +2049,10 @@ const tapeSet=(()=>{
         (t.parent?' ← '+t.parent:'')+(t.program?' · P'+t.program+' PID '+t.pid:'')+
         ' · '+(t.file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128)||'Local file')+
         ' · '+(t.file.size/1048576).toFixed(2)+' MiB';
+    // A local keep adds the current File to the list synchronously. It
+    // neither replaces a deck nor needs the running preview to release it.
+    const canKeepLocal=(side,source)=>!!source && !recordings[side]?.loading &&
+        (!task || task.analysis || task.automatic || task.openingMovie);
     function paint(locked,opening) {
         if (desktop) return;
         for (const side of sides) {
@@ -2060,7 +2064,8 @@ const tapeSet=(()=>{
             keep.hidden=!!current || !(source || takeURL);
             keep.textContent=takeURL?'Record clip':'+ Source';
             keep.title=takeURL?'Keep this complete download as a local source':'Keep this source in the working tape';
-            keep.disabled=locked || opening;
+            keep.disabled=takeURL ? locked || opening : !canKeepLocal(side,source);
+            keep.setAttribute('aria-label',keep.textContent+' on deck '+side.toUpperCase());
             select.disabled=locked || opening;
             select.hidden=!items.length;
             $('takes-'+side).hidden=select.hidden && keep.hidden;
@@ -2109,20 +2114,25 @@ const tapeSet=(()=>{
         select(side,[item.file],{automatic:true});
     }
     function keep(side) {
-        if (interruptPreview(()=>keep(side))) return;
-        if (task || desktop) return;
-        if (full()) return status(limit,true);
+        if (desktop) return;
+        const source=forSide(side);
         if (fromURL[side]) {
             const remote=files[side];
             if (!directClips.has(remote) || hlsSegments.has(remote)) return;
+            // A remote promotion still changes the deck. Never promote a later pick.
+            if (interruptPreview(()=>{if (fromURL[side] && files[side]===remote) keep(side);}) || task) return;
+            if (full()) return status(limit,true);
             if (!confirm('Keep this complete download as a source? Use only clips you have permission to record. Save the tape to keep it after closing.')) return;
             // No second request. Never promote a playlist excerpt or a network address.
             const file=new File([remote],remote.name,{type:remote.type});
             select(side,[file]);
+        } else {
+            if (!canKeepLocal(side,source) || find(source)) return;
+            if (full()) return status(limit,true);
         }
-        const item=add(forSide(side));
+        const item=add(source || forSide(side));
         sync();
-        if (item) status('On this tape · '+label(item)+'. Open TapeDeck to save the set.');
+        if (item && !task) status('On this tape · '+label(item)+'. Open TapeDeck to save the set.');
     }
     for (const side of sides) {
         $('tape-take-'+side).onchange=e=>load(side,Number(e.target.value));
@@ -6366,7 +6376,7 @@ async function watch(target,bookmark) {
     const controller = new AbortController(), {signal} = controller;
     reset('Opening local video…');
     status('Opening the local sources…');
-    task = {controller, background:!!desktop};
+    task = {controller, background:!!desktop, openingMovie:true};
     sync();
     const clips = [];
     signal.addEventListener('abort', () => {
@@ -7024,7 +7034,7 @@ const reels = {
         hint:'B is a 360p copy. Compare fine detail after scaling.',
         recipe:'Drag the wipe across the resolution targets. Look for the point where lines merge on B.'},
     card:{group:'timing',source:'Ensomnia Labs · Local test card and oscillator.',
-        hint:'Three-second moving test card with a missing sample. Preview and tones only.',
+        hint:'Three-second moving test card with a missing sample. Preview and tones only. Choose a movie reel to keep a source.',
         recipe:'Step through the missing sample with Gaps on, then play only the confirmed pairs.'},
     estuary:{group:'timing',master:'estuary-master',load:()=>import('./demo-estuary.js'),
         image:new URL('./signal-estuary.webp',import.meta.url),size:'944 kB',rate:'30 → 15',silent:true,
@@ -11835,7 +11845,8 @@ function mountEncoderEditor(selectDeckFiles) {
         simpleSettings();
         // Preserve the operator's deck even when analysis had to stop first.
         from.value=open.dataset.enc;
-        to.value=from.value==='a'?'b':'a';
+        // Both ENC keys start with B as the destination. From and To stay editable.
+        to.value='b';
         // A new master starts with one H.264 copy. A saved broadcast draft
         // is available under Advanced settings. Never inherit a recipe-only size.
         if (quickSource!==localFiles[from.value] || plan.checked || (!standard() && (second.value || variants.length>1))) resetQuick();

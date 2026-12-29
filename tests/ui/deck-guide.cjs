@@ -62,7 +62,7 @@ require('./local-player.cjs')(async(page, fixture) => {
             await page.keyboard.press('Enter');
             await q('encoder-view').waitFor();
             assert.equal(await q('encoder-from').inputValue(),side);
-            assert.equal(await q('encoder-to').inputValue(),side==='a'?'b':'a');
+            assert.equal(await q('encoder-to').inputValue(),'b');
             await q('encoder-close').click();
         }
         assert(await q('watch').isDisabled());
