@@ -550,7 +550,11 @@ self.onmessage=async ({data})=>{
                     deck.hash=hash;
                     inputs.push(deck);
                 }
-                catch(e) {throw Error('Deck '+'AB'[i]+' · '+e.message);}
+                catch(e) {
+                    const error='Deck '+'AB'[i]+' · '+e.message;
+                    if(e.message===reasons[4]) return self.postMessage({error,unsupportedDeck:i});
+                    throw Error(error);
+                }
             }
             check(!!inputs[0].hlg===!!inputs[1].hlg,
                 'HLG needs a second BT.2020 HLG source. Comparing HDR directly with SDR would give misleading scores.');

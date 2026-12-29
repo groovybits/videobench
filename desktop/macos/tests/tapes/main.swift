@@ -36,6 +36,8 @@ let delivery = Tape.Delivery(version:1, preset:12, values:[
 ])
 
 func testDelivery(_ master: Pick) throws {
+    let forced = delivery.values.merging(["keyPlacement":"force"]) { _, new in new }
+    check(Tape.Delivery(version:1, preset:12, values:forced).valid, "MPEG-2 TS key placement")
     let solo = Tape.Settings(sides:["a"],startMs:[0,0],lengthMs:nil,preview:nil,delivery:delivery)
     check(!Tape.Settings(sides:["b"],startMs:[0,0],lengthMs:nil,preview:nil,delivery:delivery).valid,
           "delivery requires A")
@@ -71,7 +73,7 @@ func testDelivery(_ master: Pick) throws {
     }
     for (key,value) in [("width","704"),("command","ffmpeg"),("codec","text"),("fps","./path"),
                         ("size","custom"),("size","704x576\n"),("trimStart","1.0001"),
-                        ("bitrate",6000),("gop","-1"),("videoPid","8192"),("pmtPid","31"),
+                        ("bitrate",6000),("gop","-1"),("keyPlacement","-invalid"),("videoPid","8192"),("pmtPid","31"),
                         ("tableVersion","32"),("networkId","0"),("transportId","65536"),
                         ("pcrPeriod","1001"),("patPeriod","10001"),("sdtPeriod","-1")] as [(String,Any)] {
         var fields: [String:Any] = delivery.values

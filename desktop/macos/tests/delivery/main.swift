@@ -57,7 +57,7 @@ print("PASS exact delivery encoder and pixel-format matching, missing audio and 
 
 let report = try DeliveryEncode.capabilities()
 let payload = try JSONSerialization.data(withJSONObject: report.payload)
-precondition(!String(decoding: payload, as: UTF8.self).contains("/") && report.payload.count == 4)
+precondition(!String(decoding: payload, as: UTF8.self).contains("/") && report.payload.count == 5 && report.payload["av1Review"] as? Bool == report.av1Review)
 precondition(report.supports(missingText) && report.supports(missingMuxer))
 precondition(report.supports(defaultRecipe) && report.encoders.contains("pcm_s16le") &&
              report.pixelFormats["prores_ks"]?.contains("yuv422p10le") == true)
@@ -333,14 +333,14 @@ do {
     print("PASS wrong language and dropped untagged track blocked both folder and review publication")
 }
 
-func checkDeck(_ options: [String:String], ext: String, copy: Bool = false) throws -> URL {
+func checkDeck(_ options: [String:String], ext: String, copy: Bool = false, av1Review: Bool = false) throws -> URL {
     let plan = try recipe(options.merging(["trimStart":"0.500","trimLength":"1.000"]) { _,v in v })
     precondition(plan.supportsDeckB)
     let av1 = options["codec"] == "av1"
     var selected: Pick?
     let fileURL: URL
     do {
-        let (grant, payload) = try plan.prepareDeckB(master:master, task:VMAFJob())
+        let (grant, payload) = try plan.prepareDeckB(master:master, task:VMAFJob(), av1Review:av1Review)
         fileURL = grant.file.url
         let name = payload["name"] as! String
         let bytes = Data(base64Encoded:payload["base64"] as! String)!
@@ -382,7 +382,7 @@ func checkDeck(_ options: [String:String], ext: String, copy: Bool = false) thro
             let originalBytes = try Data(contentsOf:delivery.url)
             precondition(Set(save.keys) == fields && save["mime"] as? String == "video/mp4")
             precondition(save["name"] as? String == delivery.label && download == originalBytes)
-            try download.write(to:temp.appendingPathComponent("saved-av1.mp4"), options:.withoutOverwriting)
+            try download.write(to:temp.appendingPathComponent(av1Review ? "review-av1.mp4" : "saved-av1.mp4"), options:.withoutOverwriting)
             print("PASS AV1 MP4 delivery, exact download bytes, B uses", grant.file.original == nil ? "native AV1" : "H.264 playback")
         } else {
             precondition(grant.file.original == nil)
@@ -412,6 +412,24 @@ precondition(!FileManager.default.fileExists(atPath:h264.path) && !FileManager.d
 if report.encoders.contains("libsvtav1") {
     let av1 = try checkDeck(["codec":"av1","audio":"aac","avSpeed":"8"], ext:"mp4")
     precondition(!FileManager.default.fileExists(atPath:av1.path))
+    let review = ["codec":"av1","audio":"aac","color":"bt709","range":"limited","avSpeed":"8"]
+    for change in [["fps":"source"], ["range":"source"], ["color":"source"], ["codec":"h264"],
+                   ["pixel":"yuv420p10le"], ["audio":"ac3"], ["captions":"text"], ["channels":"6"]] {
+        let invalid = try recipe(review.merging(change) { _, value in value })
+        precondition(!invalid.supportsAV1Review)
+    }
+    if report.av1Review {
+        let candidate = try recipe(review)
+        precondition(candidate.supportsAV1Review)
+        let cancelled = VMAFJob()
+        cancelled.cancel()
+        do {
+            _ = try candidate.prepareDeckB(master:master, task:cancelled, av1Review:true)
+            fatalError("Cancelled AV1 review selected a file")
+        } catch VMAFJob.Failure.cancelled {}
+        let path = try checkDeck(review, ext:"mp4", av1Review:true)
+        precondition(!FileManager.default.fileExists(atPath:path.path))
+    }
 }
 if report.encoders.contains("libx265") {
     let hevc = try checkDeck(["codec":"hevc","audio":"none"],ext:"mp4")

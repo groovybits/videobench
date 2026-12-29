@@ -123,6 +123,10 @@ Before you start, the player encodes one generated gray picture locally to check
 3. Choose **Encode A → B** or **Replace B**. The browser checks the AV1 Main headers, decodes the saved pictures and verifies their times and sizes. The player opens a picture before replacing B. Review the measured level, average bitrate and GOP under **Output details**.
 4. Choose **Save AV1 MP4** and reopen the download to check playback. This file contains AV1 video. Playback capability and analyzer support vary independently.
 
+**Standalone Mac source builds with AV1 review for B.** To make a new MP4 for browser review, load the local master on A. Choose **ENC → Advanced settings → MP4 · AV1**. Set a fixed frame rate, progressive 8-bit 4:2:0, limited range and BT.709 for compatible footage. Omit text tracks. Choose a present soundtrack for mono or stereo AAC at 44.1 or 48 kHz, or select **No audio**. Enable **AV1 review for B** and encode to B.
+
+The option disables AV1 screen content tools and checks the original MP4 before selection. Use 320 × 180 through 1920 × 1080 in either orientation, up to 120 seconds and 3,600 pictures including hidden pictures. The AV1 movie and any H.264 playback copy must fit within 48 MiB together. Save the AV1 original for comparisons. This option applies to a new encode to B only. Folder exports and terminal recipes use the ordinary settings. The receiving browser still needs an AV1 decoder.
+
 **Check an AV1 recording.** Load the original MP4 on one deck and your comparison on the other. Open **VMAF** to see progress or choose **Run VMAF** if automatic analysis is off. A compatible decoder can now read a sample that holds pictures for later display. Keep the original if the player flags inconsistent headers. See [AV1 input limits](NATIVE-VMAF.md).
 
 **Changing the frame rate in browser player 1.8.24.** On the source deck, choose **ENC → Browser → Advanced settings** and one of the 8-bit MP4 presets above. The preset starts at **Source**. Change **Output fps** to an available rate from 23.976 to 60. Check the destination, picture size, bitrate, keyframe interval and audio before starting. To re-encode a compatible H.264 recording already on B, keep **From B → To B** and confirm replacement. Cancel to keep the current version.
@@ -160,6 +164,8 @@ Dimmed choices require a different combination or encoder. Use **External FFmpeg
 **Why are Copy and Save unavailable for a transport stream?** The track numbers in a terminal command can point to a different program or soundtrack in the original file. This restriction applies to every original TS input, including a single program. To use a terminal command, open an MP4 or MOV of the intended program on A and check its picture and sound first. For a supported browser copy, choose the program and **Audio to keep** directly in VideoBench.
 
 On Mac, **Encode A → B** or **Replace B** uses FFmpeg for supported MP4 and MOV copies up to 48 MiB. B changes after the movie passes a playback check. For HLS, **Save HLS + review on B** saves the package and opens a playable MP4 copy made from its segments. If the review copy cannot play or exceeds the limit, the package stays saved and B stays unchanged. Choose **Record to folder…** to save without changing decks. [Delivery controls and limits](ENCODER-PLAN.md#delivery-editor).
+
+**MPEG-2 video in MPEG-TS on builds with Key placement.** In the Mac or external FFmpeg editor, open **GOP, prediction & buffer**. Leave **Encoder target** selected for the usual GOP request. Choose **Force at intervals** to request key pictures at frame zero and every GOP interval. At 25 fps with 25 frames per GOP, this requests a key picture each second. Scene cuts can add more. Later GOPs can remain open, so verify independent playback before segmenting. For tapes that need to open in older Mac versions, keep the default or leave **Keep these settings with my next tape** off.
 
 ## Run a demo without bringing a clip
 
