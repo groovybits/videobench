@@ -392,6 +392,7 @@ def main():
                         help='Listen on all container interfaces. Publish to 127.0.0.1 only.')
     parser.add_argument('--jobs', type=int, default=os.getenv('VIDEOBENCH_JOBS', '1'))
     parser.add_argument('--variant-queue', type=Path, help='Monitor and control one trusted, initialized sweep')
+    parser.add_argument('--file-ts-preview', type=Path, help='Try the private long-file encoder on loopback only')
     parser.add_argument('--transport-wasm', type=Path, help='Enable local TS export with the verified transport reactor')
     parser.add_argument('--transport-iat', type=Path, help='Enable loopback test signals with this trusted receiver binary')
     parser.add_argument('--open', action='store_true', help='Open the workbench in a browser')
@@ -432,6 +433,33 @@ def main():
         page = page.replace(marker, marker + b'\n' + flag + b'\n<meta name="videobench-local-hls" content="trial">')
         page = page.replace(b'<title>', b'<title>Local MPEG-TS preview | ', 1)
         page = page.replace(b'<a id="player-version"', b'Local TS preview &middot; <a id="player-version"', 1)
+        assets['/videobench/'] = assets['/videobench/index.html'] = (kind, page)
+    if args.file_ts_preview is not None:
+        module = args.file_ts_preview
+        if args.container or module.is_symlink() or not module.is_file() or module.stat().st_size != 762428:
+            parser.error('The experimental file export requires the local test module and loopback')
+        wasm = module.read_bytes()
+        if hashlib.sha256(wasm).hexdigest() != '539ad0db92272606bd88efbaff22041fe132a6fa5e7f0bc6513404145be5b973':
+            parser.error('Wrong file export module')
+        base = Path(__file__).resolve().parents[1] / 'lab/videobench/file-ts'
+        prefix = '/videobench/file-ts/'
+        assets[prefix+'pump.wasm'] = (TYPES['.wasm'], wasm)
+        for item in ('panel', 'supervisor', 'preflight', 'preflight-worker', 'source',
+                     'guard', 'encode', 'file-input', 'profile', 'psi', 'worker-output',
+                     'hls', 'hls-worker', 'long-hls', 'archive'):
+            path = base / (item+'.mjs')
+            if not path.is_file() or path.resolve() != path:
+                parser.error('Missing local file export dependency')
+            assets[prefix+path.name] = (TYPES['.js'], path.read_bytes())
+        loader = base / 'load-module.js'
+        if not loader.is_file() or loader.resolve() != loader:
+            parser.error('Missing local file loader')
+        assets[prefix+loader.name] = (TYPES['.js'], loader.read_bytes())
+        marker = b'<meta name="videobench-queue" content="home">'
+        kind, page = assets['/videobench/']
+        if page.count(marker) != 1:
+            parser.error('Unexpected player metadata')
+        page = page.replace(marker, marker+b'\n<meta name="videobench-file-ts" content="preview">')
         assets['/videobench/'] = assets['/videobench/index.html'] = (kind, page)
     variants = worker_panel(assets, args.variant_queue) if args.variant_queue else None
     address = '0.0.0.0' if args.container else '127.0.0.1'

@@ -11,7 +11,7 @@ import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio187';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio1815';
 import { mountTapeText } from './tape-text.js?v=studio185';
-import { createPacketMeter, readTransportAAC } from './transport-picture.js?v=studio1815';
+import { createPacketMeter, readTransportAAC, summaryMaxBytes } from './transport-picture.js?v=studio1815';
 import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio1815';
 import { mountVmaf } from './quality.js?v=studio1815';
@@ -4309,6 +4309,83 @@ async function loadProgram(side,cue='0',explicit=false) {
 }
 for (const side of sides) $('ts-video-'+side).onchange=()=>loadProgram(side,'0',true);
 
+const fileDeliveryFlag=document.querySelector('meta[name="videobench-file-ts"]')?.content;
+const longFilePreview=(fileDeliveryFlag==='preview' && location.hostname==='127.0.0.1') ||
+    (fileDeliveryFlag==='hosted' && location.origin==='https://ensomnia.net' &&
+     /^\/lab\/videobench\/(?:index\.html)?$/.test(location.pathname));
+if(longFilePreview)$('ts-deck-guide').textContent+=
+    ' Above 256 MiB and up to 8 GiB, Scan A and Scan B show a packet summary without changing either deck.';
+async function inspectLargeRecording(file){
+    if(file.size>summaryMaxBytes || file.size%188){
+        status('Choose a complete .ts recording up to 8 GiB with 188-byte packets. Neither deck changed.',true);
+        return;
+    }
+    const box=document.createElement('dialog');
+    box.id='large-ts';
+    const part=(tag,text)=>{
+        const node=document.createElement(tag);
+        node.textContent=text;
+        box.append(node);
+        return node;
+    };
+    const title=part('h2','Transport file summary');
+    title.id='large-ts-heading';
+    box.setAttribute('aria-labelledby',title.id);
+    part('p',file.name.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,128));
+    part('p','Read only · No playback or deck changes. Stream labels come from the last observed map.');
+    const progress=part('progress','');
+    progress.max=file.size;
+    progress.value=0;
+    progress.setAttribute('aria-label','Bytes read');
+    const result=part('p','Checking all 188-byte packets…');
+    result.id='large-ts-status';
+    result.setAttribute('role','status');
+    const details=part('div','');
+    const close=part('button','Stop');
+    close.type='button';
+    close.id='large-ts-close';
+    close.className='console-key';
+    close.onclick=()=>box.close();
+    box.addEventListener('close',()=>box.remove(),{once:true});
+    document.body.append(box);
+    box.showModal();
+    try{
+        const meter=createPacketMeter(file.size,null,true),stride=188*4096;
+        for(let at=0;at<file.size && box.open;at+=stride){
+            const end=Math.min(at+stride,file.size);
+            const bytes=new Uint8Array(await file.slice(at,end).arrayBuffer());
+            if(!box.open)return;
+            if(bytes.length!==end-at)throw Error('The file changed. Please select it again.');
+            meter.push(bytes);
+            progress.value=end;
+        }
+        if(!box.open)return;
+        const report=meter.finish();
+        result.textContent=report.packets.toLocaleString('en-US')+' packets · '+report.pids.length+
+            ' PIDs · '+report.programs.length+(report.programs.length===1?' program':' programs');
+        const show=text=>{
+            const line=document.createElement('p');
+            line.textContent=text;
+            details.append(line);
+        };
+        show('Continuity errors '+report.cc+' · TEI '+report.tei+' · CRC '+report.crc+' · Invalid '+report.invalid+
+            ' · Duplicates '+report.duplicates+' · Discontinuities '+report.discontinuities);
+        const counts=new Map(report.pids.map(p=>[p.pid,p.packets]));
+        for(const service of report.programs.slice(0,16)){
+            show('Program '+service.program+' · PMT '+service.pmt+' · PCR '+(service.pcr??'unknown'));
+            for(const track of service.streams.slice(0,16)){
+                show('PID '+track.pid+' · '+track.codec+' · '+(counts.get(track.pid)??0).toLocaleString('en-US')+' packets');
+            }
+            if(service.streams.length>16)show('Showing the first 16 streams in this program.');
+        }
+        if(report.programs.length>16)show('Showing the first 16 programs.');
+        if(!report.programs.length)show('No complete program map was found.');
+    }catch(error){
+        if(box.open)result.textContent='No report. '+(error?.message||'The recording could not be read.');
+    }finally{
+        if(box.open){progress.hidden=true;close.textContent='Close';}
+    }
+}
 $('compare-programs').onclick=()=>{
     if (task || !recordings.a?.video || recordings.a.options.length<2) return;
     if (recordings.b?.file===recordings.a.file) {
@@ -4354,7 +4431,15 @@ function scanRecording(side,file,{install,manual=false,replay=null,automatic=fal
 for (const side of sides) {
     const picker=$('ts-scan-'+side);
     $('ts-pick-'+side).onclick=()=>picker.click();
-    picker.onchange=()=>{scanRecording(side,picker.files[0],{manual:true});picker.value='';};
+    picker.onchange=()=>{
+        const file=picker.files[0];
+        picker.value='';
+        if(longFilePreview && file && !task && /\.ts$/i.test(file.name) && file.size>EQUALITY_BYTES){
+            void inspectLargeRecording(file);
+            return;
+        }
+        scanRecording(side,file,{manual:true});
+    };
 }
 $('ts-inspect').onclick=()=>$('ts-open').click();
 $('bay-ts').addEventListener('benchactive',showTransportSummary);
@@ -10256,6 +10341,64 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     // The result and any recovery button can grow while Advanced is being pressed.
     editor.append(intro,demoMaster,quickBox,audioBox,options,preflight,recover,limits,meter.panel,output,savedCopies,done,actions);
+    // Keep the whole-file, fixed profile separate from short deck replacements.
+    // Only the opt-in loopback preview supplies its modules.
+    const fileMode=!desktop && !appleAvailable && longFilePreview;
+    const saveLong=button('Full file · MPEG-TS or HLS ZIP…');
+    saveLong.id='file-ts-open';
+    saveLong.hidden=true;
+    let filePanel=null, request=0;
+    const fileOption=node('div','file-delivery-choice');
+    if(fileMode){
+        const note=node('span','','Separate 1080p preset for 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps. Both decks stay loaded.');
+        note.id='file-ts-choice-note';
+        saveLong.setAttribute('aria-describedby',note.id);
+        fileOption.hidden=true;
+        fileOption.append(saveLong,note);
+        intro.after(fileOption);
+        deliveryBox.addEventListener('change',event=>{
+            if(event.target.id!=='delivery-preset')return;
+            requestAnimationFrame(()=>{
+                if(!dialog.open || fileOption.hidden || !options.open || filePanel || !deliveryBox.contains(fileOption))return;
+                const box=dialog.getBoundingClientRect(), rect=fileOption.getBoundingClientRect();
+                if(rect.top<box.top+74 || rect.bottom>box.bottom-230)
+                    dialog.scrollTop+=rect.top-box.top-Math.min(166,box.height*.27);
+            });
+        });
+    }
+    function exitFilePanel(){
+        request++;
+        filePanel=null;
+        editor.hidden=false;
+        if(dialog.open){
+            refresh();
+            if(!saveLong.hidden)saveLong.focus();
+            else close.focus();
+        }
+    }
+    saveLong.onclick=async()=>{
+        if(!dialog.open || job || task || filePanel || saveLong.disabled || saveLong.hidden)return;
+        const mine=++request, side=from.value, movie=localFiles[side], ids={...deckId};
+        const current=()=>mine===request && dialog.open && !job && !task && localFiles[side]===movie &&
+            !fromURL[side] && side===from.value && sides.every(s=>ids[s]===deckId[s]);
+        saveLong.disabled=true;
+        try{
+            const {openFileDelivery}=await import('./file-ts/panel.mjs');
+            if(!current() || saveLong.hidden)return;
+            filePanel=openFileDelivery({dialog,movie,side,current,exit:exitFilePanel});
+            editor.hidden=true;
+            dialog.scrollTop=0;
+            filePanel.start();
+        }catch{
+            if(current()){
+                filePanel?.dismiss(true);
+                editor.hidden=false;
+                meter.reset('File export unavailable. Reopen the local player and try again.');
+            }
+        }finally{saveLong.disabled=false;}
+    };
+    dialog.addEventListener('close',()=>{request++;filePanel?.dismiss(true);});
+    window.addEventListener('pagehide',()=>{request++;filePanel?.dismiss(true);});
     for (const box of [options,output]) {
         for(const type of ['input','change'])box.addEventListener(type,event=>event.stopPropagation());
     }
@@ -10922,6 +11065,19 @@ function mountEncoderEditor(selectDeckFiles) {
         const pro=!proposal && (!!planLabel || options.open);
         const soundPlan=pro?{}:chooseProgramAudio(!!proposal || (!appleSettings() && !plan.checked && !workerRecipe()));
         const multiple=web()?!!second.value:variants.length>1;
+        saveLong.hidden=!fileMode || !local() || isTransportPreview(file) || !!job || !!proposal ||
+            multiple || plan.checked || !done.hidden || !/\.(?:mp4|mov)$/i.test(file.name);
+        if(fileMode){
+            // Keep the file-only action next to the appropriate delivery preset.
+            // It neither changes the deck recipe nor adopts its output fields.
+            const eligible=standard() && ['hls','ts'].includes($('out-container')?.value) &&
+                $('out-codec')?.value==='h264' && $('out-scan')?.value==='progressive';
+            const anchor=pro && options.open && eligible ? deliveryBox.querySelector('.delivery-top') : intro;
+            saveLong.hidden=saveLong.hidden || (pro && !eligible);
+            fileOption.hidden=saveLong.hidden;
+            if(anchor && fileOption.previousElementSibling!==anchor)anchor.after(fileOption);
+        }
+        if(filePanel && !filePanel.current())filePanel.dismiss(true);
         const apple=appleSettings();
         engine.parentElement.hidden=!appleAvailable || !!proposal || pro || plan.checked;
         engine.disabled=!!job;
@@ -11587,9 +11743,12 @@ function mountEncoderEditor(selectDeckFiles) {
     });
     direct.onclick=encode;
     stop.onclick=cancel;
-    dialog.oncancel=e=>{if(job){e.preventDefault();cancel();}};
+    dialog.oncancel=e=>{
+        if(filePanel){e.preventDefault();filePanel.dismiss();}
+        else if(job){e.preventDefault();cancel();}
+    };
     window.addEventListener('pagehide',cancel);
-    close.onclick=()=>dialog.close();
+    close.onclick=()=>{if(!filePanel || filePanel.dismiss())dialog.close();};
     compare.onclick=()=>{changedDeck=false;dialog.close();$(files.a && files.b?'compare':'inspect').click();};
     quality.onclick=()=>{changedDeck=false;dialog.close();vmaf.open(true);};
     function saveCopy(f) {

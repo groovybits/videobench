@@ -104,12 +104,20 @@ class AssetTests(unittest.TestCase):
                       (root / "lab/videobench/index.html").read_text())
         self.assertEqual(info["browserMatcher"], suite["browser_matcher"])
         expected = []
+        optional = {"lab/" + name for name in runpy.run_path(str(root / "tools/verify.py"))["FILE_WRITER"]}
+        self.assertEqual(len(optional), 16)
         for path in sorted((root / "lab").rglob("*"), key=str):
             if path.is_file():
-                data = path.read_bytes()
                 name = path.relative_to(root).as_posix()
+                if name in optional:
+                    self.assertTrue(name.startswith("lab/videobench/file-ts/"))
+                    self.assertFalse((self.dest / "Web" / name).exists())
+                    optional.remove(name)
+                    continue
+                data = path.read_bytes()
                 self.assertEqual((self.dest / "Web" / name).read_bytes(), data)
                 expected.append({"path": name, "size": len(data), "sha256": sha256(data).hexdigest()})
+        self.assertFalse(optional)
         self.assertEqual(info["files"], expected)
         paths = {item["path"] for item in expected}
         self.assertIn("lab/videobench/result-store.js", paths)

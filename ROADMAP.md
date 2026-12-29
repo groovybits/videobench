@@ -6,7 +6,7 @@
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- **Suite 1.8.17** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
+- **Suite 1.8.18** packages the player and Linux container. See [release notes](RELEASE-NOTES.md) and [published downloads](https://github.com/groovybits/videobench/releases/latest). See the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.8.16 (64)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the beta checks](desktop/ios/README.md#test-1816-64).
 
 ## In progress and next
@@ -21,13 +21,13 @@ Check picture timing, color, audio tracks, captions and metadata for each suppor
 
 Review the rights to the apps, artwork and guides alongside codec and distribution requirements. The [current licensing terms](README.md) remain in effect.
 
-### Next · Long recordings
+### 1.8.18 · Save a whole recording
 
-Read the source in small pieces and write checked output to disk as it becomes available. Start with H.264 and AAC in TS. Verify a recording beyond 120 seconds and 3,600 pictures, limited memory use, cancellation, low storage and reopening from disk. Check an actual video re-encode separately from a stream copy. Extend the same checks to MP4 and HLS. Device support and available storage still matter.
+[Full file](PLAYER.md#full-file) writes H.264 and AAC to MPEG-TS and packages the same recording for local HLS. Both tapes stay available. The [Mac source build](desktop/macos/README.md#keep-part-of-a-recording) can finish a partial MP4 on request. Next, extend disk-backed jobs to more Apple devices and input layouts. Check storage, cancellation and the saved picture and sound independently on each platform.
 
 ### 1.8.17 · Tape controls and saved results
 
-[Choose ENC or Analyze on either tape](PLAYER.md#try-your-first-comparison). Use Compare A/B under the picture for a joint report. In a standalone Mac build from this source, [save a large file and inspect it on B](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b). Next, let an operator finish a partial file deliberately when the format supports it. Label the result and verify it before replacing the deck.
+[Choose ENC or Analyze on either tape](PLAYER.md#try-your-first-comparison). Use Compare A/B under the picture for a joint report. In a standalone Mac build from this source, [save a large file and inspect it on B](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b).
 
 ### 1.8.16 · Camera framing and pixel shape
 

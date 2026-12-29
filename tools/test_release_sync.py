@@ -104,6 +104,22 @@ class Checks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.release_input(self.root, revision, ui)
 
+    def test_file_writer_inventory(self):
+        base = Path(m.__file__).resolve().parents[1]
+        scripts = {"lab/" + path: (base / "lab" / path).read_bytes() for path in m.FILE_WRITER}
+        old = {"lab/asset": b"keep"}
+        current = {**old, "lab/videobench/bench.js": b"import('./file-ts/panel.mjs')"}
+        for assets, expected in [(old.copy(), old), ({**current, **scripts}, current)]:
+            m.exclude_file_writer(assets)
+            self.assertEqual(assets, expected)
+        first = next(iter(scripts))
+        for bad in ({}, {p: data for p, data in scripts.items() if p != first},
+                    {**scripts, first: b"changed"}, {**scripts, first + ".extra": b"unexpected"}):
+            assets = {**current, **bad}
+            with self.assertRaises(ValueError):
+                m.exclude_file_writer(assets)
+            self.assertEqual(assets, {**current, **bad})
+
     def test_sparse_registry(self):
         comp = {"crate": "framealign", "version": "1.2.3-beta.1", "revision": "a" * 40}
         for revision, dirty, yanked, corrupted, expected in [

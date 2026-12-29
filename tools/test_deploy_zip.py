@@ -6,10 +6,26 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 from deploy_zip import INDEX, build, check
-from verify import SITE, stamp_player
+from verify import FILES, FILE_WRITER, SITE, stamp_player, verify_inventory
 
 
 class PublicFiles(unittest.TestCase):
+    def test_file_writer_stays_separate(self):
+        inventory = set(FILES) | FILE_WRITER.keys()
+        verify_inventory(inventory)
+        self.assertEqual(len(FILE_WRITER), 16)
+        for name in FILE_WRITER:
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, 'missing paths'):
+                verify_inventory(inventory - {name})
+        with self.assertRaisesRegex(SystemExit, 'Unexpected or missing'):
+            verify_inventory(inventory | {'videobench/file-ts/pump.wasm'})
+        with patch.dict(FILE_WRITER, {'videobench/file-ts/panel.mjs': '0' * 64}):
+            with self.assertRaisesRegex(SystemExit, 'Unexpected file writer script'):
+                verify_inventory(inventory)
+        with patch('verify.FILES', [*FILES, 'videobench/file-ts/panel.mjs']):
+            with self.assertRaisesRegex(SystemExit, 'in default player'):
+                verify_inventory(inventory)
+
     def test_revision(self):
         source = (SITE.parent / INDEX).read_bytes()
         revision = '0123abcd' + 'f' * 32
@@ -52,6 +68,8 @@ class PublicFiles(unittest.TestCase):
             with ZipFile(good) as z:
                 self.assertEqual(z.namelist()[-2:], ['lab/videobench/tools.html', 'lab/videobench/index.html'])
                 self.assertIn('lab/videobench/result-store.js', z.namelist())
+                self.assertFalse(any('/file-ts/' in name for name in z.namelist()))
+                self.assertNotIn(b'videobench-file-ts', z.read(INDEX))
                 self.assertIn('lab/videobench/experiment.js', z.namelist())
                 for suffix in ('js', 'css'):
                     self.assertIn('lab/videobench/tools.' + suffix, z.namelist())

@@ -72,6 +72,17 @@ In the [hosted player](https://ensomnia.net/lab/videobench/) or [iPhone and iPad
 
 For a quick H.264 MP4 copy on the web, review **From**, **To**, picture size, bitrate and audio. When you copy from A to B or B to A, the browser checks the same settings it will use to record. Some checks need the first decoded pictures. If the browser suggests [a different size or rate](SUPPORT.md#recording-and-playback), review the new settings before you start.
 
+<a id="full-file"></a>
+
+**Save the whole recording without replacing B.** Try a local H.264 MP4 or MOV at 1920 × 1080 with limited-range BT.709 video and 48 kHz stereo AAC. Supported vertical MOV recordings fit between black side bars. WebCodecs encodes the pictures and a separate FFmpeg module packages the recording.
+
+1. Load either tape and choose **ENC → Full file · MPEG-TS or HLS ZIP**. Start in the simple view with one output and recipe export off. This preset reads the entire movie, regardless of deck trims.
+2. Check the bitrate, available space and selected AAC track. If two tracks qualify, choose one by ID. Review omitted tracks, captions and metadata before confirming. Keep the original for exact audio trims.
+3. Choose **Encode full file**. Keep the page open. Choose **Save TS** and optionally **Verify saved file**. For local playback in an HLS player, choose **Save HLS ZIP**, extract it and keep the parts beside the playlist. No stream is published.
+4. To inspect a download later, use **MPEG-TS → Scan B**. Loading a file up to 256 MiB can replace B. Larger files up to 8 GiB get a packet summary and leave both tapes alone.
+
+This requires a build with the [optional writer](docs/file-ts/README.md), browser storage and compatible codecs. The standard local server and container omit it by default. A single picture track with one audio track can use up to 8 GiB of source data. A second sound track or recognized timecode track lowers the input limit to 3.5 GiB. The output limit is 8 GiB of TS data. Available storage and the per-track limit of 250,000 entries can reduce these limits. Try Chrome if your browser cannot verify the decoded color range.
+
 <a id="transport-delivery"></a>
 
 **Encode to B and save an HLS download.** Use a build with the transport writer, available since 1.8.12. For a first try, load a short, complete H.264 MP4 with progressive BT.709 SDR pictures and stereo AAC on A.
