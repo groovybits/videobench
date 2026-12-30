@@ -493,7 +493,28 @@ struct DeliveryEncode {
         }
     }
 
-    final class Staged {
+    final class Staged: Pick.DirectReviewOwner {
+        // Keep no reference back to the picks that own this temporary stage.
+        private var review: (grant: UUID, playback: Revision, original: Revision)?
+
+        fileprivate func bindReview(_ playback: Pick) {
+            guard let original = playback.original, let grant = playback.playbackGrant,
+                  original.url == stagedFile, let copy = Revision(playback.url),
+                  let source = Revision(original.url), playback.current, owned,
+                  !verified.isEmpty, (try? entries()) == verified else { return }
+            review = (grant, copy, source)
+        }
+
+        func confirmsReview(_ playback: Pick, grant: UUID) -> Bool {
+            guard let review, review.grant == grant, let original = playback.original,
+                  playback.recording == nil, original.recording == nil, original.original == nil,
+                  original.identity != playback.identity, original.url.lastPathComponent == file,
+                  playback.url.lastPathComponent == original.url.deletingPathExtension().lastPathComponent + " (AV1 playback).mp4",
+                  DeliveryEncode.supported(playback), DeliveryEncode.supported(original)
+            else { return false }
+            return Revision(playback.url) == review.playback && Revision(original.url) == review.original
+        }
+
         let path: URL
         private let destination: URL
         private var file: String
@@ -682,15 +703,37 @@ struct DeliveryEncode {
     }
 
     // A folder export from B is read-only. Bind the visible File to its
-    // native pick. Refuse transport remuxes, reviews and playback copies.
+    // native pick. A direct AV1 Review may instead use its sealed original.
+    // Transport remuxes and arbitrary playback copies stay ineligible.
     // An import, eject or reselection invalidates the open sheet and job.
     struct FolderB {
         let master: Pick
         private let generation: UUID
         private let revision: Revision
         private let checkedAV1: Bool
+        private let playback: Pick?
+
+        private static func exact(_ stamp: [String:Any], _ pick: Pick) -> Bool {
+            stamp.count == 3 && stamp["name"] as? String == pick.url.lastPathComponent &&
+                EncodeProgress.integer(stamp["size"]) == pick.size &&
+                EncodeProgress.integer(stamp["modified"], minimum: 0) == Int(pick.modified.timeIntervalSince1970 * 1000)
+        }
 
         init?(_ request: [String:Any], decks: [String:Pick], generation: UUID, saved: SavedB? = nil) {
+            if request["original"] != nil {
+                guard request.count == 4, request["op"] as? String == "encodeDeliveryFromB",
+                      request["settings"] != nil, let source = request["source"] as? [String:Any],
+                      let stamp = request["original"] as? [String:Any],
+                      let b = decks["b"], let original = b.original,
+                      Self.exact(source, b), Self.exact(stamp, original), b.currentDirectReview,
+                      let revision = Revision(original.url) else { return nil }
+                self.master = original
+                self.playback = b
+                self.generation = generation
+                self.revision = revision
+                checkedAV1 = false
+                return
+            }
             guard request.count == 3, request["op"] as? String == "encodeDeliveryFromB",
                   request["settings"] != nil, let file = request["source"] as? [String:Any],
                   file.count == 3, EncodeProgress.integer(file["size"]) != nil,
@@ -703,6 +746,7 @@ struct DeliveryEncode {
                   DeliveryEncode.supported(b), let revision = Revision(b.url)
             else { return nil }
             self.master = b
+            self.playback = nil
             self.generation = generation
             self.revision = revision
             // Bind the writer's proof to the live selection. A filename,
@@ -711,13 +755,18 @@ struct DeliveryEncode {
         }
 
         func run(_ plan: DeliveryEncode, parent: URL, task: VMAFJob) throws -> Staged {
-            guard master.current, Revision(master.url) == revision else { throw Failure.master }
+            guard playback?.currentDirectReview != false, master.current,
+                  Revision(master.url) == revision else { throw Failure.master }
             return try plan.encode(master: master, parent: parent, task: task, deckName: nil, checkedAV1: checkedAV1)
         }
 
         func current(_ decks: [String:Pick], generation: UUID) -> Bool {
-            guard self.generation == generation, let b = decks["b"],
-                  b.url == master.url, b.identity == master.identity,
+            guard self.generation == generation, let b = decks["b"] else { return false }
+            if let playback {
+                return b.playbackGrant == playback.playbackGrant && b.currentDirectReview &&
+                    b.original?.identity == master.identity && Revision(master.url) == revision
+            }
+            guard b.url == master.url, b.identity == master.identity,
                   b.original == nil, b.recording == nil else { return false }
             return DeliveryEncode.supported(master) && Revision(master.url) == revision
         }
@@ -923,7 +972,9 @@ struct DeliveryEncode {
         let name = "VideoBench-B-" + UUID().uuidString + "." + ext
         let stage = try encode(master: master, parent: FileManager.default.temporaryDirectory,
                                task: task, deckName: name, reviewToB: av1Review)
-        return try preparedMovie(master: master, stage: stage, name: name, task: task)
+        let result = try preparedMovie(master: master, stage: stage, name: name, task: task)
+        if av1Review { stage.bindReview(result.0.file) }
+        return result
     }
 
     // Publish only after the owner has checked the active job and deck A.

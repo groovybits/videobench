@@ -34,7 +34,12 @@ require('./local-player.cjs')(async(p,fixture)=>{
         window.sent=[];
         window.webkit={messageHandlers:{videoBenchCapture:{async postMessage(msg) {
             if(msg.op==='modelAvailability') return 'unsupported';
-            if(msg.op==='deliveryCapabilities') return {encoders:['libx264','libsvtav1','aac'],
+            if(msg.op==='encodeDeliveryFromB'){
+                (window.fromB??=[]).push(msg);
+                return {file:'output.mp4',folder:'Generated',files:1};
+            }
+            if(msg.op==='deliveryCapabilities') return {deliveryFromB:true,
+                deliveryFromAV1Original:!window.noOriginal,encoders:['libx264','libsvtav1','aac'],
                 pixelFormats:{libx264:['yuv420p'],libsvtav1:['yuv420p']},...(window.legacy?{}:{av1Review:true}),
                 ...(window.saveReview?{av1ReviewFileB:true}:{})};
             if(['encodeDeliveryFileB','encodeAV1ReviewFileB'].includes(msg.op)) {
@@ -162,6 +167,34 @@ require('./local-player.cjs')(async(p,fixture)=>{
         await save('Result.mp4',good);
     }
     await q('format-close').click();
+    // Re-export only from the checked original, even after a prior recall.
+    await q('encoder-open-b').click();
+    await advanced(p);
+    await q('delivery-preset').selectOption('0');
+    await q('out-fps').selectOption('25');
+    assert.match(await q('delivery-reopen').innerText(),/AV1 original/);
+    assert.match(await q('delivery-render').getAttribute('aria-describedby'),/delivery-reopen/);
+    assert(await q('delivery-to-b').isHidden());
+    assert.equal(await q('delivery-command').inputValue(),'');
+    await q('delivery-mac-tracks').filter({hasText:'Audio 0'}).waitFor();
+    await q('delivery-render').click();
+    await feedback.filter({hasText:'Saved output.mp4'}).waitFor();
+    const jobs=await p.evaluate(()=>window.fromB);
+    assert.equal(jobs.length,1);
+    const [job]=jobs;
+    assert.equal(job.source.name,'Result (AV1 playback).mp4');
+    assert.equal(job.source.size,Buffer.from(view,'base64').length);
+    assert.equal(job.original.name,'Result.mp4');
+    assert.equal(job.original.size,Buffer.from(good,'base64').length);
+    assert.equal(job.settings.codec,'h264');
+    assert.equal(job.settings.fps,'25');
+    await q('encoder-close').click();
+    assert.equal(await take.inputValue(),'1');
+    assert.equal(await q('start-b').inputValue(),'1.25');
+    assert.equal(await q('name-a').textContent(),'source.mp4');
+    assert.equal(await q('name-b').textContent(),job.source.name);
+    assert.equal(writes,2);
+    console.log('PASS B to folder requests the bound AV1 original and retains both decks.');
     const replace=async mode=>{
         await p.evaluate(m=>window.next=m,mode);
         await q('b').setInputFiles({name:'same.mp4',mimeType:'video/mp4',buffer:Buffer.from(view,'base64')});
@@ -187,5 +220,36 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert(await button.isDisabled());
     assert.match(await note.innerText(),/playback copy/i);
     assert.equal(writes,3);
+    await q('format-close').click();
+    await q('encoder-open-b').click();
+    assert(await q('delivery-mode').isHidden());
+    assert(await q('delivery-render').isHidden());
+    await q('delivery-render').evaluate(el=>el.onclick());
+    assert.equal(await p.evaluate(()=>window.fromB.length),1);
+    // A general B export capability alone cannot select a playback copy.
+    await open(false);
+    await p.evaluate(()=>window.noOriginal=true);
+    await q('delivery-recheck').click();
+    await review.check();
+    await toB.click();
+    await feedback.filter({hasText:'Ready in B'}).waitFor({timeout:12000});
+    await q('encoder-close').click();
+    await q('encoder-open-b').click();
+    assert(await q('delivery-mode').isHidden());
+    assert(await q('delivery-render').isHidden());
+    await q('delivery-render').evaluate(el=>el.onclick());
+    assert.deepEqual(await p.evaluate(()=>window.fromB||[]),[]);
+    assert.equal(writes,3);
+    await q('encoder-view').getByText(/Folder export needs a checked AV1 original/).waitFor();
+    await open(false);
+    // Ordinary AV1 without the Review check has no verified folder grant.
+    await toB.click();
+    await feedback.filter({hasText:'Ready in B'}).waitFor({timeout:12000});
+    await q('encoder-close').click();
+    await q('encoder-open-b').click();
+    assert(await q('delivery-mode').isHidden());
+    await q('delivery-render').evaluate(el=>el.onclick());
+    assert.deepEqual(await p.evaluate(()=>window.fromB||[]),[]);
+    console.log('PASS unbound playback and missing original export capability stay unavailable.');
     console.log('PASS AV1 original, replacement, denied and late native grants. No recreated proxy can reuse the original.');
 },'video');

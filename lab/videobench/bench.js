@@ -3025,6 +3025,15 @@ async function writeReport(question,evidence,event,signal,section=false) {
     }
     return browserAnswer(question,facts,signal,style,instructions);
 }
+// A checked direct delivery can have a separate playback File. Only the
+// exact active pair can request a folder encode from its AV1 original.
+function originalForFolderB() {
+    const view=localFiles.b;
+    if (!view || view!==files.b || !playbackProxy('b')) return null;
+    const delivery=av1Deliveries.get(view);
+    const original=delivery?.checkedReview && delivery.original;
+    return original instanceof File && original!==view ? original : null;
+}
 function playbackProxy(side) {
     return !!desktop && [localFiles[side],files[side]].some(f=>f?.name?.endsWith(' (AV1 playback).mp4'));
 }
@@ -9782,11 +9791,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         return input==='a' && output==='b';
     }
     const nativeHelp='Choose frame rate and bitrate in Mac settings. Use A → B for folder delivery from A.';
-    const folderHelp='Save B to a new folder. Both decks stay loaded. To replace B, return to Mac settings.';
     function folderB() {
         const {input,output}=getRoute();
         return !!desktop && capabilities?.deliveryFromB===true && input==='b' && output==='b' &&
-            !!localFiles.b && !fromURL.b && !droppedB && !transportInput() && !playbackProxy('b') &&
+            !!localFiles.b && !fromURL.b && !droppedB && !transportInput() &&
+            (!playbackProxy('b') || (capabilities.deliveryFromAV1Original===true && !!originalForFolderB())) &&
             !recordings.b && !nativePrograms.b && !/^VideoBench-(?:TS|HLS)-Review-/.test(localFiles.b.name) &&
             /\.(?:mp4|mov)$/i.test(localFiles.b.name);
     }
@@ -10034,10 +10043,11 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     if (desktop) output.append(macTracks);
     let movieRead;
     function describeMacAudio(state,fromB) {
-        const {input,source}=state;
+        const {input}=state;
+        const source=fromB && playbackProxy('b')?originalForFolderB():state.source;
         const file=active && !edited && !verifyOnly && (state.standard || fromB) &&
             source instanceof File && /\.(mp4|mov)$/i.test(source.name) && getSource() &&
-            !transportInput() && !recordings[input] && !playbackProxy(input) &&
+            !transportInput() && !recordings[input] && (fromB || !playbackProxy(input)) &&
             !/^VideoBench-(?:TS|HLS)-Review-/.test(source.name)?source:null;
         if (file!==(movieRead?.file??null)) {
             movieRead?.control.abort();
@@ -10149,7 +10159,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     preview.append(node('summary','','Expert · Edit FFmpeg command'),node('p','','Change any FFmpeg option for use in a terminal. Edits apply to the copied command only. Changing a control rebuilds it.'),command,rebuild);
     const bar=node('div','delivery-actions'), copy=button('Copy command'), save=button('Save command'), render=button('Encode to folder…');
     render.id='delivery-render';
-    render.setAttribute('aria-describedby','delivery-support delivery-feedback');
+    render.setAttribute('aria-describedby','delivery-support delivery-reopen delivery-feedback');
     render.hidden=!desktop;
     copy.id='delivery-copy-command';
     save.id='delivery-save-command';
@@ -10715,6 +10725,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         boundRoute=state;
         const {input,target,source,standard}=state, src=input.toUpperCase(), dst=target.toUpperCase();
         const fromB=folderB(), blockedMac=!!desktop && !standard;
+        const folderHelp=fromB && originalForFolderB()?
+            'Encode B’s AV1 original to a new folder. Both decks stay loaded. The H.264 copy is for playback only.':
+            'Save B to a new folder. Both decks stay loaded. To replace B, return to Mac settings.';
         // B can only write a new folder here. Keep the separate quick B → B
         // recorder, terminal editor and all review/import handlers independent.
         const folderLabel=fromB?'Encode B to folder…':'Encode to folder…';
@@ -12061,8 +12074,14 @@ function mountEncoderEditor(selectDeckFiles) {
                 if (desktop && target!=='b') {
                     meter.show('encoding','Saving to a new folder');
                     if (folderB) {
-                        const source={name:master.name,size:master.size,modified:master.lastModified};
-                        return await desktop.postMessage({op:'encodeDeliveryFromB',settings,source});
+                        const stamp=f=>({name:f.name,size:f.size,modified:f.lastModified});
+                        const request={op:'encodeDeliveryFromB',settings,source:stamp(master)};
+                        if (playbackProxy('b')) {
+                            const original=originalForFolderB();
+                            if (!original || !unchanged()) throw Error('Select the original AV1 take on B again.');
+                            request.original=stamp(original);
+                        }
+                        return await desktop.postMessage(request);
                     }
                     return await desktop.postMessage({op:'encodeDelivery',settings});
                 }
@@ -12254,7 +12273,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     acceptedDeliveries.add(movie);
                     if (original) {
                         const av1=outputTracks.find(t=>t.kind==='video' && t.codec==='av01');
-                        av1Deliveries.set(movie,{size:original.size,videoBps:av1?.bps,original:av1 && original});
+                        av1Deliveries.set(movie,{size:original.size,videoBps:av1?.bps,
+                            original:av1 && original,checkedReview:reviewAV1});
                     }
                 }
                 checkRoom();
@@ -12803,6 +12823,8 @@ function mountEncoderEditor(selectDeckFiles) {
         if (!pro) guide.textContent=worker?'Export settings for a worker. The worker checks the encoder before starting. A and B stay unchanged.':
             plan.checked?'Recipe only. Uncheck the export option to make a copy here.':
             !local()?'Choose a local source for '+origin+' to record to '+target+'.':
+            desktop && side==='b' && to.value==='b' && playbackProxy('b') && !canEdit?
+                'Folder export needs a checked AV1 original on B. A playback copy alone cannot be exported.':
             (origin===target?'Replace the source on '+target+' after encoding. Save any unsaved original first.':
                 (replacing?'Encoding replaces '+target+'.':'Encode directly to '+target+'.')+' '+origin+' stays unchanged.')+
             (web()?' Keep this tab visible.':'')+(normal?'':' For two copies, choose A → B.');

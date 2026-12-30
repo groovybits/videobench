@@ -535,6 +535,47 @@ func folderRequest(_ pick: Pick, settings: [String:String]) -> [String:Any] {
     return ["op":"encodeDeliveryFromB", "source":file, "settings":settings]
 }
 
+// A fresh import, even from both exact file paths, cannot recreate the
+// stage's grant for a direct AV1 Review.
+func checkReviewSource(_ playback: Pick, direct: Bool) throws {
+    guard let original = playback.original else { return }
+    typealias Source = DeliveryEncode.FolderB
+    let generation = UUID()
+    let decks = ["a": master, "b": playback]
+    var request = folderRequest(playback, settings: common)
+    precondition(Source(request, decks: decks, generation: generation) == nil)
+    request["original"] = folderRequest(original, settings: common)["source"]
+    let data = try JSONSerialization.data(withJSONObject: request)
+    request = try JSONSerialization.jsonObject(with: data) as! [String:Any]
+    let selected = Source(request, decks: decks, generation: generation)
+    guard direct else { precondition(selected == nil); return }
+    guard let source = selected else { fatalError("Direct AV1 original refused") }
+    precondition(source.master.identity == original.identity && source.master.identity != playback.identity)
+    precondition(source.current(decks, generation: generation))
+    precondition(!source.current(decks, generation: UUID()))
+    for other in [original, master, Pick(playback.url)!, Pick(playback.url, original: original)!,
+                  Pick(playback.url, original: Pick(original.url)!)!] {
+        let changed = ["b": other]
+        precondition(!source.current(changed, generation: generation))
+        precondition(Source(request, decks: changed, generation: generation) == nil)
+    }
+    for key in ["source", "original"] {
+        let stamp = request[key] as! [String:Any]
+        var changed = request
+        changed[key] = nil
+        precondition(Source(changed, decks: decks, generation: generation) == nil)
+        let changes: [(String, Any)] = [("name", "other.mp4"), ("size", 0), ("modified", true),
+                                        ("modified", (stamp["modified"] as! Int) + 1), ("path", "x")]
+        for (field, value) in changes {
+            var bad = stamp
+            bad[field] = value
+            changed[key] = bad
+            precondition(Source(changed, decks: decks, generation: generation) == nil)
+        }
+    }
+    print("PASS direct AV1 Review chooses the original, rejects stale grants, altered stamps and unbound copies")
+}
+
 func checkRecalledExport(_ back: Pick, saved: DeliveryEncode.SavedB, input: Pick,
                          name: String, rate: String, channels: String) throws {
     // The checked AV1 file has one selected track, now at index 0 on B
@@ -684,6 +725,7 @@ func checkDeck(_ options: [String:String], ext: String, copy: Bool = false, av1R
         if av1 {
             let delivery = grant.file.source
             if let original = grant.file.original {
+                try checkReviewSource(grant.file, direct: av1Review)
                 precondition(name == original.url.deletingPathExtension().lastPathComponent + " (AV1 playback).mp4")
                 precondition(original.identity == selected?.source.identity && original.identity != grant.file.identity)
                 precondition(original.size + bytes.count <= QuickEncodes.limit)
