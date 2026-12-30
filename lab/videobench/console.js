@@ -2249,7 +2249,7 @@ function halfRateAAC(entry,codec,hz,scale) {
 // Inspect only local box headers and a bounded movie index. A track's full
 // encoded sample payload includes priming, even when an edit hides it on play.
 // Decline the whole measurement if any track cannot be accounted for.
-export async function trackBitrates(file,signal,details=false,history=false,onAudio) {
+export async function trackBitrates(file,signal,details=false,history=false,onAudio,onMissingMedia) {
     function check(ok) { if (!ok) throw new RangeError('Unsupported movie index'); }
     async function read(start,length) {
         signal?.throwIfAborted();
@@ -2503,6 +2503,8 @@ export async function trackBitrates(file,signal,details=false,history=false,onAu
                     check(size);
                     length+=size;
                 }
+                // Keep readable header descriptions separate from file completeness.
+                if (length>file.size-start) onMissingMedia?.();
                 check(length<=file.size-start);
                 chunks.push({start,end:start+length});
                 pos+=amount;
@@ -2545,7 +2547,9 @@ export async function trackBitrates(file,signal,details=false,history=false,onAu
         let region=0,last=0;
         for (const {start,end} of chunks.sort((a,b)=>a.start-b.start)) {
             while (region<payloads.length && start>=payloads[region].end) region++;
-            check(start>=last && region<payloads.length && start>=payloads[region].start && end<=payloads[region].end);
+            const present=region<payloads.length && start>=payloads[region].start && end<=payloads[region].end;
+            if (!present) onMissingMedia?.();
+            check(start>=last && present);
             last=end;
         }
         for (const measure of histories) {
@@ -2770,7 +2774,7 @@ async function isoDeckInfo(file,signal) {
     }
     try {
         check(file instanceof Blob && Number.isSafeInteger(file.size));
-        let format='MP4 / MOV',moov,fragment;
+        let format='MP4 / MOV',moov,fragment,mediaData=false;
         for await (const box of boxes({start:0,end:file.size})) {
             if (--topLevel<0) break;
             if (box.type==='ftyp') {
@@ -2781,8 +2785,13 @@ async function isoDeckInfo(file,signal) {
                 check(!moov);
                 moov=box;
             } else if (box.type==='moof' && moov) {
+                if (fragment) break;
                 fragment=box;
-                break;
+                if (mediaData) break;
+            } else if (box.type==='mdat' && box.end>box.start) {
+                // An HLS initialization file can describe tracks without a single packet.
+                mediaData=true;
+                if (fragment) break;
             }
         }
         if (!moov) return null;
@@ -2836,7 +2845,7 @@ async function isoDeckInfo(file,signal) {
             } catch { signal?.throwIfAborted(); } // Keep usable descriptions from independent tracks.
         }
         const video=tracks.find(t=>t.kind==='video');
-        return video?{format,video,tracks,seconds,displayOnly:true}:null;
+        return video?{format,video,tracks,seconds,mediaData,displayOnly:true}:null;
     } catch {
         signal?.throwIfAborted();
         return null;
@@ -3065,7 +3074,7 @@ async function identifyDeckFile(file,signal) {
     if (format) return {format,displayOnly:true};
 }
 
-export function mountTapeFormats(av1Deliveries,onHeader) {
+export function mountTapeFormats(av1Deliveries,onHeader,bindDownload) {
     const dialog=get('format-view'), body=get('format-fields'), title=get('format-title');
     const states=new Map(), cache=new WeakMap();
     let notify;
@@ -3084,6 +3093,7 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         showing=side;
         title.textContent='Tape '+side.toUpperCase()+' · Stream info';
         dialog.dataset.side=side;
+        bindDownload?.(s);
         const filename=get('name-'+side).textContent;
         get('format-file').textContent=/[/?#]/.test(filename)?'Selected source':filename;
         const meters=get('format-meters');
@@ -3106,6 +3116,7 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
     dialog.onclose=()=>{
         if (dialog.open) return;
         showing=null;
+        bindDownload?.(null);
         body.replaceChildren();
         get('format-file').textContent='';
         get('format-meters').replaceChildren();
@@ -3178,10 +3189,14 @@ export function mountTapeFormats(av1Deliveries,onHeader) {
         if (isMatroska(file)) {
             parsed=await matroskaDeckInfo(file,signal);
         } else {
-            const tracks=await trackBitrates(file,signal,true);
+            let missingMedia=false;
+            const tracks=await trackBitrates(file,signal,true,false,null,()=>{missingMedia=true;});
             const video=tracks.find(t=>t.kind==='video');
             const header=await isoDeckInfo(file,signal);
-            if (!video) parsed=header||await identifyDeckFile(file,signal);
+            if (!video) {
+                parsed=header||await identifyDeckFile(file,signal);
+                if (parsed && missingMedia) parsed.missingMedia=true;
+            }
             else {
                 // Preserve the original verified object for non-display callers.
                 const rows=tracks.map(t=>{

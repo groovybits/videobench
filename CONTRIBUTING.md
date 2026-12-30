@@ -32,6 +32,18 @@ node tests/quality/vmaf-playhead.mjs
 
 For file inspection, run `node tests/ui/stream-monitor.cjs` and `node tests/ui/local-playlist.cjs`. Repeat each with `VIDEOBENCH_WEBKIT=1`. These checks cover independent chart cursors during playback and deck preservation on unsupported local HLS selections.
 
+To check **Stream info → Download**, run the following with FFmpeg, ffprobe, libx264 and libsvtav1 available. The cases exercise the exact file, AAC audio, restored takes, transport programs, preview refusals and a simulated Mac file grant. WebKit uses a narrow browser viewport.
+
+```sh
+for engine in 0 1
+do
+    for test in stream-download-boundary stream-download-restore stream-download-original stream-download-refuse stream-download-ts2 tape-set-url
+    do
+        VIDEOBENCH_WEBKIT=$engine node "tests/ui/$test.cjs" || exit 1
+    done
+done
+```
+
 For transport stream input, run `node tests/ui/ts-terminal-guard.cjs` and repeat with `VIDEOBENCH_WEBKIT=1`. The test checks terminal commands with generated recordings, reversed program order and a local movie.
 
 For browser presets, run `node tests/ui/delivery-presets.cjs` in Chromium and repeat with `VIDEOBENCH_WEBKIT=1` for WebKit. Both runs use temporary browser storage and skip encoding.
