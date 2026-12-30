@@ -28,6 +28,64 @@ final class TransportRecording {
         self.picturePackets = picturePackets
     }
 
+    // Write a sibling scratch file in the chosen directory. No recording bytes
+    // cross the JS bridge. A stale selection can never replace an existing file.
+    final class Copy {
+        private let recording: TransportRecording
+        private let scratch: URL
+        private let destination: URL
+        private var finished = false
+
+        fileprivate init(_ recording: TransportRecording, folder: URL, canceled: () -> Bool) throws {
+            guard recording.currentPickerProgram, folder.isFileURL else { throw CocoaError(.fileReadUnknown) }
+            self.recording = recording
+            let name = recording.source.url.lastPathComponent
+            destination = folder.appendingPathComponent(name, isDirectory: false)
+            scratch = folder.appendingPathComponent(".studio-\(UUID().uuidString).partial", isDirectory: false)
+            guard !FileManager.default.fileExists(atPath: destination.path) else { throw CocoaError(.fileWriteFileExists) }
+            let fd = open(scratch.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0o600)
+            guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+            let writer = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            do {
+                var offset = 0
+                while offset < recording.size {
+                    guard !canceled() else { throw CocoaError(.userCancelled) }
+                    try autoreleasepool {
+                        let part = try recording.read(at: offset)
+                        try writer.write(contentsOf: part)
+                        offset += part.count
+                    }
+                }
+                try writer.synchronize()
+                try writer.close()
+                guard recording.currentPickerProgram, offset == recording.size else { throw CocoaError(.fileReadUnknown) }
+            } catch {
+                try? writer.close()
+                try? FileManager.default.removeItem(at: scratch)
+                throw error
+            }
+        }
+
+        func publish(for current: TransportRecording?) throws {
+            guard !finished, current === recording, recording.currentPickerProgram else { throw CocoaError(.fileReadUnknown) }
+            guard renamex_np(scratch.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
+                throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown)
+            }
+            finished = true
+        }
+
+        func discard() {
+            guard !finished else { return }
+            if (try? FileManager.default.removeItem(at: scratch)) != nil { finished = true }
+        }
+
+        deinit { discard() }
+    }
+
+    func copyOriginal(into folder: URL, canceled: () -> Bool = { false }) throws -> Copy {
+        try Copy(self, folder: folder, canceled: canceled)
+    }
+
     func read(at offset: Int) throws -> Data {
         let invalid = CocoaError(.fileReadUnknown)
         guard (0..<size).contains(offset), source.current else { throw invalid }
@@ -107,6 +165,27 @@ struct Pick {
     }
     // Keep ordinary grants Boolean. Reopening a copy by name cannot recreate
     // the original picker grant, and a converted preview is playback-only.
+
+    // A fresh ticket for each actual picker selection, including a later
+    // selection of the same variant. Its lifetime is the current deck grant.
+    struct Download {
+        let token = UUID().uuidString
+        let recording: TransportRecording
+        init?(_ pick: Pick) {
+            guard let original = pick.recording, original.currentPickerProgram,
+                  pick.current, !pick.isPreviewProxy else { return nil }
+            recording = original
+        }
+        var reply: [String: Any] {
+            ["selected": true, "transportProgram": true,
+             "originalTS": token, "originalSize": recording.size]
+        }
+        func accepts(_ pick: Pick?, token requested: String) -> Bool {
+            requested == token && pick?.recording === recording && pick?.current == true &&
+            pick?.isPreviewProxy == false && recording.currentPickerProgram
+        }
+    }
+
     var selectionReply: Any {
         guard recording?.currentPickerProgram == true, !isPreviewProxy, current else { return true }
         return ["selected": true, "transportProgram": true]

@@ -2543,6 +2543,9 @@ function rememberRecording(file,sourceId,output) {
 // Only a confirmed native picker grant identifies a program copy on Mac.
 // Web program selection owns the local TS files, including single-service inputs.
 const nativePrograms={a:null,b:null};
+// Only a current native file selection can offer the original transport.
+// Keep the complete recording out of the temporary MP4 and the web heap.
+const originalTransports=new WeakMap();
 function programScoringDefault() {
     if (hasLiveInput() || sides.some(s=>fromURL[s] || recordings[s]?.reviewOnly ||
         recordings[s]?.replay || recordings[s]?.archived)) return false;
@@ -4977,6 +4980,9 @@ function selectLocal(side, file,disk=null,savedMovie=false) {
         if (reply?.selected!==true || reply.transportProgram!==true) return false;
         if (file && selected[side]===grant && localFiles[side]===file) {
             nativePrograms[side]=grant;
+            if (typeof reply.originalTS==='string' && reply.originalTS &&
+                Number.isSafeInteger(reply.originalSize) && reply.originalSize>0)
+                originalTransports.set(grant,{ticket:reply.originalTS,bytes:reply.originalSize,file});
             sync();
             if (task?.comparing && queueVmaf.checked && !queueVmaf.disabled) {
                 dismissQuality();
@@ -7404,6 +7410,16 @@ function streamClip({side,source,file,selection,header,pending,cancel}) {
     return {file:source,note:'Complete clip · All tracks.'};
 }
 let downloadRevision=0;
+function selectedTransport({side,source,file,selection,ts,cancel}) {
+    const r=recordings[side], original=originalTransports.get(selection);
+    if (!desktop || !ts || !selection || !original || cancel.signal.aborted ||
+        nativePrograms[side]!==selection || selected[side]!==selection ||
+        fromURL[side] || original.file!==source || localFiles[side]!==source || source!==file ||
+        r?.selection!==selection || r.file!==source || r.reviewOnly || r.loading ||
+        source.transportTrim || hlsSegments.has(source) || (side==='b' && savedB) ||
+        isTransportPreview(source) || !/\(TS copy \d+ · P\d+(?: · video only)?\)\.mp4$/i.test(source.name)) return;
+    return original;
+}
 async function bindStreamDownload(state) {
     const revision=++downloadRevision;
     const button=$('stream-download'), note=$('stream-download-note'), dialog=$('format-view');
@@ -7413,7 +7429,34 @@ async function bindStreamDownload(state) {
     if (!state) return;
     const id=deckId[state.side], clip=streamClip(state);
     note.textContent=clip.note;
-    if (!clip.file) return;
+    if (!clip.file) {
+        if (!desktop || !state.ts || !state.selection || state.selection!==selected[state.side]) return;
+        const active=()=>revision===downloadRevision && deckId[state.side]===id &&
+            dialog.open && dialog.dataset.side===state.side && !state.cancel.signal.aborted;
+        if (!await state.selection || !active()) return;
+        const original=selectedTransport(state);
+        if (!original) return;
+        const noteBase='Original TS · '+original.bytes.toLocaleString()+' bytes · All programs and tracks.';
+        note.textContent=noteBase+' Choose a folder to save a copy.';
+        button.disabled=false;
+        button.onclick=async()=>{
+            if (!active() || button.disabled || original!==selectedTransport(state)) return;
+            button.disabled=true;
+            note.textContent='Saving the original TS…';
+            let result;
+            try {
+                result=await desktop.postMessage({op:'saveOriginalTS',side:state.side,ticket:original.ticket});
+            } catch { /* A changed file or lost access cannot fall back to the MP4. */ }
+            if (!active() || original!==selectedTransport(state)) return;
+            note.textContent=result===true ? 'Saved. '+noteBase :
+                result===false ? 'Canceled. '+noteBase :
+                result==='changed' ? 'This tape changed. Reopen Stream info.' :
+                result==='exists' ? 'That file already exists. Choose a different folder.' :
+                'Could not save the original TS. Check access and free space, then reopen the recording.';
+            button.disabled=false;
+        };
+        return;
+    }
     const grant=desktop && selected[state.side];
     const current=()=>dialog.open && dialog.dataset.side===state.side && deckId[state.side]===id &&
         (!desktop || selected[state.side]===grant) && streamClip(state).file===clip.file;
