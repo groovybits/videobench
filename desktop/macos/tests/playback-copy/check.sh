@@ -12,7 +12,7 @@ ffmpeg -nostdin -v error -n -i "$tmp/ordinary.mp4" -f lavfi -i anullsrc=r=48000:
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     Sources/SelectedFile.swift Sources/MovieReader.swift Sources/VMAFJob.swift Sources/PlaybackCopy.swift \
     tests/playback-copy/main.swift -o "$tmp/check"
-"$tmp/check" "$tmp"
+python3 -IB tests/playback-copy/audio.py "$tmp"
 if test -f "$tmp/verified.mp4"; then
     shasum -a 256 "$tmp/delivery.mp4" "$tmp/verified.mp4" | cut -d ' ' -f1 > "$tmp/expected"
     cmp "$tmp/expected" "$tmp/hashes"
