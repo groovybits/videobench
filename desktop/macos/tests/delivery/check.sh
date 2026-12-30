@@ -16,10 +16,11 @@ ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v -map 0:a:1 -map_metadata -1 -c copy "$tmp/untagged.mp4"
 ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v -c copy "$tmp/video-only.mp4"
-# The same six PCM channels with and without speaker assignments. Stream copy
-# keeps the raw input unassigned when the demuxer cannot infer a layout.
-ffmpeg -nostdin -n -v error -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=3' \
-    -ac 6 -f s16le "$tmp/six.pcm"
+# Center alone for the first window, then distinct front signals to catch a
+# left/right swap. Keep the same six PCM channels with and without a layout.
+ffmpeg -nostdin -n -v error -f lavfi -i \
+    'aevalsrc=0.125*gte(t\,1.75)*sin(2*PI*660*t)|0.125*gte(t\,1.75)*sin(2*PI*1100*t)|0.125*lt(t\,1.75)*sin(2*PI*440*t)|0|0|0:s=48000:d=3:c=5.1' \
+    -f s16le "$tmp/six.pcm"
 for name in known first second; do
     set -- -guess_layout_max 0
     if test "$name" = known; then set -- -channel_layout 5.1; fi
@@ -143,6 +144,16 @@ check_audio() {
 import array, json, subprocess, sys
 
 language, hz, *files = sys.argv[1:]
+fronts = files[0] == "--front-markers"
+if fronts:
+    files = files[1:]
+    assert len(files) == 1
+
+def check_tone(samples, expected, channel):
+    observed = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
+    assert abs(observed - expected * len(samples) / 48000) <= 1, (name, channel, observed)
+    return round(observed * 48000 / len(samples))
+
 for name in files:
     result = subprocess.check_output([
         "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "a",
@@ -153,25 +164,38 @@ for name in files:
     assert audio.get("tags", {}).get("language", "und") == language, audio
     pcm = subprocess.check_output([
         "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", name,
-        "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"])
-    samples = array.array("h", pcm)
+        "-map", "0:a:0", "-ar", "48000", "-f", "s16le", "-"])
+    stereo = array.array("h", pcm)
+    frames = len(stereo) // 2
     if name.endswith("/partial.mp4"):
         # A stopped file can be shorter than the one-second measurement window.
-        assert audio["codec_name"] == "aac" and len(samples) >= 9600
-        samples = samples[2400:-2400][:48000]
+        assert audio["codec_name"] == "aac" and frames >= 9600
+        start = 2400
+        stop = min(frames - 2400, start + 48000)
     else:
-        samples = samples[24000:72000]
-        assert len(samples) == 48000
-    observed = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
-    assert abs(observed - int(hz) * len(samples) / 48000) <= 1, observed
-    observed = round(observed * 48000 / len(samples))
-    print("PASS", name.rsplit("/", 1)[-1], language, observed, "Hz, no source title or handler")
+        start, stop = 24000, 72000
+        assert frames >= stop
+    # A mono check alone can miss a muted side. Check both channels and
+    # their sum so that opposite polarity cannot silently cancel the marker.
+    left = stereo[2 * start:2 * stop:2]
+    right = stereo[2 * start + 1:2 * stop:2]
+    mono = [a + b for a, b in zip(left, right)]
+    measured = [check_tone(samples, int(hz), channel)
+                for channel, samples in (("left", left), ("right", right), ("mono", mono))]
+    print("PASS", name.rsplit("/", 1)[-1], language, "Hz left/right/mono", *measured, "no source title or handler")
+    if fronts:
+        # Read 1.875 to 2.875 seconds, clear of the transition and AAC tail.
+        front = stereo[2 * 90000:2 * 138000]
+        assert len(front) == 2 * 48000
+        left_hz = check_tone(front[0::2], 660, "front left")
+        right_hz = check_tone(front[1::2], 1100, "front right")
+        print("PASS 5.1 center reached both sides, front left/right Hz", left_hz, right_hz)
 PY
 }
 
 check_audio spa 880 "$tmp"/VideoBench\ Delivery*/partial.mp4
 check_audio spa 880 "$tmp"/stereo-first/*/output.mp4 "$tmp"/stereo-second/*/output.mp4
-check_audio und 440 "$tmp"/stereo-known/*/output.mp4
+check_audio und 440 --front-markers "$tmp"/stereo-known/*/output.mp4
 for codec in h264 hevc; do
     prefix="$tmp/direct-$codec"
     if test "$codec" = hevc && ! test -d "$prefix-forward"; then continue; fi
