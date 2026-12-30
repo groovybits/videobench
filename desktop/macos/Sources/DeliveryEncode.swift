@@ -1086,6 +1086,19 @@ struct DeliveryEncode {
         return AudioTrack(audio.tags?["language"])
     }
 
+    // Build the tee destination before inserting stream metadata. Replacing
+    // the MP4 suffix afterwards would also discard the chosen audio language.
+    private func av1ReviewArguments() -> [String] {
+        // Derive the single MP4 configuration from the first encoded key
+        // picture. The direct muxer can store an earlier SVT header instead.
+        // No paths from the page, picker or user enter the tee expression.
+        var output = Array(arguments.dropLast(5))
+        if let optional = output.firstIndex(of: "0:a:0?") { output[optional] = "0:a:0" }
+        output += ["-svtav1-params","scm=0","-flags:v","-global_header",
+                   "-bsf:v","extract_extradata","-f","tee","[f=mp4:movflags=+faststart]review.mp4"]
+        return output
+    }
+
     private func encode(master: Pick, parent: URL, task: VMAFJob, deckName: String?,
                         stop: StopAndSave? = nil, reviewToB: Bool = false,
                         validateSaved: ((URL) throws -> Void)? = nil) throws -> Staged {
@@ -1105,8 +1118,8 @@ struct DeliveryEncode {
         guard master.current else { throw Failure.master }
         let stage = try Staged(parent: parent, file: deckName ?? file)
         if file == "output.ts" { stage.savedTransport = SavedTransport(self) }
-        var output = arguments
-        let directMP4 = file == "output.mp4" && (option("-c:v") == "libx264" || option("-c:v") == "libx265")
+        var output = av1Review ? av1ReviewArguments() : arguments
+        let directMP4 = file == "output.mp4"
         let checkAudio = directMP4 || file == "output.ts" || file == "output.m3u8"
         let stereo = option("-ac") == "2"
         if (checkAudio || stereo) && !arguments.contains("-an") {
@@ -1120,15 +1133,7 @@ struct DeliveryEncode {
                 output.insert(contentsOf: metadata, at: output.count - 1)
             }
         }
-        if av1Review {
-            // Derive the single MP4 configuration from the first encoded key
-            // picture. The direct muxer can store an earlier SVT header instead.
-            // No paths from the page, picker or user enter the tee expression.
-            output.removeLast(5)
-            if let optional = output.firstIndex(of: "0:a:0?") { output[optional] = "0:a:0" }
-            output += ["-svtav1-params","scm=0","-flags:v","-global_header",
-                       "-bsf:v","extract_extradata","-f","tee","[f=mp4:movflags=+faststart]review.mp4"]
-        } else if let deckName {
+        if !av1Review, let deckName {
             // A size-limited FFmpeg process may still exit successfully. A
             // one-byte sentinel ensures its truncated movie cannot become B.
             output.removeLast()

@@ -445,10 +445,13 @@ for (name, index) in [("first", 0), ("second", 1), ("known", 0)] {
 
 // Direct MP4 has a different staging path from a transport review. Keep
 // the saved files and the exact B payload for independent FFprobe checks.
-for codec in ["h264", "hevc"] {
+let sourceBytes = try [master, reversed].map { try Data(contentsOf:$0.url) }
+for codec in ["h264", "hevc", "av1"] {
     if codec == "hevc" && report.pixelFormats["libx265"]?.contains("yuv420p") != true { continue }
+    if codec == "av1" && !report.encoders.contains("libsvtav1") { continue }
     let prefix = "direct-" + codec + "-"
-    let direct = ["container":"mp4", "codec":codec, "pixel":"yuv420p", "audio":"aac"]
+    var direct = ["container":"mp4", "codec":codec, "pixel":"yuv420p", "audio":"aac"]
+    if codec == "av1" { direct["avSpeed"] = "8" }
     var cases = [("forward", master, "1"), ("reversed", reversed, "0"), ("ac3", master, "0"),
                  ("unknown", untagged, "0"), ("optional", videoOnly, "0"), ("off", master, "0")]
     if codec == "hevc" && report.pixelFormats["libx265"]?.contains("yuv420p10le") == true {
@@ -474,8 +477,10 @@ for codec in ["h264", "hevc"] {
         precondition(saved.select(saved.token, decks:["a":input])?.current == true && input.current)
         if name == "forward" {
             let (grant, payload) = try plan.prepareDeckB(master:input, task:VMAFJob())
-            let bytes = Data(base64Encoded:payload["base64"] as! String)!
-            let stored = try Data(contentsOf:grant.file.url)
+            // Check the AV1 download even if playback needs an H.264 copy.
+            let download = payload["original"] as? [String:Any] ?? payload
+            let bytes = Data(base64Encoded:download["base64"] as! String)!
+            let stored = try Data(contentsOf:grant.file.source.url)
             precondition(bytes == stored)
             try bytes.write(to:temp.appendingPathComponent(prefix + "b.mp4"), options:.withoutOverwriting)
         }
@@ -938,6 +943,8 @@ do {
 stop.wait()
 let after = try entries()
 precondition(before == after && master.current)
+let finalBytes = try [master, reversed].map { try Data(contentsOf:$0.url) }
+precondition(sourceBytes == finalBytes)
 try Data([1,2,3]).write(to: url, options: .atomic)
 precondition(!DeliveryEncode.supported(master))
 print("PASS invalid settings, unmarked source, preview, raw TS, cancellation cleanup and replaced grant")

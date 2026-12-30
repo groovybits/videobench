@@ -85,7 +85,10 @@ if test -f "$tmp/review-av1.mp4"; then
     video=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,pix_fmt,color_range,color_space,nb_frames -of csv=p=0 "$tmp/review-av1.mp4")
     test "$video" = "av1,yuv420p,tv,bt709,24" || exit 1
     ffmpeg -nostdin -v error -xerror -protocol_whitelist file -i "$tmp/review-av1.mp4" -map 0:v:0 -map 0:a:0 -f null -
-    echo "PASS AV1 review picture and AAC decode"
+    audio=$(ffprobe -v error -select_streams a -show_entries stream=codec_name:stream_tags=language \
+        -of csv=p=0 "$tmp/review-av1.mp4")
+    test "$audio" = aac,eng
+    echo "PASS AV1 review picture and English AAC decode"
 fi
 
 if test -d "$tmp/av1-aac"; then
@@ -97,7 +100,8 @@ for kind in ("aac", "silent"):
     movie, = (Path(sys.argv[1]) / ("av1-" + kind)).glob("VideoBench Delivery */output.mp4")
     data = subprocess.check_output([
         "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-count_frames",
-        "-show_entries", "stream=codec_name,width,height,nb_read_frames,sample_rate,channels", "-of", "json", movie])
+        "-show_entries", "stream=codec_name,width,height,nb_read_frames,sample_rate,channels:stream_tags:format_tags", "-of", "json", movie])
+    assert b"PrivateTest" not in data
     video, *audio = json.loads(data)["streams"]
     assert video["codec_name"] == "av1" and video["nb_read_frames"] == "72", video
     size = (320, 180) if kind == "aac" else (480, 270)
@@ -106,6 +110,7 @@ for kind in ("aac", "silent"):
         assert not audio, audio
         continue
     track, = audio
+    assert track["tags"]["language"] == "spa", track
     assert (track["codec_name"], track["sample_rate"], track["channels"]) == ("aac", "44100", 1), track
     pcm = subprocess.check_output([
         "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
@@ -113,7 +118,7 @@ for kind in ("aac", "silent"):
     samples = array.array("h", pcm)[44100:88200]
     crossings = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
     assert len(samples) == 44100 and abs(crossings - 880) <= 1, crossings
-print("PASS saved AV1 files decoded 72 frames each, track 1 at 880 Hz and audio off")
+print("PASS saved AV1 files decoded 72 frames each, Spanish track 1 at 880 Hz and audio off")
 PY
 fi
 
@@ -170,6 +175,16 @@ for codec in h264 hevc; do
         echo "PASS direct $codec MP4 contains only video for audio mode $mode"
     done
 done
+
+# A temporary B movie may play via H.264. Inspect the original AV1 payload.
+if test -f "$tmp/saved-av1.mp4"; then
+    prefix="$tmp/direct-av1"
+    video=$(ffprobe -v error -select_streams v -show_entries stream=codec_name,nb_frames -of csv=p=0 "$prefix-b.mp4")
+    test "$video" = "av1,72"
+    check_audio spa 880 "$prefix-forward"/*/output.mp4 "$prefix-reversed"/*/output.mp4 "$prefix-b.mp4"
+    check_audio eng 440 "$prefix-ac3"/*/output.mp4
+    check_audio und 880 "$prefix-unknown"/*/output.mp4
+fi
 
 # Read only fixed segment paths for the generated review cases. FFmpeg never
 # has to resolve a URI from the new playlists. Compare decoded video frames
