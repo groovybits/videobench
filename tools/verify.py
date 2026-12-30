@@ -56,8 +56,9 @@ APP = [
 # Optional browser checks. Ship the engine and matching source without model files.
 CANDLE_FILES = {
     'CANDLE-NOTICE.txt': 'dbcac4dc375729aab73a659c0457891e9ccb2c87a70947850a13dbfb33f25ffe',
-    'candle-answers.js': 'b42d9b3d7dc915a2423908b301cc04bd82c25453646fdd3dd9921e2e33f75525',
+    'candle-answers.js': '3d2796d80b31c2954280853af7512992b4efdcc310467fe4fb0ba37f29bb731d',
     'candle-example-297.ts': '147bcfad86ee12d610a2ec13972616c90f1f419e5987251865cbb71a8342e791',
+    'candle-mac.js': '7ab99ea0c3d775935a257310b851606a9fab264daab53526868fbf9ab407bf4f',
     'candle-source.zip': '93ad32a9a48002b939e3c8f65343ea230a1eee6897c9ce0e28cbd0a216dc5b71',
     'candle-web.js': '70e51d9290315b988d040c27dbefe50180eaac32198d1159ae119e35cc10891e',
     'candle-worker.js': '1aa17b45036fb881d00b92602142ea175223e52fd6f2bed41fccc8a43688fcb8',

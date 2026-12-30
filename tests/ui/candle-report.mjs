@@ -265,3 +265,24 @@ test('discontinuities count continuity errors, not missing packets or TEI flags'
     bridge.explain=p=>reply(p,'3 discontinuities');
     assert.equal((await ui.ask('Check the scan').settled).state,'rejected');
 });
+
+test('packet observations cannot answer delivery questions or stand in for elementary packets',async()=>{
+    const {ui,bridge,b,sent}=fixture();
+    b.services=[{program:101,streams:[{pid:256,kind:'video',packets:277}]}];
+    const answer=await ui.ask('Were all packets delivered on Tape B?',true).settled;
+    assert.equal(answer.state,'rejected');
+    assert.match(answer.message,/delivery/);
+    assert.equal(sent.length,0);
+    for(const [text,state] of [
+        ['Tape B program 101 elementary packets: 277','ready'],
+        ['Tape B program 101 elementary packets: 297','rejected'],
+        ['Program 101 has 277 elementary packets.','ready'],
+        ['Program 101 has 297 elementary packets.','rejected'],
+        ['Tape B program 101 packets: 277','ready'],
+        ['Tape B program 101 packets: 297','rejected'],
+        ['Tape B program 101 elementary packets: 277. Tape B packets scanned: 277.','rejected']
+    ]){
+        bridge.explain=p=>({...reply(p,text),used:p.facts.split('\n').length});
+        assert.equal((await ui.ask('',true).settled).state,state,text);
+    }
+});
