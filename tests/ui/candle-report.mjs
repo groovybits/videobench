@@ -212,3 +212,56 @@ test('a playback copy on one deck cannot change the other deck’s picture evide
     }
     assert.equal(sent.length,0);
 });
+
+test('a clean scan never proves packet loss or complete delivery',async()=>{
+    const {ui,view,bridge}=fixture();
+    view.field='';
+    view.report={
+        mux:{a:{packets:27984,cc:0,tei:0,errors:[0],programs:2,pids:9}},
+        result:{sequences:[Array(300),[]],reason:'single tape'}
+    };
+    const measured='Inspected 300 samples on A and 0 on B without a paired comparison. '+
+        'MPEG-TS A · 27984 packets, 0 mux errors, 2 programs, 9 PIDs.';
+    const ask='What is wrong with this tape?';
+    for(const text of [
+        'The tape is missing 27984 packets.', 'There were 27984 missing packets.',
+        'Packets lost: 27984.', '27984 packets were dropped.', 'Packet loss is 0.',
+        'There are no missing packets.', 'All packets arrived.', 'No packets were lost.',
+        'The tape is loss-free.', 'The scan found 27984 discontinuities.',
+        'The recording lacks 27984 packets.', '27984 packets never arrived.',
+        'All 27984 packets reached their destination.', 'The tape was received in full.',
+        '27984 packets were not received.', 'The tape is complete.', '27984 packets were corrupt.'
+    ]){
+        bridge.explain=p=>reply(p,text);
+        const pending=ui.ask(ask);
+        assert.equal(pending.initial.text,measured);
+        const result=await pending.settled;
+        assert.equal(result.text,measured);
+        assert.equal(result.state,'rejected',text);
+        assert.equal(result.generated,false);
+        assert.equal(result.suggestion,null);
+    }
+    bridge.explain=p=>reply(p,'Tape A has 0 continuity errors and 0 TEI flags. 27984 packets scanned.');
+    assert.equal((await ui.ask(ask).settled).state,'ready');
+});
+
+test('discontinuities count continuity errors, not missing packets or TEI flags',async()=>{
+    const {ui,bridge,b}=fixture();
+    for(const text of [
+        'Tape B has 2 discontinuities. That means 2 packets are missing.',
+        '3 discontinuities', '297 continuity counter discontinuities', 'Discontinuities: 3.',
+        'There was no packet loss.', 'All 297 packets arrived intact.',
+        'No continuity errors were found.', 'Packets are missing.', 'The stream has no errors.'
+    ]){
+        bridge.explain=p=>reply(p,text);
+        const result=await ui.ask(question).settled;
+        assert.equal(result.state,'rejected',text);
+        assert.equal(result.suggestion,null);
+        assert.match(result.text,/2 continuity errors · 3 transport error indicators · 297 packets scanned/);
+    }
+    bridge.explain=p=>reply(p,'Tape B has 2 discontinuities and 3 TEI flags.');
+    assert.equal((await ui.ask(question).settled).state,'ready');
+    b.cc=null;
+    bridge.explain=p=>reply(p,'3 discontinuities');
+    assert.equal((await ui.ask('Check the scan').settled).state,'rejected');
+});
