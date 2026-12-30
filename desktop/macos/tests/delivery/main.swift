@@ -416,6 +416,25 @@ let reversed = Pick(temp.appendingPathComponent("reversed.mp4"))!
 let untagged = Pick(temp.appendingPathComponent("untagged.mp4"))!
 let videoOnly = Pick(temp.appendingPathComponent("video-only.mp4"))!
 
+// A generated AAC file can report a named layout on one FFprobe build
+// and only a channel count on another. Exercise both reports directly.
+for index in [0, 1] {
+    for layout: String? in [nil, "", "unknown", "3 channels", " N/A "] {
+        do {
+            try DeliveryEncode.checkStereoLayout(index: index, stereoOutput: true, channels: 3, layout: layout)
+            fatalError("Mixed three channels without a speaker layout")
+        } catch DeliveryEncode.Failure.unknownSpeakerLayout(let track) {
+            precondition(track == index)
+        }
+    }
+    for layout in ["3.0", "2.1"] {
+        try DeliveryEncode.checkStereoLayout(index: index, stereoOutput: true, channels: 3, layout: layout)
+    }
+}
+try DeliveryEncode.checkStereoLayout(index: nil, stereoOutput: true, channels: 3, layout: nil)
+try DeliveryEncode.checkStereoLayout(index: 0, stereoOutput: false, channels: 3, layout: nil)
+print("PASS three-channel layout required only for a selected stereo mix")
+
 // Only the selected track determines whether a stereo mix is safe.
 for (name, index) in [("first", 0), ("second", 1), ("known", 0)] {
     let input = Pick(temp.appendingPathComponent("layout-" + name + ".mov"))!
