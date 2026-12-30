@@ -17,7 +17,7 @@ Choose **ENC** on the tape you want to use. A starts with A → B and B starts w
 
 The columns describe output files. Check playback and analysis separately. The Mac column applies to the standalone Mac download with the required local FFmpeg encoders. [Download and beta versions](ROADMAP.md#available-now) differ.
 
-| Output | Hosted web 1.8.27 | TestFlight 1.8.27 (66) | Standalone Mac 1.8.19 (34.0) |
+| Output | Hosted web 1.8.28 | TestFlight 1.8.27 (66) | Standalone Mac 1.8.19 (34.0) |
 | --- | --- | --- | --- |
 | H.264 MP4 | Yes | Yes | Yes |
 | H.264 MPEG-TS | Yes | Browser mode only | Folder |
@@ -28,6 +28,8 @@ The columns describe output files. Check playback and analysis separately. The M
 | MPEG-2 video in MPEG-TS | — | — | Folder |
 | AV1 MP4 | Device dependent | — | Encoder dependent |
 
+**Numeric bitrate entry** is available for eligible 720p and 1080p [full-file H.264 jobs](PLAYER.md#full-file) in the web player. The selected video target also applies to the saved TS inside an HLS ZIP. TestFlight build 66 retains the four presets.
+
 **Folder** saves a file or a playlist with segments to a chosen Mac folder. **Browser mode only** requires the transport writer, a supported source and a compatible encoder. In TestFlight, check **Full file** for eligible HD movies. The separate **On device** encoder keeps source timing. **—** means this build has no built-in output for the combination. A terminal recipe requires separate software.
 
 ### Choose the source and destination
@@ -36,7 +38,7 @@ The columns describe output files. Check playback and analysis separately. The M
 
 In this example B already has a recording, so the action reads **Replace B**. Check the summary at the bottom of the window before continuing.
 
-In browser player 1.8.27, **Advanced settings** opens on either deck. Check **From** and **To**, then choose a preset or edit the fields directly. Dimmed options are unavailable for the current combination. For automatic sizing, choose **Quick settings** and select **Smaller file**, **Balanced** or **Fine detail**.
+In browser player 1.8.28, **Advanced settings** opens on either deck. Check **From** and **To**, then choose a preset or edit the fields directly. Dimmed options are unavailable for the current combination. For automatic sizing, choose **Quick settings** and select **Smaller file**, **Balanced** or **Fine detail**.
 
 Choose **Encode A → B** or **Replace B** if B already holds a clip. Read the settings beside the button before recording. If a format cannot go directly to B, choose **Apply browser defaults** on the web or **Use H.264 defaults for B** in the Mac app when offered. Review the new size, bitrate and audio choice, then start recording. Changing the recipe alone leaves B unchanged.
 

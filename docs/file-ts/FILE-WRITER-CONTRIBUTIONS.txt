@@ -51,3 +51,14 @@ e0974b9147bc479d9af4b4c27f5f8cdc492a5382fd966bd66b8a18615effa3a4  sources/build.
 92afdbc939c3684c4ba06a86aaf443cc0f0a45db9892704e83617b51cc9a7142  sources/host-files.json
 92ddc1db76b5e5522e19ff825c40834f97dffb17734c910d7d1fc3a6594018a6  sources/rebuild.py
 cc2d5a8cec26f46b7d9ae93ac41549e1f32d3b51abcaf8055bf5fd67b9654edc  sources/local_copy.py
+
+Numeric H.264 target checks | 30 December 2026
+
+The project owner licenses the original changes to the two files below
+under the same LGPL-2.1-or-later terms. Each file checks the requested
+whole kb/s range and the bitrate returned by the encoder support probe.
+The reviewed earlier revisions remain under reviewed/ in the source ZIP.
+All other notices, licenses and exclusions above remain in effect.
+
+08990872e6558b56b207213145a17de75831452dd26ad7b45a9d46f768ec9dbd  host/lab/videobench/native-ts/hd/file-ts/source.mjs
+0b98962b3e35899be91041d3a761e44c211f0117ff8b5dac914749d4593c5d4e  host/lab/videobench/native-ts/rate/file-ts/source.mjs

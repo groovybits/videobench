@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.28 · Enter a target bitrate for full-file H.264
+
+- **Choose the video rate on A or B.** On the web, open **ENC → Custom fps · 720p or 1080p → Full file** for a compatible H.264 MP4 with AAC. Under **Video target**, choose **Custom · kb/s** and enter a whole number from 3000 through 12000. Press Enter or leave the settings area to review it. The four presets are still available.
+- **Check the result.** For example, 5275 requests 5.275 Mb/s of video. The browser may produce a different average. Compare **Encoded H.264 avg** with **TS file avg**, which also includes sound and transport overhead.
+- **Keep the take.** Select the B option before encoding to keep an eligible result alongside the previous version. Save the TS or download the same recording as an HLS ZIP.
+
 ## VideoBench 1.8.27 · Set the picture rate and check the finished broadcast file
 
 - **Choose the output on either deck.** For a compatible 1080p H.264 MP4 with AAC, use **ENC → Custom fps · 720p or 1080p → Full file**. Choose the frame size, frame rate, H.264 profile, maximum level, video target and keyframe spacing. The player checks each combination.

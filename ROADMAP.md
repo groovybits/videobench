@@ -6,7 +6,7 @@
 
 ## Available now
 
-The [1.8.27 suite](RELEASE-NOTES.md) adds [full-file H.264 controls](PLAYER.md#full-file) to builds with the optional writer. Check the version beside the player name. Web, TestFlight and installed apps update separately.
+The [1.8.28 suite](RELEASE-NOTES.md) adds [numeric H.264 video targets](PLAYER.md#full-file) to the optional full-file writer. Web, TestFlight and installed apps update separately.
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.8.19 (34.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
@@ -68,6 +68,12 @@ The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS
 Each demonstration needs repeatable material, inspected outputs, performance results, documentation and distribution checks. [Later production ideas](#live-production-and-distribution) remain exploratory.
 
 ## Player changes by version
+
+### 1.8.28 · Enter a target bitrate for full-file H.264
+
+- **Choose the video rate on A or B.** On the web, open **ENC → Custom fps · 720p or 1080p → Full file** for a compatible H.264 MP4 with AAC. Under **Video target**, choose **Custom · kb/s** and enter a whole number from 3000 through 12000. Press Enter or leave the settings area to review it. The four presets are still available.
+- **Check the result.** For example, 5275 requests 5.275 Mb/s of video. The browser may produce a different average. Compare **Encoded H.264 avg** with **TS file avg**, which also includes sound and transport overhead.
+- **Keep the take.** Select the B option before encoding to keep an eligible result alongside the previous version. Save the TS or download the same recording as an HLS ZIP.
 
 ### 1.8.27 · Set the picture rate and check the finished broadcast file
 
