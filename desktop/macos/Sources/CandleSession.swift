@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+import Foundation
+
+/// One window's native selection. No URL is accepted from or returned to script.
+@MainActor final class CandleSession {
+    private let host: CandleHost
+    private var pair: (model: URL, tokenizer: URL, id: String)?
+    private var verification: Task<String?, Never>?
+    private var selection = UUID()
+    private var current: String?
+    private(set) var busy = false
+
+    init(host: CandleHost) { self.host = host }
+
+    func select(model: URL, tokenizer: URL) async -> String? {
+        clear()
+        guard !busy else { return nil }
+        let ticket = selection
+        let check = Task.detached(priority: .utility) {
+            try? CandleFiles.verify(model: model, tokenizer: tokenizer)
+        }
+        verification = check
+        let id = await check.value
+        guard ticket == selection else { return nil }
+        verification = nil
+        guard !busy, !Task.isCancelled, let id else { return nil }
+        pair = (model, tokenizer, id)
+        return id
+    }
+
+    func clear() {
+        pair = nil
+        stop()
+    }
+
+    func update(encoding: Bool, capture: Bool, changed: Bool) {
+        busy = encoding || capture
+        if changed || busy { stop(encoding: encoding, capture: capture) }
+    }
+
+    private func stop(encoding: Bool = false, capture: Bool = false) {
+        selection = UUID()
+        verification?.cancel()
+        verification = nil
+        current = nil
+        if encoding || capture {
+            host.update(take: "", encoding: encoding, capture: capture)
+        } else {
+            host.cancel()
+        }
+    }
+
+    private static func count(_ value: Any?) -> Int? {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              let n = number as? Int, (0...9_007_199_254_740_991).contains(n) else { return nil }
+        return n
+    }
+
+    func handle(_ data: [String: Any], reply: @escaping ([String: Any]) -> Void) {
+        let invalid = ["status": "invalid"]
+        guard let op = data["op"] as? String else { reply(invalid); return }
+        if op == "clear", data.count == 1 {
+            clear()
+            reply(["status": "cleared"])
+            return
+        }
+        guard let id = data["id"] as? String, !id.isEmpty, id.utf8.count <= 128 else {
+            reply(invalid); return
+        }
+        if op == "cancel", data.count == 3, let reason = data["reason"] as? String {
+            if current == id { stop(encoding: reason == "encoding", capture: reason == "capture") }
+            reply(["status": "cancelled", "id": id])
+            return
+        }
+        // Resolve natural language in the player. The helper only gets a fixed
+        // next-check question and the three validated counters.
+        guard op == "ask", data.count == 6, let tape = data["tape"] as? String,
+              tape == "a" || tape == "b", let revision = Self.count(data["revision"]),
+              let question = data["question"] as? String, question.utf8.count <= 1024,
+              !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let values = data["measurements"] as? [String: Any], values.count == 3,
+              let packets = Self.count(values["packets"]), packets > 0,
+              let cc = Self.count(values["continuity_errors"]), cc <= packets,
+              let tei = Self.count(values["transport_errors"]), tei <= packets else {
+            reply(invalid); return
+        }
+        func answer(_ status: String, _ text: String? = nil) {
+            var out: [String: Any] = ["status": status, "id": id, "measurements": values]
+            if let text { out["suggestion"] = text }
+            reply(out)
+        }
+        guard !busy else { answer("busy"); return }
+        guard let pair else { answer("unavailable"); return }
+        if current != nil { stop() }
+        current = id
+        host.update(take: "\(tape)-\(revision)", encoding: false, capture: false)
+        let scan = CandleHost.Scan(packets: packets, continuity_errors: cc, transport_errors: tei)
+        host.ask(enabled: true, model: pair.model, tokenizer: pair.tokenizer,
+                 scan: scan, measured: "", expectedModel: pair.id) { [weak self] _, suggestion in
+            guard let self, self.current == id else { answer("cancelled"); return }
+            self.current = nil
+            answer(suggestion == nil ? "unavailable" : "complete", suggestion)
+        }
+    }
+}

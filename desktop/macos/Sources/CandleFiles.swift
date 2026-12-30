@@ -5,15 +5,20 @@ import CryptoKit
 /// File choices come only from the native picker. Read them off the UI thread.
 enum CandleFiles {
     private struct Pair {
+        let id: String
         let modelBytes: Int
         let modelSHA256: String
         let tokenizerBytes: Int
         let tokenizerSHA256: String
     }
 
-    // Qwen2.5 0.5B Instruct Q4_K_M. Keep the model and tokenizer pins paired.
+    // Qwen2.5 Instruct Q4_K_M. Keep the model and tokenizer pins paired.
     private static let reviewed = [
-        Pair(modelBytes: 491_400_032,
+        Pair(id: "qwen-15", modelBytes: 1_117_320_736,
+             modelSHA256: "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+             tokenizerBytes: 7_031_645,
+             tokenizerSHA256: "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539"),
+        Pair(id: "qwen-05", modelBytes: 491_400_032,
              modelSHA256: "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
              tokenizerBytes: 7_031_645,
              tokenizerSHA256: "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539")
@@ -51,12 +56,12 @@ enum CandleFiles {
         return sha.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
-    static func verify(model: URL, tokenizer: URL) throws {
+    static func verify(model: URL, tokenizer: URL) throws -> String {
         let modelSize = try localSize(model)
         let tokenSize = try localSize(tokenizer)
         var pairs = reviewed
         #if CANDLE_HOST_TEST
-        pairs.append(Pair(modelBytes: 3,
+        pairs.append(Pair(id: "qwen-test", modelBytes: 3,
                           modelSHA256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
                           tokenizerBytes: 5,
                           tokenizerSHA256: "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"))
@@ -65,8 +70,9 @@ enum CandleFiles {
         guard !candidates.isEmpty else { throw Failure.unavailable }
         let tokenHash = try digest(tokenizer, size: tokenSize)
         let modelHash = try digest(model, size: modelSize)
-        guard candidates.contains(where: { $0.modelSHA256 == modelHash && $0.tokenizerSHA256 == tokenHash }) else {
+        guard let pair = candidates.first(where: { $0.modelSHA256 == modelHash && $0.tokenizerSHA256 == tokenHash }) else {
             throw Failure.unavailable
         }
+        return pair.id
     }
 }

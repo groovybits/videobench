@@ -28,10 +28,10 @@ import Security
     private var input: FileHandle?
     private let runner: URL
 
-    init() {
-        runner = Bundle.main.bundleURL.resolvingSymlinksInPath()
-            .appendingPathComponent("Contents/Helpers/videobench-candle")
-    }
+    static let bundledRunner = Bundle.main.bundleURL.resolvingSymlinksInPath()
+        .appendingPathComponent("Contents/Helpers/videobench-candle")
+
+    init() { runner = Self.bundledRunner }
 
     #if CANDLE_HOST_TEST
     init(testRunner: URL) { runner = testRunner }
@@ -71,6 +71,7 @@ import Security
     }
 
     func ask(enabled: Bool, model: URL?, tokenizer: URL?, scan: Scan, measured: String,
+             expectedModel: String? = nil,
              completion: @escaping (String, String?) -> Void) {
         cancel()
         guard active == nil, enabled, !busy, !take.isEmpty, let model, let tokenizer,
@@ -89,8 +90,8 @@ import Security
             guard !Task.isCancelled, Self.trusted(executable) else { return false }
             do {
                 try Task.checkCancellation()
-                try CandleFiles.verify(model: model, tokenizer: tokenizer)
-                return !Task.isCancelled
+                let selected = try CandleFiles.verify(model: model, tokenizer: tokenizer)
+                return !Task.isCancelled && (expectedModel == nil || expectedModel == selected)
             } catch { return false }
         }
         verification = check
