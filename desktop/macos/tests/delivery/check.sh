@@ -27,7 +27,7 @@ ffmpeg -nostdin -n -v error -i "$tmp/ac3-forward.mov" -map 0:v -map 0:a:1 -map 0
 originals=$(shasum -a 256 "$tmp"/ac3-*.mov)
 # Repeat the generated three-second clip so stopping can precede EOF.
 ffmpeg -nostdin -n -v error -stream_loop 19 -i "$tmp/Selected deck A's master.mp4" \
-    -map 0:v:0 -map 0:a:0 -c copy "$tmp/long.mp4"
+    -map 0:v:0 -map 0:a:0 -map 0:a:1 -c copy "$tmp/long.mp4"
 ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" -t 1 -map 0:v:0 -map 0:a:0 -c copy -tables_version 1 "$tmp/version1.ts"
 before=$(shasum -a 256 "$tmp/long.mp4")
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
@@ -117,28 +117,41 @@ for name in files:
     pcm = subprocess.check_output([
         "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", name,
         "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"])
-    samples = array.array("h", pcm)[24000:72000]
+    samples = array.array("h", pcm)
+    if name.endswith("/partial.mp4"):
+        # A stopped file can be shorter than the one-second measurement window.
+        assert audio["codec_name"] == "aac" and len(samples) >= 9600
+        samples = samples[2400:-2400][:48000]
+    else:
+        samples = samples[24000:72000]
+        assert len(samples) == 48000
     observed = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
-    assert len(samples) == 48000 and abs(observed - int(hz)) <= 1, observed
+    assert abs(observed - int(hz) * len(samples) / 48000) <= 1, observed
+    observed = round(observed * 48000 / len(samples))
     print("PASS", name.rsplit("/", 1)[-1], language, observed, "Hz, no source title or handler")
 PY
 }
 
-if test -d "$tmp/direct-forward"; then
-    check_audio spa 880 "$tmp"/direct-forward/*/output.mp4 "$tmp"/direct-reversed/*/output.mp4 "$tmp/direct-b.mp4"
-    check_audio eng 440 "$tmp"/direct-ac3/*/output.mp4
-    if test -d "$tmp/direct-main10"; then
-        check_audio spa 880 "$tmp"/direct-main10/*/output.mp4
+check_audio spa 880 "$tmp"/VideoBench\ Delivery*/partial.mp4
+for codec in h264 hevc; do
+    prefix="$tmp/direct-$codec"
+    if test "$codec" = hevc && ! test -d "$prefix-forward"; then continue; fi
+    check_audio spa 880 "$prefix-forward"/*/output.mp4 "$prefix-reversed"/*/output.mp4 "$prefix-b.mp4"
+    check_audio eng 440 "$prefix-ac3"/*/output.mp4
+    if test -d "$prefix-main10"; then
+        check_audio spa 880 "$prefix-main10"/*/output.mp4
         pixel=$(ffprobe -v error -protocol_whitelist file -select_streams v:0 \
-            -show_entries stream=pix_fmt -of csv=p=0 "$tmp"/direct-main10/*/output.mp4)
+            -show_entries stream=pix_fmt -of csv=p=0 "$prefix-main10"/*/output.mp4)
         test "$pixel" = yuv420p10le
     fi
-    check_audio und 880 "$tmp"/direct-unknown/*/output.mp4
-    streams=$(ffprobe -v error -protocol_whitelist file -show_entries stream=codec_name \
-        -of csv=p=0 "$tmp"/direct-optional/*/output.mp4)
-    test "$streams" = hevc
-    echo "PASS direct HEVC MP4 keeps an optional video-only input silent"
-fi
+    check_audio und 880 "$prefix-unknown"/*/output.mp4
+    for mode in optional off; do
+        streams=$(ffprobe -v error -protocol_whitelist file -show_entries stream=codec_name \
+            -of csv=p=0 "$prefix-$mode"/*/output.mp4)
+        test "$streams" = "$codec"
+        echo "PASS direct $codec MP4 contains only video for audio mode $mode"
+    done
+done
 
 # Read only fixed segment paths for the generated review cases. FFmpeg never
 # has to resolve a URI from the new playlists. Compare decoded video frames
