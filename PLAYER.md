@@ -367,7 +367,7 @@ Open **LLM AI 🧠** to ask about this comparison. The Mac, iPhone and iPad apps
 
 **Plan an experiment** appears when LLM AI 🧠 has a finding to investigate. Choose a finding, read the suggested test and review the settings in **Edit in Analyzers** or **Edit two bitrates** when available. Opening the draft starts no jobs.
 
-For an MPEG-TS scan, choose **Focus → MPEG-TS A** or **MPEG-TS B** and ask about the reading. The experiment draft follows the same measurement. It points to the peak error section first, then an incomplete packet at the end of the recording if there are no mux errors. Check the byte offset in **Source**. A partial packet alone cannot establish network loss. To ask about a picture score, switch **Focus** to **Whole report** or open **VMAF**.
+For an MPEG-TS scan, choose **Ask about → MPEG-TS A** or **MPEG-TS B** and ask about the reading. The experiment draft follows the same measurement. It points to the peak error section first, then an incomplete packet at the end of the recording if there are no mux errors. Check the byte offset in **Source**. A partial packet alone cannot establish network loss. To ask about a picture score, switch **Ask about** to **Whole report** or open **VMAF**.
 
 With a [local encoder queue](tools/VARIANT-QUEUE.md), choose **Workers** or **Analyzers → Open encoder workers** to track each variant, cancel a job or retry a failure. [Reopen the finished test](tools/QUEUE-TAPE.md#reopen-a-verified-comparison) in TapeDeck with its recipe and recorded evidence. The hosted player has no access to your workers.
 

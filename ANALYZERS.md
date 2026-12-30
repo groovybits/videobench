@@ -22,7 +22,7 @@ For **A/V sync**, a positive change means B audio moved later relative to pictur
 
 To test compression, open **Report → Inspect picture difference → Try two bitrates** when available. Set two different video targets in kb/s. The prediction is a hypothesis. Choose **Review in Record** to inspect the settings, hold the source interval and other controls fixed, then compare actual sizes and quality. The file rate includes all tracks and container overhead.
 
-Open **Report → What changed?**. Select the value to see the measurement or **Ask** to take it into **LLM AI 🧠**. The **Focus** menu keeps follow-up questions on that reading, including the selected program on a multiplex. Choose **Whole report** to clear the focus. Missing data stays visible. You can save the readings as JSON without including the conversation.
+Open **Report → What changed?**. Select the value to see the measurement or **Ask** to take it into **LLM AI 🧠**. Use **Ask about** to choose which measurements the question uses. For example, select **MPEG-TS B** after scanning B and ask “How many continuity errors did you find on B?” To compare findings across sections, switch back to **Whole report** and ask “What should I check first?” Missing data stays visible. You can save the readings as JSON without including the conversation.
 
 The **AI** lamp near **Analysis** lights while a model request is active. The segments pulse for both automatic summaries and questions, even if you switch tabs. Read **LLM AI** for the result or an error. The pulse indicates activity only. With reduced motion on, the lights stay steady until the work ends.
 
