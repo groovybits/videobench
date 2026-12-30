@@ -29,7 +29,7 @@ struct DeliveryEncode {
             case let Failure.missingAudioTrack(index):
                 return "This recording has no audio track \(index). Choose an available track or turn audio off. Nothing was saved."
             case let Failure.unknownSpeakerLayout(index):
-                return "Audio track \(index) has six channels with no known speaker layout. Choose a track with a known speaker layout or turn audio off. Nothing was saved."
+                return "Audio track \(index) has no known speaker layout. Choose a track with a known speaker layout or turn audio off. Nothing was saved."
             case Failure.aacTiming: return "Could not verify the exported AAC duration. No folder was saved."
             case Failure.deliveryAudio: return "The delivery changed the selected audio tracks or language. No folder was saved."
             case Failure.probe: return "Could not check FFmpeg on this Mac. Try the check again."
@@ -1060,6 +1060,15 @@ struct DeliveryEncode {
         return index
     }
 
+    // Three channels could be L/R plus center or L/R plus LFE. Don't let
+    // FFmpeg guess speaker positions from a channel count for a stereo mix.
+    static func checkStereoLayout(index: Int?, stereoOutput: Bool, channels: Int?, layout: String?) throws {
+        guard stereoOutput, let index, let channels, channels == 3 || channels == 6 else { return }
+        let name = layout?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+        guard !["", "unknown", "\(channels) channels", "n/a"].contains(name)
+        else { throw Failure.unknownSpeakerLayout(index) }
+    }
+
     // Limit the source probe to the chosen track. Check all audio streams
     // in the staged movie, first TS file or fMP4 initialization file.
     private static func probeAudio(_ url: URL, mov: Bool, index: Int? = nil, stereoOutput: Bool = false,
@@ -1095,13 +1104,8 @@ struct DeliveryEncode {
         }
         guard report.streams.count == 1, let audio = report.streams.first, audio.codec_type == "audio"
         else { throw Failure.deliveryAudio }
-        // FFmpeg can infer a 5.1 layout from channel count alone. The order of
-        // six unassigned channels cannot tell us which ones to mix into L/R.
-        if stereoOutput, let index, audio.channels == 6 {
-            let layout = audio.channel_layout?.lowercased() ?? ""
-            guard !["", "unknown", "6 channels", "n/a"].contains(layout)
-            else { throw Failure.unknownSpeakerLayout(index) }
-        }
+        try checkStereoLayout(index: index, stereoOutput: stereoOutput,
+                              channels: audio.channels, layout: audio.channel_layout)
         return AudioTrack(audio.tags?["language"])
     }
 
