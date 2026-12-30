@@ -50,7 +50,14 @@ export function candleContext(report,field='',question='') {
         3*Number(row.id.startsWith('transport.') && /\b(tei|cc|packets?|continuity|transport)\b/i.test(question))+
         2*Number(row.id==='quality.neg'||row.id.startsWith('transport.'));
     rows.sort((a,b)=>rank(b)-rank(a));
+    // For one dimension, send just that axis. Both numbers in a width ×
+    // height string would otherwise be allowed in a one-number answer.
+    const width=/\bwidth\b/i.test(question),height=/\bheight\b/i.test(question);
     const lines=rows.map(row=>{
+        if(row.id.startsWith('format.') && width!==height) {
+            const [w,h]=row.value.split(' × ');
+            return row.label+' '+(width?'width: '+w:'height: '+h)+' px. '+row.scope;
+        }
         if(row.id==='transport.a'||row.id==='transport.b'){
             const side=row.id.slice(-1),d=report.mux[side];
             const count=x=>Number.isSafeInteger(x)&&x>=0?x:'unknown';

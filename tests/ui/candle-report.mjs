@@ -134,13 +134,21 @@ test('a named picture uses only its own dimensions even with both tapes loaded',
     view.report.result.metadata[0]={width:1280,height:720};
     const q='What is the width on Tape A?';
     bridge.explain=p=>{
-        assert.match(p.facts,/Picture A: 1280 × 720/);
+        assert.match(p.facts,/Picture A width: 1280 px/);
         assert.doesNotMatch(p.facts,/640|297|Tape B/);
         return reply(p,'Tape A is 1280 pixels wide.');
     };
     const a=await ui.ask(q).settled;
     assert.equal(a.state,'ready');
     assert.doesNotMatch(a.text,/640|297/);
+    bridge.explain=p=>reply(p,'Tape A is 720 pixels wide.');
+    assert.equal((await ui.ask(q).settled).state,'rejected');
+    bridge.explain=p=>{
+        assert.match(p.facts,/Picture A height: 720 px/);
+        assert.doesNotMatch(p.facts,/1280/);
+        return reply(p,'Tape A is 720 pixels high.');
+    };
+    assert.equal((await ui.ask('What is the height of Tape A?').settled).state,'ready');
     bridge.explain=p=>reply(p,'Tape B is 1280 pixels wide.');
     assert.equal((await ui.ask(q).settled).state,'rejected');
 });
