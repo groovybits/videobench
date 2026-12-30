@@ -6,7 +6,7 @@
 
 ## Available now
 
-The [1.8.26 suite](RELEASE-NOTES.md) adds [Download in Stream info](PLAYER.md#download-the-clip-on-a-or-b) on both decks. Hosted and installed versions can differ. Check the badge in your player and the [format guide](https://ensomnia.net/lab/formats/) before choosing a route. [Compare eight output formats](ENCODER-PLAN.md#which-files-can-i-make).
+The [1.8.27 suite](RELEASE-NOTES.md) adds [full-file H.264 controls](PLAYER.md#full-file) to builds with the optional writer. Check the version beside the player name. Web, TestFlight and installed apps update separately.
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
@@ -67,6 +67,12 @@ Each demonstration needs repeatable material, inspected outputs, performance res
 
 ## Player changes by version
 
+### 1.8.27 · Set the picture rate and check the finished broadcast file
+
+- **Choose the output on either deck.** For a compatible 1080p H.264 MP4 with AAC, use **ENC → Custom fps · 720p or 1080p → Full file**. Choose the frame size, frame rate, H.264 profile, maximum level, video target and keyframe spacing. The player checks each combination.
+- **Read three different rates.** Compare your target with the average encoded H.264 rate and the complete TS file average, including audio and packet overhead. A constant video rate request can still vary by browser and scene.
+- **Keep a version on B.** The custom path can select a verified TS up to 256 MiB on B when storage and playback allow. Above 96 MiB it needs space for a recovery copy. The original-rate path still loads up to 96 MiB. Use **Save TS** for a separate copy or **Save HLS ZIP** for a local playlist and segments.
+
 ### 1.8.26 · Download the current take from either deck
 
 - **Find the file after closing ENC.** Choose a take on A or B. Select its picture size and frame rate, check the filename in Stream info, then choose **Download** beside **Done**. This works after reopening a tape that still has the complete clip.
@@ -96,7 +102,7 @@ The browser editor can [change the frame rate](PLAYER.md#browser-hevc) of an 8-b
 
 ### 1.8.21 · Inspect a finished recording on B
 
-On the hosted player, choose **To B** and enable [Full file delivery to B](PLAYER.md#full-file) to keep a verified TS up to 96 MiB as the selected version. Larger outputs and HLS ZIPs stay available to save. Full file retains the source frame rate. The shorter H.264 route supports a constant video bitrate request on compatible browsers. Use [Graphs](PLAYER.md#see-scenes-on-a-graph) to read each measured section. The [saved-file test](tests/ui/graph-scene-sections.cjs) reopens a 24 fps encode and checks the two expected cuts.
+On the original-rate route, choose **To B** and enable [Full file delivery to B](PLAYER.md#full-file) to keep a verified TS up to 96 MiB as the selected version. Larger outputs and HLS ZIPs stay available to save. This route retains the source frame rate. The shorter H.264 route supports a constant video bitrate request on compatible browsers. Use [Graphs](PLAYER.md#see-scenes-on-a-graph) to read each measured section. The [saved-file test](tests/ui/graph-scene-sections.cjs) reopens a 24 fps encode and checks the two expected cuts.
 
 ### 1.8.20 · H.264 controls on either deck
 
