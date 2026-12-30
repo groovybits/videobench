@@ -8,6 +8,9 @@ lab/videobench/candle-example-297.ts binary
 lab/videobench/candle-source.zip binary
 # The bundled upstream license texts have mixed line endings.
 lab/videobench/CANDLE-NOTICE.txt binary
+tools/candle-native/notices/CANDLE-NATIVE-NOTICE.txt binary
+tools/candle-native/notices/COPYRIGHT-library.html.txt binary
+tools/candle-native/notices/COPYING.LESSER-2.1 -text
 lab/videobench/candle-worker.js binary
 lab/videobench/engine/source.zip binary
 lab/videobench/engine/framealign.wasm binary
