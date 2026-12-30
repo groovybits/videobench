@@ -41,7 +41,12 @@ def insert(event, tick, adjustment=0):
                + b'\0\1\1\1', adjustment)
 
 
-def recordings(directory):
+def reference_sections():
+    original = insert(77, WRAP-45000, 180000)
+    return original, original, insert(88, 180000), insert(99, 210000), cue(clock(245000), 250, 6)
+
+
+def recordings(directory, *, separate=False):
     master = directory / 'master.ts'
     subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-n', '-f', 'lavfi', '-i',
                     'testsrc2=size=160x90:rate=25:duration=2', '-map', '0:v', '-c:v', 'mpeg2video',
@@ -77,16 +82,17 @@ def recordings(directory):
         path.write_bytes(b''.join(output))
         return path
 
-    original = insert(77, WRAP-45000, 180000)
+    commands = reference_sections()
+    original, repeat, unchanged, missing, signal = commands
     shifted = insert(77, WRAP-41400, 180000)
-    unchanged = insert(88, 180000)
-    missing = insert(99, 210000)
-    signal = cue(clock(245000), 250, 6)
     cancel = cue((88).to_bytes(4, 'big') + b'\xff')
     # Test both continuation forms. A ends a split section without PUSI,
     # while B ends it in the pointer field before starting another command.
     a = record('reference.ts', [(b'\0'+original[:12], True, 0), (original[12:], False, 1),
-                                (b'\0'+original, True, 2), (b'\0'+unchanged+missing+signal, True, 3)])
+                                (b'\0'+repeat, True, 2), (b'\0'+unchanged+missing+signal, True, 3)])
+    if separate:
+        # Same cue sequence and clocks, one complete section per packet.
+        record('separate.ts', [(b'\0'+data, True, i) for i, data in enumerate(commands)])
     tail = shifted[9:]
     b = record('candidate.ts', [(b'\0'+shifted[:9], True, 0),
                                 (bytes([len(tail)])+tail+unchanged, True, 1), (b'\0'+cancel, True, 2)])
