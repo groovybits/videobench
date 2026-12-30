@@ -90,9 +90,15 @@ fn metric(words: &str) -> &str {
 }
 
 fn tape_label(text: &str) -> (Option<char>, &str) {
-    if let Some(rest) = text.strip_prefix("tape a ") {
+    if let Some(rest) = text
+        .strip_prefix("tape a ")
+        .or_else(|| text.strip_prefix("deck a "))
+    {
         (Some('a'), rest)
-    } else if let Some(rest) = text.strip_prefix("tape b ") {
+    } else if let Some(rest) = text
+        .strip_prefix("tape b ")
+        .or_else(|| text.strip_prefix("deck b "))
+    {
         (Some('b'), rest)
     } else {
         (None, text)
@@ -109,18 +115,30 @@ fn requested(question: &str) -> (Option<char>, &str) {
         .find_map(|prefix| q.strip_prefix(prefix))
         .unwrap_or(q);
     let q = q.strip_prefix("the ").unwrap_or(q);
-    let (tape, q) = match q
-        .rsplit_once(" on tape ")
-        .or_else(|| q.rsplit_once(" in tape "))
+    if let Some(side) = q
+        .strip_prefix("packets did ")
+        .and_then(|s| s.strip_suffix(" scan"))
     {
-        Some((stem, "a")) => (Some('a'), stem),
-        Some((stem, "b")) => (Some('b'), stem),
-        _ => tape_label(q),
-    };
+        match side {
+            "tape a" | "deck a" => return (Some('a'), "packets"),
+            "tape b" | "deck b" => return (Some('b'), "packets"),
+            _ => {}
+        }
+    }
+    let (tape, q) = [" on ", " in ", " for "]
+        .iter()
+        .find_map(|separator| match q.rsplit_once(separator) {
+            Some((stem, "a" | "tape a" | "deck a")) => Some((Some('a'), stem)),
+            Some((stem, "b" | "tape b" | "deck b")) => Some((Some('b'), stem)),
+            _ => None,
+        })
+        .unwrap_or_else(|| tape_label(q));
     let q = [
         " were scanned",
         " did this file use",
         " were there",
+        " are",
+        " were",
         " in this report",
     ]
     .iter()
@@ -181,6 +199,18 @@ impl Report {
             .join(" ")
             .to_ascii_lowercase();
         let (tape, target) = requested(&question);
+        // A requested unit must agree with the row. No implicit conversions.
+        let (target, requested_unit) = match target.rsplit_once(" in ") {
+            Some((field, suffix)) => (metric(field), Some(suffix)),
+            None => (target, None),
+        };
+        // Missing readings must not fall through to the free-form prompt.
+        // Keep multi-field explanations on the selected tape only.
+        let direct = ["what is ", "what was ", "how many ", "how much "]
+            .iter()
+            .any(|prefix| question.starts_with(prefix))
+            || (question.starts_with("which ")
+                && (tape.is_some() || question.contains(" did this file use")));
         let mut lookup = None;
         for row in self.facts.split('\n') {
             let (name, value) = row.split_once(": ").context("Invalid report row")?;
@@ -191,16 +221,47 @@ impl Report {
                 "Invalid report row"
             );
             let (side, field) = tape_label(&key);
+            if tape.is_some() && tape != side {
+                continue;
+            }
             // An unqualified request may use a tape-specific row only when
             // it is unique across the report. Never pick the first deck.
-            if metric(field) == target && (tape.is_none() || tape == side) {
+            if metric(field) == target {
                 ensure!(lookup.is_none(), "Ambiguous report value");
+                if let Some(expected) = requested_unit {
+                    ensure!(
+                        value
+                            .split_once(' ')
+                            .is_some_and(|(_, u)| u.eq_ignore_ascii_case(expected)),
+                        "Missing report unit"
+                    );
+                }
                 lookup = Some(Reading {
                     label: label_text.to_owned(),
                     value: value.to_owned(),
                 });
             }
             rows.push_str(&format!("{label_text}: {value}\n"));
+        }
+        ensure!(!rows.is_empty(), "Missing report tape");
+        if direct && lookup.is_none() {
+            // A combined count question can use the full set of readings
+            // only if each named field occurs exactly once in this scope.
+            let fields: Vec<_> = target.split(" and ").collect();
+            ensure!(
+                requested_unit.is_none()
+                    && fields.len() > 1
+                    && fields.iter().all(|name| {
+                        seen.iter()
+                            .filter(|key| {
+                                let (side, label) = tape_label(key);
+                                (tape.is_none() || tape == side) && metric(label) == metric(name)
+                            })
+                            .count()
+                            == 1
+                    }),
+                "Missing or ambiguous report value"
+            );
         }
         // Validate every row first. Other numbers in the report must not
         // compete with the requested reading or an explicit absence.
@@ -386,6 +447,67 @@ mod tests {
         );
         let job = request("Compare the two packet counts", facts).unwrap();
         assert!(job.lookup.is_none() && job.text.contains(facts));
+    }
+
+    #[test]
+    fn do_not_invent_a_reading_or_borrow_it_from_another_tape() {
+        let prepare_report = |q: &str, facts: &str| {
+            prepare(&json!({"scope":"Whole report", "question":q, "facts":facts}).to_string())
+        };
+        let audio = "Tape A audio scanned: unavailable\nTape B sample peak: -1.25 dBFS";
+        for question in [
+            "What was the Tape A sample peak?",
+            "What was the sample peak on Tape A?",
+            "What was the sample peak for Deck A?",
+            "What was the true peak on Tape B?",
+            "What was the noise floor?",
+            "Which true peak did this file use?",
+            "What was the sample peak in LUFS?",
+            "What was the sample peak on A?",
+            "What is the RMS on Tape B?",
+        ] {
+            assert!(prepare_report(question, audio).is_err(), "{question}");
+        }
+        assert!(
+            prepare_report("What is the width on Tape B?", "Tape A width: 640 pixels").is_err()
+        );
+        assert!(prepare_report(
+            "What is the width on Tape A?",
+            "Tape A width: 640 pixels\nTape B width: abc"
+        )
+        .is_err());
+        assert_eq!(
+            direct("What was the sample peak for Deck B?", audio, "-1.25 dBFS").unwrap(),
+            "Tape B sample peak: -1.25 dBFS"
+        );
+        assert_eq!(
+            direct("What was the sample peak in dBFS?", audio, "-1.25 dBFS").unwrap(),
+            "Tape B sample peak: -1.25 dBFS"
+        );
+        let width = "Tape B width: 640 pixels";
+        assert_eq!(
+            direct("What is the width in pixels?", width, "640").unwrap(),
+            width
+        );
+        let packet_rows = "Tape A packets scanned: 831\nTape B packets scanned: 297";
+        for q in [
+            "How many packets did Tape B scan?",
+            "How many packets were scanned on B?",
+        ] {
+            assert_eq!(
+                direct(q, packet_rows, "297").unwrap(),
+                "Tape B packets scanned: 297"
+            );
+        }
+        let counts = "Tape A TEI flags: 7\nTape B continuity errors: 2\nTape B TEI flags: 3";
+        let q = "How many continuity errors and TEI flags are in Tape B?";
+        let job = prepare_report(q, counts).unwrap();
+        assert!(
+            job.text.contains("Tape B TEI flags: 3")
+                && job.text.contains("Tape B continuity errors: 2")
+        );
+        assert!(!job.text.contains("Tape A"));
+        assert!(prepare_report(q, "Tape A TEI flags: 3\nTape B continuity errors: 2").is_err());
     }
 
     #[test]
