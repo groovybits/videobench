@@ -213,14 +213,24 @@ final class PlaybackCopy {
             // MOV rounds a leading empty edit to the nearest audio sample on
             // input, then floors that sample back to movie ticks on output.
             // If the input rounded down, the muxer needs the upper sample
-            // to reproduce the same edit. Work on the fractional second only.
-            func roundedDownStart(movieScale: Int) -> Bool {
+            // to reproduce the same edit. Inspect the original gap on fine clocks.
+            func roundedDownStart(movieScale: Int, movie: Movie?) -> Bool {
                 guard let first = start_pts, first > 0, time_base.hasPrefix("1/"),
-                      let rate = Int32(time_base.dropFirst(2)), rate > movieScale else { return false }
+                      let rate = Int32(time_base.dropFirst(2)), rate > 0 else { return false }
                 let samples = Int(first % Int64(rate))
                 let remainder = samples * movieScale % Int(rate)
-                // The next movie tick is less than half an audio sample away.
-                return 2 * (Int(rate) - remainder) < movieScale
+                if rate > movieScale {
+                    // Only one movie tick can round to this audio sample.
+                    return 2 * (Int(rate) - remainder) < movieScale
+                }
+                // Two different empty edits can yield the same first sample.
+                // Use the upper sample only if it restores the actual edit.
+                guard let id = trackID, let gap = movie?.emptyEdits[id],
+                      movieScale < 2 * Int(rate) else { return false }
+                let (ticks, overflow) = first.multipliedReportingOverflow(by: Int64(movieScale))
+                guard !overflow, ticks <= Int64.max - Int64(movieScale) else { return false }
+                return ticks / Int64(rate) < gap &&
+                    (ticks + Int64(movieScale)) / Int64(rate) == gap
             }
 
             var trackID: UInt32? {
@@ -242,6 +252,25 @@ final class PlaybackCopy {
         var scale: Int?
         var labels = [UInt32:String]()
         var durations = [UInt32:UInt64]()
+        var emptyEdits = [UInt32:Int64]()
+    }
+
+    // Recognize a leading gap followed by media starting at zero. Leave
+    // other edit lists alone. Each entry has two time fields and a 1.0 rate.
+    private static func emptyEdit(_ boxes: Boxes, _ edits: [Range<Int>]?) throws -> Int64? {
+        guard let edits, edits.count == 1,
+              let lists = try boxes.children(edits[0])["elst"], lists.count == 1,
+              [32, 48].contains(lists[0].count) else { return nil }
+        let data = try boxes.read(lists[0].lowerBound, lists[0].count)
+        let width = data.count == 32 ? 4 : 8
+        guard data[0] == (width == 4 ? 0 : 1),
+              data[1..<8].elementsEqual([0, 0, 0, 0, 0, 0, 2]),
+              data[(8 + width)..<(8 + 2 * width)].allSatisfy({ $0 == 255 }),
+              data[(8 + 2 * width)..<(12 + 2 * width)].elementsEqual([0, 1, 0, 0]),
+              data[(12 + 3 * width)..<(12 + 4 * width)].allSatisfy({ $0 == 0 }),
+              data.suffix(4).elementsEqual([0, 1, 0, 0]) else { return nil }
+        let gap = data[8..<(8 + width)].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+        return Int64(exactly: gap)
     }
 
     // FFprobe can expose only one language even when an extended declaration
@@ -286,6 +315,7 @@ final class PlaybackCopy {
             let duration = try boxes.read(clock.lowerBound + (v == 0 ? 16 : 24), v == 0 ? 4 : 8)
                 .reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
             if duration > 0 { info.durations[id] = duration }
+            if let gap = try emptyEdit(boxes, entry["edts"]), gap > 0 { info.emptyEdits[id] = gap }
             guard fields["elng"] == nil else { continue }
             let word = try boxes.read(clock.lowerBound + (v == 0 ? 20 : 32), 2)
                 .reduce(0) { ($0 << 8) | Int($1) }
@@ -345,7 +375,7 @@ final class PlaybackCopy {
         var expected = [String]()
         for (index, track) in before.audio.enumerated() {
             maps += ["-map", (track.dolby ? "1:a:" : "0:a:") + String(index)]
-            if hasDolby, track.roundedDownStart(movieScale: movieScale) {
+            if hasDolby, track.roundedDownStart(movieScale: movieScale, movie: info) {
                 // This is a muxing adjustment only. The reopened copy must
                 // still have every original packet timestamp.
                 audioOptions += ["-bsf:a:" + String(index), "setts=pts=PTS+1:dts=DTS+1"]
@@ -386,11 +416,14 @@ final class PlaybackCopy {
             guard let written = try? Self.movieInfo(url, size: size),
                   written.scale == movieScale else { throw Failure.audioTiming }
             for (a, b) in zip(before.audio, after.audio) {
-                guard a.dolby || a.roundedDownStart(movieScale: movieScale) else { continue }
+                let hasGap = a.trackID.flatMap { info?.emptyEdits[$0] } != nil
+                guard a.dolby || hasGap || a.roundedDownStart(movieScale: movieScale, movie: info)
+                else { continue }
                 guard let start = a.start_pts, start == b.start_pts,
                       let duration = a.duration_ts, duration > 0, duration == b.duration_ts,
                       let oldID = a.trackID, let newID = b.trackID,
-                      let ticks = info?.durations[oldID], ticks == written.durations[newID]
+                      let ticks = info?.durations[oldID], ticks == written.durations[newID],
+                      info?.emptyEdits[oldID] == written.emptyEdits[newID]
                 else { throw Failure.audioTiming }
             }
         }

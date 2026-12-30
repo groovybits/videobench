@@ -19,12 +19,14 @@ PAIRS = {
     'eac3-first': ('ita', 'fra'),
     'aac-first': ('eng', 'ita'),
     'delayed': ('fra', 'ita'),
+    'fine-clock': ('fra', 'ita'),
 }
 CODECS = {
     'ac3-first': ('ac3', 'eac3'),
     'eac3-first': ('eac3', 'ac3'),
     'aac-first': ('aac', 'eac3'),
     'delayed': ('ac3', 'eac3'),
+    'fine-clock': ('ac3', 'eac3'),
 }
 
 
@@ -106,6 +108,10 @@ def inspect(movie, labels, tones, codecs, original):
             # At 44.1 kHz the 244 ms and 34 ms empty edits round down
             # to samples just before the corresponding movie ticks.
             assert track['start_pts'] == (10760, 1499)[i], (movie, i, track['start_pts'])
+        if movie.stem in ('fine-clock', 'fine-clock-copy') and i == 0:
+            # A 48 kHz movie clock is slightly faster than the audio clock.
+            # Reusing this start unmodified loses another sample on remux.
+            assert track['start_pts'] == 10503, (movie, track['start_pts'])
         if codecs[i] in ('ac3', 'eac3'):
             result.append((track['start_pts'], track['duration_ts'], audio_clock(movie, i)))
         # Count positive crossings over half a second, clear of priming and padding.
@@ -126,17 +132,19 @@ for name, labels in PAIRS.items():
     codecs = CODECS.get(name, ('aac', 'aac'))
     tones = (1000, 500) if name in ('spanish-first', 'eac3-first') else (500, 1000)
     rates = [44100 if codec == 'ac3' else 48000 for codec in codecs]
-    delayed = name == 'delayed'
+    delayed = name in ('delayed', 'fine-clock')
+    fine_clock = name == 'fine-clock'
     if delayed:
         rates = [44100, 44100]
     ffmpeg('-i', ROOT / 'delivery.mp4',
-           *(['-itsoffset', '0.25'] if delayed else []),
+           *(['-itsoffset', '0.244' if fine_clock else '0.25'] if delayed else []),
            '-f', 'lavfi', '-i', f'sine=f={tones[0]}:r={rates[0]}:d=1',
            *(['-itsoffset', '0.040001'] if delayed else []),
            '-f', 'lavfi', '-i', f'sine=f={tones[1]}:r={rates[1]}:d=1',
            '-map', '0:v:0', '-map', '1:a', '-map', '2:a', '-c:v', 'copy',
            '-c:a:0', codecs[0], '-c:a:1', codecs[1], *(['-ac:a', '2'] if name in CODECS else []),
-           '-movie_timescale', '1000', '-metadata:s:a:0', 'language=' + labels[0], '-metadata:s:a:1', 'language=' + labels[1],
+           '-movie_timescale', '48000' if fine_clock else '1000',
+           '-metadata:s:a:0', 'language=' + labels[0], '-metadata:s:a:1', 'language=' + labels[1],
            '-metadata', 'title=private-title', '-metadata', 'comment=private-comment',
            '-metadata:s:a:0', 'handler_name=private-handler', movie)
     if name == 'conflict':
