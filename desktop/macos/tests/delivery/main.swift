@@ -54,12 +54,14 @@ do {
 // The selected AAC track ends between full packets, before the last picture.
 do {
     let source = Pick(temp.appendingPathComponent("selected-aac.mp4"))!
-    let folder = temp.appendingPathComponent("selected-aac", isDirectory: true)
-    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
-    let plan = try recipe(["container":"mp4", "codec":"h264", "fps":"source", "audio":"aac",
-                           "audioIndex":"1", "audioHz":"48000", "channels":"2"])
-    let receipt = try plan.run(master: source, parent: folder, task: VMAFJob()).publish()
-    precondition(source.current && receipt["file"] as? String == "output.mp4")
+    for (name, start) in [("selected-aac", "0"), ("selected-aac-start", "0.4")] {
+        let folder = temp.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let plan = try recipe(["container":"mp4", "codec":"h264", "fps":"source", "audio":"aac",
+                               "audioIndex":"1", "audioHz":"48000", "channels":"2", "trimStart":start])
+        let receipt = try plan.run(master: source, parent: folder, task: VMAFJob()).publish()
+        precondition(source.current && receipt["file"] as? String == "output.mp4")
+    }
 }
 
 // Model a private writer that crosses the size limit between two polls.
