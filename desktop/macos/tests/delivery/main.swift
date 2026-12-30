@@ -510,15 +510,48 @@ for codec in ["h264", "hevc", "av1"] {
     print("PASS direct", codec, "MP4 saved B, private B, missing selection, dropped audio and wrong label refusals")
 }
 
+func folderRequest(_ pick: Pick, settings: [String:String]) -> [String:Any] {
+    let file: [String:Any] = ["name":pick.url.lastPathComponent, "size":pick.size,
+                              "modified":floor(pick.modified.timeIntervalSince1970 * 1000)]
+    return ["op":"encodeDeliveryFromB", "source":file, "settings":settings]
+}
+
+func checkRecalledExport(_ back: Pick) throws {
+    // Spanish was track 1 on A. It is the only track on the recalled AV1
+    // original, so a second encode must use B's track 0. A's track 0 is English.
+    let decks = ["a":master, "b":back]
+    let generation = UUID()
+    let settings = common.merging(["codec":"h264", "container":"mp4", "audio":"aac",
+                                   "audioIndex":"0", "audioHz":"44100", "channels":"1"]) { _,v in v }
+    let request = folderRequest(back, settings:settings)
+    let source = DeliveryEncode.FolderB(request, decks:decks, generation:generation)!
+    precondition(source.master.identity == back.identity && source.master.identity != master.identity)
+    let recalledBytes = try Data(contentsOf:back.url)
+    let folder = temp.appendingPathComponent("av1-recalled")
+    try FileManager.default.createDirectory(at:folder, withIntermediateDirectories:false)
+    let missing = try DeliveryEncode(settings:settings.merging(["audioIndex":"1"]) { _,v in v }, player:player)
+    do {
+        _ = try missing.run(master:source.master, parent:folder, task:VMAFJob())
+        fatalError("Single-track AV1 on B accepted audio index 1")
+    } catch DeliveryEncode.Failure.missingAudioTrack(1) {}
+    let leftovers = try FileManager.default.contentsOfDirectory(atPath:folder.path)
+    precondition(leftovers.isEmpty)
+
+    let plan = try DeliveryEncode(settings:settings, player:player)
+    let stage = try plan.run(master:source.master, parent:folder, task:VMAFJob())
+    let result = try source.publish(stage, decks:decks, generation:generation)
+    precondition(result["file"] as? String == "output.mp4" && result["files"] as? Int == 1)
+    let afterExport = try Data(contentsOf:back.url)
+    precondition(afterExport == recalledBytes && source.current(decks, generation:generation))
+}
+
 // Folder output from B must never silently substitute A or a playback copy.
 do {
     typealias Source = DeliveryEncode.FolderB
     let generation = UUID()
     let decks = ["a":master, "b":reversed]
     let settings = common.merging(["container":"ts", "audioIndex":"0"]) { _,new in new }
-    let file: [String:Any] = ["name":reversed.url.lastPathComponent, "size":reversed.size,
-                              "modified":floor(reversed.modified.timeIntervalSince1970 * 1000)]
-    let request: [String:Any] = ["op":"encodeDeliveryFromB", "source":file, "settings":settings]
+    let request = folderRequest(reversed, settings:settings)
     let source = Source(request, decks:decks, generation:generation)!
     precondition(source.master.identity == reversed.identity && source.master.identity != master.identity)
     precondition(Source(request, decks:["b":reversed], generation:generation) != nil)
@@ -796,6 +829,10 @@ if report.encoders.contains("libsvtav1") {
         precondition(first.recall(from:second, decks:onSecond) == nil)
         precondition(first.playback("saved-b-" + first.token, deck:back) == nil)
         precondition(renewed.playback("saved-b-" + renewed.token, deck:back) == back.url)
+
+        try checkRecalledExport(back)
+        precondition(renewed.playback("saved-b-" + renewed.token, deck:back) == back.url)
+        print("PASS recalled AV1 refused track 1 and stayed unchanged after H.264 folder export")
         let (forward, silent) = second.recall(from:renewed, decks:["a":master, "b":back])!
         precondition(forward.identity == secondFile.identity && silent.payload["audioCodec"] as? String == "")
         precondition(silent.token != second.token && silent.select(silent.token, decks:onSecond) == nil)
