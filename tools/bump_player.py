@@ -97,7 +97,7 @@ def prepare(files):
     pin(NOTES, r'\[(VideoBench-[^\]]+\.zip)\]', f'VideoBench-{old}.zip')
     pin(NOTES, r'\((' + re.escape(REPO) + r'/releases/download/[^)]+)\)', archive)
     pin(NOTES, r'`(ghcr\.io/[^`]+)`', image)
-    for page in ('INSTALL.md', 'HOME.md', 'suite.json'):
+    for page in ('INSTALL.md', 'HOME.md', 'PLAYER.md', 'suite.json'):
         pin(NOTES, r'\((' + re.escape(REPO) + r'/blob/[^/)]+/' + re.escape(page) + r')(?=[#)])', blob + page)
     return old, new, result
 
