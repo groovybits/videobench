@@ -39,6 +39,8 @@ Send exactly three strings. Use the operator’s actual question and a scope suc
 - Scope and each label accept up to 80 ASCII bytes. Letters, digits, spaces and `_()-%` are allowed. Each label, scope and question needs at least one letter.
 - Facts accept up to 2,048 bytes with 1 to 24 LF-separated `Label: value` rows. Keep labels unique ignoring case and surrounding spaces. Use `unavailable` or a signed decimal with an optional space and [supported unit](src/report.rs). For example, `Sample rate: 48000 Hz` and `Audio level: -23.5 LUFS` are valid. Unknown keys or mixed request formats are rejected.
 
+For a direct question such as “How many packets were scanned?” the runner checks every row, then prompts the model with just the requested reading. The reply must confirm that row. For example, a bare 297 can produce `Packets: 297` only when the selected row says 297. A different number or an unrelated audio level for an unavailable peak fails the request. The runner restores the measured label and unit before applying the usual text checks. A question without a tape name requires a unique match across tapes. Ambiguous aliases fail. This covers a limited set of direct English questions and labels. Other questions still use the full report and require human review.
+
 For report questions the runner sends only `status` for `started` and `decoding`. Completion adds only a short, plain-text `suggestion`. Cancellation adds only the `reason`. Keep the same preemption and stale-response checks as for transport scans. The text is a model suggestion, never a replacement for the readings. On failure, show the readings alone.
 
 ## Test a local pair
@@ -49,4 +51,4 @@ For each reviewed pair, run the generated question once to completion and twice 
 python3 -IB check.py "$CARGO_TARGET_DIR/release/videobench-candle" "$MODEL" "$TOKENIZER"
 ```
 
-The test checks 297/2/3 on transport responses and requires separate cancellations for encoding and capture. It also asks three questions about the same generated report. Verify the responses identify −23.5 LUFS, 48,000 Hz and an unavailable peak in that order. Inspect the printed suggestion for a concrete next check and reject invented findings. These events test the runner protocol. Verify the real application starts and stops separately before enabling this in a product.
+The test checks 297/2/3 on transport responses and requires separate cancellations for encoding and capture. It also checks seven direct answers on two generated reports, including the unavailable peak, both packet question lengths and the separate error counts. Evaluate 1.5B first and repeat with 0.5B. Inspect the printed suggestion for a concrete next check and reject invented findings. These events test the runner protocol. Verify the real application starts and stops separately before enabling this in a product.

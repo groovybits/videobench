@@ -24,10 +24,20 @@ enum Input {
     Report(report::Report),
 }
 
-fn prepare(line: &str) -> Result<(String, Option<Measurements>)> {
+struct Prepared {
+    text: String,
+    measurements: Option<Measurements>,
+    lookup: Option<report::Reading>,
+}
+
+fn prepare(line: &str) -> Result<Prepared> {
     match serde_json::from_str(line).map_err(|_| anyhow!("Invalid request"))? {
-        Input::Transport(request) => Ok((prompt(&request)?, Some(request.measurements))),
-        Input::Report(request) => Ok((request.prompt()?, None)),
+        Input::Transport(request) => Ok(Prepared {
+            text: prompt(&request)?,
+            measurements: Some(request.measurements),
+            lookup: None,
+        }),
+        Input::Report(request) => request.prepare(),
     }
 }
 
@@ -136,7 +146,11 @@ fn main() -> Result<()> {
     let mut line = String::new();
     io::stdin().lock().take(8193).read_line(&mut line)?;
     ensure!(line.len() <= 8192, "Request too large");
-    let (text, measurements) = prepare(&line)?;
+    let Prepared {
+        text,
+        measurements,
+        lookup,
+    } = prepare(&line)?;
     let (tx, rx) = mpsc::channel();
     let events = tx.clone();
     // The host can preempt model loading or a long forward pass by ending this
@@ -176,6 +190,10 @@ fn main() -> Result<()> {
             }
             Outcome::Answer(result) => {
                 let suggestion = result.map_err(|_| anyhow!("Local inference failed"))?;
+                let suggestion = match lookup {
+                    Some(reading) => reading.confirm(&suggestion)?,
+                    None => suggestion,
+                };
                 ensure!(
                     measurements.is_some() || report::plain_answer(&suggestion),
                     "Invalid local answer"

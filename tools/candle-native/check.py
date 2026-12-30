@@ -19,6 +19,15 @@ reports = [dict(question=q, scope="Playback B (selected audio)",
                 facts="Audio level: -23.5 LUFS\nSample rate: 48000 Hz\nPeak: unavailable")
            for q in questions]
 
+counts = "Tape B packets scanned: 297\nTape B continuity errors: 2\nTape B TEI flags: 3"
+short = "How many packets were scanned?"
+reports += [dict(question=q, scope="Whole report", facts=counts) for q in (
+    short, short + " Include the unit in your answer", "How many continuity errors?", "How many TEI flags?"
+)]
+expected = ["Audio level: -23.5 LUFS", "Sample rate: 48000 Hz", "Peak: unavailable",
+            "Tape B packets scanned: 297", "Tape B packets scanned: 297",
+            "Tape B continuity errors: 2", "Tape B TEI flags: 3"]
+
 
 def line(value):
     return (json.dumps(value) + "\n").encode()
@@ -48,6 +57,8 @@ async def check(command, reason, decode, payload=request):
             answer = reply.pop("suggestion")
             assert isinstance(answer, str) and answer.strip()
             assert reply == dict(status="complete", **fields)
+            if "facts" in payload:
+                return answer
             print("PASS separate measurements. Review suggestion for accuracy:", json.dumps(answer))
     finally:
         if proc.returncode is None:
@@ -81,8 +92,11 @@ async def main():
         command = [sys.argv[1], "--model", sys.argv[2], "--tokenizer", sys.argv[3]]
         for event in (None, "encoding", "capture"):
             await check(command, event, True)
-        for report in reports:
-            await check(command, None, True, report)
+        assert len(reports) == len(expected)
+        for report, reading in zip(reports, expected):
+            answer = await check(command, None, True, report)
+            assert answer == reading, (report["question"], reading, answer)
+            print("PASS", report["question"], answer)
         for event in ("encoding", "capture"):
             await check(command, event, True, reports[0])
 
