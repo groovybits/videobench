@@ -16,6 +16,15 @@ ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v -map 0:a:1 -map_metadata -1 -c copy "$tmp/untagged.mp4"
 ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v -c copy "$tmp/video-only.mp4"
+# Keep the two stereo pairs intact while moving Spanish from track 1 to track 0.
+ffmpeg -nostdin -n -v error -f lavfi -i testsrc2=size=1280x720:rate=30:duration=4 \
+    -f lavfi -i 'aevalsrc=0.25*sin(2*PI*440*t)|0.25*sin(2*PI*660*t):s=48000:d=4' \
+    -f lavfi -i 'aevalsrc=0.25*sin(2*PI*880*t)|0.25*sin(2*PI*1100*t):s=48000:d=4' \
+    -map 0:v -map 1:a -map 2:a -c:v libx264 -threads:v 2 -preset ultrafast -pix_fmt yuv420p \
+    -c:a pcm_s16le -metadata:s:a:0 language=eng -metadata:s:a:1 language=spa "$tmp/ac3-forward.mov"
+ffmpeg -nostdin -n -v error -i "$tmp/ac3-forward.mov" -map 0:v -map 0:a:1 -map 0:a:0 \
+    -c copy "$tmp/ac3-reverse.mov"
+originals=$(shasum -a 256 "$tmp"/ac3-*.mov)
 # Repeat the generated three-second clip so stopping can precede EOF.
 ffmpeg -nostdin -n -v error -stream_loop 19 -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v:0 -map 0:a:0 -c copy "$tmp/long.mp4"
@@ -25,6 +34,8 @@ xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_M
     Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/MovieReader.swift Sources/QuickEncodes.swift Sources/PlaybackCopy.swift Sources/AV1ReviewFile.swift Sources/DeliveryEncode.swift \
     tests/delivery/main.swift -o "$tmp/check"
 "$tmp/check" "$tmp"
+test "$originals" = "$(shasum -a 256 "$tmp"/ac3-*.mov)"
+python3 -IB tests/delivery/ac3.py "$tmp"
 test "$before" = "$(shasum -a 256 "$tmp/long.mp4")"
 set -- "$tmp"/VideoBench\ Delivery*/partial.mp4
 test "$#" -eq 1 && test -s "$1" || exit 1
