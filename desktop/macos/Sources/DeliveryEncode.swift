@@ -1215,10 +1215,10 @@ struct DeliveryEncode {
         return AudioTrack(audio.tags?["language"])
     }
 
-    // A short last packet can decode into a whole AAC frame. Limit this
-    // correction to checked AV1 saves with a single, continuous AAC track.
-    // Charge both probes to one budget, excluding the encode itself.
-    private func aacEnd(_ movie: URL, tool: URL, stage: Staged, task: VMAFJob, budget: inout Int) throws -> Int? {
+    // A short last packet can decode into a whole AAC frame. Require a
+    // continuous selected track and charge both probes to one time budget.
+    private func aacEnd(_ movie: URL, index: Int, sourceMovieScale: CMTimeScale?,
+                        tool: URL, stage: Staged, task: VMAFJob, budget: inout Int) throws -> Int? {
         struct Report: Decodable {
             struct Stream: Decodable {
                 let codec_name, profile, sample_rate, channel_layout, time_base, nb_frames: String
@@ -1251,7 +1251,7 @@ struct DeliveryEncode {
             "stream=codec_name,profile,sample_rate,channels,channel_layout,time_base,start_pts,duration_ts,nb_frames:format=start_time"
         let args = [probe.path, "-v", "error", "-threads", "2", "-protocol_whitelist", "file",
                     "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0",
-                    "-select_streams", "a:0", "-read_intervals", "%+#5627",
+                    "-select_streams", "a:\(index)", "-read_intervals", "%+#5627",
                     "-show_entries", fields, "-of", "json", "-o", file.path, "-i", movie.path]
         try task.invoke(args, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path, "LC_ALL=C"],
                         stage.path, timeoutSeconds: 5, finishDeadline: { deadline })
@@ -1269,10 +1269,16 @@ struct DeliveryEncode {
               let side = report.packets.first?.side_data_list, side.count == 1,
               side[0].side_data_type == "Skip Samples", side[0].skip_samples == 1024,
               side[0].discard_padding == 0 else { return nil }
-        // Keep the existing movie clock. The end must survive rounding
-        // to milliseconds and back without moving a single sample.
-        let milliseconds = (audio.duration_ts * 1000 + hz / 2) / hz
-        guard (milliseconds * hz + 500) / 1000 == audio.duration_ts else { return nil }
+        if let sourceMovieScale {
+            // Source fps can select a different movie clock. A rounded edit
+            // may still report the right integer sample count. Demand exact time.
+            let time = CMTime(value: CMTimeValue(audio.duration_ts), timescale: CMTimeScale(hz))
+            guard time.convertScale(sourceMovieScale, method: .default) == time else { return nil }
+        } else {
+            // Keep the checked AV1 review's millisecond round trip.
+            let milliseconds = (audio.duration_ts * 1000 + hz / 2) / hz
+            guard (milliseconds * hz + 500) / 1000 == audio.duration_ts else { return nil }
+        }
         var end = -1024
         for (i, packet) in report.packets.enumerated() {
             guard packet.pts == end, packet.dts == end, (1...1024).contains(packet.duration),
@@ -1304,13 +1310,15 @@ struct DeliveryEncode {
             }
         }
 
+        // Retain the muxer's default for integral milliseconds. Otherwise
+        // represent the actual last picture hold on the source clock.
+        var movieScale: CMTimeScale {
+            end.convertScale(1000, method: .default) == end ? 1000 : scale
+        }
+
         var options: [String] {
             var args = ["-fps_mode:v", "passthrough", "-enc_time_base:v", "demux"]
-            // Leave the normal movie clock alone for integral milliseconds.
-            // Otherwise let the edit list represent the actual last endpoint.
-            if end.convertScale(1000, method: .default) != end {
-                args += ["-movie_timescale", String(scale)]
-            }
+            if movieScale != 1000 { args += ["-movie_timescale", String(movieScale)] }
             return args
         }
 
@@ -1418,8 +1426,10 @@ struct DeliveryEncode {
         let directMP4 = file == "output.mp4"
         let checkAudio = directMP4 || file == "output.ts" || file == "output.m3u8"
         let stereo = option("-ac") == "2"
+        var audioIndex: Int?
         if (checkAudio || stereo) && !arguments.contains("-an") {
-            let audio = try Self.probeAudio(master.url, mov: true, index: selectedAudioIndex(),
+            audioIndex = try selectedAudioIndex()
+            let audio = try Self.probeAudio(master.url, mov: true, index: audioIndex,
                                             stereoOutput: stereo, tool: tool, stage: stage, task: task)
             guard master.current else { throw Failure.master }
             if checkAudio {
@@ -1434,22 +1444,6 @@ struct DeliveryEncode {
             // one-byte sentinel ensures its truncated movie cannot become B.
             output.removeLast()
             output += ["-fs", String(QuickEncodes.limit + 1), deckName]
-        }
-        var expectedEnd: Int?
-        var probeBudget = 5_000_000_000
-        if checkedAV1, directMP4, stage.selectedAudio != nil, try selectedAudioIndex() == 0,
-           option("-c:v") == "libx264", option("-c:a") == "aac", option("-af") == nil,
-           option("-ss") == nil, option("-t") == nil, option("-c:s") == nil {
-            // Uncertain input keeps the ordinary recipe. A corrected output
-            // must pass the same timing checks before publication.
-            expectedEnd = try? aacEnd(master.url, tool: tool, stage: stage, task: task, budget: &probeBudget)
-            // If the first probe took most of the budget, use the ordinary path.
-            if probeBudget < 1_000_000_000 { expectedEnd = nil }
-            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
-            guard master.current else { throw Failure.master }
-            if let expectedEnd {
-                output.insert(contentsOf: ["-af", "atrim=end_pts=\(expectedEnd)"], at: output.count - 1)
-            }
         }
         // Force the permitted demuxer, including for a remuxed TS program.
         // Never autodetect playlists or enable external QuickTime data references.
@@ -1473,6 +1467,27 @@ struct DeliveryEncode {
             guard master.current else { throw Failure.master }
             sourceClock = clock
             output.insert(contentsOf: clock.options, at: output.count - 1)
+        }
+        // Limit only the chosen audio stream, never a longer picture track.
+        // The staged MP4 always maps that selection to audio index zero.
+        let sourceMovieScale = checkedAV1 ? nil : sourceClock?.movieScale
+        var expectedEnd: Int?
+        var probeBudget = 5_000_000_000
+        if directMP4, let audioIndex, stage.selectedAudio != nil,
+           sourceMovieScale != nil || (checkedAV1 && audioIndex == 0),
+           option("-c:v") == "libx264", option("-c:a") == "aac", option("-af") == nil,
+           option("-ss") == nil, option("-t") == nil, option("-c:s") == nil {
+            // Uncertain input keeps the ordinary recipe. A corrected output
+            // must pass the same timing checks before publication.
+            expectedEnd = try? aacEnd(master.url, index: audioIndex, sourceMovieScale: sourceMovieScale,
+                                      tool: tool, stage: stage, task: task, budget: &probeBudget)
+            // If the first probe took most of the budget, use the ordinary path.
+            if probeBudget < 1_000_000_000 { expectedEnd = nil }
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard master.current else { throw Failure.master }
+            if let expectedEnd {
+                output.insert(contentsOf: ["-af", "atrim=end_pts=\(expectedEnd)"], at: output.count - 1)
+            }
         }
         do {
             stop?.setActive(true)
@@ -1534,7 +1549,8 @@ struct DeliveryEncode {
             guard master.current else { throw Failure.master }
         }
         if let expectedEnd {
-            let actual = try aacEnd(stage.stagedFile, tool: tool, stage: stage, task: task, budget: &probeBudget)
+            let actual = try aacEnd(stage.stagedFile, index: 0, sourceMovieScale: sourceMovieScale,
+                                    tool: tool, stage: stage, task: task, budget: &probeBudget)
             guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
             guard actual == expectedEnd else { throw Failure.aacTiming }
             guard master.current else { throw Failure.master }

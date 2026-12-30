@@ -40,6 +40,9 @@ ffmpeg -nostdin -n -v error -f lavfi -i testsrc2=size=1280x720:rate=30:duration=
 ffmpeg -nostdin -n -v error -i "$tmp/ac3-forward.mov" -map 0:v -map 0:a:1 -map 0:a:0 \
     -c copy "$tmp/ac3-reverse.mov"
 originals=$(shasum -a 256 "$tmp"/ac3-*.mov)
+# English ends at 2.5 s, Spanish at 3 s and video at 4 s.
+ffmpeg -nostdin -n -v error -i "$tmp/ac3-forward.mov" -map 0:v -map 0:a -c:v copy -c:a aac \
+    -filter:a:0 atrim=end_sample=120000 -filter:a:1 atrim=end_sample=144000 "$tmp/selected-aac.mp4"
 # Repeat the generated three-second clip so stopping can precede EOF.
 ffmpeg -nostdin -n -v error -stream_loop 19 -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v:0 -map 0:a:0 -map 0:a:1 -c copy "$tmp/long.mp4"
@@ -103,20 +106,23 @@ if test -f "$tmp/review-av1.mp4"; then
     echo "PASS AV1 review picture and English AAC decode"
 fi
 
-if test -d "$tmp/av1-aac"; then
-    python3 -IB - "$tmp" <<'PY'
+python3 -IB - "$tmp" <<'PY'
 import array, json, subprocess, sys
 from pathlib import Path
 
-def check_saved(kind, codec, size=(320, 180), frames=72, language="spa", rate=44100, tones=(880,)):
-    movie, = (Path(sys.argv[1]) / ("av1-" + kind)).glob("VideoBench Delivery */output.mp4")
+root = Path(sys.argv[1])
+
+def check_saved(kind, codec, size=(320, 180), frames=72, language="spa", rate=44100, tones=(880,), seconds=None):
+    movie, = (root / kind).glob("VideoBench Delivery */output.mp4")
     data = subprocess.check_output([
         "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-count_frames",
-        "-show_entries", "stream=codec_name,width,height,nb_read_frames,sample_rate,channels:stream_tags:format_tags", "-of", "json", movie])
+        "-show_entries", "stream=codec_name,width,height,nb_read_frames,sample_rate,channels,duration:stream_tags:format_tags", "-of", "json", movie])
     assert b"PrivateTest" not in data
     video, *audio = json.loads(data)["streams"]
     assert video["codec_name"] == codec and int(video["nb_read_frames"]) == frames, video
     assert (video["width"], video["height"]) == size, video
+    if seconds is not None:
+        assert float(video["duration"]) == seconds, video
     if not tones:
         assert not audio, audio
         return
@@ -143,9 +149,15 @@ def check_saved(kind, codec, size=(320, 180), frames=72, language="spa", rate=44
     assert end == stream["duration_ts"], (kind, end, stream)
     return end
 
-saved_end = check_saved("aac", "av1")
-check_saved("silent", "av1", size=(480, 270), tones=())
-recalled_end = check_saved("recalled", "h264")
+end = check_saved("selected-aac", "h264", frames=120, rate=48000, tones=(880, 1100), seconds=4)
+assert end == 3 * 48000, end
+print("PASS selected Spanish AAC ends at 3 s and all 4 s of video remain")
+
+if not (root / "av1-aac").is_dir():
+    sys.exit(0)
+saved_end = check_saved("av1-aac", "av1")
+check_saved("av1-silent", "av1", size=(480, 270), tones=())
+recalled_end = check_saved("av1-recalled", "h264")
 assert saved_end == recalled_end, (saved_end, recalled_end)
 print("PASS recalled AV1 and H.264 export agree on the Spanish AAC end at", saved_end, "ticks")
 print("PASS saved AV1 files decoded 72 frames each, Spanish track 1 at 880 Hz and audio off")
@@ -154,14 +166,13 @@ print("PASS H.264 from recalled AV1 decoded 72 frames with Spanish track 0 at 88
 # The four-second PCM fixtures reverse the languages and use different markers
 # on each side. A full final AAC frame would extend the end by 512 samples.
 for order in ("forward", "reverse"):
-    prefix = "stereo-" + order
+    prefix = "av1-stereo-" + order
     check_saved(prefix + "-eng", "av1", frames=96, language="eng", rate=48000, tones=(440, 660))
     original = check_saved(prefix + "-spa", "av1", frames=96, rate=48000, tones=(880, 1100))
     exported = check_saved(prefix + "-recalled", "h264", frames=96, rate=48000, tones=(880, 1100))
     assert original == exported == 4 * 48000, (order, original, exported)
     print("PASS", order, "recalled Spanish stereo 880/1100 Hz, 96 pictures, AAC end", exported, "ticks")
 PY
-fi
 
 check_audio() {
     python3 -IB - "$@" <<'PY'
