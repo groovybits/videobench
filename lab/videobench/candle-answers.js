@@ -74,6 +74,7 @@ export function candleContext(report,field='',question='') {
 export function swappedCount(text,lines) {
     const readings=lines.map(line=>/^Tape ([AB]): (\d+|unknown) continuity errors, (\d+|unknown) TEI flags .*?, (\d+|unknown) packets scanned\.$/.exec(line)).filter(Boolean);
     if(!readings.length)return false;
+    const programs=lines.map(line=>/^Program (\d+) · ([AB]): (\d+) packets?$/.exec(line)).filter(Boolean);
     const claims=[
         /(?:continuity(?: counter)?|cc) (?:errors?|faults?|gaps?)/i,
         /(?:transport error indicators?|TEIs?)(?: flags?)?/i,
@@ -85,7 +86,13 @@ export function swappedCount(text,lines) {
         for(const [i,label] of claims.entries()){
             const pattern=new RegExp('\\b(?:(\\d+)\\s+'+label.source+'|'+label.source+'(?:\\s+(?:count|is|are|of|was|were))?\\s*[:=]?\\s*(\\d+))\\b','gi');
             for(const match of clause.matchAll(pattern)){
-                if(!permitted.some(m=>m[i+2]===(match[1]||match[2])))return true;
+                const value=match[1]||match[2];
+                // A program's packet total and the whole-tape total differ.
+                const program=i===2 && /\bprogram\s+(\d+)(?:\s*·\s*[AB])?(?:\s+(?:has|contains|had|with))?\s*:?\s*$/i.exec(clause.slice(0,match.index));
+                if(program){
+                    const candidates=programs.filter(m=>m[1]===program[1] && (!sides.size||sides.has(m[2])));
+                    if(candidates.length!==1 || candidates[0][3]!==value)return true;
+                }else if(!permitted.some(m=>m[i+2]===value))return true;
             }
         }
     }

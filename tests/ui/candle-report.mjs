@@ -94,3 +94,11 @@ test('list numbering is separate from the checked counts',async()=>{
     bridge.explain=p=>reply(p,'1. Tape B has 297 continuity errors.\n2. Check those packets.');
     assert.equal((await ui.ask(question).settled).state,'rejected');
 });
+test('program count is scoped separately from the tape total in a local summary',async()=>{
+    const {ui,bridge,b}=fixture();
+    b.services=[{program:101,streams:[{pid:256,kind:'video',packets:277}]}];
+    for(const [count,state] of [[277,'ready'],[297,'rejected']]){
+        bridge.explain=p=>({...reply(p,'1. Tape B has 2 continuity errors and 3 TEI flags.\n2. Program 101 has '+count+' packets.'),used:3});
+        assert.equal((await ui.ask('',true).settled).state,state);
+    }
+});
