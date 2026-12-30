@@ -41,7 +41,10 @@ def generate():
     data = {i: b[:3] for i, b in sorted(SAMPLES['pop_on'](0).items()) if i <= 67}
     assert all(len(b) == 3 and b[0] == 0xfc for b in data.values())
     cc['inject'](Path('master.ts'), Path('injected.ts'), False, data, steps=90)
-    run('-i', 'injected.ts', '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy', 'fixture.mp4')
+    # At 48 kHz the 1,024-sample AAC lead is 1,920 transport ticks (21 1/3 ms).
+    # Use the transport clock for both MP4 edit lists to avoid rounding to 21 ms.
+    run('-i', 'injected.ts', '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy',
+        '-movie_timescale', '90000', 'fixture.mp4')
 
 
 def command(*args):
@@ -175,7 +178,7 @@ def round_trip(mode, segment, source):
                    "mpegts_service_id=101:mpegts_start_pid=256:mpegts_pmt_start_pid=4096", *SERVICE]
     else:
         # Repackage AAC from ADTS in the TS input for the MP4 fragments.
-        options = ["-bsf:a", "aac_adtstoasc"]
+        options = ["-bsf:a", "aac_adtstoasc", "-hls_segment_options", "movie_timescale=90000"]
     ff("-n", "-i", "pre.ts", *TRACKS, "-c", "copy", "-f", "hls", "-hls_time", "1",
        "-hls_playlist_type", "vod", "-hls_segment_type", segment, *options, "play.m3u8")
     playlist = Path("play.m3u8").read_text()
