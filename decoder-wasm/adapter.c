@@ -25,7 +25,7 @@ static AVStream *track;
 static uint8_t *pixels;
 static int bytes, pos, reads, failure, video, draining, frames, assume, assumed;
 static int w, h, chroma, depth, hlg, scale, source_fmt, packets;
-static int rotation;
+static int rotation, sd43;
 static const int32_t identity[] = {65536,0,0,0,65536,0,0,0,1073741824};
 static int32_t transform[9];
 static int64_t time_us;
@@ -68,7 +68,7 @@ EXPORT(video_close) void video_close(void) {
     avio_context_free(&io);
     av_freep(&pixels);
     track = NULL;
-    bytes = w = h = depth = chroma = hlg = assumed = rotation = 0;
+    bytes = w = h = depth = chroma = hlg = assumed = rotation = sd43 = 0;
 }
 EXPORT(video_width) int video_width(void) {return rotation % 180 ? h : w;}
 EXPORT(video_height) int video_height(void) {return rotation % 180 ? w : h;}
@@ -114,7 +114,12 @@ static int changed_matrix(const uint8_t *data, size_t length) {
 static int nonsquare(AVRational ratio) {
     return ratio.num && ratio.num != ratio.den;
 }
-static int start(void) {
+// The only non-square preview here is a signalled 4:3 SD MPEG-2 TS.
+static int sar_8_9(AVRational sar) {
+    return sar.num > 0 && sar.den > 0 && 9LL*sar.num == 8LL*sar.den;
+}
+EXPORT(video_sd43) int video_sd43(void) { return sd43; }
+static int start(int preview) {
     av_log_set_level(AV_LOG_QUIET);
     av_max_alloc(64*1024*1024);
     fmt = avformat_alloc_context();
@@ -151,7 +156,13 @@ static int start(void) {
     int small=FFMIN(w,h), large=FFMAX(w,h);
     if (small<180 || large<320 || small>2160 || large>3840 || (w|h)&1 || large>4*small) return -5;
     if (orientation(matrix)<0) return -13;
-    if (nonsquare(track->sample_aspect_ratio) || nonsquare(params->sample_aspect_ratio)) return -14;
+    if (nonsquare(track->sample_aspect_ratio) || nonsquare(params->sample_aspect_ratio)) {
+        if (!preview || strcmp(fmt->iformat->name,"mpegts") || rotation ||
+            params->codec_id != AV_CODEC_ID_MPEG2VIDEO || w!=720 || h!=480 ||
+            (track->sample_aspect_ratio.num && !sar_8_9(track->sample_aspect_ratio)) ||
+            (params->sample_aspect_ratio.num && !sar_8_9(params->sample_aspect_ratio))) return -14;
+        sd43=1;
+    }
     if (params->field_order != AV_FIELD_UNKNOWN && params->field_order != AV_FIELD_PROGRESSIVE) return -6;
     if (track->time_base.num<=0 || track->time_base.den<=0) return -9;
     codec = avcodec_alloc_context3(decoder);
@@ -165,17 +176,25 @@ static int start(void) {
     if (avcodec_open2(codec,decoder,NULL)<0) return -4;
     return 0;
 }
-EXPORT(video_open) int video_open(int size, int assume709) {
+static int open_video(int size, int assume709, int preview) {
     if (bytes || size<=0 || size>256*1024*1024) return -1;
     bytes=size;
     assume=assume709 == 1;
     reads=pos=failure=frames=draining=packets=0;
     scale=1;
     time_us=0;
-    int result=start();
+    int result=start(preview);
     if (failure) result=failure;
     if (result<0) video_close();
     return result;
+}
+
+// Scoring, clock verification and encoding always use the strict entry.
+EXPORT(video_open) int video_open(int size, int assume709) {
+    return open_video(size,assume709,0);
+}
+EXPORT(video_open_ts_preview) int video_open_ts_preview(int size) {
+    return open_video(size,1,1);
 }
 
 static int combine(int frame_value, int source_value, int unknown) {
@@ -188,7 +207,7 @@ static int metadata(void) {
     AVFrameSideData *matrix = av_frame_get_side_data(frame,AV_FRAME_DATA_DISPLAYMATRIX);
     if (frame->width!=w || frame->height!=h) return -5;
     if (matrix && changed_matrix(matrix->data,matrix->size)) return -13;
-    if (nonsquare(frame->sample_aspect_ratio)) return -14;
+    if (sd43 ? !sar_8_9(frame->sample_aspect_ratio) : nonsquare(frame->sample_aspect_ratio)) return -14;
     if ((frame->flags & AV_FRAME_FLAG_INTERLACED) || frame->repeat_pict) return -6;
     int r=combine(frame->color_range,par->color_range,AVCOL_RANGE_UNSPECIFIED);
     int m=combine(frame->colorspace,par->color_space,AVCOL_SPC_UNSPECIFIED);
@@ -196,7 +215,10 @@ static int metadata(void) {
     int t=combine(frame->color_trc,par->color_trc,AVCOL_TRC_UNSPECIFIED);
     int is_hlg = r==AVCOL_RANGE_MPEG && m==AVCOL_SPC_BT2020_NCL &&
                  p==AVCOL_PRI_BT2020 && t==AVCOL_TRC_ARIB_STD_B67;
-    if (!is_hlg) {
+    if (sd43) {
+        if (r!=AVCOL_RANGE_MPEG || m!=AVCOL_SPC_SMPTE170M ||
+            p!=AVCOL_PRI_SMPTE170M || t!=AVCOL_TRC_SMPTE170M) return -7;
+    } else if (!is_hlg) {
         if ((r!=AVCOL_RANGE_MPEG && r!=AVCOL_RANGE_UNSPECIFIED) ||
             (m!=AVCOL_SPC_BT709 && m!=AVCOL_SPC_UNSPECIFIED) ||
             (p!=AVCOL_PRI_BT709 && p!=AVCOL_PRI_UNSPECIFIED) ||
