@@ -36,10 +36,12 @@ ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=1 \
     -vf "select='not(between(n,7,9))',format=yuv444p12le" -fps_mode passthrough \
     -c:v libx265 -x265-params pools=1:frame-threads=1:log-level=error -c:a aac -f mpegts "$tmp/vfr.ts"
 printf 'not TS\n' >"$tmp/invalid.ts"
+python3 -IB tests/transport/programs.py generate "$tmp"
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     Sources/SelectedFile.swift Sources/MovieReader.swift Sources/VMAFJob.swift Sources/TransportMovie.swift \
     tests/transport/main.swift -o "$tmp/check"
 "$tmp/check" "$tmp"
+python3 -IB tests/transport/programs.py check "$tmp"
 python3 -IB - "$tmp" <<'PY'
 from pathlib import Path
 import array, json, subprocess, sys
