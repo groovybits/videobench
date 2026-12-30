@@ -27,6 +27,29 @@ For a distribution candidate only, start with a clean checkout of the reviewed m
 )
 ```
 
+### Optional native Candle helper
+
+Use the same clean checkout and commit guard for this variant. Prepare the [locked Rust dependencies](candle-native/README.md)
+for both Mac targets with Rust 1.100.1. If the Intel standard library uses a separate sysroot, set `RUST_SYSROOT_X86_64`.
+Keep the helper, Swift adapter, dependency lock and third-party notices together. Review their pins in
+`tools/candle_materials.py` whenever any input changes. No model or tokenizer belongs in either archive.
+
+Replace the three build commands above with the following steps. First run
+`python3 desktop/macos/build.py --with-candle` and `python3 desktop/macos/scripts/test-server.py`.
+Review the printed universal ad hoc helper digest and set `CANDLE_SHA` to that digest. Use the matching
+source ZIP with its `videobench/` root as `SOURCE_ZIP`. Then package the app and verify the pair.
+
+```sh
+python3 desktop/macos/scripts/package-app.py --candle-sha256 "${CANDLE_SHA:?}"
+python3 -IB tools/candle_materials.py --source-zip "${SOURCE_ZIP:?}" \
+  --app-zip desktop/macos/build/VideoBench-macOS.zip --candle-sha256 "$CANDLE_SHA"
+```
+
+For this variant append `--candle-sha256 "$CANDLE_SHA"` to the app or ZIP dry run and any authorized
+signing command. The flag pins the input helper. Signing changes its bytes. The signed helper and host
+must share the reviewed team. Test the signed app with a separately selected local model before release.
+Check Models, a measured answer, an optional explanation and cancellation when encoding or recording starts.
+
 ### Save the verified input
 
 Only after all three commands succeed, record the full source revision and the SHA-256 printed by `package-app.py` in the private release log. Set `DIGEST` from that reviewed record and `RELEASE_DIR` to an existing private directory outside the checkout and sync folders. From the same repository root, copy the verified ZIP and create both receipts together in a fresh folder.

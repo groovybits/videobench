@@ -318,7 +318,9 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 
 ## Build from a checkout or source archive
 
-**Local build defaults** · VideoBench 1.8.34 · Mac build 33.0 (from `build.py`). These values identify this unsigned development checkout. For the signed 1.8.30 release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip). Assign a fresh build number before signing any replacement.
+**Local build defaults** · VideoBench 1.8.34 · Mac build 36.0 (from `build.py`). These values identify this unsigned development checkout. For the signed 1.8.30 release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip). Build 36.0 is reserved for the next standalone candidate. Store builds are numbered separately.
+
+For local answers with the optional native runner, follow the [universal Candle build and paired source checks](../../tools/DEVELOPER-ID.md#optional-native-candle-helper). The helper runs only with the same verified signing team as the app. The build does not include model files. In a signed build, open Models, choose the model and tokenizer, then ask about a measured reading or the whole report. The numbers remain available without loading a model.
 
 Use macOS 14 or later, Apple Command Line Tools with Swift, Python 3.12 or newer, CMake, pkg-config and Rust 1.74 or newer. The universal build needs both Rust targets. With rustup, use `rustup target add aarch64-apple-darwin x86_64-apple-darwin`. A single-architecture preview only needs the matching Rust target. Start at the repository root. No player downloads, website credentials or Git history are needed.
 

@@ -29,7 +29,63 @@ def copy_bundle(app, clean):
             shutil.copy(path, target)
 
 
-def verify(app):
+CANDLE = "Contents/Helpers/videobench-candle"
+
+
+def verify_code_inventory(app, candle_sha256):
+    expected = {"Contents/MacOS/VideoBench", "Contents/Helpers/transport-iat",
+                "Contents/Frameworks/libgvbavformat.dylib"}
+    if candle_sha256 is not None:
+        expected.add(CANDLE)
+    files = list(app.rglob("*"))
+    if app.is_symlink() or any(p.is_symlink() or not (p.is_dir() or p.is_file()) for p in files):
+        raise SystemExit("Unexpected application bundle object")
+    if any(p.suffix.lower() == ".gguf" or p.name.lower() == "tokenizer.json" for p in files):
+        raise SystemExit("Do not include Candle model files in the app")
+    actual = {p.relative_to(app).as_posix() for p in files if p.is_file() and p.stat().st_mode & 0o111}
+    if actual != expected or (app / CANDLE).exists() != (candle_sha256 is not None):
+        raise SystemExit("Unexpected or missing application executable")
+    if candle_sha256 is None:
+        return
+    helper = app / CANDLE
+    if not helper.stat().st_mode & stat.S_IXUSR or sha256(helper.read_bytes()).hexdigest() != candle_sha256:
+        raise SystemExit("Reviewed ad hoc Candle helper SHA-256 mismatch")
+    architectures = ["arm64", "x86_64"]
+    for target in (helper, app / "Contents/MacOS/VideoBench"):
+        if sorted(subprocess.check_output(["/usr/bin/lipo", "-archs", target], text=True).split()) != architectures:
+            raise SystemExit("Expected universal Candle helper and app")
+    subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--all-architectures", helper], check=True)
+    for arch in architectures:
+        signature = subprocess.check_output(["/usr/bin/codesign", "-d", "--arch", arch, "-vvv", helper],
+                                            stderr=subprocess.STDOUT, text=True).splitlines()
+        if ("Identifier=net.ensomnia.videobench.desktop.videobench-candle" not in signature
+                or "Signature=adhoc" not in signature):
+            raise SystemExit("Unexpected local Candle helper signature")
+        listing = subprocess.check_output(["/usr/bin/otool", "-arch", arch, "-L", helper], text=True)
+        links = [line.strip().split(" (compatibility version")[0] for line in listing.splitlines()
+                 if line.startswith("\t")]
+        if not links or not all(lib.startswith(("/usr/lib/", "/System/Library/")) for lib in links):
+            raise SystemExit("Unexpected Candle library dependency")
+
+
+def verify_file_ts_notices(app):
+    notices = app / "Contents/Resources/Notices/file-ts"
+    if notices.is_symlink() or notices.parent.is_symlink():
+        raise SystemExit("Unexpected file writer notice directory")
+    for name in ("FILE-TS-CONTRIBUTIONS.txt", "COPYING.LESSER-2.1"):
+        path = notices / name
+        source = ROOT.parents[1] / "docs/file-ts" / name
+        if (source.is_symlink() or not source.is_file() or not source.stat().st_size
+                or path.is_symlink() or not path.is_file() or path.read_bytes() != source.read_bytes()):
+            raise SystemExit(f"Missing or stale file writer notice {name}")
+
+
+def verify(app, candle_sha256=None):
+    verify_code_inventory(app, candle_sha256)
+    verify_file_ts_notices(app)
+    if candle_sha256 is not None:
+        import runpy
+        runpy.run_path(str(ROOT.parents[1] / "tools/candle_materials.py"))["materials"](app / "Contents")
     directory = app / "Contents/Resources/Experiment"
     expected = {"framealign-lab","framealign-lab.example.json","encode-variants.py","quick-encode.py","scan_prepare.py", "luma_evidence.py", "picture_plan.py", "precision_evidence.py", "scaled_vmaf.py", "timeline_review.py", "motion_evidence.py"}
     if directory.is_symlink() or {p.name for p in directory.iterdir()} != expected:
@@ -70,14 +126,16 @@ def verify(app):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, default=ROOT / "build/VideoBench.app")
-    app = parser.parse_args().app.absolute()
+    parser.add_argument("--candle-sha256", help="Require the reviewed ad hoc universal Candle helper digest")
+    args = parser.parse_args()
+    app = args.app.absolute()
     output = app.parent / "VideoBench-macOS.zip"
     if output.is_symlink():
         raise SystemExit("Refusing to replace a symlink")
     with TemporaryDirectory() as temp, TemporaryDirectory(dir=app.parent) as adjacent:
         clean = Path(temp) / app.name
         copy_bundle(app, clean)
-        verify(clean)
+        verify(clean, args.candle_sha256)
         staged = Path(adjacent) / output.name
         with ZipFile(staged, "x") as archive:
             for path in sorted(clean.rglob("*")):
@@ -89,7 +147,7 @@ def main():
                     archive.writestr(info, path.read_bytes(), compress_type=ZIP_DEFLATED)
         extracted = Path(temp) / "extracted"
         subprocess.run(["/usr/bin/ditto", "-x", "-k", staged, extracted], check=True)
-        verify(extracted / app.name)
+        verify(extracted / app.name, args.candle_sha256)
         digest = sha256(staged.read_bytes()).hexdigest()
         staged.replace(output)
     print(output)

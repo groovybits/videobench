@@ -15,7 +15,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 ASSETS = ROOT / "scripts/stage-assets.py"
 IDENTIFIER = "net.ensomnia.videobench.desktop"
-BUILD = "33.0"
+BUILD = "36.0"
 # The standalone Mac app can advance independently of the coordinated suite.
 # Explicitly name the player for that native release, independent of web patches.
 NATIVE_PLAYER = "1.8.0"
@@ -71,6 +71,7 @@ def build_receiver(staging, contents, architectures):
         flags = ["--sysroot", sysroot] if sysroot else []
         part = staging / ("transport-iat-" + arch)
         run("rustc", "--target", target, *flags, "--edition=2021", "-O",
+            "--remap-path-prefix=" + str(ROOT.parents[1]) + "=.",
             "-C", "strip=symbols", "-D", "warnings", source, "-o", part)
         slices.append(part)
     run("lipo", "-create", *slices, "-output", helper)
@@ -78,6 +79,50 @@ def build_receiver(staging, contents, architectures):
     verify_slices(helper, architectures)
     run("codesign", "--force", "--sign", "-", "--timestamp=none", helper)
     run("codesign", "--verify", "--strict", helper)
+
+
+def build_candle(staging, contents, architectures):
+    """Compile only the checked-in helper. No external binaries or model files."""
+    if architectures != ["arm64", "x86_64"]:
+        raise SystemExit("Candle requires a universal standalone Mac build.")
+    source = ROOT.parents[1] / "tools/candle-native"
+    if not (ROOT / "Sources/CandleBridge.swift").is_file() or not (source / "Cargo.lock").is_file():
+        raise SystemExit("The reviewed native Candle adapter and locked runner are required.")
+    import runpy
+    runpy.run_path(str(ROOT.parents[1] / "tools/candle_materials.py"))["materials"](contents, stage=True)
+    target_dir = staging / "candle-target"
+    cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo")).resolve()
+    slices = []
+    for arch, target in (("arm64", "aarch64-apple-darwin"), ("x86_64", "x86_64-apple-darwin")):
+        flags = ["--remap-path-prefix=" + str(ROOT.parents[1]) + "=.",
+                 "--remap-path-prefix=" + str(cargo_home) + "=/cargo"]
+        sysroot = os.environ.get("RUST_SYSROOT_" + arch.upper())
+        if sysroot:
+            flags += ["--sysroot=" + sysroot, "--remap-path-prefix=" + sysroot + "=/rust"]
+        env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
+        subprocess.run(["cargo", "build", "--locked", "--offline", "--release", "-j", "2",
+                        "--target", target, "--target-dir", target_dir],
+                       cwd=source, check=True, env=env)
+        slices.append(target_dir / target / "release/videobench-candle")
+    return stage_candle(contents, slices)
+
+
+def stage_candle(contents, slices):
+    helper = contents / "Helpers/videobench-candle"
+    helper.parent.mkdir(exist_ok=True)
+    if helper.exists() or helper.is_symlink() or helper.parent.is_symlink():
+        raise SystemExit("Expected a fresh Candle helper destination.")
+    if len(slices) != 2 or any(p.is_symlink() or not p.is_file() for p in slices):
+        raise SystemExit("Both Candle helper builds are required.")
+    run("/usr/bin/lipo", "-create", *slices, "-output", helper)
+    helper.chmod(0o755)
+    verify_slices(helper, ["arm64", "x86_64"])
+    run("/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none",
+        "--identifier", IDENTIFIER + ".videobench-candle", helper)
+    run("/usr/bin/codesign", "--verify", "--strict", "--all-architectures", helper)
+    digest = hashlib.sha256(helper.read_bytes()).hexdigest()
+    print("Candle ad hoc helper SHA256", digest)
+    return digest
 
 
 def bundle_srt(staging, contents, architectures):
@@ -95,9 +140,11 @@ def bundle_srt(staging, contents, architectures):
     shutil.copytree(output / "Notices", contents / "Resources/Receivers/Notices")
 
 
-def make_app(staging, architectures, preview, *, development_helper=None):
+def make_app(staging, architectures, preview, *, development_helper=None, with_candle=False):
     # The normal build and --preview CLI never take a helper path. Separate
     # local development tooling can opt in while testing an unreleased CLI.
+    if with_candle and (development_helper is not None or architectures != ["arm64", "x86_64"]):
+        raise ValueError("Build Candle separately from development and single-architecture apps")
     if development_helper is not None and (not preview or architectures != ["arm64"]):
         raise ValueError("The VMAF development bundle is a separate arm64 preview")
     app = staging / "VideoBench.app"
@@ -111,7 +158,18 @@ def make_app(staging, architectures, preview, *, development_helper=None):
     suite = json.loads((ROOT.parents[1] / "suite.json").read_bytes())
     if not preview and not native_version_allowed(suite, player):
         raise SystemExit(f"Check the Mac player version {player} against suite {suite['version']} before packaging.")
+    # The shared packet reader includes contributions listed in this notice,
+    # even when the optional full-file writer is absent. Keep these outside Web.
+    notices = resources / "Notices" / "file-ts"
+    notices.mkdir(parents=True)
+    for name in ("FILE-TS-CONTRIBUTIONS.txt", "COPYING.LESSER-2.1"):
+        source = ROOT.parents[1] / "docs/file-ts" / name
+        if source.is_symlink() or not source.is_file() or not source.stat().st_size:
+            raise SystemExit(f"Missing file writer notice {name}")
+        shutil.copyfile(source, notices / name)
     build_receiver(staging, contents, architectures)
+    if with_candle:
+        build_candle(staging, contents, architectures)
     streams = resources / "Receivers"
     streams.mkdir()
     sampler = ROOT.parents[1] / "tools/live-sample/sample.py"
@@ -174,7 +232,7 @@ def make_app(staging, architectures, preview, *, development_helper=None):
     slices = []
     for arch in architectures:
         target = staging / ("VideoBench-" + arch)
-        run("xcrun", "swiftc", "-O", *flags, "-target", arch + "-apple-macos" + MINIMUM,
+        run("xcrun", "swiftc", "-j", "2", "-O", *flags, "-target", arch + "-apple-macos" + MINIMUM,
             "-module-cache-path", os.environ.get("SWIFT_MODULE_CACHE_PATH", staging / "ModuleCache"), *sorted((ROOT / "Sources").glob("*.swift")),
             "-framework", "AppKit", "-framework", "WebKit",
             "-o", target)
@@ -197,6 +255,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arch", choices=["arm64", "x86_64", "universal"], default="universal")
     parser.add_argument("--output-dir", choices=["build", "dist"], default="build")
+    parser.add_argument("--with-candle", action="store_true",
+                        help="Build the native local answer helper offline, without model files")
     parser.add_argument("--preview", action="store_true", help="Use a separate app identity for side-by-side testing")
     args = parser.parse_args()
     arches = ["arm64", "x86_64"] if args.arch == "universal" else [args.arch]
@@ -210,7 +270,7 @@ def main():
         if previous.get("CFBundleIdentifier") != (PREVIEW_ID if args.preview else IDENTIFIER):
             raise SystemExit("Another application occupies the output directory")
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
-        staged = make_app(Path(tmp), arches, args.preview)
+        staged = make_app(Path(tmp), arches, args.preview, with_candle=args.with_candle)
         previous = dest / "VideoBench.previous.app"
         if previous.exists() or previous.is_symlink():
             raise SystemExit("Review the previous backup in " + str(previous))
