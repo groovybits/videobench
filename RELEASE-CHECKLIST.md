@@ -19,10 +19,10 @@ Documentation corrections alone require link, layout and support checks. Avoid r
 
 ## Stable app updates
 
-Aim for one minor Apple candidate each week, such as 1.5.0 after the 1.4.x series. Use the third number for frequent tested batches, such as 1.4.1 and 1.4.2. Keep each batch within 24 active engineering hours including tests, documentation and release verification. Sum concurrent work once per contributor. Track unattended waits and Apple review separately. Split larger goals before starting and ship only independently usable changes.
+Use the third version number for frequent tested patches. Group larger milestones under a new minor version. Release each channel as soon as its focused functional and distribution checks pass. Aim to keep the standalone Mac app and internal TestFlight on iPhone, iPad and Mac Catalyst current daily when there are changes. Skip unchanged builds. Breaking changes are acceptable when needed. Protect original media and document any migration.
 
 - Publish verified web fixes with the actual revision. Track platform-specific fixes separately until tested there. Keep the current public installer and store links until their replacements are available.
-- Select completed batches for the weekly candidate. Freeze early enough for the 48-hour minimum and final sessions. Keep later work separate. If a platform misses a check, hold that platform for the next opportunity.
+- Start focused checks as soon as a change is ready. Run independent platform checks in parallel. If a check fails, hold the affected build and continue the other releases. Verify the corrected build before retrying.
 - Record the submission separately from approval and public availability. Preserve existing review conversations. Do not start another submission just to meet a calendar date.
 - During distribution, check the [release roadmap](ROADMAP.md#planned-point-updates), website, downloads, support and package receipts together. Distinguish the suite tag from unchanged component versions.
 
@@ -35,7 +35,7 @@ Keep source and web patches independent of store releases. Group features into [
 ### Time and evidence for each milestone
 
 - [ ] Set the scope and a time budget per work area. Write down the expected outcome, fixtures, responsible tester and one observable release condition for each change. Keep unfinished experiments off by default.
-- [ ] Track active engineering time, stability testing and store review separately. Observe each frozen minor release candidate for at least 48 hours of elapsed time. Run two or more test sessions on every affected platform, including a cold launch near the end of the window. Record device, OS, actions, crashes, hangs and any failures. A timer alone never qualifies a build.
+- [ ] Record active engineering time, testing, processing and review separately. On each affected platform, record the exact build, environment, actions and results. Check a fresh launch, the changed workflow, saved data and recovery where applicable. Include crashes, hangs, failures and untested paths. Release when the results confirm readiness.
 - [ ] Record pass, hold or out of scope per platform. Any change to a candidate restarts the affected checks. Roll back a failed web deployment with the verified prior package. For a store incident, pause a phased release if available and prepare a corrected build. Do not assume an installed app can be downgraded.
 - [ ] After publication verify a clean install and an upgrade. Log actual time against the estimate and use it to size the next milestone.
 
