@@ -6,7 +6,7 @@
 
 ## Available now
 
-The [1.8.29 source](RELEASE-NOTES.md) shows selected Mac soundtracks and the saved HEVC level. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
+The [1.8.30 source](RELEASE-NOTES.md) explains picture-only transport playback and checks the saved MP4 language on Mac. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.8.19 (34.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
@@ -68,6 +68,10 @@ The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS
 Each demonstration needs repeatable material, inspected outputs, performance results, documentation and distribution checks. [Later production ideas](#live-production-and-distribution) remain exploratory.
 
 ## Player changes by version
+
+### 1.8.30 · Check the soundtrack in a saved movie or a transport stream
+
+For a silent MPEG-TS picture, check the declared audio type and PID. For a Mac MP4, check the selected audio language in the saved movie. [See the controls](PLAYER.md#check-the-output).
 
 ### 1.8.29 · Check selected sound before Mac delivery and read the saved HEVC level
 

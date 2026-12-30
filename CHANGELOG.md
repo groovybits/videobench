@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 1.8.30 · Check the soundtrack in a saved movie or a transport stream
+
+- **Find out why the picture is silent.** When a selected MPEG-TS program has only an unsupported audio track, the player shows its type and packet identifier (PID) before playback. A program with no listed audio gets a separate message. If several tracks include AAC, choose one under **Listen A** or **Listen B**. Choose the track to save separately under **ENC → Audio to keep**.
+- **Keep the selected audio language on Mac.** The standalone Mac writer checks the selected track’s language in direct H.264 and HEVC MP4 exports, including temporary movies for B. For H.264, **Stop and Save** checks the partial file under its final name. A track with no declared language can still carry sound.
+
 ## VideoBench 1.8.29 · Check selected sound before Mac delivery and read the saved HEVC level
 
 - **Check the audio before saving.** In the standalone Mac editor, open an original MP4 or MOV. Advanced settings list the selected audio track and the tracks that will be left out when the file can be read. Check the index even if both tracks have the same language. If a requested track is missing, choose another or select **No audio**.
