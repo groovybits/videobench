@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 1.8.26 · Download the current take from either deck
+
+- **Find the file after closing ENC.** Choose a take on A or B. Select its picture size and frame rate, check the filename in Stream info, then choose **Download** beside **Done**. This works after reopening a tape that still has the complete clip.
+- **Keep every track.** The browser saves the existing file without encoding it again. An MPEG-TS download includes every program and audio track. Check them before sharing.
+- **Know which copy you have.** Stream info identifies the original AV1 file when it is available behind an H.264 playback copy. When only a preview or playlist excerpt is available, the panel explains how to find the complete recording.
+- **See the first report at a glance.** On wide, shallow screens, the report shortcuts share a row. Expand the findings to read the details.
+
 ## VideoBench 1.8.25 · Compare an H.264 copy after a frame rate change
 
 - **Play both pictures together.** In the Browser editor, change the frame rate of a short H.264 MP4 from A to B. When the player verifies the encoder’s picture order against both clips, A/B playback and the step keys use that order.
