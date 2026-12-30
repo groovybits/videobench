@@ -6,7 +6,7 @@
 
 ## Available now
 
-The hosted player and [source and Linux packages](RELEASE-NOTES.md) are at **1.8.25**. Check the badge in your player and the [format guide](https://ensomnia.net/lab/formats/) before choosing a route. [Compare eight output formats](ENCODER-PLAN.md#which-files-can-i-make).
+The [1.8.26 suite](RELEASE-NOTES.md) adds [Download in Stream info](PLAYER.md#download-the-clip-on-a-or-b) on both decks. Hosted and installed versions can differ. Check the badge in your player and the [format guide](https://ensomnia.net/lab/formats/) before choosing a route. [Compare eight output formats](ENCODER-PLAN.md#which-files-can-i-make).
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
@@ -25,8 +25,8 @@ The goal is to encode a recording, reopen the saved file and verify its picture,
 
 | Proposed version | What the operator should be able to do | Check before shipping |
 | --- | --- | --- |
-| 1.8.25 | Follow-up work extends H.264 controls on both decks. Once the file passes inspection, select it as a new take on B without a save prompt. | Reopen the previous take and the new one. Cancel a job without losing either deck. |
-| 1.8.26 | Use MP4 and MOV camera recordings. | Check portrait orientation, pixel shape, audio and duration in the saved file. |
+| 1.8.25 follow-up | Extend H.264 controls on both decks. Once the file passes inspection, select it as a new take on B without a save prompt. | Reopen the previous take and the new one. Cancel a job without losing either deck. |
+| 1.8.26 follow-up | Use MP4 and MOV camera recordings. | Check portrait orientation, pixel shape, audio and duration in the saved file. |
 | 1.8.27 | Record until **Stop** or the safe space reserve. Develop native iPhone, native iPad, mobile Safari, desktop web and desktop app recording in parallel. | Test a manual stop and a low-space stop. Reopen rolling parts as one tape when recording spans files. Check conversion and preview limits separately. |
 | 1.8.28–30 | Deliver HEVC in MP4, TS and fragmented MP4 HLS, MPEG-2 video in TS, and AV1 in MP4 on supported devices. | Inspect the saved streams and decode them again. Report unsupported playback and analysis separately. |
 | 1.8.31 | Choose a program and audio track. | Verify the selected language and channels. Warn about lost tracks before encoding. |
@@ -66,6 +66,13 @@ The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS
 Each demonstration needs repeatable material, inspected outputs, performance results, documentation and distribution checks. [Later production ideas](#live-production-and-distribution) remain exploratory.
 
 ## Player changes by version
+
+### 1.8.26 · Download the current take from either deck
+
+- **Find the file after closing ENC.** Choose a take on A or B. Select its picture size and frame rate, check the filename in Stream info, then choose **Download** beside **Done**. This works after reopening a tape that still has the complete clip.
+- **Keep every track.** The browser saves the existing file without encoding it again. An MPEG-TS download includes every program and audio track. Check them before sharing.
+- **Know which copy you have.** Stream info identifies the original AV1 file when it is available behind an H.264 playback copy. When only a preview or playlist excerpt is available, the panel explains how to find the complete recording.
+- **See the first report at a glance.** On wide, shallow screens, the report shortcuts share a row. Expand the findings to read the details.
 
 ### 1.8.25 · Compare an H.264 copy after a frame rate change
 
