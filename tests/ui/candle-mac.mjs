@@ -66,7 +66,8 @@ test('one reading, then whole report, without metadata strings',async()=>{
 test('no swapped counts, new numbers or stale replies after an equal total',async()=>{
     const {ui,bridge,b}=fixture();
     await ui.choose();
-    for(const value of ['3 continuity errors and 2 TEI flags','298 packets']) {
+    for(const value of ['3 continuity errors and 2 TEI flags','298 packets',
+        'All 297 packets were delivered.','297 packets went missing.','All packets arrived intact.']) {
         const wait=ui.ask(q);
         await tick();
         bridge.reply(value);
@@ -262,4 +263,43 @@ test('only the playback tape carries a preview label, including the request key'
     assert.deepEqual(sent.at(-1),{op:'cancel',id:message.id,reason:'cancel'});
     bridge.reply('352 pixels');
     assert.equal((await b.settled).state,'stale');
+});
+
+test('whole report binds native elementary packet labels to the right program',async()=>{
+    const {ui,bridge,b}=fixture();
+    b.packets=90000;
+    b.services=[{program:101,streams:[{pid:256,kind:'video',packets:13704}]},
+        {program:102,streams:[{pid:258,kind:'video',packets:11238}]}];
+    await ui.choose();
+    for(const [count,state] of [['13704','ready'],['13,704','ready'],['90000','rejected'],['11238','rejected']]){
+        const job=ui.ask('',true);
+        await tick();
+        bridge.reply('Tape B program 101 elementary packets: '+count);
+        assert.equal((await job.settled).state,state,count);
+    }
+});
+
+test('a question about complete delivery cannot yield an unqualified yes or no',async()=>{
+    const {ui,sent}=fixture();
+    await ui.choose();
+    const answer=await ui.ask('Were all packets delivered on Tape B?',true).settled;
+    assert.equal(answer.state,'rejected');
+    assert.match(answer.message,/delivery/);
+    assert.match(answer.text,/297/);
+    assert.deepEqual(sent.map(x=>x.op),['select']);
+});
+
+test('comparison reply keeps the measured program and rejects a different one on the same tape',async()=>{
+    const {ui,bridge,b}=fixture();
+    b.packets=90000;
+    b.services=[{program:101,streams:[{pid:256,kind:'video',packets:13704}]},
+        {program:102,streams:[{pid:258,kind:'video',packets:11238}]}];
+    await ui.choose();
+    for(const [text,state] of [['Tape B program 101: 13704 packets','ready'],
+        ['Tape B program 101: 11238 packets','rejected'],['Tape B program 101: 90000 packets','rejected']]){
+        const pending=ui.ask('Which program has more packets on Tape B?',true);
+        await tick();
+        bridge.reply(text);
+        assert.equal((await pending.settled).state,state,text);
+    }
 });

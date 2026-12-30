@@ -142,7 +142,7 @@ export function candleContext(report,field='',question='') {
 // Packet totals count observations. Neither a discontinuity nor a TEI flag
 // establishes how many packets went missing, even when both counters are zero.
 // Withhold the model's interpretation, keeping the original measurements.
-function unsupportedDelivery(prose,lines) {
+export function unsupportedDelivery(prose,lines) {
     const text=prose.normalize('NFKC').replace(/[\p{Cf}*_]/gu,'').replace(/[\s‐‑–—-]+/g,' ');
     if(!lines.some(line=>/\bpackets?\b/i.test(line)) &&
         !/\b(?:packet\w*|transport|mux|continuity|discontinuit(?:y|ies)|tei|cc)\b/i.test(text))return false;
@@ -155,30 +155,44 @@ function unsupportedDelivery(prose,lines) {
     return loss.test(text) || delivery.test(text) || complete.test(text) || absence.test(text);
 }
 
+export const deliveryNote='The scan counts observed packets and errors. It cannot establish complete delivery or packet loss.';
+// Check the question as well. A bare "yes" carries none of its context.
+export function unmeasuredDelivery(question,facts) {
+    return /\b(?:packets?|datagrams?|delivery|loss)\b/i.test(question) &&
+        /\bpackets?\b/i.test(facts) && unsupportedDelivery(question,facts.split('\n'));
+}
+
 // A number in the scan can still be wrong beside another label. Validate
 // counts in either order, including the common packet / error transposition.
 export function swappedCount(text,lines) {
     const readings=lines.map(line=>/^Tape ([AB]): (\d+|unknown) continuity errors, (\d+|unknown) TEI flags .*?, (\d+|unknown) packets scanned\.$/.exec(line)).filter(Boolean);
-    if(!readings.length)return false;
     const programs=lines.map(line=>/^Program (\d+) · ([AB]): (\d+) packets?$/.exec(line)).filter(Boolean);
+    if(!readings.length && !programs.length)return false;
     const claims=[
         /(?:(?:continuity(?: counter)?|cc) (?:errors?|faults?|gaps?)|(?:(?:continuity(?: counter)?|cc) )?discontinuit(?:y|ies))/i,
         /(?:transport error indicators?|TEIs?)(?: flags?)?/i,
         /(?:total )?packets?(?: scanned)?/i
     ];
-    for(const clause of text.split(/[.!?\n]/)){
-        const sides=new Set([...clause.matchAll(/\b(?:tape|deck|TS)\s+([AB])\b/gi)].map(m=>m[1].toUpperCase()));
+    // Bind the whole "Program 101 elementary packets: 13704" phrase
+    // before scanning other counts, so 101 cannot become a packet value.
+    const programClaim=/\bprogram\s+(\d+)(?:\s*·\s*([AB]))?(?:\s+(?:has|contains|had|with))?\s*:?\s*(?:(\d+)\s+(?:elementary\s+)?packets?|(?:elementary\s+)?packets?(?:\s+(?:count|is|are|of|was|were))?\s*[:=]?\s*(\d+))\b/gi;
+    for(const sentence of text.replace(/(\d),(?=\d{3}\b)/g,'$1').split(/[.!?\n]/)){
+        const sides=new Set([...sentence.matchAll(/\b(?:tape|deck|TS)\s+([AB])\b/gi)].map(m=>m[1].toUpperCase()));
         const permitted=readings.filter(m=>!sides.size || sides.has(m[1]));
+        let invalid=false;
+        const clause=sentence.replace(programClaim,(_,id,side,before,after)=>{
+            const candidates=programs.filter(m=>m[1]===id && (!side||side.toUpperCase()===m[2]) &&
+                (!sides.size||sides.has(m[2])));
+            if(candidates.length!==1 || candidates[0][3]!==(before||after))invalid=true;
+            return ' ';
+        });
+        if(invalid)return true;
+        if(!readings.length)continue;
         for(const [i,label] of claims.entries()){
             const pattern=new RegExp('\\b(?:(\\d+)\\s+'+label.source+'|'+label.source+'(?:\\s+(?:count|is|are|of|was|were))?\\s*[:=]?\\s*(\\d+))\\b','gi');
             for(const match of clause.matchAll(pattern)){
                 const value=match[1]||match[2];
-                // A program's packet total and the whole-tape total differ.
-                const program=i===2 && /\bprogram\s+(\d+)(?:\s*·\s*[AB])?(?:\s+(?:has|contains|had|with))?\s*:?\s*$/i.exec(clause.slice(0,match.index));
-                if(program){
-                    const candidates=programs.filter(m=>m[1]===program[1] && (!sides.size||sides.has(m[2])));
-                    if(candidates.length!==1 || candidates[0][3]!==value)return true;
-                }else if(!permitted.some(m=>m[i+2]===value))return true;
+                if(!permitted.some(m=>m[i+2]===value))return true;
             }
         }
     }
@@ -203,6 +217,8 @@ function localExplanation({current,bridge,active,setActive,question,whole,timeou
     if (view.busy!==false)return immediate('busy',messages.busy);
     if (typeof question!=='string'||question.length>160||question.includes('<|'))
         return immediate('rejected','Use a plain question of up to 160 characters.');
+    if(unmeasuredDelivery(question,evidence.facts))
+        return immediate('rejected',deliveryNote);
     const job=new AbortController(),{signal}=job;
     const stop=new Promise(resolve=>signal.addEventListener('abort',()=>resolve(answer(signal.reason,messages[signal.reason])),{once:true}));
     const token={job,changed};

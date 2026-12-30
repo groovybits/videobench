@@ -130,7 +130,8 @@ function usable(text,reading) {
         return 'program';
     });
     if(unknown || numbers(prose).some(n=>!known.has(Number(n))))return false;
-    return !answers.swappedCount(text,reading.source.split('\n'));
+    const lines=reading.source.split('\n');
+    return !answers.unsupportedDelivery(text,lines) && !answers.swappedCount(text,lines);
 }
 
 // The Mac host owns registration, frame and origin validation, grants
@@ -190,6 +191,10 @@ function macAsk({current,host,deadline=90000}){
         if(view.priority)return immediate('busy');
         const prompt=question.trim()||'Summarize the measurements in one sentence';
         if(!validQuestion(prompt))return immediate('invalid');
+        if(answers.unmeasuredDelivery(prompt,evidence.facts)){
+            const initial={...result('rejected'),message:answers.deliveryNote};
+            return {initial,settled:Promise.resolve(initial)};
+        }
         if(missingValue(prompt,evidence.facts))return immediate('unknown');
         const id=crypto.randomUUID();
         const {scope,tape,facts}=evidence;
