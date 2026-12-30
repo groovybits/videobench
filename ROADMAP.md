@@ -9,13 +9,13 @@
 The [1.8.27 suite](RELEASE-NOTES.md) adds [full-file H.264 controls](PLAYER.md#full-file) to builds with the optional writer. Check the version beside the player name. Web, TestFlight and installed apps update separately.
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
-- **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
+- **Direct Mac download 1.8.19 (34.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
 - The **[latest published suite](https://github.com/groovybits/videobench/releases/latest)** includes the player and Linux container. See [release notes](RELEASE-NOTES.md), the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
-- **Internal TestFlight 1.8.19 (65)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the Apple app guide](desktop/ios/README.md).
+- **Internal TestFlight 1.8.27 (66)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the Apple app guide](desktop/ios/README.md).
 
 ## In progress and next
 
-Standalone Mac 1.8.19 (34.0) is signed and notarized. The public disk image stays at 1.1.0 during stability checks. Internal TestFlight, the web player and the direct Mac download advance independently.
+In the [standalone Mac app](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b), use local FFmpeg to save a file from A to disk and inspect it on B. Internal TestFlight, the web player and the direct Mac download advance independently.
 
 ## Encoding and delivery
 
@@ -186,7 +186,7 @@ A complete direct download can become a local source after confirmation. Continu
 - Queue VMAF by default for selected local transport programs on A and B. Keep the session switch and show progress across panels. Exclude live feeds and converted previews.
 - Watch the AI activity lamp and segmented meter above the analysis tabs. A second meter in **LLM AI** follows the same request. Check automatic summaries, manual questions, cancellation, errors and reduced motion before release.
 - Show the number of audio tracks and detected formats in **Report**. Keep the full list in **Stream info**.
-- In the Apple encoder, preserve the duration and sample rate of supported 44.1 or 48 kHz AAC audio. Both rates are available in [TestFlight build 65](desktop/ios/README.md#try-the-on-device-encoder).
+- In the Apple encoder, preserve the duration and sample rate of supported 44.1 or 48 kHz AAC audio. Both rates are available in [TestFlight build 66](desktop/ios/README.md#try-the-on-device-encoder).
 - In the Mac tuner and receiver CLI, inspect multiplex and single-PID packet and payload rates. Freeze the Mac display while reception continues, then return to the latest interval. Per-program charts remain planned.
 
 ### 1.8.4 · Encoding and the Analysis report
@@ -235,7 +235,7 @@ Save a named setup under **Record → Advanced settings → My presets** on the 
 
 ### 1.7.0 · Follow an event across decks
 
-In **Graphs**, select an audio sample on A, inspect B and return to A. Check each [stream rate](ANALYZERS.md#compare-bitrates) and read the scope of the caption service check. The [Mac source build](desktop/macos/README.md#monitor-a-live-transport-stream) also logs peak interarrival times, quiet periods and recovery. The public 1.1.0 Mac installer predates these controls. Live network tuners require the standalone app.
+In **Graphs**, select an audio sample on A, inspect B and return to A. Check each [stream rate](ANALYZERS.md#compare-bitrates) and read the scope of the caption service check. The [Mac app](desktop/macos/README.md#monitor-a-live-transport-stream) also logs peak interarrival times, quiet periods and recovery. Live network tuners require the standalone app.
 
 ### 1.6.0 · Explain readings and plan a test
 
@@ -245,7 +245,7 @@ In the web player, check [what changed](ANALYZERS.md#ask-about-a-measurement) on
 
 The web player and source package include the four updates below. Browser and local Ollama summaries remain optional. With a supported writer selected, use **LLM AI 🧠 → Auto-summary**. You can inspect the [report measurements](ANALYZERS.md#check-the-report-summary) with the writer off.
 
-In TestFlight **1.8.19 (65)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
+In TestFlight **1.8.27 (66)**, check that Apple Intelligence automatically summarizes eligible file reports only when ready and selected. Switch it off in **Report**, then open another file and confirm the choice lasts for the session. Keep measured results available without a model. Retest camera recordings, check that replacing an encode on B restarts automatic scoring, and verify playback, audio and saved tapes after reopening the app.
 
 ### 1.4.0 · One combined release
 
