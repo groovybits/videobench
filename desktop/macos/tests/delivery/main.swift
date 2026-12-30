@@ -576,6 +576,48 @@ func checkReviewSource(_ playback: Pick, direct: Bool) throws {
     print("PASS direct AV1 Review chooses the original, rejects stale grants, altered stamps and unbound copies")
 }
 
+// Reopen a real saved AV1 independently of the direct Review. The
+// panel grants access only to the original used to create this view.
+func checkPickedOriginal(_ url: URL) throws {
+    typealias Source = DeliveryEncode.FolderB
+    let original = Pick(url)!
+    let view = try DeliveryEncode.preparePicker(original, task:VMAFJob())
+    let decks = ["a":master, "b":view]
+    let generation = UUID()
+    var request = folderRequest(view, settings:common)
+    if view.original == nil {
+        precondition(view.pickedAV1 == nil && view.identity == original.identity)
+        precondition(Source(request, decks:decks, generation:generation)?.master.identity == original.identity)
+        print("PASS AV1 re-import uses the selected native movie")
+        return
+    }
+    guard let receipt = view.selectionReply as? [String:Any], let token = receipt["pickedAV1"] as? String
+    else { fatalError("Missing AV1 import grant") }
+    precondition(!view.currentDirectReview && view.identity != original.identity)
+    for change: [String:Any] in [[:], ["pickedAV1":true], ["pickedAV1":UUID().uuidString],
+                                ["pickedAV1":token, "original":request["source"]!]] {
+        let bad = request.merging(change) { _,v in v }
+        precondition(Source(bad, decks:decks, generation:generation) == nil)
+    }
+    request["pickedAV1"] = token
+    guard let source = Source(request, decks:decks, generation:generation) else { fatalError("Picker refused") }
+    precondition(source.master.identity == original.identity && source.current(decks, generation:generation))
+    precondition(!source.current(decks, generation:UUID()))
+    let another = try DeliveryEncode.preparePicker(original, task:VMAFJob())
+    for other in [master, original, another, Pick(view.url)!, Pick(view.url, original:original)!] {
+        let changed = ["b":other]
+        precondition(!source.current(changed, generation:generation))
+        var fresh = folderRequest(other, settings:common)
+        fresh["pickedAV1"] = token
+        precondition(Source(fresh, decks:changed, generation:generation) == nil)
+    }
+    let replacement = try Data(contentsOf:url)
+    try replacement.write(to:url, options:.atomic)
+    precondition(view.pickedAV1 == nil && !source.current(decks, generation:generation))
+    precondition(Source(request, decks:decks, generation:generation) == nil)
+    print("PASS fresh AV1 import uses its own original and refuses stale or unpaired views")
+}
+
 func checkRecalledExport(_ back: Pick, saved: DeliveryEncode.SavedB, input: Pick,
                          name: String, rate: String, channels: String) throws {
     // The checked AV1 file has one selected track, now at index 0 on B
@@ -957,6 +999,10 @@ if report.encoders.contains("libsvtav1") {
             fatalError("Cancelled AV1 review selected a file")
         } catch VMAFJob.Failure.cancelled {}
         let path = try checkDeck(review, ext:"mp4", av1Review:true)
+        // Use a separate test copy for the same-name replacement check.
+        let testImport = temp.appendingPathComponent("picked-av1.mp4")
+        try FileManager.default.copyItem(at:temp.appendingPathComponent("review-av1.mp4"), to:testImport)
+        try checkPickedOriginal(testImport)
         precondition(!FileManager.default.fileExists(atPath:path.path))
     }
 }

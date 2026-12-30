@@ -6,6 +6,8 @@
 
 ## Check the output
 
+- **Check a browser answer.** In **LLM AI**, ask about a measurement on the loaded tape. The measured answer stays visible. A verified browser suggestion appears below it. If writing stops, read the reason beside the answer. You can continue using **Measurements** without a model.
+
 - **Find out why the picture is silent.** When a selected MPEG-TS program has only an unsupported audio track, the player shows its type and packet identifier (PID) before playback. A program with no listed audio gets a separate message. If several tracks include AAC, choose one under **Listen A** or **Listen B**. Choose the track to save separately under **ENC → Audio to keep**.
 - **Keep the selected audio language on Mac.** The standalone Mac writer checks the selected track’s language in direct H.264 and HEVC MP4 exports, including temporary movies for B. For H.264, **Stop and Save** checks the partial file under its final name. A track with no declared language can still carry sound.
 
@@ -155,7 +157,8 @@ The option disables AV1 screen content tools and checks the original MP4 before 
 - **Encode A → B** checks playback before changing B. The original AV1 movie and any H.264 playback copy must fit within 48 MiB together. If B already holds an eligible local MP4 or MOV, the new take is selected and the earlier take stays in the B picker. Switch takes to return to each start time. Open **Stream info → Download** to save the selected original, including when an H.264 copy plays on screen.
   - Keep the original files accessible. If the previous file is missing when encoding finishes, B stays unchanged. If it goes missing later, switching back leaves the current take selected.
   - Direct review keeps up to six takes in this session. Save the takes you need before starting a new set. Folder saves use the separate list below.
-  - To encode a checked AV1 take again, select it on B, open **ENC** on B and choose **Advanced settings → Encode B to folder**. When the player shows an H.264 playback copy, check that the panel says it will encode the AV1 original. Both decks stay loaded. This route needs the original from the same direct Review. Reopening a playback copy by name cannot restore that connection.
+  - To encode a checked AV1 take again, select it on B, open **ENC** on B and choose **Advanced settings → Encode B to folder**. When the player shows an H.264 playback copy, check that the panel says it will encode the AV1 original. Both decks stay loaded. Keep that original available.
+  - To work from a saved AV1 MP4 in a new session, choose the original file on B with the Mac file picker. If the Mac creates a playback copy, check for **AV1 original** in the folder settings before encoding. Selecting a playback copy by name cannot restore the original. If the file changes, select it again.
 - **Save to file & load B…** saves the checked original up to 256 MiB in a new folder. B shows file statistics first. Close the encoder to start VMAF on the saved original with **Analyze on load** and **VMAF after analysis** enabled. For a manual run, choose **VMAF → VMAF options → Run VMAF**. You can leave **Open picture** alone. The Mac still needs a compatible decoder for scoring.
 - **Encode to folder** and terminal recipes use ordinary AV1 settings. On a Mac build that only offers direct review, turn off review to save an ordinary file.
 

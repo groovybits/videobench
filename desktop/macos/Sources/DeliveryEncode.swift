@@ -702,8 +702,39 @@ struct DeliveryEncode {
         }
     }
 
+    // Only a fresh file panel selection goes through this route. The
+    // converter has checked the input codec, picture timing, audio order
+    // and language labels. Retain the pairing without retaining a cycle.
+    private struct ImportedAV1: Pick.ImportProof {
+        let grant: UUID
+        let original, copy: Revision
+
+        func confirms(_ playback: Pick) -> Bool {
+            guard playback.playbackGrant == grant, let source = playback.original,
+                  source.recording == nil, playback.recording == nil, source.original == nil,
+                  source.identity != playback.identity, supported(source), supported(playback)
+            else { return false }
+            return Revision(source.url) == original && Revision(playback.url) == copy
+        }
+    }
+
+    static func preparePicker(_ source: Pick, task: VMAFJob) throws -> Pick {
+        let revision = source.recording == nil && source.original == nil &&
+            source.url.pathExtension.lowercased() == "mp4" ? Revision(source.url) : nil
+        var view = try PlaybackCopy.prepare(source, task: task)
+        guard let grant = view.playbackGrant, let original = view.original,
+              let revision, source.url == original.url, source.identity == original.identity,
+              !source.url.lastPathComponent.hasSuffix(" (AV1 playback).mp4"),
+              !source.url.lastPathComponent.hasPrefix("VideoBench-TS-Review-"),
+              !source.url.lastPathComponent.hasPrefix("VideoBench-HLS-Review-"),
+              let copy = Revision(view.url) else { return view }
+        view.importProof = ImportedAV1(grant: grant, original: revision, copy: copy)
+        guard view.pickedAV1 != nil else { throw PlaybackCopy.Failure.changed }
+        return view
+    }
+
     // A folder export from B is read-only. Bind the visible File to its
-    // native pick. A direct AV1 Review may instead use its sealed original.
+    // native pick. Verified imports and direct Reviews have distinct grants.
     // Transport remuxes and arbitrary playback copies stay ineligible.
     // An import, eject or reselection invalidates the open sheet and job.
     struct FolderB {
@@ -720,6 +751,21 @@ struct DeliveryEncode {
         }
 
         init?(_ request: [String:Any], decks: [String:Pick], generation: UUID, saved: SavedB? = nil) {
+            if request["pickedAV1"] != nil {
+                guard request.count == 4, request["op"] as? String == "encodeDeliveryFromB",
+                      request["settings"] != nil, let file = request["source"] as? [String:Any],
+                      file.count == 3, EncodeProgress.integer(file["size"]) != nil,
+                      EncodeProgress.integer(file["modified"], minimum: 0) != nil,
+                      let token = request["pickedAV1"] as? String, let b = decks["b"],
+                      b.matches(file), b.pickedAV1 == token, let original = b.original,
+                      let revision = Revision(original.url) else { return nil }
+                self.master = original
+                self.playback = b
+                self.generation = generation
+                self.revision = revision
+                checkedAV1 = false
+                return
+            }
             if request["original"] != nil {
                 guard request.count == 4, request["op"] as? String == "encodeDeliveryFromB",
                       request["settings"] != nil, let source = request["source"] as? [String:Any],
@@ -755,7 +801,7 @@ struct DeliveryEncode {
         }
 
         func run(_ plan: DeliveryEncode, parent: URL, task: VMAFJob) throws -> Staged {
-            guard playback?.currentDirectReview != false, master.current,
+            guard playback.map({ $0.currentDirectReview || $0.pickedAV1 != nil }) ?? true, master.current,
                   Revision(master.url) == revision else { throw Failure.master }
             return try plan.encode(master: master, parent: parent, task: task, deckName: nil, checkedAV1: checkedAV1)
         }
@@ -763,7 +809,8 @@ struct DeliveryEncode {
         func current(_ decks: [String:Pick], generation: UUID) -> Bool {
             guard self.generation == generation, let b = decks["b"] else { return false }
             if let playback {
-                return b.playbackGrant == playback.playbackGrant && b.currentDirectReview &&
+                return b.playbackGrant == playback.playbackGrant &&
+                    (b.currentDirectReview || b.pickedAV1 != nil) &&
                     b.original?.identity == master.identity && Revision(master.url) == revision
             }
             guard b.url == master.url, b.identity == master.identity,

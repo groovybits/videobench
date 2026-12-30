@@ -110,6 +110,20 @@ const files = {a:null, b:null};
 // Only a confirmed native delivery binds the original to this playback File.
 // Retain the readout, not another reference to the original movie.
 const av1Deliveries=new WeakMap();
+// A picker import can reference its verified original only through the
+// current native selection. The page never receives a path or movie bytes.
+const pickedAV1Grants=new WeakMap(), staleAV1Picks=new WeakSet();
+const pickAgain='The AV1 original changed or is no longer available. Choose the original file on B again.';
+function pickedAV1Token(reply,file) {
+    const token=reply?.pickedAV1;
+    return reply?.selected===true && !reply.transportProgram && file instanceof File &&
+        file.name.endsWith(' (AV1 playback).mp4') && typeof token==='string' &&
+        /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(token)?token:null;
+}
+function pickedOriginalB() {
+    const pick=pickedAV1Grants.get(selected.b);
+    return pick && pick.file===localFiles.b && pick.file===files.b?pick.token:null;
+}
 const deckFormat=mountTapeFormats(av1Deliveries,side=>{
     reportInput(side);
     if (side==='a' && desktop && $('encoder-view').open) deliveryEditor?.sync();
@@ -1374,6 +1388,7 @@ async function restoreVariant(index,picks=null) {
             activeVariant!==previousSlot || (!picks && (current!==variants[previousSlot] ||
             target!==variants[index] || current?.file!==priorFile))) return null;
         if (reply===true && !expected) return true;
+        if (!expected && pickedAV1Token(reply,file)) return reply;
         if (reply?.selected===true && reply.transportProgram===true &&
             typeof reply.originalTS==='string' && reply.originalTS &&
             Number.isSafeInteger(reply.originalSize) && reply.originalSize>0 &&
@@ -2999,7 +3014,7 @@ function updatePromptPreview() {
     $('prompt-preview').textContent=previewRequest(mode,$('ollama-model').value,
         question,request.evidence,$('gi-style').value,request.instructions,prefs.settings);
 }
-async function writeReport(question,evidence,event,signal,section=false) {
+async function writeReport(question,evidence,event,signal,section=false,onIssue) {
     const prefs=promptPreferences();
     if(!prefs)return null;
     const {evidence:facts,instructions}=reportRequest(question,evidence,section ?
@@ -3023,7 +3038,7 @@ async function writeReport(question,evidence,event,signal,section=false) {
         }
         return appleAnswer(question,facts,signal,style,guidance);
     }
-    return browserAnswer(question,facts,signal,style,instructions);
+    return browserAnswer(question,facts,signal,style,instructions,onIssue);
 }
 // A checked direct delivery can have a separate playback File. Only the
 // exact active pair can request a folder encode from its AV1 original.
@@ -3627,7 +3642,7 @@ function updateOverview() {
         const name=writerName(), style=$('gi-style').selectedOptions[0].textContent;
         note.textContent='Writing a summary with '+name+'…';
         const answer=await withModelActivity(job.controller.signal,
-            ()=>writeReport('',brief,null,job.controller.signal)).catch(()=>null);
+            ()=>writeReport('',brief,null,job.controller.signal,false,message=>{job.issue=message;})).catch(()=>null);
         if (autoWrite!==job || job.result!==result || job.controller.signal.aborted) return;
         job.done=true;
         refreshWriterButton();
@@ -3635,7 +3650,7 @@ function updateOverview() {
         const mixed=lead && answer?.startsWith(lead+' ');
         note.textContent=answer?(mixed?'Interpretation by ':'Written by ')+name+' · '+style+' · '+
             (mixed?answer.slice(lead.length+1):answer):
-            'No usable summary from '+name+'. '+(modelIssue() || 'Check Models.')+' The measured results are above.';
+            (job.issue || 'No usable summary from '+name+'. '+(modelIssue() || 'Check Models.'))+' The measured results are above.';
         if (answer) {
             job.summary=note.textContent;
             explainSections(job);
@@ -3804,13 +3819,13 @@ async function explainField(scope,event,rev,signal,question) {
     const {row,facts,missing}=scope;
     const status=$('gi-status'),mode=$('gi-model').value,revision=reportRevision;
     const write=writerMode(mode) && !missing;
-    let interpretation=null;
+    let interpretation=null, issue='';
     if (write) {
         showMeasurements(facts,row.label+' · Measurements');
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
         status.textContent='Asking '+writerName()+' about '+row.label+'…';
-        interpretation=await withModelActivity(signal,()=>writeReport(question,facts,event,signal)).catch(()=>null);
+        interpretation=await withModelActivity(signal,()=>writeReport(question,facts,event,signal,false,message=>{issue=message;})).catch(()=>null);
     }
     if (rev!==guideRevision) return;
     if (reportRevision!==revision || focusedReading(question)?.facts!==facts) {
@@ -3829,7 +3844,7 @@ async function explainField(scope,event,rev,signal,question) {
     $('gi-advice').textContent=missing || facts+(usable?' '+interpretation:'');
     $('gi-advice').hidden=false;
     status.textContent=missing?'No model request was sent.':usable?'Check the suggestion against the measurement.':
-        write?'Showing the measurement. No separate suggestion was verified.':'Ask a follow-up or change Focus.';
+        write?(issue || 'Showing the measurement. No separate suggestion was verified.'):'Ask a follow-up or change Focus.';
     const notes=$('gi-notes');
     const open=document.createElement('button'), li=document.createElement('li');
     open.type='button';open.textContent='Inspect '+row.label+' ↗';
@@ -3892,7 +3907,8 @@ async function explainReadings(event,rev,signal,question) {
         portable?measuredSummary(question,evidence):measuredAnswer(question,evidence);
     const assist=portable || remote;
     let source=remote?$('gi-model').selectedOptions[0].textContent:writerName();
-    let first=null, written=null;
+    let first=null, written=null, issue='';
+    const browser=mode==='local' && !nativeWriter && $('prompt-task').value!==draftPost;
     const writing=writerMode(mode), style=$('gi-style').selectedOptions[0].textContent;
     const joint=!assist && jointReading(question,facts);
     const custom=joint && writing && !!promptPreferences()?.instructions;
@@ -3908,7 +3924,7 @@ async function explainReadings(event,rev,signal,question) {
         if (event.isTrusted) {
             try {
                 if (autoWrite && !autoWrite.done) stopWriting();
-                written=await withModelActivity(signal,()=>writeReport(question,facts,event,signal));
+                written=await withModelActivity(signal,()=>writeReport(question,facts,event,signal,false,message=>{issue=message;}));
             } catch { /* Keep the measurements visible even if the service stops. */ }
         }
     } else if (assist && !overview && !summary && items.length>=2) {
@@ -3953,16 +3969,21 @@ async function explainReadings(event,rev,signal,question) {
         if (!reply.generated) written=null;
         status.textContent=unavailable?'Partial report. No model request was sent.':
             written?source+' · Verify suggestions in Report.':
-            writing?'Measured answer. No usable suggestion from '+source+'.':'Based on the available measurements.';
+            writing?(issue || 'Measured answer. No usable suggestion from '+source+'.'):'Based on the available measurements.';
     } else if (!signal.aborted && unavailable) {
         // Retain available answers when only part of a question lacks evidence.
         answer=summary && /\b(?:pairs?|matched|matches|unpaired|alignment)\b/i.test(question)
             ?summary+' '+unavailable:unavailable;
         status.textContent='Reading unavailable. No model request was sent.';
     } else if (!signal.aborted && writing) {
-        answer=written || fallback;
+        // Keep app-computed readings first, even when an explanation succeeds.
+        if (browser && written) {
+            const lead=reportOverview(evidence);
+            if (lead && written.startsWith(lead+' ')) written=written.slice(lead.length+1);
+        }
+        answer=browser && written?fallback+'\n\nBrowser suggestion · '+written:written || fallback;
         status.textContent=written?source.replace(/^the built-in browser model$/,'Browser model')+' · Verify in Report.':
-            'No usable answer from '+source+'. Showing measurements. '+(modelIssue() || 'Check Models or try a shorter question.');
+            issue || 'No usable answer from '+source+'. Showing measurements. '+(modelIssue() || 'Check Models or try a shorter question.');
     } else if (!signal.aborted && summary) {
         answer=summary;
         status.textContent=overview ? 'Based on the available measurements. No model or upload needed.' :
@@ -3980,7 +4001,7 @@ async function explainReadings(event,rev,signal,question) {
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
     $('gi-advice').hidden=false;
-    if ((written || joint) && !signal.aborted) linkSources($('gi-reference-label'),reportSources(evidence));
+    if ((browser || written || joint) && !signal.aborted) linkSources($('gi-reference-label'),reportSources(evidence));
     $('gi-evidence').hidden=!items.length && !$('gi-references').querySelector('.gi-sources');
     $('gi-references').open=portable || remote;
     $('gi-reference-label').textContent=portable || remote ? 'Matching notes · '+items.length : 'Sources';
@@ -5076,6 +5097,15 @@ function selectLocal(side, file,disk=null,savedMovie=false,restored=null) {
     nativePrograms[side]=null;
     const grant=(restored?Promise.resolve(restored):desktop.postMessage({op:'select',side,...details})).then(reply=>{
         if (reply===true) return true;
+        const token=pickedAV1Token(reply,file);
+        if (token) {
+            if (selected[side]!==grant || localFiles[side]!==file) return false;
+            if (side==='b') {
+                pickedAV1Grants.set(grant,{file,token});
+                sync();
+            }
+            return true;
+        }
         if (reply?.selected!==true || reply.transportProgram!==true) return false;
         if (file && selected[side]===grant && localFiles[side]===file) {
             nativePrograms[side]=grant;
@@ -9795,7 +9825,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         const {input,output}=getRoute();
         return !!desktop && capabilities?.deliveryFromB===true && input==='b' && output==='b' &&
             !!localFiles.b && !fromURL.b && !droppedB && !transportInput() &&
-            (!playbackProxy('b') || (capabilities.deliveryFromAV1Original===true && !!originalForFolderB())) &&
+            (!playbackProxy('b') || (capabilities.deliveryFromAV1Original===true && !!originalForFolderB()) ||
+             (capabilities.deliveryFromPickedAV1===true && !!pickedOriginalB())) &&
             !recordings.b && !nativePrograms.b && !/^VideoBench-(?:TS|HLS)-Review-/.test(localFiles.b.name) &&
             /\.(?:mp4|mov)$/i.test(localFiles.b.name);
     }
@@ -10044,7 +10075,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     let movieRead;
     function describeMacAudio(state,fromB) {
         const {input}=state;
-        const source=fromB && playbackProxy('b')?originalForFolderB():state.source;
+        // The native picker confirms the copy has the original audio order and labels.
+        const source=fromB && playbackProxy('b') && !pickedOriginalB()?originalForFolderB():state.source;
         const file=active && !edited && !verifyOnly && (state.standard || fromB) &&
             source instanceof File && /\.(mp4|mov)$/i.test(source.name) && getSource() &&
             !transportInput() && !recordings[input] && (fromB || !playbackProxy(input)) &&
@@ -10725,7 +10757,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         boundRoute=state;
         const {input,target,source,standard}=state, src=input.toUpperCase(), dst=target.toUpperCase();
         const fromB=folderB(), blockedMac=!!desktop && !standard;
-        const folderHelp=fromB && originalForFolderB()?
+        const expired=fromB && staleAV1Picks.has(selected.b);
+        const folderHelp=expired?pickAgain:fromB && (originalForFolderB() || pickedOriginalB())?
             'Encode B’s AV1 original to a new folder. Both decks stay loaded. The H.264 copy is for playback only.':
             'Save B to a new folder. Both decks stay loaded. To replace B, return to Mac settings.';
         // B can only write a new folder here. Keep the separate quick B → B
@@ -10744,7 +10777,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             command.value='';
             edited=false;
             if (active) {
-                message.dataset.state=fromB?'ready':'error';
+                message.dataset.state=fromB && !expired?'ready':'error';
                 message.textContent=fromB?folderHelp:hold;
             }
         } else if (held) {
@@ -12078,10 +12111,19 @@ function mountEncoderEditor(selectDeckFiles) {
                         const request={op:'encodeDeliveryFromB',settings,source:stamp(master)};
                         if (playbackProxy('b')) {
                             const original=originalForFolderB();
-                            if (!original || !unchanged()) throw Error('Select the original AV1 take on B again.');
-                            request.original=stamp(original);
+                            const picked=pickedOriginalB();
+                            if (!unchanged() || (!original && !picked)) throw Error('Select the original AV1 take on B again.');
+                            if (picked) request.pickedAV1=picked;
+                            else request.original=stamp(original);
                         }
-                        return await desktop.postMessage(request);
+                        const grant=selected.b;
+                        if (staleAV1Picks.has(grant)) throw Error(pickAgain);
+                        const result=await desktop.postMessage(request);
+                        if (request.pickedAV1 && result?.stalePickedAV1===true) {
+                            staleAV1Picks.add(grant);
+                            throw Error(pickAgain);
+                        }
+                        return result;
                     }
                     return await desktop.postMessage({op:'encodeDelivery',settings});
                 }
@@ -12579,6 +12621,8 @@ function mountEncoderEditor(selectDeckFiles) {
             if (preflight.textContent!==text) preflight.textContent=text;
             return {state,text,stop:state==='checking' || state==='blocked',settings};
         };
+        if (desktop && side==='b' && staleAV1Picks.has(selected.b))
+            return show('blocked',pickAgain);
         if (advanced && !desktop) {
             const soundPlan=chooseProgramAudio(!!plans.length,plans[0]);
             if (soundPlan.blocked) return show('blocked',tsAudio.disabled?

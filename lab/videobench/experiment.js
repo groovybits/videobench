@@ -645,7 +645,7 @@ export function mountModelSetup($,appleChanged) {
             } else if (states.includes('downloading')) {
                 status.textContent+=' The browser is downloading. Check again when it finishes.';
             } else if (!states.includes('available')) {
-                status.textContent+=' Try desktop Chrome on a supported computer with enough free space.';
+                status.textContent+=' Check device support and available storage, or use Measurements.';
             }
             if (ready) status.textContent+=' You can use this model to explain the results.';
             if (states[1]==='available') status.textContent+=' Use Ask local vision model after inspecting a gap.';

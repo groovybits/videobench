@@ -268,7 +268,7 @@ export function missingReading(question,facts,needRateAndTiming=false) {
         missing.push(facts.includes('Audio measured on A and B.')?
             'A/V drift is unknown. Both soundtracks were measured. Check A/V sync for usable windows with distinct shared sound and stable picture timing.':
             'A/V drift is unknown. Measure audio on both decks and check A/V sync for a relative timing estimate.');
-    if ((needRateAndTiming || /\b(?:bitrate savings|compression efficiency|how much (?:smaller|bitrate)|file size savings)\b/i.test(question)) &&
+    if ((needRateAndTiming || /\b(?:bitrate savings|compression efficiency|how efficient (?:is|was) (?:the )?compression|how much (?:smaller|bitrate)|file size savings)\b/i.test(question)) &&
         !facts.includes('average file bitrate'))
         missing.push('Bitrate savings are unknown. Compare two complete local files of similar duration with matching pictures.');
     return missing.join(' ');
@@ -823,13 +823,59 @@ export function mountLocalService($) {
 
 // Use the browser's already installed text model. Installation is a separate
 // user action in Model settings. Never hand off a failed prompt to a server.
-export async function browserAnswer(question,evidence,signal,style='plain',instructions='') {
-    if (!validGuidance(instructions))return null;
+// A repeated digit is not proof of a measurement. Permit only simple,
+// bound quotations here. Other numeric questions keep the measured answer.
+function browserReply(reply,request) {
+    if (!reply.trim().match(/[a-z]/i) || reply.length>1200 || privateText.test(reply)) return null;
+    const {evidence}=request;
+    const lines=reply.trim().split('\n');
+    // Drop only consecutive step numbers preceding actual instructions.
+    const list=lines.length>=2 && lines.every((line,i)=>
+        line.trim().match(/^(\d+)[.)] +(?:inspect|check|review|play|listen|watch|compare|verify|look|open) /i)?.[1]===String(i+1));
+    const text=list?lines.map(line=>'• '+line.trim().replace(/^\d+[.)] +/,'')).join('\n'):reply;
+    const rate=evidence.match(/B[’']s average file bitrate is ([\d.]+)% (higher|lower) than A/i);
+    const score=evidence.match(/Full-file VMAF NEG averaged ([−-]?[\d.]+) on (\d+) pairs?/i);
+    for (const part of text.split(/[!?\n;]|\.(?!\d)/)) {
+        const line=part.trim();
+        if (!line) continue;
+        if (!/\b(?:video|audio|detail|pixels?|texture|motion|gaps?|playback|pictures?|frames?|pairs?|quality|VMAF|compression|bitrate|packets?|programs?|PIDs?|continuity|PCR|transport|timing|sound(?:tracks?)?|sync|drift|trailing bytes?|mux errors?|edges?)\b/i.test(line) &&
+            !/^B moved from .+ relative to A$/i.test(line)) return null;
+        if (!/\d/.test(line)) {
+            const advice=/^(?:[•*-] +)?(?:inspect|check|review|play|listen|watch|compare|verify|look|open|use|examine) /i;
+            const caveat=/^(?:we cannot tell|this does not guarantee|unpaired pictures do not prove|VMAF (?:does not require|compares aligned pictures))\b/i;
+            if (!(advice.test(line) || caveat.test(line)) || /\b(?:higher|lower|larger|smaller|more|less) than\b/i.test(line)) return null;
+            continue;
+        }
+        const comparison=line.match(/^B[’']s (?:average )?(?:file )?bitrate (?:is|was) ([\d.]+)% (higher|lower)(?: than A[’']s)?$/i);
+        if (rate && comparison && Number(rate[1])===Number(comparison[1]) && rate[2]===comparison[2]) continue;
+        const mean=line.match(/^VMAF NEG averaged ([−-]?[\d.]+) on (\d+) (?:matched )?pairs?$/i);
+        if (score && mean && Number(score[1])===Number(mean[1]) && score[2]===mean[2]) continue;
+        // checkedAnswer also checks every quoted count and unit together.
+        if (/^(?:(?:the scan counted|inspect the) )?\d[\d,]* (?:packets?|programs?|PIDs?|mux errors?|trailing bytes?)$/i.test(line) &&
+            (evidence.match(/MPEG-TS [AB] ·/g)||[]).length===1) continue;
+        if (relativeTiming.test(evidence) && (/^B moved from .+ relative to A$/i.test(line) && evidence.includes(line) ||
+            /^The (?:relative timing|measured drift) changed by [−+-]?\d+(?:\.\d+)? ms$/i.test(line) &&
+            figures(line)[0]===figures(evidence.match(/\bchange [−+-]?\d+(?:\.\d+)? ms\b/i)?.[0]||'')[0])) continue;
+        return null;
+    }
+    return localReply(text,request);
+}
+
+// Per-request feedback only. Never expose the prompt, model output or raw errors.
+export async function browserAnswer(question,evidence,signal,style='plain',instructions='',onIssue) {
+    const miss=message=>{onIssue?.(message);return null;};
+    if (signal?.aborted) return miss('Review canceled.');
+    if (!validGuidance(instructions) || !validInput(question,evidence)) {
+        return miss([question,evidence,instructions].some(x=>typeof x==='string' && privateText.test(x))?
+            'Kept private. Remove file references or links before asking the model.':
+            'Check the readings, shorten the question or simplify the instructions.');
+    }
     const engine=globalThis.LanguageModel;
-    if (!engine || signal?.aborted || !validInput(question,evidence)) return null;
+    if (!engine?.availability || !engine.create) return miss('This browser has no local writer. Use Measurements.');
+    let issue='Could not check the browser model. Recheck in Models.';
     const controller=new AbortController(), stop=()=>controller.abort();
     signal?.addEventListener('abort',stop,{once:true});
-    const timer=setTimeout(stop,30000);
+    const timer=setTimeout(()=>{issue='The browser model timed out after 30 seconds. Try again.';stop();},30000);
     const canceled=new Promise(resolve=>controller.signal.addEventListener('abort',()=>resolve(null),{once:true}));
     async function write() {
         const {signal}=controller;
@@ -841,18 +887,36 @@ export async function browserAnswer(question,evidence,signal,style='plain',instr
         try {
             const {modelOptions}=await import('./experiment.js?v=studio0613');
             const options=modelOptions();
-            if (signal.aborted || await engine.availability(options)!=='available' || signal.aborted) return null;
+            if (signal.aborted) return null;
+            const state=await engine.availability(options);
+            if (signal.aborted) return null;
+            if (state!=='available') {
+                issue=state==='downloadable'?'Download the browser model in Models to enable writing.':
+                    state==='downloading'?'The browser model is downloading. Try again when ready.':
+                    'Browser model unavailable here. Recheck in Models.';
+                return null;
+            }
+            issue='The browser could not start the model. Recheck in Models.';
             session=await engine.create({...options,signal,initialPrompts:[{role:'system',content:
-                'Explain a video comparison in two or three short sentences of plain English. '+
+                'Suggest one practical check in plain English, starting with an action such as Inspect or Compare. '+
+                'The measured values are already visible. Avoid repeating them. '+
                 'Use only the supplied measurements. Quote numbers exactly. State what is unknown. '+
                 interpretationLimits+
                 'Suggest a useful check. No markup, links or commands.'+styleHint(style)+guidance(instructions)}]});
             if (signal.aborted) return null;
             signal.addEventListener('abort',dispose,{once:true});
             const request=localPrompt(question,evidence,instructions);
+            issue='Writing failed. Try a shorter question.';
             const reply=await session.prompt('Measured evidence:\n'+request.evidence+'\nQuestion: '+
                 (request.question.trim() || 'Summarize the results.'),{signal});
-            return signal.aborted?null:localReply(reply,request);
+            if (signal.aborted) return null;
+            if (typeof reply!=='string' || !reply.trim()) {
+                issue='The browser returned no text. Ask about one measurement.';
+                return null;
+            }
+            issue=/\d/.test(reply)?'A number or unit could not be verified. Check the measured values.':
+                'The suggestion could not be verified against these measurements.';
+            return browserReply(reply,request);
         } catch {return null;}
         finally {
             signal.removeEventListener('abort',dispose);
@@ -861,7 +925,10 @@ export async function browserAnswer(question,evidence,signal,style='plain',instr
     }
     // Some implementations ignore cancellation during setup or inference.
     // Return immediately, then dispose any late session without displaying it.
-    try {return await Promise.race([write(),canceled]);}
+    try {
+        const answer=await Promise.race([write(),canceled]);
+        return signal?.aborted?miss('Review canceled.'):answer??miss(issue);
+    }
     finally {
         clearTimeout(timer);
         signal?.removeEventListener('abort',stop);

@@ -802,7 +802,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         return menu.indexOfSelectedItem
                     }
                 }
-                return try picks.map { try PlaybackCopy.prepare($0, task: task) }
+                return try picks.map {
+                    if demo == nil && pair == nil && !both {
+                        return try DeliveryEncode.preparePicker($0, task: task)
+                    }
+                    return try PlaybackCopy.prepare($0, task: task)
+                }
             }
             DispatchQueue.main.async {
                 if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
@@ -1190,6 +1195,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         var payload = report.payload
                         payload["deliveryFromB"] = true
                         payload["deliveryFromAV1Original"] = true
+                        payload["deliveryFromPickedAV1"] = true
                         payload["av1ReviewFileB"] = report.av1ReviewFileB && AV1ReviewFile(server: owner.server) != nil
                         reply(payload, nil)
                     case .failure(let error): reply(nil, DeliveryEncode.Failure.message(error))
@@ -1263,11 +1269,19 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             reply(op == "canStopDelivery" ? stop.available : stop.request(), nil)
             return
         case "encodeDeliveryFromB":
+            // Distinguish a changed original from a cancelled destination.
+            // The latter can still be retried with the same selection.
+            let finish: (Any?, String?) -> Void = { [weak self] value, failure in
+                if failure != nil, let token = data["pickedAV1"] as? String,
+                   self?.decks["b"]?.pickedAV1 != token {
+                    reply(["stalePickedAV1": true], nil)
+                } else { reply(value, failure) }
+            }
             guard let source = DeliveryEncode.FolderB(data, decks: decks, generation: deckGeneration,
                                                       saved: selectedSavedB)
-            else { reply(nil, DeliveryEncode.FolderB.unavailable); return }
+            else { finish(nil, DeliveryEncode.FolderB.unavailable); return }
             encodeDelivery(data["settings"], toB: false, saveB: false, av1Review: false,
-                           requestID: nil, owner: owner, fromB: source, reply: reply)
+                           requestID: nil, owner: owner, fromB: source, reply: finish)
             return
         case "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "encodeAV1ReviewFileB":
             let requestID = EncodeProgress.integer(data["requestId"])

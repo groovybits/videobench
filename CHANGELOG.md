@@ -1,5 +1,14 @@
 # Perception Studio changes
 
+## VideoBench 1.8.31 · Check browser answers and use the original recording on Mac
+
+- **See why a browser suggestion is missing.** Ask about VMAF or scored pictures to see the measured summary when the report has the required readings. The report keeps measured values visible when the local writer cannot provide a verified suggestion. Check **Models** for availability or download status. A file reference or link can prevent submission. The player also distinguishes a 30-second timeout, an empty reply and a number or unit it could not verify. Choose **Measurements** to read the results without a writer.
+- **Save the complete transport stream on Mac.** If a selected program plays from an MP4 copy, check **Stream info → Original TS** for the full byte count. Choose **Download** to keep all programs and tracks. Leave the original accessible and choose a folder without a file of the same name.
+- **Return to a previous take on B.** Direct AV1 Review keeps up to six takes in a session. Use the B picker to restore a take and its start time. Keep the source files available. If the Mac cannot verify a linked original, the current take stays selected.
+- **Encode from the AV1 original on B.** In the standalone Mac app, use a checked AV1 take from direct Review or choose an eligible AV1 MP4 original through the file picker on B. Open **ENC** on B and select **Advanced settings → Encode B to folder**. Check that the panel identifies the AV1 original when an H.264 copy is playing. The folder job keeps both decks and their cues. If the original changes or becomes unavailable, choose it again on B. A playback copy alone cannot restore the link.
+
+Browser suggestions require a compatible local writer. This release adds no model. The Mac workflows above apply to standalone builds made from this source. The signed download and TestFlight update separately.
+
 ## VideoBench 1.8.30 · Check the soundtrack in a saved movie or a transport stream
 
 - **Find out why the picture is silent.** When a selected MPEG-TS program has only an unsupported audio track, the player shows its type and packet identifier (PID) before playback. A program with no listed audio gets a separate message. If several tracks include AAC, choose one under **Listen A** or **Listen B**. Choose the track to save separately under **ENC → Audio to keep**.
