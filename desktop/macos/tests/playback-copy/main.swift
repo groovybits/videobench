@@ -118,7 +118,7 @@ func checkAudioPair(_ name: String, converted: Bool) async throws {
         precondition(pick.identity == input.identity && pick.original == nil)
         return
     }
-    if ["ac3-first", "eac3-first", "aac-first", "delayed"].contains(name) {
+    if ["ac3-first", "eac3-first", "aac-first", "delayed", "fine-clock"].contains(name) {
         let original = try await stereoFrames(input)
         let copy = try await stereoFrames(pick)
         precondition(copy == original, "Decoded frame counts changed for " + name)
