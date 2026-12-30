@@ -72,20 +72,37 @@ import Foundation
             reply(["status": "cancelled", "id": id])
             return
         }
-        // Resolve natural language in the player. The helper only gets a fixed
-        // next-check question and the three validated counters.
-        guard op == "ask", data.count == 6, let tape = data["tape"] as? String,
-              tape == "a" || tape == "b", let revision = Self.count(data["revision"]),
-              let question = data["question"] as? String, question.utf8.count <= 1024,
-              !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              let values = data["measurements"] as? [String: Any], values.count == 3,
-              let packets = Self.count(values["packets"]), packets > 0,
-              let cc = Self.count(values["continuity_errors"]), cc <= packets,
-              let tei = Self.count(values["transport_errors"]), tei <= packets else {
-            reply(invalid); return
+        guard let tape = data["tape"] as? String, tape == "a" || tape == "b",
+              let revision = Self.count(data["revision"]), let question = data["question"] as? String
+        else { reply(invalid); return }
+
+        let job: CandleHost.Input
+        var measurements: [String: Any]?
+        switch op {
+        case "ask":
+            // Preserve the legacy fixed next-check prompt and exact counters.
+            guard data.count == 6, question.utf8.count <= 1024,
+                  !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  let values = data["measurements"] as? [String: Any], values.count == 3,
+                  let packets = Self.count(values["packets"]), packets > 0,
+                  let cc = Self.count(values["continuity_errors"]), cc <= packets,
+                  let tei = Self.count(values["transport_errors"]), tei <= packets
+            else { reply(invalid); return }
+            measurements = values
+            job = .transport(.init(packets: packets, continuity_errors: cc, transport_errors: tei))
+        case "explain":
+            guard data.count == 7, let scope = data["scope"] as? String,
+                  let facts = data["facts"] as? String,
+                  let report = CandleHost.Report(question: question, scope: scope, facts: facts)
+            else { reply(invalid); return }
+            job = .report(report)
+        default:
+            reply(invalid)
+            return
         }
         func answer(_ status: String, _ text: String? = nil) {
-            var out: [String: Any] = ["status": status, "id": id, "measurements": values]
+            var out: [String: Any] = ["status": status, "id": id]
+            if let measurements { out["measurements"] = measurements }
             if let text { out["suggestion"] = text }
             reply(out)
         }
@@ -94,9 +111,8 @@ import Foundation
         if current != nil { stop() }
         current = id
         host.update(take: "\(tape)-\(revision)", encoding: false, capture: false)
-        let scan = CandleHost.Scan(packets: packets, continuity_errors: cc, transport_errors: tei)
-        host.ask(enabled: true, model: pair.model, tokenizer: pair.tokenizer,
-                 scan: scan, measured: "", expectedModel: pair.id) { [weak self] _, suggestion in
+        host.submit(model: pair.model, tokenizer: pair.tokenizer, request: job,
+                    expectedModel: pair.id) { [weak self] suggestion in
             guard let self, self.current == id else { answer("cancelled"); return }
             self.current = nil
             answer(suggestion == nil ? "unavailable" : "complete", suggestion)

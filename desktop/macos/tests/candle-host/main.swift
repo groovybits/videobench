@@ -18,6 +18,10 @@ import Foundation
         let mode = try String(contentsOf: dir.appendingPathComponent("mode"), encoding: .utf8)
         try Data().write(to: dir.appendingPathComponent(mode + ".started"))
         let input = try JSONSerialization.jsonObject(with: Data(readLine()!.utf8)) as! [String: Any]
+        if mode.hasPrefix("report-") {
+            try ReportChecks.child(input, mode: mode, dir: dir)
+            return
+        }
         precondition(input.count == 2)
         precondition(input["question"] as? String == "What should I check next on this transport stream?")
         let data = try JSONSerialization.data(withJSONObject: input["measurements"]!)
@@ -107,6 +111,7 @@ import Foundation
             print("PASS", mode)
         }
         try await SessionChecks.run(dir: dir, runner: runner)
+        try await ReportChecks.run(dir: dir, runner: runner)
     }
 }
 #endif

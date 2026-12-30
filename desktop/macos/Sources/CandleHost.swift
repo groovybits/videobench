@@ -4,7 +4,7 @@ import Foundation
 import Security
 
 /// One per window. Refresh on every take revision and ENC or Capture transition.
-/// A suggestion is display-only. The measured response never enters the child.
+/// The child receives only an explicit, bounded snapshot. Answers are display-only.
 @MainActor final class CandleHost {
     struct Scan: Codable, Equatable, Sendable {
         let packets, continuity_errors, transport_errors: Int
@@ -13,9 +13,87 @@ import Security
         let question = "What should I check next on this transport stream?"
         let measurements: Scan
     }
+    struct Report: Encodable, Sendable {
+        let question, scope, facts: String
+
+        // The player must build these rows from scanner fields, never a page
+        // dump. No filenames, general metadata, chat history or markup.
+        private static let letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+        private static let labelChars = letters + "0123456789 _()-%"
+        private static let units: Set<String> = [
+            "%", "ms", "s", "us", "ns", "Hz", "kHz", "dB", "dBFS", "dBTP", "LUFS", "LU",
+            "kb/s", "Mb/s", "Gb/s", "b/s", "fps", "frames", "samples", "packets", "bytes",
+            "pixels", "bits", "px", "Mbps", "kbps"
+        ]
+        private static let reserved: Set<String> = [
+            "bash", "sh", "zsh", "sudo", "curl", "wget", "rm", "chmod", "osascript", "powershell",
+            "python", "python3", "exec", "eval", "ffmpeg", "ffprobe", "shell", "terminal", "command",
+            "commands", "http", "https", "www"
+        ]
+
+        private static func plain(_ text: String, limit: Int, extra: String = "") -> Bool {
+            guard text.utf8.count <= limit else { return false }
+            let allowed = labelChars + extra
+            return text.allSatisfy { $0.isASCII && allowed.contains($0) } &&
+                text.contains { letters.contains($0) }
+        }
+
+        private static func measurement(_ text: String) -> Bool {
+            if text == "unavailable" { return true }
+            let parts = text.components(separatedBy: " ")
+            guard parts.count == 1 || (parts.count == 2 && units.contains(parts[1])) else { return false }
+            let n = parts[0]
+            let digits = n.dropFirst(n.first == "-" || n.first == "+" ? 1 : 0)
+            let halves = digits.split(separator: ".", omittingEmptySubsequences: false)
+            return halves.count <= 2 && halves.allSatisfy {
+                !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) }
+            }
+        }
+
+        private static func prohibited(_ text: String) -> Bool {
+            text.contains("--") || text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+                .contains(where: { reserved.contains(String($0)) })
+        }
+
+        init?(question: String, scope: String, facts: String) {
+            guard Self.plain(question, limit: 512, extra: "?!,'"), !Self.prohibited(question),
+                  Self.plain(scope, limit: 80), facts.utf8.count <= 2048 else { return nil }
+            let rows = facts.components(separatedBy: "\n")
+            guard (1...24).contains(rows.count) else { return nil }
+            var seen = Set<String>()
+            for row in rows {
+                let pair = row.components(separatedBy: ": ")
+                guard pair.count == 2, Self.plain(pair[0], limit: 80),
+                      seen.insert(pair[0].trimmingCharacters(in: .whitespaces).lowercased()).inserted,
+                      Self.measurement(pair[1]) else { return nil }
+            }
+            self.question = question
+            self.scope = scope
+            self.facts = facts
+        }
+
+        static func displayable(_ text: String) -> Bool {
+            // Inert text only. Mirror the runner's restricted alphabet and
+            // allow a slash only within a recognized unit such as kb/s.
+            guard plain(text, limit: 768, extra: ".,:?!+'/"), !prohibited(text),
+                  text.range(of: #"\.[a-zA-Z]"#, options: .regularExpression) == nil else { return false }
+            for token in text.split(separator: " ") where token.contains("/") {
+                var unit = token
+                while let tail = unit.last, ".,?!".contains(tail) { unit.removeLast() }
+                guard units.contains(String(unit)) else { return false }
+            }
+            return true
+        }
+    }
+
+    enum Input: Sendable {
+        case transport(Scan)
+        case report(Report)
+    }
+
     private struct Reply: Decodable {
         let status: String
-        let measurements: Scan
+        let measurements: Scan?
         let suggestion: String?
     }
 
@@ -79,9 +157,17 @@ import Security
               (0...scan.packets).contains(scan.transport_errors)
         else { completion(measured, nil); return }
 
+        submit(model: model, tokenizer: tokenizer, request: .transport(scan), expectedModel: expectedModel) {
+            completion(measured, $0)
+        }
+    }
+
+    func submit(model: URL, tokenizer: URL, request: Input, expectedModel: String?,
+                completion: @escaping (String?) -> Void) {
+        guard active == nil, !busy, !take.isEmpty else { completion(nil); return }
         let id = UUID()
         active = id
-        reply = { completion(measured, $0) }
+        reply = completion
         DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in
             if self?.active == id { self?.cancel() }
         }
@@ -99,11 +185,11 @@ import Security
             let ready = await check.value
             guard let self, self.active == id else { return }
             guard ready else { self.finish(id, nil); return }
-            self.start(id, model, tokenizer, scan)
+            self.start(id, model, tokenizer, request)
         }
     }
 
-    private func start(_ id: UUID, _ model: URL, _ tokenizer: URL, _ scan: Scan) {
+    private func start(_ id: UUID, _ model: URL, _ tokenizer: URL, _ job: Input) {
         let task = Process(), request = Pipe(), response = Pipe()
         task.executableURL = runner
         task.arguments = ["--model", model.path, "--tokenizer", tokenizer.path]
@@ -114,7 +200,13 @@ import Security
         let writer = request.fileHandleForWriting
         guard fcntl(writer.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else { finish(id, nil); return }
         do {
-            let bytes = try JSONEncoder().encode(Question(measurements: scan)) + Data([10])
+            var bytes: Data
+            switch job {
+            case .transport(let scan): bytes = try JSONEncoder().encode(Question(measurements: scan))
+            case .report(let report): bytes = try JSONEncoder().encode(report)
+            }
+            bytes.append(10)
+            guard bytes.count <= 8192 else { finish(id, nil); return }
             try task.run()
             child = task
             input = writer
@@ -127,13 +219,13 @@ import Security
         let reader = response.fileHandleForReading
         Task { [weak self] in
             let suggestion = await Task.detached(priority: .utility) {
-                Self.read(task, reader, scan)
+                Self.read(task, reader, job)
             }.value
             self?.finish(id, suggestion)
         }
     }
 
-    private nonisolated static func read(_ task: Process, _ reader: FileHandle, _ scan: Scan) -> String? {
+    private nonisolated static func read(_ task: Process, _ reader: FileHandle, _ job: Input) -> String? {
         defer {
             try? reader.close()
             if task.isRunning { task.terminate() }
@@ -146,15 +238,25 @@ import Security
             }
             task.waitUntilExit()
             guard task.terminationReason == .exit, task.terminationStatus == 0 else { return nil }
-            let lines = try data.split(separator: 10).map { try JSONDecoder().decode(Reply.self, from: $0) }
+            let records = data.split(separator: 10)
+            let lines = try records.map { try JSONDecoder().decode(Reply.self, from: $0) }
             guard lines.map(\.status) == ["started", "decoding", "complete"],
-                  lines.allSatisfy({ $0.measurements == scan }),
                   lines[0].suggestion == nil, lines[1].suggestion == nil,
                   let text = lines[2].suggestion, text.utf8.count <= 768,
                   text.rangeOfCharacter(from: .controlCharacters.union(.newlines)
                     .union(CharacterSet(charactersIn: "<>"))) == nil,
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             else { return nil }
+            switch job {
+            case .transport(let scan):
+                guard lines.allSatisfy({ $0.measurements == scan }) else { return nil }
+            case .report:
+                guard Report.displayable(text) else { return nil }
+                for (index, record) in records.enumerated() {
+                    guard let fields = try JSONSerialization.jsonObject(with: record) as? [String: String],
+                          fields.count == (index == 2 ? 2 : 1) else { return nil }
+                }
+            }
             return text
         } catch { return nil }
     }

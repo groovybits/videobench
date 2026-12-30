@@ -15,6 +15,29 @@ use std::{
 };
 use tokenizers::Tokenizer;
 
+mod report;
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Input {
+    Transport(Request),
+    Report(report::Report),
+}
+
+fn prepare(line: &str) -> Result<(String, Option<Measurements>)> {
+    match serde_json::from_str(line).map_err(|_| anyhow!("Invalid request"))? {
+        Input::Transport(request) => Ok((prompt(&request)?, Some(request.measurements))),
+        Input::Report(request) => Ok((request.prompt()?, None)),
+    }
+}
+
+fn event(mut fields: serde_json::Value, measurements: Option<Measurements>) -> serde_json::Value {
+    if let Some(scan) = measurements {
+        fields["measurements"] = json!(scan);
+    }
+    fields
+}
+
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Measurements {
@@ -113,9 +136,7 @@ fn main() -> Result<()> {
     let mut line = String::new();
     io::stdin().lock().take(8193).read_line(&mut line)?;
     ensure!(line.len() <= 8192, "Request too large");
-    let request: Request = serde_json::from_str(&line).map_err(|_| anyhow!("Invalid request"))?;
-    let text = prompt(&request)?;
-    let measurements = request.measurements;
+    let (text, measurements) = prepare(&line)?;
     let (tx, rx) = mpsc::channel();
     let events = tx.clone();
     // The host can preempt model loading or a long forward pass by ending this
@@ -135,10 +156,7 @@ fn main() -> Result<()> {
             }
         }
     });
-    println!(
-        "{}",
-        json!({"status":"started","measurements":measurements})
-    );
+    println!("{}", event(json!({"status":"started"}), measurements));
     io::stdout().flush()?;
     thread::spawn(move || {
         // A panicking worker must not leave the host waiting on an open stdin.
@@ -149,18 +167,23 @@ fn main() -> Result<()> {
     loop {
         let result = match rx.recv()? {
             Outcome::Decoding => {
-                println!(
-                    "{}",
-                    json!({"status":"decoding","measurements":measurements})
-                );
+                println!("{}", event(json!({"status":"decoding"}), measurements));
                 io::stdout().flush()?;
                 continue;
             }
             Outcome::Cancel(reason) => {
-                json!({"status":"cancelled","reason":reason,"measurements":measurements})
+                event(json!({"status":"cancelled","reason":reason}), measurements)
             }
             Outcome::Answer(result) => {
-                json!({"status":"complete","suggestion":result?,"measurements":measurements})
+                let suggestion = result.map_err(|_| anyhow!("Local inference failed"))?;
+                ensure!(
+                    measurements.is_some() || report::plain_answer(&suggestion),
+                    "Invalid local answer"
+                );
+                event(
+                    json!({"status":"complete","suggestion":suggestion}),
+                    measurements,
+                )
             }
         };
         println!("{result}");
