@@ -110,3 +110,20 @@ test('program IDs are labels and program totals differ from tape totals',async()
         assert.equal((await job.settled).state,state);
     }
 });
+
+test('a correction on the same tape cancels pending inference even if total errors stay equal',async()=>{
+    const {ui,bridge,sent,b}=fixture();
+    await ui.choose();
+    const pending=ui.ask(q);
+    await tick();
+    ui.refresh();
+    assert.deepEqual(sent.map(m=>m.op),['select','explain']);
+    b.cc=3;
+    b.tei=2;
+    ui.refresh();
+    ui.refresh();
+    assert.deepEqual(sent[2],{op:'cancel',id:sent[1].id,reason:'cancel'});
+    bridge.reply('2 continuity errors');
+    assert.equal((await pending.settled).state,'stale');
+    assert.equal(sent.length,3);
+});

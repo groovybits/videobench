@@ -3883,6 +3883,9 @@ function refreshGuide(newReport=false) {
         ++reportRevision;
         candleFocus.refresh();
         stopWriting();
+    } else {
+        // A scan can correct individual counts without replacing the tape or changing their sum.
+        candleMac?.refresh();
     }
     if (changed || (reset && !inputs.some(Boolean))) {
         ++guideRevision;
