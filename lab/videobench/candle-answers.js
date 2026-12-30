@@ -4,10 +4,15 @@ import {measurementRows,fieldEvidence,transportErrorReading,describeReading,meas
 
 // Bind a named tape before ranking or shortening the report. Seeing a value
 // elsewhere in the report does not establish that it belongs to this tape.
-function namedTapes(text) {
+export function namedTapes(text) {
     const names=new Set();
     for(const m of text.matchAll(/\b(?:tapes?|decks?|ts)\s*[-:]?\s*([ab])\b/gi))names.add(m[1].toLowerCase());
-    for(const m of text.matchAll(/\b(?:on|for|in|of|from|was|is|does)\s+([AB])\b|\b([AB])['’]s\b/g))names.add((m[1]||m[2]).toLowerCase());
+    // Match sentence-initial “Is A …” but never treat the article in
+    // “Is a sample peak …” as a request for tape A.
+    for(const m of text.matchAll(/\b(?:on|for|in|of|from|was|is|does)\s+([ab])\b|\b([ab])['’]s\b/gi)){
+        const side=m[1]||m[2];
+        if(side==='A'||side==='B')names.add(side.toLowerCase());
+    }
     if(/\b(?:both (?:tapes|decks)|a\s*(?:\/|and|or|vs\.?|&)\s*b|b\s*(?:\/|and|or|vs\.?|&)\s*a)\b/i.test(text)){
         names.add('a');names.add('b');
     }

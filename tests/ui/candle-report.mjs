@@ -170,6 +170,10 @@ test('digital silence comes from the selected samples, never a model or the othe
             assert.doesNotMatch(answer.text,new RegExp('Tape '+other));
         }
     }
+    const short=await ui.ask('Is A digitally silent?').settled;
+    assert.match(short.text,/Tape A/);
+    assert.doesNotMatch(short.text,/Tape B/);
+    assert.match(candleContext(view.report,'audio.b','Is a sample peak available?').facts,/-9.33/);
     const q='Was the audio on Tape B digitally silent?';
     view.field='audio.a';
     assert.equal((await ui.ask(q).settled).state,'missing');
