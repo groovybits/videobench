@@ -108,6 +108,40 @@ func checkLanguageSelection() throws {
 }
 try checkLanguageSelection()
 
+// All four tracks say eng. Only the program and PIDs identify the requested pair.
+func checkProgramAudio() throws {
+    for name in ["programs", "programs-reversed"] {
+        let url = dir.appendingPathComponent(name + ".ts")
+        let original = try Data(contentsOf: url)
+        do {
+            _ = try TransportMovie.prepare([url], task: VMAFJob(), choose: { _, choices in
+                precondition(choices.count == 4)
+                return choices.endIndex
+            })
+            fatalError("An invalid choice must not fall back to another track")
+        } catch VMAFJob.Failure.cancelled {}
+        for (program, video) in [(101, 300), (202, 600)] {
+            for audio in [video + 1, video + 2] {
+                let clip = try TransportMovie.prepare([url], task: VMAFJob(), choose: { _, choices in
+                    precondition(choices.count == 4)
+                    return choices.firstIndex {
+                        $0.hasPrefix("Program \(program) · H.264 PID \(video) · ") &&
+                        $0.hasSuffix("AAC PID \(audio) · Source tag eng")
+                    }
+                })[0]
+                precondition(clip.recording?.program == program && clip.recording?.pid == video)
+                precondition(clip.recording?.audioPID == audio && clip.current)
+                precondition(clip.selectionReply as? [String: Bool] == programReply)
+                try FileManager.default.copyItem(at: clip.url, to: dir.appendingPathComponent("\(name)-\(audio).mp4"))
+            }
+        }
+        let after = try Data(contentsOf: url)
+        precondition(after == original)
+    }
+    print("PASS program and PID choices, invalid selection refusal and unchanged sources in both orders")
+}
+try checkProgramAudio()
+
 // The player verifies the receipt. Native code grants only explicitly selected
 // filenames, and the same file identity must survive through the remux.
 func checkDeliverySelection() throws {
