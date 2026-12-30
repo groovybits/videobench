@@ -18,6 +18,39 @@ func entries() throws -> [String] {
     try FileManager.default.contentsOfDirectory(atPath: temp.path).sorted()
 }
 
+// Source fps must preserve each timestamp, including those between whole
+// seconds. Compare the actual movies through the same picker used for B.
+do {
+    let folder = temp.appendingPathComponent("source-clock", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    let settings = ["container":"mp4", "codec":"h264", "audio":"none", "fps":"source", "bframes":"0"]
+    let plan = try recipe(settings)
+    func times(_ file: URL) throws -> [Int] {
+        let tape = try DeliveryEncode.preparePicker(Pick(file)!, task: VMAFJob())
+        let reader = try MovieReader(url: tape.url, startUs: 0, endUs: 6_000_000, width: 64, height: 36)
+        defer { reader.cancel() }
+        var pts = [Int]()
+        while let frame = try reader.next() { pts.append(frame.timeUs) }
+        return pts
+    }
+    let reordered = Pick(temp.appendingPathComponent("last-hold.mp4"))!
+    do {
+        _ = try plan.run(master: reordered, parent: folder, task: VMAFJob())
+        fatalError("Accepted an edit that changes the last picture duration")
+    } catch DeliveryEncode.Failure.sourceTiming {}
+    let leftovers = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    precondition(leftovers.isEmpty && reordered.current)
+
+    let source = Pick(temp.appendingPathComponent("variable.mp4"))!
+    let expected = try times(source.url)
+    precondition(expected.count == 150 && expected[51] == 2_020_000)
+    let receipt = try plan.run(master: source, parent: folder, task: VMAFJob()).publish()
+    let output = folder.appendingPathComponent(receipt["folder"] as! String).appendingPathComponent("output.mp4")
+    let observed = try times(output)
+    precondition(source.current && observed == expected)
+    print("PASS Source fps preserved all 150 variable picture times and refused an incompatible final hold")
+}
+
 // Model a private writer that crosses the size limit between two polls.
 // Sleeping through the check makes a stale clock sample observable even on a fast host.
 do {
