@@ -192,6 +192,40 @@ func checkTransport(_ plan: DeliveryEncode, _ file: Pick) throws {
     print("PASS saved TS requires stable repeated tables, complete packets and the requested program, codecs and PIDs")
 }
 
+// Use the folder writer. AC-3 in MPEG-2 TS cannot use the deck review route.
+for (name, index) in [("ac3-forward", "1"), ("ac3-reverse", "0")] {
+    let input = Pick(temp.appendingPathComponent(name + ".mov"))!
+    let parent = temp.appendingPathComponent(name, isDirectory:true)
+    try FileManager.default.createDirectory(at:parent, withIntermediateDirectories:false)
+    let settings = ["container":"ts", "codec":"mpeg2", "size":"1280x720", "fps":"30",
+                    "bitrate":"8000", "gop":"15", "keyPlacement":"force",
+                    "service":"101", "pmtPid":"4096", "videoPid":"256", "audioPid":"257",
+                    "audio":"ac3", "audioIndex":index, "channels":"2", "audioHz":"48000", "audioRate":"192"]
+    let plan = try recipe(settings)
+    let stage = try plan.run(master:input, parent:parent, task:VMAFJob())
+    let result = try stage.publish()
+    precondition(result["file"] as? String == "output.ts" && result["files"] as? Int == 1)
+    let folder = parent.appendingPathComponent(result["folder"] as! String)
+    let saved = Pick(folder.appendingPathComponent("output.ts"))!
+    let valid = try DeliveryEncode.SavedTransport(plan)!.verify(saved, task:VMAFJob())
+    precondition(valid && input.current)
+
+    let missing = try recipe(settings.merging(["audioIndex":"2"]) { _,new in new })
+    do {
+        _ = try missing.run(master:input, parent:parent, task:VMAFJob())
+        fatalError("AC-3 export silently substituted a track for missing index 2")
+    } catch let error as DeliveryEncode.Failure {
+        // The writer can report a missing stream as an output error or name the absent index.
+        switch error {
+        case .output: break
+        default: precondition(DeliveryEncode.Failure.message(error).contains("no audio track 2."))
+        }
+        let files = try FileManager.default.contentsOfDirectory(atPath:parent.path)
+        precondition(files == [folder.lastPathComponent] && input.current && saved.current)
+        print("PASS \(name) refused index 2 without changing the source or saved TS")
+    }
+}
+
 for format in ["mp4", "ts", "hls", "mov"] {
     let plan = try recipe(format == "mov" ?
         ["container":"mov", "codec":"prores", "profile":"hq", "pixel":"yuv422p10le", "audio":"pcm"] :
