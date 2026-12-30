@@ -105,6 +105,16 @@ fn tape_label(text: &str) -> (Option<char>, &str) {
     }
 }
 
+fn trailing_tape(q: &str) -> Option<(char, &str)> {
+    [" on ", " in ", " for ", " of "]
+        .iter()
+        .find_map(|separator| match q.rsplit_once(separator) {
+            Some((stem, "a" | "tape a" | "deck a")) => Some(('a', stem)),
+            Some((stem, "b" | "tape b" | "deck b")) => Some(('b', stem)),
+            _ => None,
+        })
+}
+
 fn requested(question: &str) -> (Option<char>, &str) {
     let q = question.trim_end_matches(['.', '!', '?']);
     let q = q
@@ -125,13 +135,8 @@ fn requested(question: &str) -> (Option<char>, &str) {
             _ => {}
         }
     }
-    let (tape, q) = [" on ", " in ", " for "]
-        .iter()
-        .find_map(|separator| match q.rsplit_once(separator) {
-            Some((stem, "a" | "tape a" | "deck a")) => Some((Some('a'), stem)),
-            Some((stem, "b" | "tape b" | "deck b")) => Some((Some('b'), stem)),
-            _ => None,
-        })
+    let (tape, q) = trailing_tape(q)
+        .map(|(side, stem)| (Some(side), stem))
         .unwrap_or_else(|| tape_label(q));
     let q = [
         " were scanned",
@@ -200,9 +205,17 @@ impl Report {
             .to_ascii_lowercase();
         let (tape, target) = requested(&question);
         // A requested unit must agree with the row. No implicit conversions.
-        let (target, requested_unit) = match target.rsplit_once(" in ") {
-            Some((field, suffix)) => (metric(field), Some(suffix)),
-            None => (target, None),
+        let (tape, target, requested_unit) = match target.rsplit_once(" in ") {
+            // Accept both "width in pixels on B" and "width on B in pixels".
+            // Multiple tape qualifiers must never override each other.
+            Some((field, suffix)) => match trailing_tape(field) {
+                Some((side, stem)) => {
+                    ensure!(tape.is_none(), "Ambiguous report tape");
+                    (Some(side), metric(stem), Some(suffix))
+                }
+                None => (tape, metric(field), Some(suffix)),
+            },
+            None => (tape, target, None),
         };
         // Missing readings must not fall through to the free-form prompt.
         // Keep multi-field explanations on the selected tape only.
@@ -508,6 +521,30 @@ mod tests {
         );
         assert!(!job.text.contains("Tape A"));
         assert!(prepare_report(q, "Tape A TEI flags: 3\nTape B continuity errors: 2").is_err());
+
+        // Preserve the requested tape with either unit order.
+        let width = "Tape B width: 640 pixels";
+        let both = format!("Tape A width: 1920 pixels\n{width}");
+        for question in [
+            "What is the width on B in pixels?",
+            "What is the width of Tape B in pixels?",
+            "What is the width in pixels for Deck B?",
+        ] {
+            assert_eq!(direct(question, &both, "640").unwrap(), width);
+        }
+        let peak = "Tape A sample peak: -7.5 dBFS";
+        let question = "What was the sample peak on A in dBFS?";
+        assert_eq!(direct(question, peak, "-7.5 dBFS").unwrap(), peak);
+        for question in [
+            "What is the width on A in pixels?",
+            "What is the width for B in seconds?",
+            "What is Tape A width on B in pixels?",
+            "What is the width on A in pixels on B?",
+            "What is the width on A and the height on B?",
+        ] {
+            assert!(prepare_report(question, width).is_err(), "{question}");
+        }
+        assert!(prepare_report("What is the width in pixels?", &both).is_err());
     }
 
     #[test]
