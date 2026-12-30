@@ -210,6 +210,19 @@ final class PlaybackCopy {
 
             var dolby: Bool { codec_name == "ac3" || codec_name == "eac3" }
 
+            // MOV rounds a leading empty edit to the nearest audio sample on
+            // input, then floors that sample back to movie ticks on output.
+            // If the input rounded down, the muxer needs the upper sample
+            // to reproduce the same edit. Work on the fractional second only.
+            func roundedDownStart(movieScale: Int) -> Bool {
+                guard let first = start_pts, first > 0, time_base.hasPrefix("1/"),
+                      let rate = Int32(time_base.dropFirst(2)), rate > movieScale else { return false }
+                let samples = Int(first % Int64(rate))
+                let remainder = samples * movieScale % Int(rate)
+                // The next movie tick is less than half an audio sample away.
+                return 2 * (Int(rate) - remainder) < movieScale
+            }
+
             var trackID: UInt32? {
                 guard let id, id.hasPrefix("0x") else { return nil }
                 return UInt32(id.dropFirst(2), radix: 16)
@@ -328,16 +341,21 @@ final class PlaybackCopy {
             movieScale = clock
             inputs += ["-threads", "2"] + input + ["-fflags", "+noparse+nofillin", "-i", "input.mp4"]
         }
-        var metadata = [String]()
+        var audioOptions = [String]()
         var expected = [String]()
         for (index, track) in before.audio.enumerated() {
             maps += ["-map", (track.dolby ? "1:a:" : "0:a:") + String(index)]
+            if hasDolby, track.roundedDownStart(movieScale: movieScale) {
+                // This is a muxing adjustment only. The reopened copy must
+                // still have every original packet timestamp.
+                audioOptions += ["-bsf:a:" + String(index), "setts=pts=PTS+1:dts=DTS+1"]
+            }
             guard let id = track.trackID, let code = info?.labels[id], track.tags?["language"] == code,
                   before.streams.filter({ $0.trackID == id }).count == 1 else {
                 expected.append("und")
                 continue
             }
-            metadata += ["-metadata:s:a:" + String(index), "language=" + code]
+            audioOptions += ["-metadata:s:a:" + String(index), "language=" + code]
             expected.append(code)
         }
         var args = [ffmpeg.path, "-nostdin", "-n", "-xerror", "-copyts", "-threads", "2"]
@@ -351,7 +369,7 @@ final class PlaybackCopy {
             "-movie_timescale", String(movieScale), "-video_track_timescale", String(scale), "-avoid_negative_ts", "disabled",
             "-movflags", "+faststart", "-fs", String(room), "-f", "mp4"
         ]
-        try task.invoke(args + metadata + ["playback.mp4"], env, folder)
+        try task.invoke(args + audioOptions + ["playback.mp4"], env, folder)
         try FileManager.default.removeItem(at: folder.appendingPathComponent("input.mp4"))
         let after = try inspect("playback.mp4")
         guard after.video.count == 1, let picture = after.video.first, picture.codec_name == "h264",
@@ -367,7 +385,8 @@ final class PlaybackCopy {
                   size > 0, size <= room else { throw Failure.size }
             guard let written = try? Self.movieInfo(url, size: size),
                   written.scale == movieScale else { throw Failure.audioTiming }
-            for (a, b) in zip(before.audio, after.audio) where a.dolby {
+            for (a, b) in zip(before.audio, after.audio) {
+                guard a.dolby || a.roundedDownStart(movieScale: movieScale) else { continue }
                 guard let start = a.start_pts, start == b.start_pts,
                       let duration = a.duration_ts, duration > 0, duration == b.duration_ts,
                       let oldID = a.trackID, let newID = b.trackID,
