@@ -43,8 +43,13 @@ These are the controls to look for. Device, codec and permission checks can limi
 For a live take, save any work on A before replacing it. [Capture stays on this device](SECURITY.md).
 
 1. Select **Include microphone** for sound. It starts off. Screen sharing has a separate **Include shared audio if available** option.
-2. Choose **Start preview** and grant access only to the inputs you want. The preview is muted. Press **Record**, then **Stop**. Recording stops near 256 MiB.
-3. Review the take. Choose **Save clip** to keep a separate copy if offered. **Use recording on A** replaces the deck. **Discard** leaves it alone.
+2. For a short clip, leave storage unchecked. This mode stops near 256 MiB. For longer takes in a browser with this feature, choose one of the following before starting the preview.
+   * **Record MP4 in browser storage** writes parts as you record, within this site's quota. Choose the browser default or a bitrate target. Recording can stop early if space runs low or the estimate becomes unavailable. Browser cleanup or eviction can remove saved takes. Save a separate copy of footage you need.
+   * **Choose folder to record**, where offered, writes to a new recording folder on the selected volume. Check free space yourself. The browser cannot measure this volume's reserve. Keep the files together, including the recording index.
+3. Choose **Start preview** and grant access only to the inputs you want. The preview is muted. Leave the tab open and visible. Press **Record**, then **Stop**. Wait until the recording has been checked.
+4. Review the take. Choose **Save clip** to keep a separate copy if offered. **Use recording on A** replaces the deck. **Discard** leaves it alone.
+
+Choose **Keep in browser** when offered to reopen from **Saved in this browser** in the same profile. After an interruption, choose **Check interrupted recording** or **Open recording folder** and select the individual take. If a partial MP4 is available, only confirmed material is included. Check the ending. A failed or incomplete recording may have no recoverable media. Long captures still depend on browser support, available space and write speed. They do not change playback, analysis or encoder limits.
 
 **Check the framing before you encode.** In builds with the camera framing update, **Start preview** shows the picture dimensions and aspect ratio once the browser reports them. For example, a 640 × 480 camera gives you a 4:3 picture. In **ENC**, keep the source size to avoid bars on that recording. If you choose 640 × 360 instead, the copy keeps all four edges, with a 480 × 360 picture and 80 black pixels on each side. A wider source in a narrower frame gets bars above and below. The bars are part of the saved video.
 

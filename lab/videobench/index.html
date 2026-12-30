@@ -1218,6 +1218,37 @@
         <option value="environment">Rear camera</option>
         <option value="display">Screen, window or tab</option>
       </select>
+      <div id="camera-saved" hidden>
+        <label for="camera-recordings">Saved in this browser</label>
+        <select id="camera-recordings" aria-describedby="camera-saved-status" disabled></select>
+        <small id="camera-saved-status" role="status"></small>
+        <button type="button" class="key" id="camera-reopen" aria-describedby="camera-saved-status" disabled>Review saved recording</button>
+      </div>
+      <div id="camera-recovery" hidden>
+        <label for="camera-partials">Interrupted in this browser</label>
+        <select id="camera-partials" aria-describedby="camera-partial" disabled></select>
+        <small id="camera-partial" role="status"></small>
+        <button type="button" class="key" id="camera-inspect" aria-describedby="camera-partial" hidden>Check interrupted recording</button>
+        <button type="button" class="key" id="camera-retain" aria-describedby="camera-partial" hidden>Recover without playback</button>
+        <a id="camera-copy" aria-describedby="camera-partial" hidden>Save partial MP4</a>
+      </div>
+      <div id="camera-folder-review" hidden>
+        <button type="button" class="key" id="camera-folder-browse" aria-describedby="camera-folder-status">Open recording folder</button>
+        <input type="file" id="camera-folder-files" multiple webkitdirectory hidden>
+        <small role="status" id="camera-folder-status"></small>
+        <a id="camera-folder-save" aria-describedby="camera-folder-status" hidden>Save partial MP4</a>
+      </div>
+      <button type="button" class="key" id="camera-destination" aria-describedby="camera-destination-note" hidden>Choose folder to record</button>
+      <small role="status" id="camera-destination-note" hidden></small>
+      <label id="camera-store-label" hidden><input type="checkbox" id="camera-store" aria-describedby="camera-help"> Record MP4 in browser storage</label>
+      <label id="camera-bitrate-label" hidden>Video target
+        <select id="camera-bitrate">
+          <option value="0">Browser default</option>
+          <option value="8000000">8 Mb/s</option>
+          <option value="20000000">20 Mb/s</option>
+          <option value="40000000">40 Mb/s</option>
+        </select>
+      </label>
       <label><input type="checkbox" id="camera-audio"> <span id="camera-sound">Include microphone</span></label>
     </div>
     <video id="camera-video" muted playsinline preload="auto" aria-label="Local preview" hidden></video>
@@ -1229,9 +1260,10 @@
     <button type="button" class="key primary" id="camera-preview">Start preview</button>
     <button type="button" class="key primary" id="camera-record" hidden>Record</button>
     <button type="button" class="key" id="camera-stop" hidden>Stop</button>
-    <button type="button" class="key primary" id="camera-load" hidden>Use recording</button>
+    <button type="button" class="key primary" id="camera-load" aria-describedby="camera-note" hidden>Use recording</button>
     <button type="button" class="key" id="camera-retry" hidden>Retry preview</button>
-    <a id="camera-save" hidden>Save clip</a>
+    <a id="camera-save" aria-describedby="camera-note" hidden>Save clip</a>
+    <button type="button" class="key" id="camera-keep" aria-describedby="camera-note" hidden>Keep in browser</button>
     <button type="button" class="key" id="camera-cancel">Cancel</button>
   </div>
 </dialog>

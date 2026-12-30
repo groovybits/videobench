@@ -618,7 +618,7 @@ Keep the starter set available immediately. Show size, duration, format and reso
 
 **Available in supported browsers since 0.7.5** · Open **Tuner** on A or B. Pick a camera, window, tab or screen where the browser supports it. For sound, select the microphone or shared audio before **Start preview**. Give the browser permission, check the picture, then press **Record**. Press **Stop** to release the input and review the clip. **Save clip** keeps a local copy. Choose **Use recording on A** or **Use recording on B** to replace that tape. **Analyze on load** starts the analysis automatically when enabled. **Discard** leaves the tape unchanged and drops the unsaved recording.
 
-Use a secure origin. The recorder uses memory and stops near 256 MiB. The browser chooses a supported recording format. Playback and comparison depend on local decoding. A playable recording may still require a conversion before VMAF. On Mac, use **Camera** for a local recording. The [iPhone and iPad player](desktop/ios/README.md) is a development target.
+Use a secure origin. Short clips use memory and stop near 256 MiB. For longer takes, choose a [storage option](PLAYER.md#compare-a-camera-recording) where available. The browser chooses a supported recording format. Playback and comparison depend on local decoding. A playable recording may still require a conversion before VMAF. On Mac, use **Camera** for a local recording. The [iPhone and iPad player](desktop/ios/README.md) is a development target.
 
 ### Captions and teletext in 0.8.0
 

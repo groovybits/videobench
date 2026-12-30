@@ -2357,11 +2357,24 @@ for (const side of sides) {
             if (!desktop && tapeSet.full()) return status(tapeSet.limit,true);
             player.stop();
             const current=deckId[side];
-            const available=()=>!task && !key.hidden && !key.disabled && current===deckId[side];
+            const previous=!desktop && tapeSet.forSide(side);
+            const room=()=>!desktop && (!deckOccupied(side)||previous) &&
+                (side!=='b'||!variants.some(v=>!tapeSet.items().some(item=>item.file===v.file))) &&
+                tapeSet.items().length+1+Number(!!previous && !tapeSet.find(previous))<=64;
+            const available=()=>!task && !key.hidden && !key.disabled && current===deckId[side] && (desktop||room());
             openCamera(side,validSize,file=>{
                 if (desktop) acceptedRecordings.add(file);
                 else deviceTakes.add(file);
-                if (!desktop) tapeSet.add({file,camera:true});
+                if (!desktop) {
+                    if(previous){
+                        const item=tapeSet.add(previous);
+                        if(item&&!item.program){
+                            const cue=$('start-'+side).value;
+                            if(Number.isFinite(Number(cue))&&Number(cue)>=0)captureReturn.set(item,{side,cue});
+                        }
+                    }
+                    tapeSet.add({file,camera:true});
+                }
                 select(side,[file]);
                 queueMicrotask(previewOnLoad);
             },desktop,available,recordingForCandle);
@@ -2393,6 +2406,8 @@ function releaseTransfer(file){
     const release=transferOwners.get(file);
     if(release){transferOwners.delete(file);release()}
 }
+// Restore the unmodified local source's last cue once on its own deck after Capture.
+const captureReturn=new WeakMap();
 const tapeSet=(()=>{
     let items=[], serial=0, version=0;
     function planTS(input,movie) {
@@ -2526,7 +2541,15 @@ const tapeSet=(()=>{
         }
         const slot=side==='b'?variants.findIndex(t=>t.file===item.file):-1;
         if (slot>=0) return void switchVariant(slot,true);
-        select(side,[item.file],{automatic:true});
+        const restore=captureReturn.get(item);
+        if(!restore||restore.side!==side)return select(side,[item.file],{automatic:true});
+        select(side,[item.file]);
+        if(same(item,forSide(side))){
+            captureReturn.delete(item);
+            $('start-'+side).value=restore.cue;
+            sync();
+            previewOnLoad();
+        }
     }
     function keep(side) {
         if (desktop) return;

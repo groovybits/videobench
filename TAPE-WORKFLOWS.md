@@ -27,7 +27,7 @@
 
 | Platform | Current boundary | Check with generated material |
 | --- | --- | --- |
-| Web | Camera and screen capture depend on browser support and stop near 256 MiB. URL samples are limited to four seconds and 20 MiB. Storage belongs to one profile. | Deny capture, suspend a tab and fill storage. Confirm both decks survive. Reopen offline. |
+| Web | Short camera and screen clips stop near 256 MiB. [Storage options](PLAYER.md#compare-a-camera-recording) depend on the browser, available quota and disk space. URL samples are limited to four seconds and 20 MiB. Storage belongs to one profile. | Deny capture, suspend a tab and simulate low space. Confirm both decks survive. Reopen offline. |
 | Standalone Mac | UDP and RTP retain up to 32 MiB. Timed capture runs 1–30 seconds within limits. HLS, RTSP and SRT retain up to 30 seconds and 32 MiB. | Receive two local feeds. Stop one, interrupt the other and verify each saved interval. |
 | iPhone, iPad and Mac Catalyst | Import saved recordings. The optional Apple encoder accepts up to 120 seconds, 3,600 pictures and 256 MiB. | On physical devices, encode both ways, cancel, reopen and repeat. Check rotation, sound, battery and storage. |
 | Local workers | One host queues one to six variants per recipe. | Interrupt a batch. Verify completed copies and their parents. Reject a changed file. |
