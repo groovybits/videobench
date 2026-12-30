@@ -516,18 +516,19 @@ func folderRequest(_ pick: Pick, settings: [String:String]) -> [String:Any] {
     return ["op":"encodeDeliveryFromB", "source":file, "settings":settings]
 }
 
-func checkRecalledExport(_ back: Pick, saved: DeliveryEncode.SavedB) throws {
-    // Spanish was track 1 on A. It is the only track on the recalled AV1
-    // original, so a second encode must use B's track 0. A's track 0 is English.
-    let decks = ["a":master, "b":back]
+func checkRecalledExport(_ back: Pick, saved: DeliveryEncode.SavedB, input: Pick,
+                         name: String, rate: String, channels: String) throws {
+    // The checked AV1 file has one selected track, now at index 0 on B
+    // regardless of its position on A.
+    let decks = ["a":input, "b":back]
     let generation = UUID()
     let settings = common.merging(["codec":"h264", "container":"mp4", "audio":"aac",
-                                   "audioIndex":"0", "audioHz":"44100", "channels":"1"]) { _,v in v }
+                                   "audioIndex":"0", "audioHz":rate, "channels":channels]) { _,v in v }
     let request = folderRequest(back, settings:settings)
     let source = DeliveryEncode.FolderB(request, decks:decks, generation:generation, saved:saved)!
-    precondition(source.master.identity == back.identity && source.master.identity != master.identity)
+    precondition(source.master.identity == back.identity && source.master.identity != input.identity)
     let recalledBytes = try Data(contentsOf:back.url)
-    let folder = temp.appendingPathComponent("av1-recalled")
+    let folder = temp.appendingPathComponent(name)
     try FileManager.default.createDirectory(at:folder, withIntermediateDirectories:false)
     let missing = try DeliveryEncode(settings:settings.merging(["audioIndex":"1"]) { _,v in v }, player:player)
     do {
@@ -543,6 +544,7 @@ func checkRecalledExport(_ back: Pick, saved: DeliveryEncode.SavedB) throws {
     precondition(result["file"] as? String == "output.mp4" && result["files"] as? Int == 1)
     let afterExport = try Data(contentsOf:back.url)
     precondition(afterExport == recalledBytes && source.current(decks, generation:generation))
+    precondition(saved.playback("saved-b-" + saved.token, deck:back) == back.url)
 }
 
 // Folder output from B must never silently substitute A or a playback copy.
@@ -830,8 +832,8 @@ if report.encoders.contains("libsvtav1") {
         precondition(first.playback("saved-b-" + first.token, deck:back) == nil)
         precondition(renewed.playback("saved-b-" + renewed.token, deck:back) == back.url)
 
-        try checkRecalledExport(back, saved:renewed)
-        precondition(renewed.playback("saved-b-" + renewed.token, deck:back) == back.url)
+        try checkRecalledExport(back, saved:renewed, input:master, name:"av1-recalled",
+                                rate:"44100", channels:"1")
         print("PASS recalled AV1 refused track 1 and stayed unchanged after H.264 folder export")
         let (forward, silent) = second.recall(from:renewed, decks:["a":master, "b":back])!
         precondition(forward.identity == secondFile.identity && silent.payload["audioCodec"] as? String == "")
@@ -854,6 +856,35 @@ if report.encoders.contains("libsvtav1") {
         try silentBytes.write(to:forward.url, options:.atomic)
         precondition(master.current && reversed.current)
         print("PASS saved B recall in both directions, fresh grants, old markers and changed files")
+
+        // Reuse the two PCM masters from the AC-3 test. Save English over
+        // Spanish on B, then recall Spanish before exporting from B's track 0.
+        for (order, spanishIndex) in [("forward", 1), ("reverse", 0)] {
+            let input = Pick(temp.appendingPathComponent("ac3-" + order + ".mov"))!
+            let prefix = "av1-stereo-" + order
+            func save(_ language: String, index: Int, previous: Pick?) throws -> (Pick, DeliveryEncode.SavedB) {
+                let audio = ["audioIndex":String(index), "audioHz":"48000", "channels":"2", "audioRate":"192"]
+                let plan = try recipe(review.merging(audio) { _,v in v })
+                let folder = temp.appendingPathComponent(prefix + "-" + language)
+                try FileManager.default.createDirectory(at:folder, withIntermediateDirectories:false)
+                let stage = try plan.run(master:input, parent:folder, task:VMAFJob(), savedReview:verifier)
+                _ = try stage.publish()
+                let saved = try stage.savedB(master:input, previous:previous, task:VMAFJob(), av1Review:true)
+                var decks = ["a":input]
+                decks["b"] = previous
+                let file = saved.select(saved.token, decks:decks)!
+                precondition(file.original == nil && saved.payload["scoreOriginal"] as? Bool == true)
+                return (file, saved)
+            }
+            let (spanish, original) = try save("spa", index:spanishIndex, previous:nil)
+            let (english, active) = try save("eng", index:1 - spanishIndex, previous:spanish)
+            let (recalled, grant) = original.recall(from:active, decks:["a":input, "b":english])!
+            precondition(recalled.identity == spanish.identity && recalled.url == spanish.url)
+            precondition(grant.token != original.token && recalled.identity != english.identity)
+            try checkRecalledExport(recalled, saved:grant, input:input, name:prefix + "-recalled",
+                                    rate:"48000", channels:"2")
+            print("PASS stereo \(order) recalled Spanish track \(spanishIndex), refused missing B track 1")
+        }
     }
     if report.av1Review {
         let candidate = try recipe(review)
