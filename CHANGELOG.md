@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.29 · Check selected sound before Mac delivery and read the saved HEVC level
+
+- **Check the audio before saving.** In the standalone Mac editor, open an original MP4 or MOV. Advanced settings list the selected audio track and the tracks that will be left out when the file can be read. Check the index even if both tracks have the same language. If a requested track is missing, choose another or select **No audio**.
+- **Read the finished picture settings.** After a supported browser HEVC MP4 encode, open **Output details → Video** for the level recorded in the file. This can differ from the level requested from the encoder. The original codec identifier stays visible.
+- **Keep the previous result handy.** After a browser encode, you can reopen the external FFmpeg choices without losing the Save action for the current take.
+
 ## VideoBench 1.8.28 · Enter a target bitrate for full-file H.264
 
 - **Choose the video rate on A or B.** On the web, open **ENC → Custom fps · 720p or 1080p → Full file** for a compatible H.264 MP4 with AAC. Under **Video target**, choose **Custom · kb/s** and enter a whole number from 3000 through 12000. Press Enter or leave the settings area to review it. The four presets are still available.

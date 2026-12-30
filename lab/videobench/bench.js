@@ -9861,6 +9861,59 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     output.append(audioStatus);
     languageOption.append(useLanguage,languageNote);
     languageOption.hidden=true;
+    // Inspect the original local movie only. A playback copy or selected TS
+    // program can have a different track order from the native input.
+    const macTracks=node('p','delivery-route');
+    macTracks.id='delivery-mac-tracks';
+    macTracks.hidden=true;
+    macTracks.setAttribute('role','status');
+    if (desktop) output.append(macTracks);
+    let movieRead;
+    function describeMacAudio(state,fromB) {
+        const {input,source}=state;
+        const file=active && !edited && !verifyOnly && (state.standard || fromB) &&
+            source instanceof File && /\.(mp4|mov)$/i.test(source.name) && getSource() &&
+            !transportInput() && !recordings[input] && !playbackProxy(input) &&
+            !/^VideoBench-(?:TS|HLS)-Review-/.test(source.name)?source:null;
+        if (file!==(movieRead?.file??null)) {
+            movieRead?.control.abort();
+            movieRead=null;
+            if (file) {
+                const control=new AbortController();
+                const read=movieRead={file,control};
+                import('./quick-encode.js?v=studio1815').then(({movieAudioLanguages})=>
+                    movieAudioLanguages(file,control.signal)).catch(()=>null).then(tags=>{
+                    if (read!==movieRead || !sameRoute(state)) return;
+                    read.tags=tags;
+                    sync();
+                });
+            }
+        }
+        const side=input.toUpperCase();
+        let note='',block='';
+        if (movieRead) {
+            const {tags}=movieRead;
+            const index=Number(active.audioIndex);
+            const off=active.audio==='none';
+            if (tags===undefined) {
+                note='Checking audio tracks on '+side+'…';
+                if (!off) block=note;
+            } else if (!tags) {
+                note=off?'No audio requested.':'Cannot read track labels on '+side+'. Check audio track '+index+' before export.';
+            } else if (!off && index>=tags.length && index!==0) {
+                block=note=side+' has no audio track '+index+'. Choose an available track or No audio.';
+            } else if (!tags.length) note=side+' has no audio tracks. Video only.';
+            else {
+                const label=i=>i+' · '+(tags[i] || 'unknown');
+                const omitted=tags.flatMap((_,i)=>off || i!==index?[label(i)]:[]);
+                note=side+' → '+(off?'No audio':'Audio '+label(index))+'.'+
+                    (omitted.length?' Omits '+omitted.join(', ')+'.':'');
+            }
+        }
+        macTracks.hidden=!note;
+        if (macTracks.textContent!==note) macTracks.textContent=note;
+        return block;
+    }
     let languageRead;
     function languageFile(plan) {
         return !desktop && !verifyOnly && !terminalHold() && plan && ['ts','hls'].includes(plan.container) &&
@@ -10060,6 +10113,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
     const scope=node('p','delivery-feedback');
     scope.id='delivery-service-scope';
     scope.hidden=true;
+    if (desktop) {
+        for (const control of [render,fileB,controls.audioIndex]) {
+            const ids=control.getAttribute('aria-describedby');
+            control.setAttribute('aria-describedby',[ids,macTracks.id].filter(Boolean).join(' '));
+        }
+    }
     const serviceActions=[render,fileB,copy,save].map(control=>[control,control.getAttribute('aria-describedby')]);
     output.append(scope,bar,feedback);
     // A single recipe drives both views. Opening the terminal section never
@@ -10101,7 +10160,13 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         terminalFields.append(panels.mux,panels.picture);
         panels.sound.querySelector('summary').lastChild.textContent='Audio';
         panels.coding.querySelector('summary').lastChild.textContent='Keyframe interval';
-        external.ontoggle=()=>{ if (external.isConnected) sync(); };
+        external.ontoggle=()=>{
+            if (!external.isConnected) return;
+            // Opening a disclosure must update the available options even
+            // while a finished take owns the receipt and Save control.
+            if (!done.hidden && !pending) describeDelivery(terminalHold(),lastCheck);
+            else sync();
+        };
     }
     const dock=node('div','delivery-output record-dock');
     dock.append(destination);
@@ -10447,7 +10512,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
             sync();
         });
     }
-    let boundRoute, pickerRoute;
+    let boundRoute, pickerRoute, lastCheck;
     function invalidateRoute() {
         boundRoute=routeState();
         planRevision++;
@@ -10456,6 +10521,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         soundCheck=null;
         languageRead?.control.abort();
         languageRead=null;
+        movieRead?.control.abort();
+        movieRead=null;
         av1Review.checked=useLanguage.checked=reviewTS.checked=false;
         preview.open=false;
         if (!boundRoute.standard) external.open=false;
@@ -10548,11 +10615,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                     ...(capabilities.muxers?requirements.muxers:['container unverified'])].filter(Boolean).join(' · '):
                 'Check the highlighted settings below.';
         }
-        render.disabled=render.hidden || pending || !active || edited || !getSource() || (desktop && (!capabilities || !!issue));
+        const audioBlock=desktop?describeMacAudio(state,fromB):'';
+        render.disabled=render.hidden || pending || !!audioBlock || !active || edited || !getSource() || (desktop && (!capabilities || !!issue));
         let reason='',quick=null;
         if (blockedMac) reason=fromB?folderHelp:nativeHelp;
         else if (active && !edited) {
-            if (desktop) reason=deliveryToBReason(active) || (!capabilities?availability.textContent:issue || '');
+            if (desktop) reason=audioBlock || deliveryToBReason(active) || (!capabilities?availability.textContent:issue || '');
             else try {
                 quick=browserCopy(active);
             } catch(e) {reason=e.message;}
@@ -10580,7 +10648,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         }
         const help=(takeHold?soundCheck.details:bars)?toBHelp+' '+route.id:toBHelp;
         // Keep the service warning attached when the size or destination hint changes.
-        toB.setAttribute('aria-describedby',[dock.querySelector('#encoder-status')?.id,help,
+        toB.setAttribute('aria-describedby',[dock.querySelector('#encoder-status')?.id,help,desktop && macTracks.id,
             warn && scope.id].filter(Boolean).join(' '));
         const hint=fromB?folderHelp:blockedMac?nativeHelp:takeHold?soundCheck.details || '':quick?.transportOutput?
             bars+dst+' opens the checked transport stream. Choose Save TS to keep the file.':
@@ -10601,6 +10669,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         }
         const check=output.hidden || (blockedMac && !fromB)?null:checkPlan(!desktop && quick && !reason?[quick]:[],true);
         if (desktop && check?.stop) render.disabled=true;
+        lastCheck=check;
         describeDelivery(hold,check);
         fileB.hidden=diskHelp.hidden=!desktop || blockedMac || !active || !['mp4','mov','ts','mxf','webm'].includes(active.container);
         const fileReview=av1Review.checked && !av1Option.hidden;
@@ -11411,7 +11480,17 @@ function mountEncoderEditor(selectDeckFiles) {
         const profile=value=>value==='auto'?'Automatic':value[0].toUpperCase()+value.slice(1);
         const codec=options.codec==='av1'?'AV1':options.codec==='hevc'?'HEVC':'H.264';
         const av1=options.codec==='av1', index=track.av1Level;
-        const level=av1?' · Level '+(2+Math.floor(index/4))+'.'+(index%4)+' · 8-bit 4:2:0 · Limited BT.709':'';
+        let level=av1?' · Level '+(2+Math.floor(index/4))+'.'+(index%4)+' · 8-bit 4:2:0 · Limited BT.709':'';
+        if (options.codec==='hevc') {
+            // readTrack derives this identifier from the saved MP4 hvcC. The
+            // encoder can signal a lower level than the WebCodecs request.
+            const tag=/^hvc1\.1\.[0-9A-F]+\.([LH])(\d{1,3})(?:\.|$)/.exec(track.codec);
+            const idc=Number(tag?.[2]);
+            const known=[30,60,63,90,93,120,123,150,153,156,180,183,186].includes(idc) &&
+                (tag[1]==='L' || idc>=120);
+            level=(known?' · MP4 Level '+(idc/30).toFixed(1):' · MP4 level unknown')+
+                ' · 8-bit 4:2:0 · Limited BT.709';
+        }
         return [
             {option:'Video',requested:codec+' '+(options.container??'mp4').toUpperCase()+' · '+(av1?'Main':profile(options.profile??'auto')),
                 resolved:'WebCodecs · '+track.container.toUpperCase(),observed:profile(track.profile)+level+' · '+track.codec},
