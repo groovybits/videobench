@@ -51,6 +51,17 @@ do {
     print("PASS Source fps preserved all 150 variable picture times and refused an incompatible final hold")
 }
 
+// The selected AAC track ends between full packets, before the last picture.
+do {
+    let source = Pick(temp.appendingPathComponent("selected-aac.mp4"))!
+    let folder = temp.appendingPathComponent("selected-aac", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    let plan = try recipe(["container":"mp4", "codec":"h264", "fps":"source", "audio":"aac",
+                           "audioIndex":"1", "audioHz":"48000", "channels":"2"])
+    let receipt = try plan.run(master: source, parent: folder, task: VMAFJob()).publish()
+    precondition(source.current && receipt["file"] as? String == "output.mp4")
+}
+
 // Model a private writer that crosses the size limit between two polls.
 // Sleeping through the check makes a stale clock sample observable even on a fast host.
 do {
