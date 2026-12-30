@@ -133,6 +133,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
     private var pendingEncode: (batch: QuickEncodes.Replacement, pair: Tape.PairGrant?)?
     private var pendingDelivery: DeliveryEncode.Replacement?
+    private var reviewGeneration: UUID?
     private var tapePair: Tape.PairGrant?
     private var reviewGrant: Tape.ReviewGrant?
     private var reviewing = false
@@ -250,6 +251,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func clearPendingReplacements() {
         pendingEncode = nil
         pendingDelivery = nil
+        reviewGeneration = nil
         pendingSavedB = nil
     }
 
@@ -299,6 +301,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         let previous = decks["b"]
         let review = toB ? recipe.reviewKind : nil
         if toB && review == nil {
+            let priorGeneration = deckGeneration
             guard recipe.supportsDeckB else {
                 reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.deckFormat))
                 return
@@ -318,6 +321,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                               master.current, grant.file.current else { throw DeliveryEncode.Failure.master }
                         // The page may still fail its own playback check.
                         // Preserve all current deck, variant and tape grants.
+                        self.reviewGeneration = av1Review ? priorGeneration : nil
                         self.pendingDelivery = grant
                         reply(payload, nil)
                     } catch { reply(nil, DeliveryEncode.Failure.message(error)) }
@@ -1320,9 +1324,27 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             // A delayed delivery reply cannot consume a picker grant or
             // clear a more recent selection, even for an identical filename.
             if data["source"] != nil {
-                guard canSwitchToLive, let pick = pendingDelivery?.selected(data, source: decks["a"]?.source)
+                var request = data
+                var prior = [Pick?]()
+                if let generation = reviewGeneration {
+                    // A checked AV1 movie can have a separate H.264 view.
+                    // Keep each complete Pick, including the underlying original.
+                    guard generation == deckGeneration else { reply(false,nil); return }
+                    if let current = decks["b"] {
+                        prior = variants.isEmpty ? [current] : variants
+                        guard let records = request.removeValue(forKey:"before") as? [[String:Any]],
+                              prior.count == records.count, prior.count < 6,
+                              prior.contains(where: { $0?.identity == current.identity }),
+                              prior.indices.allSatisfy({ i in
+                                  guard let old = Pick.restored(prior, at:i, for:records[i])?.pick else { return false }
+                                  return old.recording == nil && !old.isPreviewProxy && !old.matches(request)
+                              }) else { reply(false,nil); return }
+                    }
+                }
+                guard canSwitchToLive, let pick = pendingDelivery?.selected(request, source: decks["a"]?.source)
                 else { reply(false,nil); return }
                 selectPrivate(pick, side: "b")
+                if !prior.isEmpty { variants = prior + [pick] }
                 reply(true,nil)
                 return
             }

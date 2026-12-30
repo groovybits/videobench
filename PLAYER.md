@@ -152,7 +152,9 @@ Before you start, the player encodes one generated gray picture locally to check
 
 The option disables AV1 screen content tools and checks the original MP4 before selection. Use 320 × 180 through 1920 × 1080 in either orientation, up to 120 seconds and 3,600 pictures including hidden pictures. Each video sample must fit within 4 MiB. A shorter clip can reduce total size. For a large individual sample, reduce the bitrate or picture size.
 
-- **Encode A → B** checks playback before changing B. The original AV1 movie and any H.264 playback copy must fit within 48 MiB together.
+- **Encode A → B** checks playback before changing B. The original AV1 movie and any H.264 playback copy must fit within 48 MiB together. If B already holds an eligible local MP4 or MOV, the new take is selected and the earlier take stays in the B picker. Switch takes to return to each start time. Open **Stream info → Download** to save the selected original, including when an H.264 copy plays on screen.
+  - Keep the original files accessible. If the previous file is missing when encoding finishes, B stays unchanged. If it goes missing later, switching back leaves the current take selected.
+  - Direct review keeps up to six takes in this session. Save the takes you need before starting a new set. Folder saves use the separate list below.
 - **Save to file & load B…** saves the checked original up to 256 MiB in a new folder. B shows file statistics first. Close the encoder to start VMAF on the saved original with **Analyze on load** and **VMAF after analysis** enabled. For a manual run, choose **VMAF → VMAF options → Run VMAF**. You can leave **Open picture** alone. The Mac still needs a compatible decoder for scoring.
 - **Encode to folder** and terminal recipes use ordinary AV1 settings. On a Mac build that only offers direct review, turn off review to save an ordinary file.
 
