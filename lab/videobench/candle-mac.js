@@ -33,10 +33,15 @@ function context(report,field,question) {
     const visible=answers.candleContext(report,field,question);
     if (!visible || visible.guidance) return visible;
     const selected=transportErrorReading(question,report.mux,field)?.field || field;
+    // Keep the question's tape and metric scope when converting the shared
+    // reading to numeric rows. Do not send unrelated values to the helper.
+    const ids=visible.selectedIds;
+    const width=/\bwidth\b/i.test(question),height=/\bheight\b/i.test(question);
+    const axes=width===height?['width','height']:[width?'width':'height'];
     const lines=new Map(),sides=new Set();
     const add=(label,value,unit='')=>lines.set(label,label+': '+scalar(value,unit));
     for(const row of measurementRows(report)) {
-        if(selected && selected!==row.id) continue;
+        if((selected && selected!==row.id) || (ids && !ids.includes(row.id)))continue;
         const {id,value}=row;
         const side=/^(?:transport|audio|format|program|text)\.([ab])(?:\.|$)/.exec(id)?.[1];
         const tag=side?.toUpperCase();
@@ -63,7 +68,7 @@ function context(report,field,question) {
             else add('Tape '+tag+' sample peak',value,'dBFS');
         } else if(id.startsWith('format.')){
             const meta=report.result?.metadata?.[side==='a'?0:1];
-            for(const key of ['width','height'])add('Tape '+tag+(report.result?.proxy?' preview ':' ')+key,meta?.[key],'pixels');
+            for(const key of axes)add('Tape '+tag+(report.result?.proxy?' preview ':' ')+key,meta?.[key],'pixels');
         } else if(id.startsWith('text.'))add('Tape '+tag+' caption display changes',value);
         else if(id.startsWith('program.')) {
             add('Tape '+tag+' program '+id.split('.')[2]+' elementary packets',value);
@@ -79,9 +84,11 @@ function context(report,field,question) {
     // The tape key binds native cancellation. Scope and labels identify the
     // actual readings, including comparisons between both tapes.
     const tape=sides.size===1?[...sides][0]:'a';
-    const scope=selected?'Selected '+selected.split('.')[0]+' reading'+(sides.size===1?' on tape '+tape.toUpperCase():''):'Whole report';
+    const focus=selected || (ids?.length===1?ids[0]:null);
+    const scope=focus?'Selected '+focus.split('.')[0]+' reading'+(sides.size===1?' on tape '+tape.toUpperCase():''):'Whole report';
     return {text:visible.text,source:visible.facts,omitted:lines.size-included.length,
-        scope,tape,facts:included.join('\n')};
+        boundTape:(selected || ids) && sides.size===1?tape:null,
+        axis:axes.length===1?axes[0]:null,scope,tape,facts:included.join('\n')};
 }
 // A different measurement may have the same units or reuse a number.
 // Withhold any interpretation if the requested measurement is missing.
@@ -103,10 +110,22 @@ function missingValue(question,facts) {
     }
     return false;
 }
+function wrongTape(text,tape) {
+    if(!tape)return false;
+    if(/\b(?:both (?:tapes|decks)|a\s*(?:and|or|vs\.?)\s*b|b\s*(?:and|or|vs\.?)\s*a)\b/i.test(text))return true;
+    const names=/\b(?:tapes?|decks?|ts)\s*[-:]?\s*([ab])\b/gi;
+    for(const m of text.matchAll(names))if(m[1].toLowerCase()!==tape)return true;
+    const shorter=/\b(?:on|for|in|of|from)\s+([AB])(?=\s*(?:[?.,!]|$))|\b([AB])'s\b/g;
+    for(const m of text.matchAll(shorter))if((m[1]||m[2]).toLowerCase()!==tape)return true;
+    return false;
+}
 function usable(text,reading) {
     if(typeof text!=='string'||!text.trim()||text.length>768||prohibited.test(text)||
         !/^[A-Za-z0-9 _()%.,:?!+'/-]+$/.test(text)||/\.[A-Za-z]/.test(text))return false;
     if(text.split(/ +/).some(t=>t.includes('/')&&!/^(?:k|M|G)?b\/s[.,?!]*$/.test(t)))return false;
+    if(wrongTape(text,reading.boundTape) ||
+        (reading.axis==='width' && /\bheight\b/i.test(text)) ||
+        (reading.axis==='height' && /\bwidth\b/i.test(text)))return false;
     const numbers=s=>s.replace(/(\d),(?=\d{3}\b)/g,'$1').match(/-?\d+(?:\.\d+)?/g)||[];
     const known=new Set(numbers(reading.facts.split('\n').map(s=>s.split(': ')[1]).join(' ')).map(Number));
     // A program ID is part of the label. Permit it only in that role.
@@ -170,7 +189,8 @@ function macAsk({current,host,deadline=90000}){
         });
         const immediate=state=>({initial:result(state),settled:Promise.resolve(result(state))});
         if(!evidence || !Number.isSafeInteger(revision)||revision<0)return immediate('missing');
-        if(evidence.guidance || view.selection!=='mac')return immediate('measured');
+        if(evidence.guidance)return immediate('missing');
+        if(view.selection!=='mac')return immediate('measured');
         if(!model)return immediate('absent');
         if(view.priority)return immediate('busy');
         const prompt=question.trim()||'Summarize the measurements in one sentence';

@@ -127,3 +127,90 @@ test('a correction on the same tape cancels pending inference even if total erro
     assert.equal((await pending.settled).state,'stale');
     assert.equal(sent.length,3);
 });
+
+test('missing and conflicting named readings give guidance without a Mac request',async()=>{
+    const {ui,view,sent}=fixture();
+    view.field='';
+    await ui.choose();
+    for(const [field,question] of [
+        ['', 'What is the width on Tape A?'],
+        ['', 'What is the height on A?'],
+        ['', 'How many packets were scanned on deck A?'],
+        ['', 'What is the sample peak on Tape B?'],
+        ['', 'Compare the dimensions on tapes A and B'],
+        ['format.b','What is Tape A’s height?']
+    ]) {
+        view.field=field;
+        const answer=await ui.ask(question).settled;
+        assert.equal(answer.state,'missing');
+        assert.match(answer.text,/Tape [AB] has no matching reading/);
+        assert.doesNotMatch(answer.text,/640|360|297/);
+    }
+    assert.deepEqual(sent,[{op:'select'}]);
+});
+
+test('the Mac sees only the named tape and requested picture axis',async()=>{
+    const {ui,view,sent,bridge}=fixture();
+    await ui.choose();
+    view.field='';
+    async function ask(question,side,facts,response,state='ready') {
+        const job=ui.ask(question);
+        await tick();
+        const request=sent.at(-1);
+        assert.equal(request.op,'explain');
+        assert.equal(request.tape,side);
+        assert.equal(request.facts,facts);
+        assert.equal(request.question,question);
+        bridge.reply(response);
+        const answer=await job.settled;
+        assert.equal(answer.state,state);
+        assert.equal(answer.generated,state==='ready');
+        return answer;
+    }
+    const b='What is the width on Tape B?',a='What is the height of Tape A?';
+    await ask(b,'b','Tape B width: 640 pixels','Tape B width: 640 pixels');
+    view.report.result.metadata[0]={width:1280,height:720};
+    await ask(b,'b','Tape B width: 640 pixels','Tape B width: 360 pixels','rejected');
+    await ask(a,'a','Tape A height: 720 pixels','Tape A height: 720 pixels');
+    await ask(a,'a','Tape A height: 720 pixels','Tape B height: 720 pixels','rejected');
+    await ask(a,'a','Tape A height: 720 pixels','Tape A height: 1280 pixels','rejected');
+    await ask(a,'a','Tape A height: 720 pixels','Tape A width: 720 pixels','rejected');
+    await ask('What are the dimensions on deck A?','a',
+        'Tape A width: 1280 pixels\nTape A height: 720 pixels','Tape A is 1280 by 720 pixels.');
+});
+
+test('a different tape cannot supply a missing answer while the Mac is working',async()=>{
+    const {ui,view,sent,bridge}=fixture();
+    await ui.choose();
+    view.field='';
+    view.report.result.metadata[0]={width:1280,height:720};
+    const job=ui.ask('What is the width on Tape A?');
+    await tick();
+    assert.equal(sent.at(-1).facts,'Tape A width: 1280 pixels');
+    view.report.result.metadata=[null,{width:1280,height:720}];
+    ui.refresh();
+    assert.deepEqual(sent.at(-1),{op:'cancel',id:sent[1].id,reason:'cancel'});
+    bridge.reply('1280 pixels');
+    assert.equal((await job.settled).state,'stale');
+});
+
+test('a named packet question cannot send the other tape’s scan or picture',async()=>{
+    const {ui,view,bridge,sent}=fixture();
+    view.field='';
+    await ui.choose();
+    const missing=await ui.ask('How many continuity errors and TEI flags are in Tape A?').settled;
+    assert.equal(missing.state,'missing');
+    assert.match(missing.text,/Tape A packet scan unavailable/);
+    assert.deepEqual(sent,[{op:'select'}]);
+    view.report.mux.a={packets:307,cc:0,tei:0,errors:[0],pids:4,programs:1};
+    for(const [side,count,cc,tei] of [['A',307,0,0],['B',297,2,3]]) {
+        const job=ui.ask('How many packets were scanned on Tape '+side+'?');
+        await tick();
+        const message=sent.at(-1);
+        bridge.reply('Tape '+side+' packets scanned: '+count);
+        assert.equal((await job.settled).state,'ready');
+        assert.equal(message.tape,side.toLowerCase());
+        assert.equal(message.facts,'Tape '+side+' packets scanned: '+count+'\nTape '+side+
+            ' continuity errors: '+cc+'\nTape '+side+' TEI flags: '+tei);
+    }
+});
