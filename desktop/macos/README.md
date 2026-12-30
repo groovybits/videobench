@@ -4,7 +4,7 @@
 
 The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 35.0** with player revision `dd2852ed`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 
-Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.8.31 (67)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
+Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.8.33 (68)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
 
 [Source for build 35.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip) · [Source checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip.sha256) · [Build instructions](../../INSTALL.md#build-the-mac-app). The standalone release uses local FFmpeg for encoding. The optional web full-file writer is separate.
 
@@ -318,7 +318,7 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 
 ## Build from a checkout or source archive
 
-**Local build defaults** · VideoBench 1.8.33 · Mac build 33.0 (from `build.py`). These values identify this unsigned development checkout. For the signed 1.8.30 release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip). Assign a fresh build number before signing any replacement.
+**Local build defaults** · VideoBench 1.8.34 · Mac build 33.0 (from `build.py`). These values identify this unsigned development checkout. For the signed 1.8.30 release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip). Assign a fresh build number before signing any replacement.
 
 Use macOS 14 or later, Apple Command Line Tools with Swift, Python 3.12 or newer, CMake, pkg-config and Rust 1.74 or newer. The universal build needs both Rust targets. With rustup, use `rustup target add aarch64-apple-darwin x86_64-apple-darwin`. A single-architecture preview only needs the matching Rust target. Start at the repository root. No player downloads, website credentials or Git history are needed.
 

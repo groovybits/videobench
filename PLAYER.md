@@ -145,6 +145,8 @@ Before you start, the player encodes one generated gray picture locally to check
 
 <a id="browser-av1"></a>
 
+**Compare an AV1 MP4 on B.** Starting in 1.8.34, encode a complete clip from A to B with both starts at zero and **To end** selected. Check **Encoder order** before comparing. At 24 → 50 fps, two seconds contain 48 distinct pairs and 52 repeats. At 50 → 24 fps, 48 pairs remain and 52 inputs are skipped. Keep both takes loaded. The verified link ends when you reopen or replace either take.
+
 **Browser AV1 since 1.8.13.** On builds with **MP4 · AV1 · 8-bit · Source**, load a short, complete H.264 MP4 on the source deck. Use upright, progressive, limited-range BT.709 video with square pixels. Open **ENC → Advanced settings → Delivery preset** and choose that source preset.
 
 1. Set the target video bitrate and maximum GOP length. Select **AAC** for a compatible original track or choose **No audio**. Keep the master for analysis, other tracks, captions and metadata.
@@ -196,7 +198,7 @@ Choose **ENC** on A to check the source and selected encoder before recording. T
 
 In the **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
 
-**Compare a rate change.** For a short local Browser encode from A to B, choose H.264 MP4, H.264 MPEG-TS or HEVC Main MP4, set both starts to zero and leave the length at **To end**. Keep both clips on the same working tape. When the player verifies the submitted pictures and the clocks of both files, **Encoder order** appears in the report. Use **A/B**, Play and the step keys to compare the first occurrence of each retained picture. To inspect the repeats or skipped inputs, turn on **Gaps**.
+**Compare a rate change.** For a short local Browser encode from A to B, choose H.264 MP4, H.264 MPEG-TS, HEVC Main MP4 or AV1 Main MP4, set both starts to zero and leave the length at **To end**. Keep both clips on the same working tape. When the player verifies the submitted pictures and the clocks of both files, **Encoder order** appears in the report. Use **A/B**, Play and the step keys to compare the first occurrence of each retained picture. To inspect the repeats or skipped inputs, turn on **Gaps**.
 
 **Try it.** In **Test Tapes → Heavy compression → Encode master**, use the ten-second 24 fps master. Choose H.264, 352×288, 500 kb/s and 50 fps. Try MP4 and MPEG-TS separately. With the full order verified, 240 pairs and 260 repeats account for all 500 output pictures. Choose **Source** instead to check 240 pairs without repeats. The 352×198 picture has 44 rows above and 46 below. Paired preview and scoring use the verified picture area once. Saved files keep the bars.
 

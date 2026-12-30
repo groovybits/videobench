@@ -11,13 +11,13 @@ Choose **ENC** on the tape you want to use. A starts with A → B and B starts w
 | Set up a separate encoder job | Choose **External FFmpeg**. Run the command locally with the required encoder installed. |
 | Compare two packaged outputs | Choose **TapeDeck → Open delivery**, open a [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. |
 
-In standalone Mac builds from the [1.8.33 source](RELEASE-NOTES.md), use **Encode B to folder** with an eligible AV1 MP4 original selected on B. If an H.264 copy is playing, confirm the original in the panel. [Check the output](PLAYER.md#check-the-output).
+In standalone Mac builds from the [1.8.34 source](RELEASE-NOTES.md), use **Encode B to folder** with an eligible AV1 MP4 original selected on B. If an H.264 copy is playing, confirm the original in the panel. [Check the output](PLAYER.md#check-the-output).
 
 ## Delivery editor
 
 ### Which files can I make?
 
-The columns describe output files. Check playback and analysis separately. The Mac column applies to the standalone Mac download with the required local FFmpeg encoders. [Download and beta versions](ROADMAP.md#available-now) differ. The TestFlight column records earlier checks on build 66. See [build 67 installation instructions](desktop/ios/README.md#test-1831-67) for the current internal beta.
+The columns describe output files. Check playback and analysis separately. The Mac column applies to the standalone Mac download with the required local FFmpeg encoders. [Download and beta versions](ROADMAP.md#available-now) differ. The TestFlight column records earlier checks on build 66. See [build 68 installation instructions](desktop/ios/README.md#test-1833-68) for the current internal beta.
 
 | Output | [Hosted web](https://ensomnia.net/lab/videobench/) | TestFlight 1.8.27 (66) | Standalone Mac 1.8.30 (35.0) |
 | --- | --- | --- | --- |

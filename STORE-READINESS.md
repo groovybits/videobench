@@ -8,13 +8,13 @@ Check the version beside VideoBench in the [public web player](https://ensomnia.
 
 | Platform | Public access | Version and release status |
 | --- | --- | --- |
-| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. See the [1.8.31 beta instructions](desktop/ios/README.md#test-1831-67). The store submission uses build 51. |
+| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. See the [1.8.31 beta instructions](desktop/ios/README.md#test-1833-68). The store submission uses build 51. |
 | Mac desktop | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.8.30, build 35.0, player `dd2852ed`. Supports Intel and Apple silicon on macOS 14 or later. |
 | Mac App Store | No public download yet | [Mac TestFlight](INSTALL.md#test-the-mac-app-with-testflight) requires an internal invitation and macOS 15 or later. The public listing is a draft. [Mac release checks](desktop/ios/STORE-MAC.md) |
 | Mobile app on Mac | [App Store status](https://ensomnia.net/lab/downloads/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
 | Android and Windows | [Install the web app or add a shortcut](INSTALL.md#install-the-web-app) | Use Chrome on Android or Windows, or Edge on Windows. |
 
-On December 30, 2026, TestFlight showed **Testing** for both builds of **Perception Studio 1.8.31 (67)** in **Perception Studio Internal**. One build covers iPhone and iPad. The other runs on Mac Catalyst. The previous beta was build 66.
+On December 30, 2026, TestFlight showed **Testing** for both builds of **Perception Studio 1.8.33 (68)** in **Perception Studio Internal**. One build covers iPhone and iPad. The other runs on Mac Catalyst. The previous beta was build 66.
 
 Invited testers can open **TestFlight → Perception Studio** and choose **Install** or **Update**. Check the build number before following the test notes. Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/downloads/) and [support guide](SUPPORT.md) in sync.
 
