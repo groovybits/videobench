@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import Foundation
+import AVFoundation
 
 let folder = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let source = Pick(folder.appendingPathComponent("delivery.mp4"))!
@@ -81,14 +82,47 @@ func check() throws -> URL? {
     return pick.url
 }
 
+// Packet timestamps alone miss changes at the last decoded frame.
+func stereoFrames(_ pick: Pick) async throws -> [Int] {
+    let asset = AVURLAsset(url: pick.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+    let tracks = try await asset.loadTracks(withMediaType: .audio)
+    precondition(tracks.count == 2)
+    return try tracks.map { track in
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ])
+        reader.add(output)
+        precondition(reader.startReading())
+        var count = 0
+        while let sample = output.copyNextSampleBuffer() {
+            if sample.numSamples == 0 { continue }
+            guard let type = sample.formatDescription,
+                  let audio = CMAudioFormatDescriptionGetStreamBasicDescription(type),
+                  audio.pointee.mChannelsPerFrame == 2 else { preconditionFailure("Expected stereo PCM") }
+            count += sample.numSamples
+        }
+        precondition(reader.status == .completed && count > 0)
+        return count
+    }
+}
+
 // Keep the grant alive until both the playback bytes and their binding are saved.
-func checkAudioPair(_ name: String, converted: Bool) throws {
+func checkAudioPair(_ name: String, converted: Bool) async throws {
     let input = Pick(folder.appendingPathComponent(name + ".mp4"))!
     let pick = try PlaybackCopy.prepare(input, task: VMAFJob())
     precondition(pick.current && pick.source.identity == input.identity)
     if !converted {
         precondition(pick.identity == input.identity && pick.original == nil)
         return
+    }
+    if ["ac3-first", "eac3-first", "aac-first", "delayed"].contains(name) {
+        let original = try await stereoFrames(input)
+        let copy = try await stereoFrames(pick)
+        precondition(copy == original, "Decoded frame counts changed for " + name)
+        print("PASS", name, "stereo frames", original, copy)
     }
     let binding = try PlaybackCopy.hashes(pick)
     try FileManager.default.copyItem(at: pick.url, to: folder.appendingPathComponent(name + "-copy.mp4"))
@@ -103,7 +137,7 @@ do {
         print("PASS private playback folder removed after release")
     }
     for name in CommandLine.arguments.dropFirst(2) {
-        try checkAudioPair(name, converted: playback != nil)
+        try await checkAudioPair(name, converted: playback != nil)
     }
 } catch {
     print("Playback check failed", error)
