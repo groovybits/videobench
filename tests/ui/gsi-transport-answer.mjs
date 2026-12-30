@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Generated MPEG-TS packet scan and deliberately incomplete readings.
+import assert from 'node:assert/strict';
+import {transportErrorAnswer as answer} from '../../lab/videobench/gsi-browser.js';
+
+const a={packets:297,cc:1,tei:1,errors:[1,1]};
+const b={packets:100,cc:0,tei:4,errors:[4]};
+const question='How many continuity errors are in Tape A?';
+assert.equal(answer(question,{a,b}),'Tape A · 1 continuity error · 297 packets scanned.');
+assert.equal(answer(question,{a,b},'transport.a'),answer(question,{a}));
+assert.equal(answer('TEI flags on B?',{a,b}),'Tape B · 4 transport error indicators · 100 packets scanned.');
+assert.match(answer('CC errors?',{a,b},'transport.b'),/Tape B · 0 continuity errors/);
+assert.match(answer('CC and TEI errors?',{a,b},'transport.b'),/0 continuity errors · 4 transport error indicators/);
+assert.match(answer('Transport errors on Deck A?',{a,b}),/Tape A · 1 transport error indicator ·/);
+assert.match(answer('How many continuity counter errors?',{a}),/Tape A · 1 continuity error ·/);
+assert.match(answer('Transport error indicators?',{a:{...a,tei:0}}),/0 transport error indicators/);
+assert.match(answer('Count CC errors on B',{a}),/Tape B packet scan unavailable/);
+assert.match(answer(question,{a,b},'transport.b'),/requested deck/);
+assert.match(answer('How many CC errors does B have?',{a}),/Tape B packet scan unavailable/);
+assert.match(answer('CC errors in tape-b?',{a}),/Tape B packet scan unavailable/);
+assert.match(answer('CC errors on b?',{a}),/Tape B packet scan unavailable/);
+assert.match(answer('CC errors?',{a,b}),/Specify Tape/);
+assert.match(answer('CC errors on A and B?',{a,b}),/Choose one/);
+assert.match(answer('TEI errors in Tape C?',{a}),/Specify Tape/);
+assert.match(answer('TEI on PID 257?',{a}),/whole tape/);
+assert.match(answer('CC errors?',{a},'program.a.101'),/Choose MPEG-TS/);
+for (const bad of [undefined,null,false,-1,0.5,298,NaN,Infinity,'0']) {
+    assert.match(answer(question,{a:{...a,cc:bad},b}),/continuity error count unavailable/);
+    assert.match(answer('TEI on A?',{a:{...a,tei:bad},b}),/indicator count unavailable/);
+}
+for (const d of [null,{}, {...a,pending:true},{...a,packets:0}])
+    assert.match(answer(question,{a:d,b}),/Tape A packet scan unavailable/);
+for (const q of ['Turn on CC captions','Which program is on Tape A?','How many packets?',''])
+    assert.equal(answer(q,{a,b}),null);
+console.log('PASS separate CC and TEI counters, explicit zeros, unavailable scans, selected deck and scope.');

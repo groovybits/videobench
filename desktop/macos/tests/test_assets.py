@@ -104,13 +104,18 @@ class AssetTests(unittest.TestCase):
                       (root / "lab/videobench/index.html").read_text())
         self.assertEqual(info["browserMatcher"], suite["browser_matcher"])
         expected = []
-        optional = {"lab/" + name for name in runpy.run_path(str(root / "tools/verify.py"))["FILE_WRITER"]}
-        self.assertEqual(len(optional), 16)
+        inventory = runpy.run_path(str(root / "tools/verify.py"))
+        optional = set()
+        for group, prefix, count in (("FILE_WRITER", "file-ts", 16), ("NATIVE_WRITER", "native-ts", 42)):
+            scripts = inventory[group]
+            self.assertEqual(len(scripts), count)
+            self.assertTrue(all(name.startswith(f"videobench/{prefix}/") for name in scripts))
+            optional.update("lab/" + name for name in scripts)
+        self.assertEqual(len(optional), 58)
         for path in sorted((root / "lab").rglob("*"), key=str):
             if path.is_file():
                 name = path.relative_to(root).as_posix()
                 if name in optional:
-                    self.assertTrue(name.startswith("lab/videobench/file-ts/"))
                     self.assertFalse((self.dest / "Web" / name).exists())
                     optional.remove(name)
                     continue

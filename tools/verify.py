@@ -52,6 +52,16 @@ APP = [
     'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
     'engine/decoder-source.zip', 'engine/DECODER-NOTICE.txt', 'engine/decoder.wasm', 'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',
 ]
+# Optional browser checks. Ship the engine and matching source without model files.
+CANDLE_FILES = {
+    'CANDLE-NOTICE.txt': 'dbcac4dc375729aab73a659c0457891e9ccb2c87a70947850a13dbfb33f25ffe',
+    'candle-answers.js': '291e9bbd51d0a698c039e4811a392537a1be6dbc9117ce9cd3327622ac9818af',
+    'candle-example-297.ts': '147bcfad86ee12d610a2ec13972616c90f1f419e5987251865cbb71a8342e791',
+    'candle-source.zip': 'd52efbbf194e023312bfbe859fa5762dc8390a4ce81adbb747444d609683b560',
+    'candle-web.js': '2fd8abe04aa11231c5f7635c13aae9d1b59c854afe6dac2a16af632600e5f7ab',
+    'candle-worker.js': '14f0e7ddc4f07f9b572d0960c829620727a90224bc8c8cf22cfc3549b30c5568',
+}
+APP.extend(CANDLE_FILES)
 FILES = ASSETS + ['videobench/' + f for f in APP]
 
 # Source for the opt-in file writer. Keep it separate from APP and FILES:
@@ -212,6 +222,9 @@ def verify():
         if p.is_file():
             files.add(p.relative_to(SITE).as_posix())
     verify_inventory(files)
+    for name, checksum in CANDLE_FILES.items():
+        require(sha256((SITE / 'videobench' / name).read_bytes()).hexdigest() == checksum,
+                'Candle asset differs: ' + name)
     verify_tools((SITE / 'videobench/tools.html').read_bytes())
     index = (SITE / 'videobench/index.html').read_bytes()
     version = player_version(index)
