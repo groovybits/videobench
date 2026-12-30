@@ -36,6 +36,26 @@ export function candleContext(report,field='',question='') {
         }
         return line;
     });
+    // Put the exact differences before general quality scores. High picture
+    // similarity says nothing about packet delivery or text changes.
+    const differences=[];
+    if(!field && !direct){
+        const diff=(label,a,b)=>{
+            if([a,b].every(n=>Number.isSafeInteger(n)&&n>=0) && a!==b)
+                differences.push(label+' differs (A '+a+', B '+b+')');
+        };
+        const has=id=>rows.some(row=>row.id===id);
+        if(has('transport.a') && has('transport.b')){
+            const {a,b}=report.mux;
+            diff('Continuity error count',a.cc,b.cc);
+            diff('TEI count',a.tei,b.tei);
+            diff('Packet count',a.packets,b.packets);
+        }
+        const {a,b}=report.captions??{};
+        if(has('text.a') && has('text.b') && !!a.teletext===!!b.teletext)
+            diff(a.teletext?'Teletext change count':'Caption change count',a.changes,b.changes);
+        if(differences.length)lines.unshift(...differences);
+    }
     const kept=[];
     for(const line of lines){
         if(kept.join('\n').length+line.length+1>4096)break;
@@ -45,7 +65,8 @@ export function candleContext(report,field='',question='') {
     if(!facts)return null;
     const guidance=direct && !direct.field?direct.text.replaceAll('in Focus','under Ask about'):null;
     const text=guidance || direct?.text || (field?fieldEvidence(rows[0]):measuredAnswer(question,report) || reportOverview(report) || lines.slice(0,3).join(' · '));
-    return {facts,field,text,guidance,omitted:lines.length-kept.length};
+    const comparison=differences.join('. ');
+    return {facts,field,guidance,comparison,text:comparison?comparison+'. '+text:text,omitted:lines.length-kept.length};
 }
 
 // A number in the scan can still be wrong beside another label. Validate
@@ -120,9 +141,14 @@ function localExplanation({current,bridge,active,setActive,question,whole,timeou
             text.length>900 || !text.trim() || !Number.isSafeInteger(used) || used<1 || used>lines.length)
             return answer('rejected','Candle could not complete an explanation. Try a shorter question or select one reading.');
         // Never add a new numeric claim, link, or executable action to the report.
+        const prose=text.replace(/^[ \t]*\d{1,2}[.)][ \t]+/gm,'');
+        const contradicts=/\b(?:identical|indistinguishable|no (?:\w+ ){0,3}(?:differences?|discrepancies|changes?)|(?:are|look|appear|seem) (?:exactly )?the same|(?:do not|don't) differ|no (?:continuity )?errors?)\b/i;
+        if(evidence.comparison && (contradicts.test(prose) ||
+            /\b(?:more|fewer|less|higher|lower)\b/i.test(prose)))
+            return answer('rejected','Candle could not verify the comparison. The measured differences are shown instead.');
         const numbers=s=>s.match(/-?\d+(?:\.\d+)?/g)??[];
         const allowed=new Set(numbers(lines.slice(0,used).join('\n')));
-        if(swappedCount(text,lines.slice(0,used)) || numbers(text).some(n=>!allowed.has(n)) || /https?:|www\.|<\||[\u0000-\u0008]/i.test(text))
+        if(swappedCount(text,lines.slice(0,used)) || numbers(prose).some(n=>!allowed.has(n)) || /https?:|www\.|<\||[\u0000-\u0008]/i.test(text))
             return answer('rejected','The local answer included an unverified value or link. The measurements are shown instead.');
         const more=used<lines.length || evidence.omitted;
         return answer('ready',more?'Candle used '+used+' lines from the report. Select a reading for more detail.':
@@ -146,7 +172,7 @@ const messages={
     scan:'The scan found transport error flags. No model request was sent.',
     pending:'Checking the selected local model…',
     ready:'Suggested check selected locally. The report supplies the measurements.',
-    missing:'Choose a scanned MPEG-TS tape in Focus, then ask again.',
+    missing:'Choose a scanned MPEG-TS tape under Ask about, then ask again.',
     unavailable:'The local Candle worker is unavailable. Check this device.',
     absent:'Choose both local files in Models before asking for a suggestion.',
     unreadable:'A local file is empty or unavailable. Choose both files again in Models.',

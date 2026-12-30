@@ -3759,7 +3759,8 @@ function updateOverview() {
                 if(autoWrite!==job || signal.aborted || job.result!==result)return;
                 job.done=true;
                 if(answer.generated)job.summary='Candle · Local interpretation · '+answer.suggestion;
-                note.textContent=job.summary||answer.message;
+                note.textContent=job.summary || (answer.state==='rejected'
+                    ? 'Measurements · '+answer.text+' '+answer.message : answer.message);
             }catch{
                 if(autoWrite===job){job.done=true;note.textContent='Candle stopped. The measurements are still available.';}
             }finally{signal.removeEventListener('abort',cancel);refreshWriterButton();}

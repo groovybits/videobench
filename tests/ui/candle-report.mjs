@@ -73,3 +73,24 @@ test('new report, amended measurement, selection and recording invalidate runnin
         assert.equal(r.generated,false);
     }
 });
+test('report differences outrank a blanket claim of identical tapes',async()=>{
+    const {ui,view,bridge}=fixture();
+    view.field='';
+    const {mux}=view.report;
+    mux.a={...mux.b,packets:3507,cc:0,tei:0,errors:[0]};
+    Object.assign(mux.b,{packets:3515,cc:1,tei:0,errors:[1]});
+    view.report.captions={a:{teletext:true,changes:6},b:{teletext:true,changes:8}};
+    bridge.explain=p=>reply(p,'The comparison found no differences between the two tapes.');
+    const result=await ui.ask('What did the comparison find on tapes A and B?').settled;
+    assert.equal(result.state,'rejected');
+    assert.match(result.text,/Continuity error count differs \(A 0, B 1\)/);
+    assert.match(result.text,/Teletext change count differs \(A 6, B 8\)/);
+    assert.match(result.text,/Packet count differs \(A 3507, B 3515\)/);
+});
+test('list numbering is separate from the checked counts',async()=>{
+    const {ui,bridge}=fixture();
+    bridge.explain=p=>reply(p,'1. Tape B has 2 continuity errors and 3 TEI flags.\n2. Check those packets.');
+    assert.equal((await ui.ask(question).settled).state,'ready');
+    bridge.explain=p=>reply(p,'1. Tape B has 297 continuity errors.\n2. Check those packets.');
+    assert.equal((await ui.ask(question).settled).state,'rejected');
+});
