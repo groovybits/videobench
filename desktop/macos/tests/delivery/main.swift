@@ -516,7 +516,7 @@ func folderRequest(_ pick: Pick, settings: [String:String]) -> [String:Any] {
     return ["op":"encodeDeliveryFromB", "source":file, "settings":settings]
 }
 
-func checkRecalledExport(_ back: Pick) throws {
+func checkRecalledExport(_ back: Pick, saved: DeliveryEncode.SavedB) throws {
     // Spanish was track 1 on A. It is the only track on the recalled AV1
     // original, so a second encode must use B's track 0. A's track 0 is English.
     let decks = ["a":master, "b":back]
@@ -524,21 +524,21 @@ func checkRecalledExport(_ back: Pick) throws {
     let settings = common.merging(["codec":"h264", "container":"mp4", "audio":"aac",
                                    "audioIndex":"0", "audioHz":"44100", "channels":"1"]) { _,v in v }
     let request = folderRequest(back, settings:settings)
-    let source = DeliveryEncode.FolderB(request, decks:decks, generation:generation)!
+    let source = DeliveryEncode.FolderB(request, decks:decks, generation:generation, saved:saved)!
     precondition(source.master.identity == back.identity && source.master.identity != master.identity)
     let recalledBytes = try Data(contentsOf:back.url)
     let folder = temp.appendingPathComponent("av1-recalled")
     try FileManager.default.createDirectory(at:folder, withIntermediateDirectories:false)
     let missing = try DeliveryEncode(settings:settings.merging(["audioIndex":"1"]) { _,v in v }, player:player)
     do {
-        _ = try missing.run(master:source.master, parent:folder, task:VMAFJob())
+        _ = try source.run(missing, parent:folder, task:VMAFJob())
         fatalError("Single-track AV1 on B accepted audio index 1")
     } catch DeliveryEncode.Failure.missingAudioTrack(1) {}
     let leftovers = try FileManager.default.contentsOfDirectory(atPath:folder.path)
     precondition(leftovers.isEmpty)
 
     let plan = try DeliveryEncode(settings:settings, player:player)
-    let stage = try plan.run(master:source.master, parent:folder, task:VMAFJob())
+    let stage = try source.run(plan, parent:folder, task:VMAFJob())
     let result = try source.publish(stage, decks:decks, generation:generation)
     precondition(result["file"] as? String == "output.mp4" && result["files"] as? Int == 1)
     let afterExport = try Data(contentsOf:back.url)
@@ -830,7 +830,7 @@ if report.encoders.contains("libsvtav1") {
         precondition(first.playback("saved-b-" + first.token, deck:back) == nil)
         precondition(renewed.playback("saved-b-" + renewed.token, deck:back) == back.url)
 
-        try checkRecalledExport(back)
+        try checkRecalledExport(back, saved:renewed)
         precondition(renewed.playback("saved-b-" + renewed.token, deck:back) == back.url)
         print("PASS recalled AV1 refused track 1 and stayed unchanged after H.264 folder export")
         let (forward, silent) = second.recall(from:renewed, decks:["a":master, "b":back])!

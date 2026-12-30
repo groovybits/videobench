@@ -118,6 +118,21 @@ for kind, codec, size in (("aac", "av1", (320, 180)), ("silent", "av1", (480, 27
     samples = array.array("h", pcm)[44100:88200]
     crossings = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
     assert len(samples) == 44100 and abs(crossings - 880) <= 1, crossings
+    # A full AAC decode can contain padding beyond the last presented sample.
+    # Compare both the packet timeline and the MP4 track duration to the saved B original.
+    timing = json.loads(subprocess.check_output([
+        "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "a:0",
+        "-show_entries", "stream=start_pts,time_base,duration_ts:packet=pts,duration", "-of", "json", movie]))
+    stream, = timing["streams"]
+    last = timing["packets"][-1]
+    end = last["pts"] + last["duration"]
+    assert stream["start_pts"] == 0 and stream["time_base"] == "1/44100", stream
+    assert end == stream["duration_ts"], (kind, end, stream)
+    if kind == "aac":
+        saved_end = end
+    else:
+        assert end == saved_end, (saved_end, end)
+print("PASS recalled AV1 and H.264 export agree on the Spanish AAC end at", saved_end, "ticks")
 print("PASS saved AV1 files decoded 72 frames each, Spanish track 1 at 880 Hz and audio off")
 print("PASS H.264 from recalled AV1 decoded 72 frames with Spanish track 0 at 880 Hz")
 PY
