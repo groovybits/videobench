@@ -8,6 +8,7 @@ import JavaScriptCore
 struct DeliveryEncode {
     enum Failure: Error {
         case av1Review, savedReviewCheck, savedReviewLimit, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
+        case aacTiming
         case missingAudioTrack(Int)
         case unknownSpeakerLayout(Int)
 
@@ -29,6 +30,7 @@ struct DeliveryEncode {
                 return "This recording has no audio track \(index). Choose an available track or turn audio off. Nothing was saved."
             case let Failure.unknownSpeakerLayout(index):
                 return "Audio track \(index) has six channels with no known speaker layout. Choose a track with a known speaker layout or turn audio off. Nothing was saved."
+            case Failure.aacTiming: return "Could not verify the exported AAC duration. No folder was saved."
             case Failure.deliveryAudio: return "The delivery changed the selected audio tracks or language. No folder was saved."
             case Failure.probe: return "Could not check FFmpeg on this Mac. Try the check again."
             case Failure.encoder: return "This FFmpeg cannot write the selected format, encoder, pixel format or text track."
@@ -506,6 +508,7 @@ struct DeliveryEncode {
         private var verified: [String:Entry] = [:]
         fileprivate private(set) var parts: [URL] = []
         fileprivate var selectedAudio: AudioTrack?
+        fileprivate var checkedAV1Audio = false
         fileprivate var savedTransport: SavedTransport?
         private var owned = false
 
@@ -638,7 +641,8 @@ struct DeliveryEncode {
                   try entries(in: destination) == verified, pick.current, master.current,
                   previous?.current != false else { throw Failure.output }
             return SavedB(master: master, previous: previous, pick: pick, facts: facts,
-                          sourceChange: source, fileChange: fileRevision)
+                          sourceChange: source, fileChange: fileRevision,
+                          checkedAV1Audio: checkedAV1Audio && av1Review && file == "output.mp4")
         }
 
         func publish() throws -> [String:Any] {
@@ -684,8 +688,9 @@ struct DeliveryEncode {
         let master: Pick
         private let generation: UUID
         private let revision: Revision
+        private let checkedAV1: Bool
 
-        init?(_ request: [String:Any], decks: [String:Pick], generation: UUID) {
+        init?(_ request: [String:Any], decks: [String:Pick], generation: UUID, saved: SavedB? = nil) {
             guard request.count == 3, request["op"] as? String == "encodeDeliveryFromB",
                   request["settings"] != nil, let file = request["source"] as? [String:Any],
                   file.count == 3, EncodeProgress.integer(file["size"]) != nil,
@@ -700,6 +705,14 @@ struct DeliveryEncode {
             self.master = b
             self.generation = generation
             self.revision = revision
+            // Bind the writer's proof to the live selection. A filename,
+            // reimport or playback copy cannot recreate a saved grant.
+            checkedAV1 = saved?.checkedAudio(for: b) == true
+        }
+
+        func run(_ plan: DeliveryEncode, parent: URL, task: VMAFJob) throws -> Staged {
+            guard master.current, Revision(master.url) == revision else { throw Failure.master }
+            return try plan.encode(master: master, parent: parent, task: task, deckName: nil, checkedAV1: checkedAV1)
         }
 
         func current(_ decks: [String:Pick], generation: UUID) -> Bool {
@@ -723,15 +736,17 @@ struct DeliveryEncode {
         private let pick: Pick
         private let sourceChange: Revision
         private let fileChange: Revision
+        private let checkedAV1Audio: Bool
         let token = UUID().uuidString
         let payload: [String:Any]
         private var consumed = false
         private var selected = false
 
         fileprivate init(master: Pick, previous: Pick?, pick: Pick, facts: [String:Any],
-                         sourceChange: Revision, fileChange: Revision) {
+                         sourceChange: Revision, fileChange: Revision, checkedAV1Audio: Bool) {
             self.sourceChange = sourceChange
             self.fileChange = fileChange
+            self.checkedAV1Audio = checkedAV1Audio
             self.master = master
             self.previous = previous
             self.pick = pick
@@ -749,6 +764,10 @@ struct DeliveryEncode {
                 st.st_uid == geteuid() && st.st_nlink == 1 && st.st_flags & 0x40000000 == 0 &&
                 Revision(pick.url) == fileChange &&
                 pick.url.resolvingSymlinksInPath().path == pick.url.path && pick.current
+        }
+
+        fileprivate func checkedAudio(for deck: Pick) -> Bool {
+            checkedAV1Audio && selected && deck.identity == pick.identity && deck.url == pick.url && current
         }
 
         func select(_ key: String, decks: [String:Pick]) -> Pick? {
@@ -773,7 +792,7 @@ struct DeliveryEncode {
                   master.url == decks["a"]?.source.url, decks["a"]?.current == true,
                   active.sourceChange == sourceChange, Revision(master.url) == sourceChange else { return nil }
             let next = SavedB(master: master, previous: active.pick, pick: pick, facts: payload,
-                              sourceChange: sourceChange, fileChange: fileChange)
+                              sourceChange: sourceChange, fileChange: fileChange, checkedAV1Audio: checkedAV1Audio)
             guard let verified = next.select(next.token, decks: decks) else { return nil }
             selected = false
             return (verified, next)
@@ -1086,6 +1105,76 @@ struct DeliveryEncode {
         return AudioTrack(audio.tags?["language"])
     }
 
+    // A short last packet can decode into a whole AAC frame. Limit this
+    // correction to checked AV1 saves with a single, continuous AAC track.
+    // Charge both probes to one budget, excluding the encode itself.
+    private func aacEnd(_ movie: URL, tool: URL, stage: Staged, task: VMAFJob, budget: inout Int) throws -> Int? {
+        struct Report: Decodable {
+            struct Stream: Decodable {
+                let codec_name, profile, sample_rate, channel_layout, time_base, nb_frames: String
+                let channels, start_pts, duration_ts: Int
+            }
+            struct Packet: Decodable {
+                struct Side: Decodable {
+                    let side_data_type: String
+                    let skip_samples, discard_padding: Int
+                }
+                let pts, dts, duration: Int
+                let flags: String
+                let side_data_list: [Side]?
+            }
+            struct Format: Decodable { let start_time: String }
+            let streams: [Stream]
+            let packets: [Packet]
+            let format: Format
+        }
+        let start = DispatchTime.now()
+        guard budget > 0 else { throw VMAFJob.Failure.timeout }
+        let deadline = start + .nanoseconds(budget)
+        defer { budget -= Int(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) }
+        let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
+        guard probe.deletingLastPathComponent() == tool.deletingLastPathComponent() else { return nil }
+        let file = stage.path.appendingPathComponent(UUID().uuidString + ".json")
+        defer { unlink(file.path) }
+        // Up to 120 s at 48 kHz, one priming packet and a sentinel.
+        let fields = "packet=pts,dts,duration,flags:packet_side_data=side_data_type,skip_samples,discard_padding:" +
+            "stream=codec_name,profile,sample_rate,channels,channel_layout,time_base,start_pts,duration_ts,nb_frames:format=start_time"
+        let args = [probe.path, "-v", "error", "-threads", "2", "-protocol_whitelist", "file",
+                    "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0",
+                    "-select_streams", "a:0", "-read_intervals", "%+#5627",
+                    "-show_entries", fields, "-of", "json", "-o", file.path, "-i", movie.path]
+        try task.invoke(args, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path, "LC_ALL=C"],
+                        stage.path, timeoutSeconds: 5, finishDeadline: { deadline })
+        let (reader, size) = try Self.reviewFile(file)
+        defer { try? reader.close() }
+        guard size <= 2 * 1024 * 1024, let data = try reader.read(upToCount: size + 1), data.count == size,
+              let report = try? JSONDecoder().decode(Report.self, from: data), report.format.start_time == "0.000000",
+              report.streams.count == 1, let audio = report.streams.first,
+              audio.codec_name == "aac", audio.profile == "LC", audio.start_pts == 0,
+              let hz = Int(audio.sample_rate), [44100, 48000].contains(hz), option("-ar") == audio.sample_rate,
+              audio.time_base == "1/\(hz)", [1, 2].contains(audio.channels), option("-ac") == String(audio.channels),
+              audio.channel_layout == (audio.channels == 1 ? "mono" : "stereo"),
+              (5...5626).contains(report.packets.count), Int(audio.nb_frames) == report.packets.count,
+              (1...hz * 120).contains(audio.duration_ts),
+              let side = report.packets.first?.side_data_list, side.count == 1,
+              side[0].side_data_type == "Skip Samples", side[0].skip_samples == 1024,
+              side[0].discard_padding == 0 else { return nil }
+        // Keep the existing movie clock. The end must survive rounding
+        // to milliseconds and back without moving a single sample.
+        let milliseconds = (audio.duration_ts * 1000 + hz / 2) / hz
+        guard (milliseconds * hz + 500) / 1000 == audio.duration_ts else { return nil }
+        var end = -1024
+        for (i, packet) in report.packets.enumerated() {
+            guard packet.pts == end, packet.dts == end, (1...1024).contains(packet.duration),
+                  packet.flags == (i == 0 ? "KD_" : "K__"), i == 0 || packet.side_data_list == nil,
+                  i == report.packets.count - 1 || packet.duration == 1024 else { return nil }
+            end += packet.duration
+        }
+        guard end == audio.duration_ts, end % 1024 != 0 else { return nil }
+        guard DispatchTime.now() < deadline else { throw VMAFJob.Failure.timeout }
+        return end
+    }
+
     // Build the tee destination before inserting stream metadata. Replacing
     // the MP4 suffix afterwards would also discard the chosen audio language.
     private func av1ReviewArguments() -> [String] {
@@ -1100,7 +1189,7 @@ struct DeliveryEncode {
     }
 
     private func encode(master: Pick, parent: URL, task: VMAFJob, deckName: String?,
-                        stop: StopAndSave? = nil, reviewToB: Bool = false,
+                        stop: StopAndSave? = nil, reviewToB: Bool = false, checkedAV1: Bool = false,
                         validateSaved: ((URL) throws -> Void)? = nil) throws -> Staged {
         guard Self.supported(master) else { throw Failure.master }
         let tool = try Self.ffmpeg()
@@ -1138,6 +1227,22 @@ struct DeliveryEncode {
             // one-byte sentinel ensures its truncated movie cannot become B.
             output.removeLast()
             output += ["-fs", String(QuickEncodes.limit + 1), deckName]
+        }
+        var expectedEnd: Int?
+        var probeBudget = 5_000_000_000
+        if checkedAV1, directMP4, stage.selectedAudio != nil, try selectedAudioIndex() == 0,
+           option("-c:v") == "libx264", option("-c:a") == "aac", option("-af") == nil,
+           option("-ss") == nil, option("-t") == nil, option("-c:s") == nil {
+            // Uncertain input keeps the ordinary recipe. A corrected output
+            // must pass the same timing checks before publication.
+            expectedEnd = try? aacEnd(master.url, tool: tool, stage: stage, task: task, budget: &probeBudget)
+            // If the first probe took most of the budget, use the ordinary path.
+            if probeBudget < 1_000_000_000 { expectedEnd = nil }
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard master.current else { throw Failure.master }
+            if let expectedEnd {
+                output.insert(contentsOf: ["-af", "atrim=end_pts=\(expectedEnd)"], at: output.count - 1)
+            }
         }
         // Force the permitted demuxer, including for a remuxed TS program.
         // Never autodetect playlists or enable external QuickTime data references.
@@ -1181,6 +1286,7 @@ struct DeliveryEncode {
         if validateSaved != nil {
             guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
             guard master.current else { throw Failure.master }
+            stage.checkedAV1Audio = stage.selectedAudio != nil
         }
         if partial { try checkPartial(stage, master: master, tool: tool, task: task) }
         if checkAudio {
@@ -1190,6 +1296,12 @@ struct DeliveryEncode {
             let audio = try Self.probeAudio(movie, mov: directMP4 || movie.lastPathComponent == "output-init.mp4",
                                             tool: tool, stage: stage, task: task)
             guard audio == stage.selectedAudio else { throw Failure.deliveryAudio }
+            guard master.current else { throw Failure.master }
+        }
+        if let expectedEnd {
+            let actual = try aacEnd(stage.stagedFile, tool: tool, stage: stage, task: task, budget: &probeBudget)
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard actual == expectedEnd else { throw Failure.aacTiming }
             guard master.current else { throw Failure.master }
         }
         return stage

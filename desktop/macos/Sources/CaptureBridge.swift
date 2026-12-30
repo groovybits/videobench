@@ -341,6 +341,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 }
                 let result = Result { () -> (DeliveryEncode.Staged, DeliveryEncode.Replacement?, [String:Any]?) in
                     if review != nil { return try recipe.prepareReview(master: master, parent: parent, task: task) }
+                    if let fromB { return (try fromB.run(recipe, parent: parent, task: task), nil, nil) }
                     return (try recipe.run(master: master, parent: parent, task: task), nil, nil)
                 }
                 DispatchQueue.main.async {
@@ -1177,7 +1178,8 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             reply(op == "canStopDelivery" ? stop.available : stop.request(), nil)
             return
         case "encodeDeliveryFromB":
-            guard let source = DeliveryEncode.FolderB(data, decks: decks, generation: deckGeneration)
+            guard let source = DeliveryEncode.FolderB(data, decks: decks, generation: deckGeneration,
+                                                      saved: selectedSavedB)
             else { reply(nil, DeliveryEncode.FolderB.unavailable); return }
             encodeDelivery(data["settings"], toB: false, saveB: false, av1Review: false,
                            requestID: nil, owner: owner, fromB: source, reply: reply)
