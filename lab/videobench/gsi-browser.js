@@ -607,7 +607,7 @@ export function measurementRows({result:r,quality:q,mux={},timing,drift,scoring,
     for (const [i,side] of ['a','b'].entries()) {
         const name=side.toUpperCase(),m=r?.metadata?.[i],track=r?.audioTracks?.[i];
         if (count(m?.width) && count(m.height) && m.width && m.height)
-            add('format.'+side,'Picture '+name,m.width+' × '+m.height,'px',r.proxy?'Playback copy':'Loaded video',
+            add('format.'+side,'Picture '+name,m.width+' × '+m.height,'px',(r.proxyTapes?.includes(side) ?? r.proxy)?'Playback copy':'Loaded video',
                 'Compare dimensions before judging lost detail. Scaling changes the pictures used for comparison.',{tab:'streams',anchor:'streams-panel'});
         const peak=audioPeak(track);
         if (peak?.samplePeakDb===null) {

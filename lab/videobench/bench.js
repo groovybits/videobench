@@ -3083,9 +3083,9 @@ function playbackProxy(side) {
     return !!desktop && [localFiles[side],files[side]].some(f=>f?.name?.endsWith(' (AV1 playback).mp4'));
 }
 function readings() {
-    const proxy=result && sides.some(k=>recordings[k]?.video || isTransportPreview(files[k]) || playbackProxy(k));
+    const proxyTapes=result && sides.filter(k=>recordings[k]?.video || isTransportPreview(files[k]) || playbackProxy(k));
     const timing=desk.timingFinding();
-    return {result:proxy?{...result,proxy:true}:result,quality:vmaf.summary(),mux:muxReadings,timing:timing?.text,drift:timing?.reading,
+    return {result:proxyTapes?.length?{...result,proxy:true,proxyTapes}:result,quality:vmaf.summary(),mux:muxReadings,timing:timing?.text,drift:timing?.reading,
         captions:{a:tapeText.counts('a'),b:tapeText.counts('b')},live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
 }
 // Export allowlisted measurements, never an application snapshot. In particular,
@@ -3522,7 +3522,7 @@ async function askCandle(revision,signal,question) {
     const {initial,settled}=candleFocus.ask(question);
     function showAnswer(answer) {
         if(revision!==guideRevision)return;
-        candleDraftPending=answer.state!=='ready' && answer.state!=='scan';
+        candleDraftPending=!['ready','scan','measured'].includes(answer.state);
         $('gi-cancel').hidden=answer.state!=='pending';
         $('gi-status').textContent=answer.state==='busy'
             ? 'Recording or encoding took priority. Send again when ready.' : answer.message;
