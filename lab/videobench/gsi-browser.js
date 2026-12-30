@@ -426,6 +426,51 @@ export function reportSources({result:r,quality:q,mux,timing}={}) {
     return sources;
 }
 
+// Answer from this deck's packet scan. Aggregate error bins cannot tell
+// continuity gaps apart from transport error indicators.
+export function transportErrorReading(question,mux,focus='') {
+    const tei=/\b(?:teis?|transport[ -]errors?(?:[ -]indicators?)?)\b/i.test(question);
+    const cc=/\b(?:continuity(?:[ -]counter)?|cc)[ -](?:errors?|gaps?|faults?|counts?|discontinuities)\b/i.test(question) ||
+        (tei && /\b(?:continuity|cc)\b/i.test(question));
+    if (!cc && !tei) return null;
+    const guidance=text=>({text,field:null});
+    if (/\b(?:pids?|programs?|services?|streams?|sections?|intervals?)\s*(?:#|0x)?\s*\d|\b(?:per|which)\s+(?:pid|program|service)\b/i.test(question))
+        return guidance('These counts cover the whole tape. Inspect the selected program or PID in MPEG-TS.');
+    const selected=/^transport\.([ab])$/.exec(focus)?.[1];
+    if (focus && !selected) return guidance('Choose MPEG-TS A or B in Focus to inspect tape-wide errors.');
+    const sides=['a','b'];
+    const named=new Set();
+    for (const [,side] of question.matchAll(/\b(?:deck|tape|ts)\s*[-:]?\s*([a-z0-9])\b/gi)) {
+        if (!sides.includes(side.toLowerCase())) return guidance('Specify Tape A or Tape B.');
+        named.add(side.toLowerCase());
+    }
+    for (const [,side] of question.matchAll(/\b(?:in|for|on|does)\s+([ab])\b/gi)) named.add(side.toLowerCase());
+    for (const side of question.match(/\b[AB]\b/g) || []) named.add(side.toLowerCase());
+    if (named.size>1 || /\b(?:both|[ab]\s*(?:\/|and|vs\.?|or|&)\s*[ab])\b/i.test(question))
+        return guidance('Choose one tape to check its packet errors.');
+    const [requested]=named;
+    if (selected && requested && selected!==requested) return guidance('Choose the requested deck in Focus.');
+    const scans=sides.filter(side=>mux?.[side]);
+    const side=selected || requested || (scans.length===1?scans[0]:null);
+    if (!side) return guidance(scans.length?'Specify Tape A or Tape B.':'Scan a tape in MPEG-TS first.');
+    const d=mux?.[side], label='Tape '+side.toUpperCase();
+    if (!Number.isSafeInteger(d?.packets) || d.packets<=0 || d.pending)
+        return guidance(label+' packet scan unavailable. Finish scanning this tape in MPEG-TS.');
+    const measured=n=>Number.isSafeInteger(n) && n>=0 && n<=d.packets;
+    const count=(n,kind)=>measured(n)
+        ? n+' '+kind+(n===1?'':'s') : kind+' count unavailable';
+    const parts=[];
+    if (cc) parts.push(count(d.cc,'continuity error'));
+    if (tei) parts.push(count(d.tei,'transport error indicator'));
+    const text=label+' · '+parts.join(' · ')+' · '+d.packets+(d.packets===1?' packet scanned.':' packets scanned.');
+    if ((cc && !measured(d.cc)) || (tei && !measured(d.tei))) return guidance(text);
+    return {text,field:'transport.'+side};
+}
+
+export function transportErrorAnswer(question,mux,focus) {
+    return transportErrorReading(question,mux,focus)?.text ?? null;
+}
+
 export function measuredAnswer(question,data) {
     const overview=reportOverview(data);
     // A single question can ask about both picture coverage and sound.

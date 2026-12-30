@@ -1304,6 +1304,12 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 .ts-select small{grid-column:1/-1;font-size:.74rem;line-height:1.28;color:#d7e6e9;overflow-wrap:anywhere}
 .ts-select small.problem{color:#ffc291}
 #model-setup{padding:9px 11px;background:#102128;border:1px solid #406866;border-radius:6px;color:#e2f3f3}
+#options-view #candle-local{margin:12px 0;padding-bottom:12px;border-bottom:1px solid #406866;overflow-wrap:anywhere}
+#candle-local h3{margin:0;color:#f1f4f8;font-size:1rem}
+#candle-local a{color:var(--aqua);text-decoration:underline}
+#options-view #candle-local label{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:7px 0;font-weight:600}
+#options-view #candle-local input{display:block;width:100%;min-width:0;height:auto;color:#f1f4f8;cursor:pointer}
+#candle-local input::file-selector-button{min-height:38px;cursor:pointer;padding:6px 10px}
 #model-setup summary{color:var(--aqua);cursor:pointer;font-weight:700}
 #model-setup .console-key,#model-open{margin:4px 0}
 #model-setup progress{width:100%;accent-color:var(--aqua)}

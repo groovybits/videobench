@@ -9,6 +9,7 @@ target/
 *.m3u8
 *.m4s
 *.ts
+!lab/videobench/candle-example-297.ts
 *.yuv
 *.wav
 *.aac

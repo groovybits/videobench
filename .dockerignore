@@ -35,6 +35,9 @@ tools/worker-panel/*
 !lab/videobench/caption-flash.webp
 !lab/videobench/*.css
 !lab/videobench/*.js
+!lab/videobench/candle-example-297.ts
+!lab/videobench/CANDLE-NOTICE.txt
+!lab/videobench/candle-source.zip
 !lab/videobench/engine/
 !lab/videobench/engine/*.js
 !lab/videobench/engine/framealign.wasm

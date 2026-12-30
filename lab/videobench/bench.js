@@ -1,6 +1,8 @@
+import {webBridge,webChoice} from './candle-web.js';
+import {candleAnswers} from './candle-answers.js';
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio170';
-import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer } from './gsi-browser.js?v=studio170';
+import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer, transportErrorAnswer } from './gsi-browser.js?v=studio170';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio110';
@@ -2362,7 +2364,7 @@ for (const side of sides) {
                 if (!desktop) tapeSet.add({file,camera:true});
                 select(side,[file]);
                 queueMicrotask(previewOnLoad);
-            },desktop,available);
+            },desktop,available,recordingForCandle);
         };
     }
     if (!desktop) continue;
@@ -3449,6 +3451,70 @@ const clearExternalReview=mountReview();
 // Preserve focus and the open state while late analyzers append measurements.
 const focusChoice=$('reading-choice');
 let focusRows=new Map();
+// The optional browser model is separate from the Apple shells.
+const candleBrowser=!desktop && !nativeNotes && !globalThis.webkit?.messageHandlers?.videoBenchRecord;
+let candleRecording=false;
+function recordingForCandle(active) {
+    if (active===candleRecording) return;
+    candleRecording=active;
+    // Invalidate the in-flight suggestion. Releasing the hold never submits a question.
+    if (active) candleFocus.refresh();
+}
+const localModal=()=>['encoder-view','camera-picker','copy-review'].some(id=>$(id).open);
+let candleFocus;
+candleFocus=candleAnswers({
+    current:()=>({
+        report:readings(),revision:reportRevision,field:focusChoice.value,
+        selection:$('gi-model').value==='candle'?webChoice.id:null,
+        busy:candleRecording || !!task || hasLiveInput() || (candleBrowser && localModal())
+    }),
+    bridge:!candleBrowser?null:webBridge($,()=>{
+        candleFocus?.cancel();
+        // A completed suggestion belongs to the selected model files.
+        // Leave the packet evidence, question and prior exchanges intact.
+        const hint=$('gi-advice').querySelector('[data-candle-hint]');
+        if (!hint) return;
+        hint.remove();
+        $('gi-from').textContent='Measurements';
+        $('gi-status').textContent='Model files changed. Send again for a new suggestion.';
+    })
+});
+if(candleBrowser){
+    const priority=new MutationObserver(()=>candleFocus.refresh());
+    for(const id of ['encoder-view','camera-picker','copy-review'])
+        priority.observe($(id),{attributeFilter:['open']});
+    $('gi-model').add(new Option(webChoice.label,'candle'));
+}
+// Showing the analyzer reading does not complete a local suggestion.
+let candleDraftPending=false;
+let packetAnswerFocus=null;
+async function askCandle(revision,signal,question) {
+    const {initial,settled}=candleFocus.ask(question);
+    function showAnswer(answer) {
+        if(revision!==guideRevision)return;
+        candleDraftPending=answer.state!=='ready' && answer.state!=='scan';
+        $('gi-cancel').hidden=answer.state!=='pending';
+        $('gi-status').textContent=answer.state==='busy'
+            ? 'Recording or encoding took priority. Send again when ready.' : answer.message;
+        $('gi-from').textContent=answer.state==='scan'?'Measurements · check from the packet scan'
+            : answer.state==='ready'?'Measurements · suggested check from Qwen2.5 via Candle':'Measurements';
+        const advice=$('gi-advice');
+        advice.textContent=answer.text;
+        if (answer.suggestion) {
+            const hint=document.createElement('span');
+            if (answer.state==='ready') hint.dataset.candleHint='';
+            hint.textContent=' '+answer.suggestion;
+            advice.append(hint);
+        }
+        $('gi-advice').hidden=!answer.text;
+        $('gi-notes').replaceChildren();
+    }
+    const stop=()=>candleFocus.cancel();
+    signal.addEventListener('abort',stop,{once:true});
+    showAnswer(initial);
+    try {showAnswer(await settled)} finally {signal.removeEventListener('abort',stop)}
+}
+
 function focusedReading(question) {
     const row=focusRows.get(focusChoice.value);
     return row && !$('reading-focus').hidden?{row,...fieldQuestion(row,question)}:null;
@@ -3457,6 +3523,15 @@ function focusVisibility() {
     $('reading-focus').hidden=!focusRows.size || ['writing-tools','tinybert','paired'].includes($('gi-model').value);
 }
 focusChoice.onchange=()=>{
+    candleFocus.refresh();
+    if (packetAnswerFocus!==null && packetAnswerFocus!==focusChoice.value) {
+        packetAnswerFocus=null;
+        if (!guideJob && !candleDraftPending) rememberAnswer();
+        $('gi-history-toggle').hidden=!$('gi-history').childElementCount;
+        $('gi-answer').hidden=true;
+        for (const id of ['gi-advice','gi-status','gi-prompt','gi-from']) $(id).textContent='';
+        clearGuideEvidence();
+    }
     updatePromptPreview();
     updateComposer();
 };
@@ -3672,6 +3747,8 @@ function clearGuideEvidence() {
     findingPlan.clear();
 }
 function resetChat() {
+    packetAnswerFocus=null;
+    candleDraftPending=false;
     clearGuideEvidence();
     $('gi-answer').hidden=$('gi-previous').hidden=$('gi-history').hidden=true;
     $('gi-history').replaceChildren();
@@ -3693,6 +3770,7 @@ function refreshGuide(newReport=false) {
     if (reset) {
         clearExternalReview();
         ++reportRevision;
+        candleFocus.refresh();
         stopWriting();
     }
     if (changed || (reset && !inputs.some(Boolean))) {
@@ -3863,6 +3941,19 @@ async function explainField(scope,event,rev,signal,question) {
     }
 }
 async function explainReadings(event,rev,signal,question) {
+    const direct=['standard','candle'].includes($('gi-model').value) &&
+        transportErrorAnswer(question,muxReadings,focusChoice.value);
+    // A general Candle question also shows the current field's measurements,
+    // including when recording or encoding interrupts the suggestion.
+    const usingCandle=$('gi-model').value==='candle';
+    packetAnswerFocus=(direct || usingCandle)?focusChoice.value:null;
+    if (usingCandle) return askCandle(rev,signal,question);
+    if (direct) {
+        $('gi-notes').replaceChildren();
+        showMeasurements(direct);
+        $('gi-status').textContent='MPEG-TS measurements only. No model request was sent.';
+        return;
+    }
     const scope=focusedReading(question);
     if (scope) return explainField(scope,event,rev,signal,question);
     const revision=reportRevision;
@@ -4118,7 +4209,8 @@ async function askReport(event) {
     const rev=++guideRevision, response=$('gi-response');
     pauseSections();
     const controller=guideJob=new AbortController();
-    rememberAnswer();
+    if (!candleDraftPending) rememberAnswer();
+    candleDraftPending=$('gi-model').value==='candle';
     answerFacts=reportFacts(readings());
     $('gi-updated').hidden=true;
     findingPlan.clear();
@@ -4151,7 +4243,7 @@ async function askReport(event) {
         focusChoice.disabled=button.hidden=button.disabled=field.readOnly=$('gi-clear').disabled=false;
         if (rev===guideRevision) {
             if (controller.signal.aborted && $('gi-advice').hidden) $('gi-status').textContent='Question canceled.';
-            if (!controller.signal.aborted && !$('gi-advice').hidden) field.value='';
+            if (!controller.signal.aborted && !candleDraftPending && !$('gi-advice').hidden) field.value='';
             $('gi-previous').hidden=false;
             $('gi-history-toggle').hidden=!$('gi-history').childElementCount;
         }
@@ -4191,7 +4283,8 @@ function guideMode() {
     const hint=systemTools?'apple-how':pairedText?'gi-disclosure':mode==='paired'?'paired-disclosure':route.id;
     route.hidden=hint!==route.id;
     if (!route.hidden) {
-        if (mode==='tinybert') route.textContent='TinyBERT finds existing notes. Choose Measurements for a factual summary or open Models for a writer.';
+        if (mode==='candle') route.textContent='Choose MPEG-TS A or B in Focus. Select local files in Models. Only the error and packet totals guide the suggestion.';
+        else if (mode==='tinybert') route.textContent='TinyBERT finds existing notes. Choose Measurements for a factual summary or open Models for a writer.';
         else if (appleBlocked()) route.textContent='Choose Measurements for answers on this device without an AI writer.';
         else if (mode==='ollama') route.textContent='Local Ollama receives your question and readings. Choose Measurements to skip the AI writer.';
         else if (writing) route.textContent='Your question and readings stay on this device. Choose Measurements to skip the AI writer.';

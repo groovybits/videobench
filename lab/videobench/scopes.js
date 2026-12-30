@@ -1447,7 +1447,7 @@ export async function importTake(bridge,side,file,signal,progress,commit) {
     }
 }
 
-export function openCamera(side,validSize,load,desktop,available) {
+export function openCamera(side,validSize,load,desktop,available,onRecording=()=>{}) {
     const el=id=>document.getElementById('camera-'+id);
     const dialog=el('picker'), source=el('source'), audio=el('audio'), video=el('video');
     const start=el('preview'), record=el('record'), stop=el('stop'), use=el('load');
@@ -1564,6 +1564,8 @@ export function openCamera(side,validSize,load,desktop,available) {
         video.src=url;
     }
     function show({state,note:text='',stream,file:clip}) {
+        // Report only a started take, including the final recorder flush.
+        onRecording(state==='recording' || state==='stopping');
         if (state!=='recording') detach();
         const ready=state==='ready', locked=['request','recording','stopping'].includes(state);
         audio.disabled=source.disabled=locked||ready;
@@ -1615,6 +1617,7 @@ export function openCamera(side,validSize,load,desktop,available) {
         if (committing) return;
         transfer?.abort();
         capture.cancel();
+        onRecording(false);
         detach();
         window.removeEventListener('pagehide',close);
         if (dialog.open) dialog.close();
