@@ -9,6 +9,7 @@ struct DeliveryEncode {
     enum Failure: Error {
         case av1Review, savedReviewCheck, savedReviewLimit, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
         case missingAudioTrack(Int)
+        case unknownSpeakerLayout(Int)
 
         static func message(_ error: Error) -> String {
             switch error {
@@ -26,6 +27,8 @@ struct DeliveryEncode {
             case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
             case let Failure.missingAudioTrack(index):
                 return "This recording has no audio track \(index). Choose an available track or turn audio off. Nothing was saved."
+            case let Failure.unknownSpeakerLayout(index):
+                return "Audio track \(index) has six channels with no known speaker layout. Choose a track with a known speaker layout or turn audio off. Nothing was saved."
             case Failure.deliveryAudio: return "The delivery changed the selected audio tracks or language. No folder was saved."
             case Failure.probe: return "Could not check FFmpeg on this Mac. Try the check again."
             case Failure.encoder: return "This FFmpeg cannot write the selected format, encoder, pixel format or text track."
@@ -1040,10 +1043,15 @@ struct DeliveryEncode {
 
     // Limit the source probe to the chosen track. Check all audio streams
     // in the staged movie, first TS file or fMP4 initialization file.
-    private static func probeAudio(_ url: URL, mov: Bool, index: Int? = nil,
+    private static func probeAudio(_ url: URL, mov: Bool, index: Int? = nil, stereoOutput: Bool = false,
                                    tool: URL, stage: Staged, task: VMAFJob) throws -> AudioTrack? {
         struct Report: Decodable {
-            struct Stream: Decodable { let codec_type: String; let tags: [String:String]? }
+            struct Stream: Decodable {
+                let codec_type: String
+                let channels: Int?
+                let channel_layout: String?
+                let tags: [String:String]?
+            }
             let streams: [Stream]
         }
         let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
@@ -1054,7 +1062,7 @@ struct DeliveryEncode {
         let format = mov ? ["-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0"] : ["-f", "mpegts"]
         let selector = index.map { "a:\($0)" } ?? "a"
         let args = [probe.path, "-v", "error", "-protocol_whitelist", "file"] + format +
-            ["-select_streams", selector, "-show_entries", "stream=codec_type:stream_tags=language",
+            ["-select_streams", selector, "-show_entries", "stream=codec_type,channels,channel_layout:stream_tags=language",
              "-of", "json", "-o", file.path, "-i", url.path]
         try task.invoke(args, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path, "LC_ALL=C"],
                         stage.path, timeoutSeconds: 15)
@@ -1068,6 +1076,13 @@ struct DeliveryEncode {
         }
         guard report.streams.count == 1, let audio = report.streams.first, audio.codec_type == "audio"
         else { throw Failure.deliveryAudio }
+        // FFmpeg can infer a 5.1 layout from channel count alone. The order of
+        // six unassigned channels cannot tell us which ones to mix into L/R.
+        if stereoOutput, let index, audio.channels == 6 {
+            let layout = audio.channel_layout?.lowercased() ?? ""
+            guard !["", "unknown", "6 channels", "n/a"].contains(layout)
+            else { throw Failure.unknownSpeakerLayout(index) }
+        }
         return AudioTrack(audio.tags?["language"])
     }
 
@@ -1093,13 +1108,17 @@ struct DeliveryEncode {
         var output = arguments
         let directMP4 = file == "output.mp4" && (option("-c:v") == "libx264" || option("-c:v") == "libx265")
         let checkAudio = directMP4 || file == "output.ts" || file == "output.m3u8"
-        if checkAudio && !arguments.contains("-an") {
-            stage.selectedAudio = try Self.probeAudio(master.url, mov: true, index: selectedAudioIndex(),
-                                                     tool: tool, stage: stage, task: task)
+        let stereo = option("-ac") == "2"
+        if (checkAudio || stereo) && !arguments.contains("-an") {
+            let audio = try Self.probeAudio(master.url, mov: true, index: selectedAudioIndex(),
+                                            stereoOutput: stereo, tool: tool, stage: stage, task: task)
             guard master.current else { throw Failure.master }
-            var metadata = ["-map_metadata:s", "-1"]
-            if let code = stage.selectedAudio?.language { metadata += ["-metadata:s:a:0", "language=" + code] }
-            output.insert(contentsOf: metadata, at: output.count - 1)
+            if checkAudio {
+                stage.selectedAudio = audio
+                var metadata = ["-map_metadata:s", "-1"]
+                if let code = audio?.language { metadata += ["-metadata:s:a:0", "language=" + code] }
+                output.insert(contentsOf: metadata, at: output.count - 1)
+            }
         }
         if av1Review {
             // Derive the single MP4 configuration from the first encoded key
