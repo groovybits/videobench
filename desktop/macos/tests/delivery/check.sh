@@ -97,28 +97,29 @@ if test -d "$tmp/av1-aac"; then
 import array, json, subprocess, sys
 from pathlib import Path
 
-for kind, codec, size in (("aac", "av1", (320, 180)), ("silent", "av1", (480, 270)),
-                          ("recalled", "h264", (320, 180))):
+def check_saved(kind, codec, size=(320, 180), frames=72, language="spa", rate=44100, tones=(880,)):
     movie, = (Path(sys.argv[1]) / ("av1-" + kind)).glob("VideoBench Delivery */output.mp4")
     data = subprocess.check_output([
         "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-count_frames",
         "-show_entries", "stream=codec_name,width,height,nb_read_frames,sample_rate,channels:stream_tags:format_tags", "-of", "json", movie])
     assert b"PrivateTest" not in data
     video, *audio = json.loads(data)["streams"]
-    assert video["codec_name"] == codec and video["nb_read_frames"] == "72", video
+    assert video["codec_name"] == codec and int(video["nb_read_frames"]) == frames, video
     assert (video["width"], video["height"]) == size, video
-    if kind == "silent":
+    if not tones:
         assert not audio, audio
-        continue
+        return
     track, = audio
-    assert track["tags"]["language"] == "spa", track
-    assert (track["codec_name"], track["sample_rate"], track["channels"]) == ("aac", "44100", 1), track
+    assert track["tags"]["language"] == language, (kind, track)
+    assert (track["codec_name"], track["sample_rate"], track["channels"]) == ("aac", str(rate), len(tones)), track
     pcm = subprocess.check_output([
         "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
         "-i", movie, "-map", "0:a:0", "-f", "s16le", "-"])
-    samples = array.array("h", pcm)[44100:88200]
-    crossings = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
-    assert len(samples) == 44100 and abs(crossings - 880) <= 1, crossings
+    samples = array.array("h", pcm)
+    for channel, hz in enumerate(tones):
+        window = samples[channel::len(tones)][rate:2 * rate]
+        crossings = sum(x <= 0 < y for x, y in zip(window, window[1:]))
+        assert len(window) == rate and abs(crossings - hz) <= 1, (kind, channel, hz, crossings)
     # A full AAC decode can contain padding beyond the last presented sample.
     # Compare both the packet timeline and the MP4 track duration to the saved B original.
     timing = json.loads(subprocess.check_output([
@@ -127,15 +128,27 @@ for kind, codec, size in (("aac", "av1", (320, 180)), ("silent", "av1", (480, 27
     stream, = timing["streams"]
     last = timing["packets"][-1]
     end = last["pts"] + last["duration"]
-    assert stream["start_pts"] == 0 and stream["time_base"] == "1/44100", stream
+    assert stream["start_pts"] == 0 and stream["time_base"] == f"1/{rate}", stream
     assert end == stream["duration_ts"], (kind, end, stream)
-    if kind == "aac":
-        saved_end = end
-    else:
-        assert end == saved_end, (saved_end, end)
+    return end
+
+saved_end = check_saved("aac", "av1")
+check_saved("silent", "av1", size=(480, 270), tones=())
+recalled_end = check_saved("recalled", "h264")
+assert saved_end == recalled_end, (saved_end, recalled_end)
 print("PASS recalled AV1 and H.264 export agree on the Spanish AAC end at", saved_end, "ticks")
 print("PASS saved AV1 files decoded 72 frames each, Spanish track 1 at 880 Hz and audio off")
 print("PASS H.264 from recalled AV1 decoded 72 frames with Spanish track 0 at 880 Hz")
+
+# The four-second PCM fixtures reverse the languages and use different markers
+# on each side. A full final AAC frame would extend the end by 512 samples.
+for order in ("forward", "reverse"):
+    prefix = "stereo-" + order
+    check_saved(prefix + "-eng", "av1", frames=96, language="eng", rate=48000, tones=(440, 660))
+    original = check_saved(prefix + "-spa", "av1", frames=96, rate=48000, tones=(880, 1100))
+    exported = check_saved(prefix + "-recalled", "h264", frames=96, rate=48000, tones=(880, 1100))
+    assert original == exported == 4 * 48000, (order, original, exported)
+    print("PASS", order, "recalled Spanish stereo 880/1100 Hz, 96 pictures, AAC end", exported, "ticks")
 PY
 fi
 
