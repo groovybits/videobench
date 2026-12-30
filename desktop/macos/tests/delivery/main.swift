@@ -415,6 +415,64 @@ for (kind,codec,pixel) in [("ts","h264","yuv420p"), ("hls","h264","yuv420p"), ("
 let reversed = Pick(temp.appendingPathComponent("reversed.mp4"))!
 let untagged = Pick(temp.appendingPathComponent("untagged.mp4"))!
 let videoOnly = Pick(temp.appendingPathComponent("video-only.mp4"))!
+
+// Direct MP4 has a different staging path from a transport review. Keep
+// the saved files and the exact B payload for independent FFprobe checks.
+if report.pixelFormats["libx265"]?.contains("yuv420p") == true {
+    let direct = ["container":"mp4", "codec":"hevc", "pixel":"yuv420p", "audio":"aac"]
+    var cases = [("forward", master, "1"), ("reversed", reversed, "0"), ("ac3", master, "0"),
+                 ("unknown", untagged, "0"), ("optional", videoOnly, "0")]
+    if report.pixelFormats["libx265"]?.contains("yuv420p10le") == true {
+        cases.append(("main10", master, "1"))
+    }
+    for (name, input, index) in cases {
+        var settings = direct
+        settings["audioIndex"] = index
+        if name == "ac3" { settings["audio"] = "ac3" }
+        if name == "main10" { settings["pixel"] = "yuv420p10le" }
+        let plan = try recipe(settings)
+        let parent = temp.appendingPathComponent("direct-" + name, isDirectory:true)
+        try FileManager.default.createDirectory(at:parent, withIntermediateDirectories:false)
+        let stage = try plan.run(master:input, parent:parent, task:VMAFJob())
+        let receipt = try stage.publish()
+        precondition(receipt["file"] as? String == "output.mp4" && receipt["files"] as? Int == 1)
+        let saved = try stage.savedB(master:input, previous:nil, task:VMAFJob())
+        precondition(saved.payload["videoCodec"] as? String == "hevc")
+        precondition(saved.payload["audioCodec"] as? String == (name == "optional" ? "" : settings["audio"]))
+        precondition(saved.select(saved.token, decks:["a":input])?.current == true && input.current)
+        if name == "forward" {
+            let (grant, payload) = try plan.prepareDeckB(master:input, task:VMAFJob())
+            let bytes = Data(base64Encoded:payload["base64"] as! String)!
+            let stored = try Data(contentsOf:grant.file.url)
+            precondition(bytes == stored)
+            try bytes.write(to:temp.appendingPathComponent("direct-b.mp4"), options:.withoutOverwriting)
+        }
+    }
+    let missing = try recipe(direct.merging(["audioIndex":"2"]) { _,new in new })
+    let before = try entries()
+    do {
+        _ = try missing.run(master:master, parent:temp, task:VMAFJob())
+        fatalError("Missing MP4 audio fell back to another track")
+    } catch DeliveryEncode.Failure.missingAudioTrack(2) {}
+    let after = try entries()
+    precondition(before == after && master.current)
+
+    // An untagged track must neither disappear nor acquire a language.
+    let marker = #"args.push("-f",allowed.muxer,"#
+    let script = String(decoding:player, as:UTF8.self)
+    for fault in [#"args.push("-map","-0:a");"#, #"args.push("-metadata:s:a:0","language=spa");"#] {
+        let broken = script.replacingOccurrences(of:marker, with:fault + marker)
+        let faulty = try DeliveryEncode(settings:common.merging(direct) { _,v in v }, player:Data(broken.utf8))
+        do {
+            _ = try faulty.run(master:untagged, parent:temp, task:VMAFJob())
+            fatalError("MP4 with incorrect audio returned a publishable stage")
+        } catch DeliveryEncode.Failure.deliveryAudio {}
+    }
+    let remaining = try entries()
+    precondition(remaining == before && untagged.current)
+    print("PASS direct HEVC MP4 saved B, private B, missing selection, dropped audio and wrong label refusals")
+}
+
 // Folder output from B must never silently substitute A or a playback copy.
 do {
     typealias Source = DeliveryEncode.FolderB

@@ -1041,8 +1041,8 @@ struct DeliveryEncode {
         return index
     }
 
-    // Limit the source probe to the chosen track. For a package, check every
-    // declared audio stream in the verified first TS file or fMP4 init.
+    // Limit the source probe to the chosen track. Check all audio streams
+    // in the staged movie, first TS file or fMP4 initialization file.
     private static func probeAudio(_ url: URL, mov: Bool, index: Int? = nil,
                                    tool: URL, stage: Staged, task: VMAFJob) throws -> AudioTrack? {
         struct Report: Decodable {
@@ -1094,8 +1094,9 @@ struct DeliveryEncode {
         let stage = try Staged(parent: parent, file: deckName ?? file)
         if file == "output.ts" { stage.savedTransport = SavedTransport(self) }
         var output = arguments
-        let transport = file == "output.ts" || file == "output.m3u8"
-        if transport && !arguments.contains("-an") {
+        let hevcMP4 = file == "output.mp4" && option("-c:v") == "libx265"
+        let checkAudio = hevcMP4 || file == "output.ts" || file == "output.m3u8"
+        if checkAudio && !arguments.contains("-an") {
             stage.selectedAudio = try Self.probeAudio(master.url, mov: true, index: selectedAudioIndex(),
                                                      tool: tool, stage: stage, task: task)
             guard master.current else { throw Failure.master }
@@ -1161,9 +1162,12 @@ struct DeliveryEncode {
             guard master.current else { throw Failure.master }
         }
         if partial { try checkPartial(stage, master: master, tool: tool, task: task) }
-        if transport {
-            guard let first = stage.parts.first else { throw Failure.output }
-            let audio = try Self.probeAudio(first, mov: first.lastPathComponent == "output-init.mp4",
+        if checkAudio {
+            // Direct MP4 has no transport parts. A temporary B movie uses
+            // its own generated name instead of the folder's output.mp4.
+            let movie = hevcMP4 ? stage.path.appendingPathComponent(deckName ?? file) : stage.parts.first
+            guard let movie else { throw Failure.output }
+            let audio = try Self.probeAudio(movie, mov: hevcMP4 || movie.lastPathComponent == "output-init.mp4",
                                             tool: tool, stage: stage, task: task)
             guard audio == stage.selectedAudio else { throw Failure.deliveryAudio }
             guard master.current else { throw Failure.master }

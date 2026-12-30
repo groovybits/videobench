@@ -102,6 +102,44 @@ print("PASS saved AV1 files decoded 72 frames each, track 1 at 880 Hz and audio 
 PY
 fi
 
+check_audio() {
+    python3 -IB - "$@" <<'PY'
+import array, json, subprocess, sys
+
+language, hz, *files = sys.argv[1:]
+for name in files:
+    result = subprocess.check_output([
+        "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "a",
+        "-show_entries", "stream=codec_name:stream_tags:format_tags", "-of", "json", name])
+    assert b"PrivateTest" not in result
+    audio, = json.loads(result)["streams"]
+    assert audio.get("tags", {}).get("language", "und") == language, audio
+    pcm = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", name,
+        "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"])
+    samples = array.array("h", pcm)[24000:72000]
+    observed = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
+    assert len(samples) == 48000 and abs(observed - int(hz)) <= 1, observed
+    print("PASS", name.rsplit("/", 1)[-1], language, observed, "Hz, no source title or handler")
+PY
+}
+
+if test -d "$tmp/direct-forward"; then
+    check_audio spa 880 "$tmp"/direct-forward/*/output.mp4 "$tmp"/direct-reversed/*/output.mp4 "$tmp/direct-b.mp4"
+    check_audio eng 440 "$tmp"/direct-ac3/*/output.mp4
+    if test -d "$tmp/direct-main10"; then
+        check_audio spa 880 "$tmp"/direct-main10/*/output.mp4
+        pixel=$(ffprobe -v error -protocol_whitelist file -select_streams v:0 \
+            -show_entries stream=pix_fmt -of csv=p=0 "$tmp"/direct-main10/*/output.mp4)
+        test "$pixel" = yuv420p10le
+    fi
+    check_audio und 880 "$tmp"/direct-unknown/*/output.mp4
+    streams=$(ffprobe -v error -protocol_whitelist file -show_entries stream=codec_name \
+        -of csv=p=0 "$tmp"/direct-optional/*/output.mp4)
+    test "$streams" = hevc
+    echo "PASS direct HEVC MP4 keeps an optional video-only input silent"
+fi
+
 # Read only fixed segment paths for the generated review cases. FFmpeg never
 # has to resolve a URI from the new playlists. Compare decoded video frames
 # and AAC packets (normalized to ADTS to avoid differences in MP4 padding).
@@ -156,25 +194,7 @@ aac,48000,2"
                 *-reversed-aac|*-second-aac|*-hevc-*) language=spa; hz=880 ;;
                 *) language=eng; hz=440 ;;
             esac
-            python3 -IB - "$language" "$hz" "$media" "$review" <<'PY'
-import array, json, subprocess, sys
-
-language, hz, *files = sys.argv[1:]
-for name in files:
-    result = subprocess.check_output([
-        "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "a",
-        "-show_entries", "stream=codec_name:stream_tags:format_tags", "-of", "json", name])
-    assert b"PrivateTest" not in result
-    audio, = json.loads(result)["streams"]
-    assert audio.get("tags", {}).get("language", "und") == language, audio
-    pcm = subprocess.check_output([
-        "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", name,
-        "-map", "0:a:0", "-ac", "1", "-ar", "48000", "-f", "s16le", "-"])
-    samples = array.array("h", pcm)[24000:72000]
-    observed = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
-    assert len(samples) == 48000 and abs(observed - int(hz)) <= 1, observed
-    print("PASS", name.rsplit("/", 1)[-1], language, observed, "Hz, no source title or handler")
-PY
+            check_audio "$language" "$hz" "$media" "$review"
             ;;
     esac
     test "$streams" = "$expected"
