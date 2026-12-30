@@ -81,10 +81,29 @@ func check() throws -> URL? {
     return pick.url
 }
 
+// Keep the grant alive until both the playback bytes and their binding are saved.
+func checkAudioPair(_ name: String, converted: Bool) throws {
+    let input = Pick(folder.appendingPathComponent(name + ".mp4"))!
+    let pick = try PlaybackCopy.prepare(input, task: VMAFJob())
+    precondition(pick.current && pick.source.identity == input.identity)
+    if !converted {
+        precondition(pick.identity == input.identity && pick.original == nil)
+        return
+    }
+    let binding = try PlaybackCopy.hashes(pick)
+    try FileManager.default.copyItem(at: pick.url, to: folder.appendingPathComponent(name + "-copy.mp4"))
+    try binding.joined(separator: "\n").write(to: folder.appendingPathComponent(name + ".sha256"),
+                                           atomically: true, encoding: .utf8)
+}
+
 do {
-    if let path = try check() {
+    let playback = try check()
+    if let path = playback {
         precondition(!FileManager.default.fileExists(atPath: path.deletingLastPathComponent().path))
         print("PASS private playback folder removed after release")
+    }
+    for name in CommandLine.arguments.dropFirst(2) {
+        try checkAudioPair(name, converted: playback != nil)
     }
 } catch {
     print("Playback check failed", error)

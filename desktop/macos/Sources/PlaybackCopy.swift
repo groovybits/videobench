@@ -49,10 +49,14 @@ final class PlaybackCopy {
         return (try? hintsAV1(file, size: source.size)) == true && source.current
     }
 
-    private static func hintsAV1(_ file: FileHandle, size: Int) throws -> Bool {
-        // At most 512 headers of 8 or 16 bytes, an 8-byte prefix per stsd
-        // and up to 32 KiB for ftyp. Depth is fixed by the sample table path.
-        var remaining = 512
+    // Bound each pass independently. Read headers and small fixed fields
+    // only, even when the movie box follows a large media payload.
+    private final class Boxes {
+        private let file: FileHandle
+        private(set) var remaining = 512
+
+        init(_ file: FileHandle) { self.file = file }
+
         func read(_ offset: Int, _ length: Int) throws -> Data {
             try file.seek(toOffset: UInt64(offset))
             guard let bytes = try file.read(upToCount: length), bytes.count == length else { throw Failure.playback }
@@ -75,10 +79,24 @@ final class PlaybackCopy {
             return (String(decoding: head.suffix(4), as: UTF8.self), (start + header)..<(start + Int(length)))
         }
 
-        let first = try box(0, size, top: true)
+        func children(_ range: Range<Int>, top: Bool = false) throws -> [String:[Range<Int>]] {
+            var result = [String:[Range<Int>]]()
+            var cursor = range.lowerBound
+            while cursor < range.upperBound {
+                let child = try box(cursor, range.upperBound, top: top)
+                result[child.type, default: []].append(child.body)
+                cursor = child.body.upperBound
+            }
+            return result
+        }
+    }
+
+    private static func hintsAV1(_ file: FileHandle, size: Int) throws -> Bool {
+        let boxes = Boxes(file)
+        let first = try boxes.box(0, size, top: true)
         guard first.type == "ftyp", size - first.body.upperBound >= 8,
               (8...32768).contains(first.body.count), first.body.count % 4 == 0 else { return false }
-        let brands = try read(first.body.lowerBound, first.body.count)
+        let brands = try boxes.read(first.body.lowerBound, first.body.count)
         // Offset 4 is the minor version, not a compatible brand.
         for offset in stride(from: 0, to: brands.count, by: 4) where offset != 4 {
             if brands[offset..<(offset + 4)].elementsEqual("av01".utf8) { return true }
@@ -89,13 +107,13 @@ final class PlaybackCopy {
             var cursor = range.lowerBound
             if depth == path.count {
                 guard range.count >= 8 else { throw Failure.playback }
-                let info = try read(cursor, 8)
+                let info = try boxes.read(cursor, 8)
                 let count = info.suffix(4).reduce(0) { ($0 << 8) | Int($1) }
-                guard info.prefix(4).allSatisfy({ $0 == 0 }), count <= remaining else { throw Failure.playback }
+                guard info.prefix(4).allSatisfy({ $0 == 0 }), count <= boxes.remaining else { throw Failure.playback }
                 cursor += 8
                 var found = false
                 for _ in 0..<count {
-                    let entry = try box(cursor, range.upperBound, top: false)
+                    let entry = try boxes.box(cursor, range.upperBound, top: false)
                     // A VisualSampleEntry has 78 fixed bytes before child boxes.
                     if entry.type == "av01" {
                         guard entry.body.count >= 78 else { throw Failure.playback }
@@ -107,7 +125,7 @@ final class PlaybackCopy {
                 return found
             }
             while cursor < range.upperBound {
-                let child = try box(cursor, range.upperBound, top: depth == 0)
+                let child = try boxes.box(cursor, range.upperBound, top: depth == 0)
                 if child.type == path[depth], try search(child.body, depth: depth + 1) { return true }
                 cursor = child.body.upperBound
             }
@@ -185,6 +203,13 @@ final class PlaybackCopy {
             let index: Int
             let codec_type, codec_name, time_base: String
             let width, height: Int?
+            let id: String?
+            let tags: [String:String]?
+
+            var trackID: UInt32? {
+                guard let id, id.hasPrefix("0x") else { return nil }
+                return UInt32(id.dropFirst(2), radix: 16)
+            }
         }
         struct Packet: Decodable { let stream_index: Int; let pts: Int64 }
         let streams: [Stream]
@@ -194,6 +219,46 @@ final class PlaybackCopy {
         func times(_ track: Stream) -> [Int64] {
             packets.compactMap { $0.stream_index == track.index ? $0.pts : nil }.sorted()
         }
+    }
+
+    // FFprobe can expose only one language even when an extended declaration
+    // conflicts with mdhd. Require agreement by track ID on the private snapshot.
+    // As in the player, an ambiguous or absent label stays unknown.
+    private static func audioLabels(_ url: URL, size: Int) throws -> [UInt32:String] {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        let boxes = Boxes(file)
+        let top = try boxes.children(0..<size, top: true)
+        guard let movies = top["moov"], movies.count == 1 else { return [:] }
+        let movie = try boxes.children(movies[0])
+        var ids = Set<UInt32>()
+        var labels = [UInt32:String]()
+        for track in movie["trak"] ?? [] {
+            let entry = try boxes.children(track)
+            guard let headers = entry["tkhd"], headers.count == 1, headers[0].count >= 4 else { return [:] }
+            let start = headers[0].lowerBound
+            let version = try boxes.read(start, 1)[0]
+            let offset = version == 0 ? 12 : 20
+            guard version <= 1, headers[0].count >= offset + 4 else { return [:] }
+            let id = try boxes.read(start + offset, 4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+            guard id != 0, ids.insert(id).inserted else { return [:] }
+            guard let media = entry["mdia"], media.count == 1 else { continue }
+            let fields = try boxes.children(media[0])
+            guard fields["elng"] == nil,
+                  let handlers = fields["hdlr"], handlers.count == 1, handlers[0].count >= 12,
+                  try boxes.read(handlers[0].lowerBound + 8, 4).elementsEqual("soun".utf8),
+                  let clocks = fields["mdhd"], clocks.count == 1, clocks[0].count >= 24 else { continue }
+            let clock = clocks[0]
+            let v = try boxes.read(clock.lowerBound, 1)[0]
+            guard v <= 1, v == 0 || clock.count >= 36 else { continue }
+            let word = try boxes.read(clock.lowerBound + (v == 0 ? 20 : 32), 2)
+                .reduce(0) { ($0 << 8) | Int($1) }
+            let letters = [10, 5, 0].map { UInt8((word >> $0) & 31) + 96 }
+            guard word < 0x8000, letters.allSatisfy({ (97...122).contains($0) }) else { continue }
+            let code = String(decoding: letters, as: UTF8.self)
+            if !["und", "mul", "mis", "zxx"].contains(code) { labels[id] = code }
+        }
+        return labels
     }
 
     private func convert(_ source: Pick, task: VMAFJob) throws -> Pick {
@@ -211,7 +276,7 @@ final class PlaybackCopy {
             let report = folder.appendingPathComponent(UUID().uuidString + ".json")
             defer { try? FileManager.default.removeItem(at: report) }
             try task.invoke([probe.path] + input + ["-show_packets", "-read_intervals", "%+#300001",
-                "-show_entries", "stream=index,codec_type,codec_name,time_base,width,height:packet=stream_index,pts:packet_side_data=",
+                "-show_entries", "stream=index,codec_type,codec_name,time_base,width,height,id:stream_tags=language:packet=stream_index,pts:packet_side_data=",
                 "-of", "json=compact=1", "-o", report.path, "-i", name], env, folder)
             let file = try FileHandle(forReadingFrom: report)
             defer { try? file.close() }
@@ -228,17 +293,32 @@ final class PlaybackCopy {
               w * h <= 3840 * 2160, video.time_base.hasPrefix("1/"),
               let scale = Int32(video.time_base.dropFirst(2)), scale > 0, !before.times(video).isEmpty,
               before.audio.allSatisfy({ ["aac", "ac3", "eac3"].contains($0.codec_name) }) else { throw Failure.playback }
+        let labels = (try? Self.audioLabels(folder.appendingPathComponent("input.mp4"), size: source.size)) ?? [:]
+        var metadata = [String]()
+        var expected = [String]()
+        for (index, track) in before.audio.enumerated() {
+            guard let id = track.trackID, let code = labels[id], track.tags?["language"] == code,
+                  before.streams.filter({ $0.trackID == id }).count == 1 else {
+                expected.append("und")
+                continue
+            }
+            metadata += ["-metadata:s:a:" + String(index), "language=" + code]
+            expected.append(code)
+        }
         try task.invoke([ffmpeg.path, "-nostdin", "-n", "-xerror", "-copyts", "-threads", "2"] + input + [
             "-i", "input.mp4", "-map", "0:v:0", "-map", "0:a?", "-map_metadata", "-1", "-map_chapters", "-1",
+            "-map_metadata:s", "-1",
             "-c:v", "libx264", "-threads:v", "2", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
             "-bf", "0", "-fps_mode:v", "passthrough", "-enc_time_base:v", "demux", "-c:a", "copy",
             "-movie_timescale", "1000000", "-video_track_timescale", String(scale), "-avoid_negative_ts", "disabled",
-            "-movflags", "+faststart", "-fs", String(room), "-f", "mp4", "playback.mp4"], env, folder)
+            "-movflags", "+faststart", "-fs", String(room), "-f", "mp4"
+        ] + metadata + ["playback.mp4"], env, folder)
         try FileManager.default.removeItem(at: folder.appendingPathComponent("input.mp4"))
         let after = try inspect("playback.mp4")
         guard after.video.count == 1, let picture = after.video.first, picture.codec_name == "h264",
               picture.width == w, picture.height == h, picture.time_base == video.time_base,
               before.times(video) == after.times(picture), before.audio.count == after.audio.count,
+              after.audio.map({ $0.tags?["language"] ?? "und" }) == expected,
               zip(before.audio, after.audio).allSatisfy({ a, b in
                   a.codec_name == b.codec_name && a.time_base == b.time_base && before.times(a) == after.times(b)
               }) else { throw Failure.playback }
