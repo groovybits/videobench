@@ -6,7 +6,7 @@
 
 ## Available now
 
-The [1.8.34 source](RELEASE-NOTES.md) extends verified picture order to [AV1 Main MP4](PLAYER.md#browser-av1) conversions from A to B on compatible browsers. Standalone Mac builds can save a complete transport stream and use an eligible AV1 MP4 original for folder delivery from B. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
+The [1.9.0 source](RELEASE-NOTES.md) supports verified picture order for [AV1 Main MP4](PLAYER.md#browser-av1) conversions from A to B on compatible browsers. Standalone Mac builds can save a complete transport stream and use an eligible AV1 MP4 original for folder delivery from B. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.8.30 (35.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
@@ -29,24 +29,22 @@ The goal is to encode a recording, reopen the saved file and verify its picture,
 
 **How updates reach you.** Web patches can ship independently as soon as they pass their checks. We release ready changes immediately and aim to keep the standalone Mac app and internal TestFlight on iPhone, iPad and Mac Catalyst current daily. We skip unchanged builds. Public App Store submissions follow a separate review process.
 
-**Two goals run in parallel.** Browser player 1.8.25 adds preview and scoring for eligible local A → B H.264 MP4 frame rate conversions. The broader H.264 controls and the 1.8.32 checks across all eight outputs continue together. The aim is to offer frame size, frame rate, profile, level, color conversion and encoder tuning wherever the chosen encoder supports them. Show unavailable options and explain why. Check the saved pixels as well as the color tags.
+### What counts as ready for 2.0
 
-| Proposed version | What the operator should be able to do | Check before shipping |
+**1.9.0 brings the operator controls, test recordings and local questions together.** For a quick check, open **Test Tapes → Two programs**, choose program 101 on A and encode an H.264 MP4 to B. Check the picture, sound and selected take. With a compatible local model selected in **LLM AI → Models**, ask whether all packets were delivered on A. A clean scan cannot establish that. The example has 27,984 scanned packets across the whole transport stream.
+
+| Milestone | Operator task | Evidence to keep |
 | --- | --- | --- |
-| 1.8.25 follow-up | Extend H.264 controls on both decks. Once the file passes inspection, select it as a new take on B without a save prompt. | Reopen the previous take and the new one. Cancel a job without losing either deck. |
-| 1.8.26 follow-up | Use MP4 and MOV camera recordings. | Check portrait orientation, pixel shape, audio and duration in the saved file. |
-| 1.8.27 | Record until **Stop** or the safe space reserve. Develop native iPhone, native iPad, mobile Safari, desktop web and desktop app recording in parallel. | Test a manual stop and a low-space stop. Reopen rolling parts as one tape when recording spans files. Check conversion and preview limits separately. |
-| 1.8.28–30 | Deliver HEVC in MP4, TS and fragmented MP4 HLS, MPEG-2 video in TS, and AV1 in MP4 on supported devices. | Inspect the saved streams and decode them again. Report unsupported playback and analysis separately. |
-| 1.8.31 | Choose a program and audio track. | Verify the selected language and channels. Warn about lost tracks before encoding. |
-| 1.8.32 | Check the controls across all eight targets, including bitrate, buffer, keyframes and field order. | Reopen each output and compare actual settings with the request. Report unsupported options by device. |
-| 1.8.33–35 | Save a broadcast service and a single HLS rendition on supported routes. | Inspect the saved program, timing and sound. Decode the playlist and its parts. |
-| 1.8.36–37 | Keep working settings available from either deck and show what the device supports. | Confirm the intended file is selected. Explain unavailable actions before encoding. |
-| 1.9.x | Recover interrupted takes and ask about their measurements with opt-in local Candle. | Reopen the saved media. Keep measured answers visible and cancel model work when the operator starts an encode or recording. |
-| 2.0.0 | Deliver the eight core outputs across supported platforms and make local AI available in the player. | Check each working route using the actual saved result. Document platform limits and known omissions. |
+| 1.9.0 | Load a tape, review a measurement and ask about one section or the whole report. | Keep the measurement visible if a model is unavailable or its answer goes beyond the evidence. Preserve the original file when reviewing a damaged stream. |
+| 1.9.x · Encoding | Start on A or B. Choose a supported output and change a setting. | Check the saved size, aspect, frame rate, color, rate control, keyframes, profile, level and selected audio where supported. Explain unavailable settings, including encoder-specific presets and tunes. |
+| 1.9.x · Delivery | Select the new take on B or inspect the named file or folder. | Reopen the finished result. Check the chosen program and audio, camera orientation and duration. Play the local HLS playlist and inspect its parts. Keep earlier takes available after cancellation or failure. |
+| 1.9.x · Recording | Record to storage and recover a stopped or interrupted take. | Cross a former clip limit with sound, stop and reopen the saved take. Check once that interrupted recording preserves committed material. Identify each destination and its limits. |
+| 1.9.x · Local AI | Install a verified model by explicit choice and use it again offline. | Keep manual import available. Cancel a pending answer when the tape changes or encoding or recording needs the resources. |
+| 2.0.0 | Complete at least one usable workflow for each of the eight outputs below. | Publish the tested route and its limits for each platform. Identify unavailable or untested steps. Verify the selected output and audio independently of the preview. |
 
-**Recording to storage is a 1.8.27 goal.** Let the operator choose a writable file or directory where supported. Distinguish app storage and quota-limited browser storage. Show actual OS restrictions, quota, suspension and eviction risks before recording. Write incrementally with bounded memory and no app cap on total time, pictures or bytes. A rolling tuner sample retains only a recent window.
+**Recording to storage is still in progress.** Let the operator choose a writable file or directory where supported. Distinguish app storage and quota-limited browser storage. Show actual OS restrictions, quota, suspension and eviction risks before recording. Write incrementally with bounded memory and no app cap on total time, pictures or bytes. A rolling tuner sample retains only a recent window.
 
-For each route, verify sound and picture across earlier limits and file boundaries. Simulate low space and reopen after an interruption. Keep finite conversion tests separate from capture, including a 30-minute 1080p30 file with 54,000 pictures. Mark unverified or blocked routes explicitly. Stop extending each route once these checks pass.
+For each route, verify sound and picture across earlier limits and file boundaries. Simulate low space and verify the saved result. Keep finite conversion tests separate from capture, including a 30-minute 1080p30 file with 54,000 pictures. Mark unverified or blocked routes explicitly. Stop extending each route once these checks pass.
 
 The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS and HLS with fragmented MP4 segments, MPEG-2 video in TS and AV1 in MP4. A local FFmpeg command, a folder export and a playable take on B are separate capabilities.
 
@@ -76,6 +74,10 @@ Further work includes adaptive HLS ladders, portable reviews, embedded caption r
 Each demonstration needs repeatable material, inspected outputs, performance results, documentation and distribution checks. [Later production ideas](#live-production-and-distribution) remain exploratory.
 
 ## Player changes by version
+
+### 1.9.0 · Ask about the tape
+
+Use [Test Tapes](https://ensomnia.net/lab/videobench/#test-tapes) to explore a transport fault or compare scene changes. [Candle](PLAYER.md) can explain a reading or summarize a report in a compatible desktop browser using local files. Browser recording and recovery depend on writable storage. See the [release notes](RELEASE-NOTES.md) for the limits.
 
 ### 1.8.34 · Review an AV1 MP4 on B
 
@@ -332,7 +334,7 @@ These are acceptance targets. A release is available when its downloads and plat
 | 1.8.0 | Inspect all three renditions of a sample HLS export and resume an interrupted job without duplicate files. |
 | 1.8.1 | Check a portrait MOV copy for orientation and sound. Save `00:00:01:12` at 24 fps and reopen it as 1.5 seconds. Switch to Writing Tools and back to a draft question. |
 | Next | Export without a network connection. Verify video, audio and metadata in the output and report any omissions. |
-| 1.9.0 | Reopen a review with and without included media. Confirm that expired and revoked links deny access. |
+| Later sharing work | Reopen a review with and without included media. Confirm that expired and revoked links deny access. |
 | 2.0.0 | See the [current 2.0 scope](#in-progress-and-next) for the eight outputs, recording and local Candle. |
 
 We keep a failing example for each reproduced bug, then run it again after the fix. When progress stalls, record what would resolve the question and move to the next independent check. A blocked check stays open.

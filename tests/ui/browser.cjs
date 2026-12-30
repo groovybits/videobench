@@ -41,6 +41,8 @@ const files = [
   'signal-lineart.webp', 'signal-shadows.webp', 'signal-crawl.webp',
   'demo.js', 'demo-master.js', 'demo-compressed.js', 'demo-gap.js', 'demo-sync.js', 'demo-scale.js', 'demo-spts.js', 'demo-mpts.js', 'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp', 'caption-core.wasm', 'caption-reader.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'tape-text.js', 'demo-teletext.js', 'demo-caption-mpts.js', 'lab-card.webp', 'feed.js', 'scopes.js', 'engine/framealign.js', 'engine/worker.js', 'engine/avc-clock.js',
   'engine/decoder.wasm', 'engine/DECODER-NOTICE.txt', 'engine/decoder-source.zip', 'engine/framealign.wasm',
+  'candle-web.js', 'candle-answers.js', 'candle-mac.js',
+  'capture-store.js', 'capture-parts.js', 'recover.js', 'first-clock.js',
   'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
   'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
 ];
