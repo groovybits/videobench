@@ -16,6 +16,20 @@ ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v -map 0:a:1 -map_metadata -1 -c copy "$tmp/untagged.mp4"
 ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v -c copy "$tmp/video-only.mp4"
+# The same six PCM channels with and without speaker assignments. Stream copy
+# keeps the raw input unassigned when the demuxer cannot infer a layout.
+ffmpeg -nostdin -n -v error -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=3' \
+    -ac 6 -f s16le "$tmp/six.pcm"
+for name in known first second; do
+    set -- -guess_layout_max 0
+    if test "$name" = known; then set -- -channel_layout 5.1; fi
+    first=1:a second=0:a:1
+    if test "$name" = second; then first=0:a:1 second=1:a; fi
+    ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" \
+        -f s16le -ar 48000 -ac 6 "$@" -i "$tmp/six.pcm" \
+        -map 0:v -map "$first" -map "$second" -c copy "$tmp/layout-$name.mov"
+done
+layouts=$(shasum -a 256 "$tmp"/layout-*.mov)
 # Keep the two stereo pairs intact while moving Spanish from track 1 to track 0.
 ffmpeg -nostdin -n -v error -f lavfi -i testsrc2=size=1280x720:rate=30:duration=4 \
     -f lavfi -i 'aevalsrc=0.25*sin(2*PI*440*t)|0.25*sin(2*PI*660*t):s=48000:d=4' \
@@ -34,6 +48,7 @@ xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_M
     Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/MovieReader.swift Sources/QuickEncodes.swift Sources/PlaybackCopy.swift Sources/AV1ReviewFile.swift Sources/DeliveryEncode.swift \
     tests/delivery/main.swift -o "$tmp/check"
 "$tmp/check" "$tmp"
+test "$layouts" = "$(shasum -a 256 "$tmp"/layout-*.mov)"
 test "$originals" = "$(shasum -a 256 "$tmp"/ac3-*.mov)"
 python3 -IB tests/delivery/ac3.py "$tmp"
 test "$before" = "$(shasum -a 256 "$tmp/long.mp4")"
@@ -110,9 +125,10 @@ language, hz, *files = sys.argv[1:]
 for name in files:
     result = subprocess.check_output([
         "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-select_streams", "a",
-        "-show_entries", "stream=codec_name:stream_tags:format_tags", "-of", "json", name])
+        "-show_entries", "stream=codec_name,channels:stream_tags:format_tags", "-of", "json", name])
     assert b"PrivateTest" not in result
     audio, = json.loads(result)["streams"]
+    assert audio["channels"] == 2, audio
     assert audio.get("tags", {}).get("language", "und") == language, audio
     pcm = subprocess.check_output([
         "ffmpeg", "-nostdin", "-v", "error", "-protocol_whitelist", "file", "-i", name,
@@ -133,6 +149,8 @@ PY
 }
 
 check_audio spa 880 "$tmp"/VideoBench\ Delivery*/partial.mp4
+check_audio spa 880 "$tmp"/stereo-first/*/output.mp4 "$tmp"/stereo-second/*/output.mp4
+check_audio und 440 "$tmp"/stereo-known/*/output.mp4
 for codec in h264 hevc; do
     prefix="$tmp/direct-$codec"
     if test "$codec" = hevc && ! test -d "$prefix-forward"; then continue; fi

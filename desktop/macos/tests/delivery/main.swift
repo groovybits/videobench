@@ -416,6 +416,33 @@ let reversed = Pick(temp.appendingPathComponent("reversed.mp4"))!
 let untagged = Pick(temp.appendingPathComponent("untagged.mp4"))!
 let videoOnly = Pick(temp.appendingPathComponent("video-only.mp4"))!
 
+// Only the selected track determines whether a stereo mix is safe.
+for (name, index) in [("first", 0), ("second", 1), ("known", 0)] {
+    let input = Pick(temp.appendingPathComponent("layout-" + name + ".mov"))!
+    let parent = temp.appendingPathComponent("stereo-" + name, isDirectory:true)
+    try FileManager.default.createDirectory(at:parent, withIntermediateDirectories:false)
+    if name != "known" {
+        // MOV has no language check, but still needs a speaker layout.
+        for format in ["mp4", "mov"] {
+            let mix = try recipe(["container":format, "channels":"2", "audioIndex":String(index)])
+            do {
+                _ = try mix.run(master:input, parent:parent, task:VMAFJob())
+                fatalError("Mixed six channels without a speaker layout")
+            } catch DeliveryEncode.Failure.unknownSpeakerLayout(let track) {
+                precondition(track == index)
+            }
+            let remaining = try FileManager.default.contentsOfDirectory(atPath:parent.path)
+            precondition(remaining.isEmpty && input.current)
+            print("PASS", format, "refused unassigned six-channel track", index, "without leaving output")
+        }
+    }
+    let selected = name == "known" ? index : 1 - index
+    let plan = try recipe(["channels":"2", "audioIndex":String(selected)])
+    let stage = try plan.run(master:input, parent:parent, task:VMAFJob())
+    let receipt = try stage.publish()
+    precondition(input.current && receipt["file"] as? String == "output.mp4")
+}
+
 // Direct MP4 has a different staging path from a transport review. Keep
 // the saved files and the exact B payload for independent FFprobe checks.
 for codec in ["h264", "hevc"] {
