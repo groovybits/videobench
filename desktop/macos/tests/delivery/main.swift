@@ -426,11 +426,16 @@ _ = try checkReview(kind:"ts", codec:"h264", pixel:"yuv420p", audio:"aac", varia
 _ = try checkReview(kind:"hls", codec:"h264", pixel:"yuv420p", audio:"aac", master:reversed, variant:"reversed-")
 _ = try checkReview(kind:"ts", codec:"h264", pixel:"yuv420p", audio:"aac", master:untagged, variant:"unknown-")
 _ = try checkReview(kind:"ts", codec:"h264", pixel:"yuv420p", audio:"aac", master:videoOnly, variant:"optional-")
-let absent = try recipe(["container":"ts", "audioIndex":"1"])
-do {
-    _ = try absent.run(master:untagged, parent:temp, task:VMAFJob())
-    fatalError("Missing requested track fell back to the first audio stream")
-} catch DeliveryEncode.Failure.output {}
+for (kind, index) in [("ts", 1), ("hls", 3)] {
+    let absent = try recipe(["container":kind, "audioIndex":String(index)])
+    do {
+        _ = try absent.run(master:untagged, parent:temp, task:VMAFJob())
+        fatalError("Missing requested track fell back to the first audio stream")
+    } catch let error as DeliveryEncode.Failure {
+        guard case .missingAudioTrack(index) = error else { throw error }
+        precondition(DeliveryEncode.Failure.message(error).contains("audio track \(index)."))
+    }
+}
 precondition(master.current && reversed.current && untagged.current && videoOnly.current)
 print("PASS absent requested audio refused, optional silence kept, untagged and silent packages distinguished")
 

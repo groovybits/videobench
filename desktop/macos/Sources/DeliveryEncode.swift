@@ -8,6 +8,7 @@ import JavaScriptCore
 struct DeliveryEncode {
     enum Failure: Error {
         case av1Review, savedReviewCheck, savedReviewLimit, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
+        case missingAudioTrack(Int)
 
         static func message(_ error: Error) -> String {
             switch error {
@@ -23,6 +24,8 @@ struct DeliveryEncode {
             case Failure.deckLimit: return "The delivery and any playback copy for B exceed 48 MiB total. Shorten the trim, lower the bitrate or use Encode to folder."
             case is PlaybackCopy.Failure: return "Could not prepare a verified AV1 playback copy. Check FFprobe and libx264, or use Encode to folder."
             case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
+            case let Failure.missingAudioTrack(index):
+                return "This recording has no audio track \(index). Choose an available track or turn audio off. Nothing was saved."
             case Failure.deliveryAudio: return "The delivery changed the selected audio tracks or language. No folder was saved."
             case Failure.probe: return "Could not check FFmpeg on this Mac. Try the check again."
             case Failure.encoder: return "This FFmpeg cannot write the selected format, encoder, pixel format or text track."
@@ -1063,7 +1066,7 @@ struct DeliveryEncode {
         guard size <= 8192, let data = try reader.read(upToCount: size + 1), data.count == size,
               let report = try? JSONDecoder().decode(Report.self, from: data) else { throw Failure.probe }
         if report.streams.isEmpty {
-            if let index, index != 0 { throw Failure.output }
+            if let index, index != 0 { throw Failure.missingAudioTrack(index) }
             return nil // The default first track is optional.
         }
         guard report.streams.count == 1, let audio = report.streams.first, audio.codec_type == "audio"
