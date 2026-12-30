@@ -71,6 +71,14 @@ Choose **Settings → Console finish** to change the casing. Light Silver is the
 * In a browser choose a reference program on A from a local multiplex, then **Compare another program on B**. For supported public HLS masters, choose **URL**, paste the link, press **Load** and pick the two renditions. The highest advertised bitrate is a suggestion. VideoBench checks for overlapping fragments before replacing the decks.
 * **Ratings** saves scores on this device for matching local clips and settings. [Share and collect scores with a tape](EXPERIMENTS.md#share-and-collect-ratings).
 
+### Download the clip on A or B
+
+1. Select the take you want on either deck. Tap its resolution and frame rate to open **Stream info**.
+2. Check the deck letter and filename. Choose **Download** beside **Done**. This also works after you close **ENC** or reopen a saved tape with the complete file.
+3. The browser saves the selected file with its existing audio and other tracks. It does no additional encoding. For a transport stream you get the whole recording, including other programs. Check those tracks before sharing.
+
+If the player has only a preview, read the message beside **Download**. For a direct URL, choose **Record clip** first when offered. An HLS excerpt cannot stand in for the full recording. A verified AV1 original is labeled separately when its playback copy is on B. Keep the original if you are leaving the session.
+
 ## Record a copy on a phone or in a browser
 
 **Choose ENC on the tape you want to encode.** The browser editor starts with B selected as the destination. Keep A as your reference to test several settings against the original, or choose **From B → To B** to study a second generation. Confirm a same-deck replacement before encoding. The new version becomes the selection after checks pass. Keep the working tape in TapeDeck to reopen it later.

@@ -2786,7 +2786,11 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 }
 #format-view[data-side=b]{--signal:#ffbb8b}
 #format-view::backdrop{background:#02090dc4}
-#format-view .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#format-view .row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+#format-view .format-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-left:auto}
+#format-view .format-actions button{padding:7px 11px;min-height:44px}
+#stream-download-note{font-size:.86rem;line-height:1.4;margin:6px 0;color:inherit;overflow-wrap:anywhere}
+#stream-download-note:empty{display:none}
 #format-title{font-weight:680;line-height:1.25;font-family:inherit;font-size:1.2rem;letter-spacing:-.02em;margin:0}
 #format-file{color:#c9dbe3;font-size:.88rem;overflow-wrap:anywhere;margin:4px 0 14px}
 #format-meters{display:flex;flex-wrap:wrap;gap:1px;border-radius:6px;border:1px solid #050e13;overflow:hidden;background:#2f4650}

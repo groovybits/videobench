@@ -49,18 +49,39 @@ require('./browser.cjs')(async({p,click,text,done,fixture,media,requests})=>{
         assert.match(dialog.message(),/permission|record/i);
         assert.deepEqual(requests,[clip]);
     }
+    let writes=0;
+    p.on('download',()=>writes++);
+    const inspect=async(side,allowed,reason)=>{
+        await q('format-'+side).filter({hasText:'H.264'}).click();
+        const download=q('stream-download');
+        await q('format-view[open]').waitFor();
+        const note=await q('stream-download-note').innerText();
+        console.log('URL',side,await download.isEnabled(),note);
+        assert.equal(await download.isEnabled(),allowed);
+        if(reason)assert.match(note,reason);
+        if(allowed){
+            const [saved]=await Promise.all([p.waitForEvent('download'),download.click()]);
+            assert.equal(saved.suggestedFilename(),'HTTPS-clip.mp4');
+            assert(readFileSync(await saved.path()).equals(readFileSync(fixture(clip))));
+        }
+        await click('format-close');
+    };
     await manual();
     await load(clip);
     assert.deepEqual(requests,[clip]);
     assert.equal(await q('name-a').textContent(),'HTTPS-clip.mp4');
     assert.equal(await keep.textContent(),'Record clip');
     assert(await a.isHidden() && await b.isHidden());
+    await inspect('a',false,/Record clip/);
     await confirmRecording(false);
+    await inspect('a',false,/Record clip/);
+    assert.equal(writes,0);
     assert(await keep.isVisible() && await a.isHidden() && await b.isHidden());
     await click('show-tapes');
     assert(await q('save-tape').isDisabled(),'A cancelled preview cannot be archived');
     await click('close-tapes');
     await confirmRecording(true);
+    await inspect('a',true);
     assert(await keep.isHidden());
     const id=await a.inputValue();
     assert.match(id,/^[1-9]\d*$/);
@@ -107,6 +128,9 @@ require('./browser.cjs')(async({p,click,text,done,fixture,media,requests})=>{
     await load(playlist);
     assert.equal(await q('name-a').textContent(),'HLS-segment.mp4');
     assert(await keep.isHidden());
+    await inspect('a',false,/playlist preview/i);
+    await inspect('b',true);
+    assert.equal(writes,2);
     assert.equal(await a.inputValue(),'');
     assert.equal(await b.inputValue(),id);
     await click('show-tapes');

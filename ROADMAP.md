@@ -6,7 +6,7 @@
 
 ## Available now
 
-The hosted player and [source and Linux packages](RELEASE-NOTES.md) are at **1.8.24**. Check the badge in your player and the [format guide](https://ensomnia.net/lab/formats/) before choosing a route. [Compare eight output formats](ENCODER-PLAN.md#which-files-can-i-make).
+The hosted player and [source and Linux packages](RELEASE-NOTES.md) are at **1.8.25**. Check the badge in your player and the [format guide](https://ensomnia.net/lab/formats/) before choosing a route. [Compare eight output formats](ENCODER-PLAN.md#which-files-can-i-make).
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.1.0 (27.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
@@ -21,11 +21,11 @@ Standalone Mac 1.8.19 (34.0) is signed and notarized. The public disk image stay
 
 The goal is to encode a recording, reopen the saved file and verify its picture, sound, timing, tracks and metadata. Keep the source and earlier takes intact. These are proposed groups of changes. A patch can combine several items. [Use the current controls](ENCODER-PLAN.md#delivery-editor) or [check published releases](https://github.com/groovybits/videobench/releases).
 
-**Two goals run in parallel.** The first 1.8.25 change covers preview and scoring for eligible local A → B H.264 frame rate conversions. The broader H.264 controls and the 1.8.32 checks across all eight outputs continue together. The aim is to offer frame size, frame rate, profile, level, color conversion and encoder tuning wherever the chosen encoder supports them. Show unavailable options and explain why. Check the saved pixels as well as the color tags.
+**Two goals run in parallel.** Browser player 1.8.25 adds preview and scoring for eligible local A → B H.264 MP4 frame rate conversions. The broader H.264 controls and the 1.8.32 checks across all eight outputs continue together. The aim is to offer frame size, frame rate, profile, level, color conversion and encoder tuning wherever the chosen encoder supports them. Show unavailable options and explain why. Check the saved pixels as well as the color tags.
 
 | Proposed version | What the operator should be able to do | Check before shipping |
 | --- | --- | --- |
-| 1.8.25 | Adjust H.264 from A or B. Once the file passes inspection, select it as a new take on B without a save prompt. | Reopen the previous take and the new one. Cancel a job without losing either deck. |
+| 1.8.25 | Follow-up work extends H.264 controls on both decks. Once the file passes inspection, select it as a new take on B without a save prompt. | Reopen the previous take and the new one. Cancel a job without losing either deck. |
 | 1.8.26 | Use MP4 and MOV camera recordings. | Check portrait orientation, pixel shape, audio and duration in the saved file. |
 | 1.8.27 | Record until **Stop** or the safe space reserve. Develop native iPhone, native iPad, mobile Safari, desktop web and desktop app recording in parallel. | Test a manual stop and a low-space stop. Reopen rolling parts as one tape when recording spans files. Check conversion and preview limits separately. |
 | 1.8.28–30 | Deliver HEVC in MP4, TS and fragmented MP4 HLS, MPEG-2 video in TS, and AV1 in MP4 on supported devices. | Inspect the saved streams and decode them again. Report unsupported playback and analysis separately. |

@@ -113,7 +113,7 @@ const av1Deliveries=new WeakMap();
 const deckFormat=mountTapeFormats(av1Deliveries,side=>{
     reportInput(side);
     if (side==='a' && desktop && $('encoder-view').open) deliveryEditor?.sync();
-});
+},bindStreamDownload);
 // Only the original in-memory File identities qualify for demo defaults.
 // A user's own clip, even with the same filename, is always an ordinary input.
 const reelFiles = new WeakMap();
@@ -7316,6 +7316,101 @@ function mountReviewCopy() {
     };
 }
 const reviewCopy=mountReviewCopy();
+// Share the encoder's File download path. Never rebuild a clip from pictures
+// or packet views. The original container, audio and other tracks travel together.
+function downloadClip(file,host) {
+    const link=document.createElement('a'), url=URL.createObjectURL(file);
+    try {
+        link.href=url;
+        link.download=file.name;
+        host.append(link);
+        link.click();
+    } finally {
+        link.remove();
+        setTimeout(()=>URL.revokeObjectURL(url),30000);
+    }
+}
+function streamClip({side,source,file,selection,header,pending,cancel}) {
+    const r=recordings[side];
+    const unavailable=note=>({note});
+    if (cancel.signal.aborted || (r?.file ?? localFiles[side])!==source && !fromURL[side])
+        return unavailable('This tape changed. Reopen Stream info.');
+    if (hlsSegments.has(source) || /\.(?:m3u8|m4s|mpd)$/i.test(source.name))
+        return unavailable('Playlist preview only. Open the complete recording.');
+    if (fromURL[side]) return unavailable(directClips.has(source) && !desktop ?
+        'Choose Record clip to add this download to the tape first.' : 'Open a complete local clip to download it.');
+    if (!(source instanceof File) || !source.size || !source.name || source.transportTrim ||
+        (side==='b' && savedB) || r?.reviewOnly || savedVideoOnly(r) || r?.replay?.pick?.kind==='selected-video')
+        return unavailable('This view has no complete local file. Open the original recording.');
+    // The verified AV1 file belongs only to its accepted playback File.
+    // A renamed or reimported preview cannot acquire this original.
+    const original=av1Deliveries.get(source)?.original;
+    if (original && side==='b' && source===file && files.b===source && !r && !packetOnly.b)
+        return {file:original,note:'AV1 original · All tracks. The player shows an H.264 copy.'};
+    if (av1Deliveries.has(source) || playbackProxy(side) ||
+        (/\(AV1 playback\)\.mp4$/i.test(source.name) && header?.video?.codec!=='av01'))
+        return unavailable('H.264 playback copy. Use the original AV1 file.');
+    if (isTransportPreview(source) || /\(TS (?:preview|copy \d+ · P\d+(?: · video only)?)\)\.mp4$/i.test(source.name))
+        return unavailable('Program preview only. Open the original TS recording.');
+    if (/^VideoBench-(?:TS|HLS)-Review-.*\.mp4$/i.test(source.name))
+        return unavailable('MP4 review copy only. Use the saved TS or HLS folder.');
+    if (r) {
+        if (!selection || selection!==r.selection || selection.file!==source || !r.video ||
+            file!==r.video || localFiles[side]!==file || r.loading)
+            return unavailable('Choose a program in a complete local TS recording first.');
+        return {file:source,note:'Full TS recording · All programs and tracks.'};
+    }
+    if (source!==file || packetOnly[side] || !files[side] ||
+        (files[side]!==source && (files[side] instanceof File || files[side].size!==source.size)))
+        return unavailable('Open the complete local clip first.');
+    if (header?.missingMedia)
+        return unavailable('Missing media from the movie index. Choose the complete file.');
+    if (header?.mediaData===false)
+        return unavailable('Movie headers only. Open a complete recording with media data.');
+    if (!header?.video && !localEncodes.has(source) && !deviceTakes.has(source))
+        return unavailable(pending?'Checking clip…':'No verified video track. Open the original clip.');
+    return {file:source,note:'Complete clip · All tracks.'};
+}
+let downloadRevision=0;
+async function bindStreamDownload(state) {
+    const revision=++downloadRevision;
+    const button=$('stream-download'), note=$('stream-download-note'), dialog=$('format-view');
+    button.onclick=null;
+    button.disabled=true;
+    note.textContent='';
+    if (!state) return;
+    const id=deckId[state.side], clip=streamClip(state);
+    note.textContent=clip.note;
+    if (!clip.file) return;
+    const grant=desktop && selected[state.side];
+    const current=()=>dialog.open && dialog.dataset.side===state.side && deckId[state.side]===id &&
+        (!desktop || selected[state.side]===grant) && streamClip(state).file===clip.file;
+    if (desktop) {
+        note.textContent='Checking file access…';
+        const allowed=await grant;
+        if (revision!==downloadRevision || !current()) return;
+        if (allowed!==true) {
+            note.textContent='File access unavailable. Choose the original on this Mac again.';
+            return;
+        }
+        note.textContent=clip.note;
+    }
+    button.disabled=false;
+    button.onclick=()=>{
+        if (revision!==downloadRevision) return;
+        if (!current()) {
+            button.disabled=true;
+            note.textContent='This tape changed. Reopen Stream info.';
+            return;
+        }
+        try {
+            downloadClip(clip.file,dialog);
+            note.textContent='Download requested · '+clip.note;
+        } catch {
+            note.textContent='Could not start the download. Check download permissions and retry.';
+        }
+    };
+}
 function requestDownload(filename,content,type) {
     const link=document.createElement('a');
     try {
@@ -11878,8 +11973,10 @@ function mountEncoderEditor(selectDeckFiles) {
                     pendingNative=false;
                     guard();
                     acceptedDeliveries.add(movie);
-                    if (original) av1Deliveries.set(movie,{size:original.size,
-                        videoBps:outputTracks.find(t=>t.kind==='video' && t.codec==='av01')?.bps});
+                    if (original) {
+                        const av1=outputTracks.find(t=>t.kind==='video' && t.codec==='av01');
+                        av1Deliveries.set(movie,{size:original.size,videoBps:av1?.bps,original:av1 && original});
+                    }
                 }
                 checkRoom();
                 if (!file) rememberRecording(movie,ids[input],dest);
@@ -13039,13 +13136,7 @@ function mountEncoderEditor(selectDeckFiles) {
     compare.onclick=()=>{changedDeck=false;dialog.close();$(files.a && files.b?'compare':'inspect').click();};
     quality.onclick=()=>{changedDeck=false;dialog.close();vmaf.open(true);};
     function saveCopy(f) {
-        const a=node('a');
-        a.href=URL.createObjectURL(f);
-        a.download=f.name;
-        editor.append(a);
-        a.click();
-        a.remove();
-        setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+        downloadClip(f,editor);
     }
     deliveryEditor=initDelivery();
     append(22);
