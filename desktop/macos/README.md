@@ -4,7 +4,7 @@
 
 The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 35.0** with player revision `dd2852ed`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 
-Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.8.33 (68)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
+Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.9.0 (70)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
 
 [Source for build 35.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip) · [Source checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip.sha256) · [Build instructions](../../INSTALL.md#build-the-mac-app). The standalone release uses local FFmpeg for encoding. The optional web full-file writer is separate.
 

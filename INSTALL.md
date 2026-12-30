@@ -4,9 +4,9 @@
 
 [Official downloads](https://ensomnia.net/lab/downloads/) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
 
-**Which version will I get?** Check the [release channels](ROADMAP.md#available-now) for the latest recorded versions. The [web player](#install-the-web-app) shows the installed version beside VideoBench. The [direct Mac installer](#install-videobench-on-a-mac) is **1.8.30 (35.0)**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.9.0**. Internal TestFlight offers **1.8.33 (68)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight).
+**Which version will I get?** Check the [release channels](ROADMAP.md#available-now) for the latest recorded versions. The [web player](#install-the-web-app) shows **1.9.0** beside VideoBench. The [direct Mac installer](#install-videobench-on-a-mac) is **1.8.30 (35.0)**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.9.0**. Internal TestFlight offers **1.9.0 (70)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight).
 
-In TestFlight, Apple Intelligence [summarizes eligible file reports](PLAYER.md#read-the-report-and-ask-a-question) automatically when ready and selected. Turn off **Auto-summary** in **Report** for the session. Request live summaries manually. In the browser, summaries start off. To enable them, select a local writer in **LLM AI 🧠** and turn on **Auto-summary**. In your iPhone browser, you can also use **Writing Tools** manually on selected report text.
+TestFlight build 70 does not include Candle. Apple Intelligence [summarizes eligible file reports](PLAYER.md#read-the-report-and-ask-a-question) automatically when ready and selected. Turn off **Auto-summary** in **Report** for the session. Request live summaries manually. In the browser, summaries start off. To enable them, select a local writer in **LLM AI 🧠** and turn on **Auto-summary**. In your iPhone browser, you can also use **Writing Tools** manually on selected report text.
 
 ## Install the web app
 
@@ -25,11 +25,11 @@ These shortcuts open the web player. Keep your original files and use the same b
 
 The public App Store release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available. In the meantime, [open the web player](https://ensomnia.net/lab/videobench/) without an invitation.
 
-Invited internal testers on iOS or iPadOS 18 or later can open their invitation in TestFlight, accept it and choose **Install** or **Update**. Confirm **Perception Studio 1.8.33 (68)** in TestFlight before following the [beta instructions](desktop/ios/README.md#test-1833-68). [Try a phone recording](desktop/ios/README.md#compare-a-recording).
+Invited internal testers on iOS or iPadOS 18 or later can open their invitation in TestFlight, accept it and choose **Install** or **Update**. Confirm **Perception Studio 1.9.0 (70)** in TestFlight before following the [beta instructions](desktop/ios/README.md#test-190-70). [Try a phone recording](desktop/ios/README.md#compare-a-recording).
 
 ## Test the Mac app with TestFlight
 
-On macOS 15 or later, invited internal testers can open **TestFlight → Perception Studio → Install** or **Update**. Confirm **1.8.33 (68)** before following the [beta instructions](desktop/ios/README.md#test-1833-68). The Mac Catalyst beta has its own tape library. Keep your originals and the [full desktop app](#install-videobench-on-a-mac) for live tuners and native FFmpeg jobs.
+On macOS 15 or later, invited internal testers can open **TestFlight → Perception Studio → Install** or **Update**. Confirm **1.9.0 (70)** before following the [beta instructions](desktop/ios/README.md#test-190-70). The Mac Catalyst beta has its own tape library. Keep your originals and the [full desktop app](#install-videobench-on-a-mac) for live tuners and native FFmpeg jobs.
 
 Try a short MOV or MP4 with mono or stereo AAC-LC audio. Open **ENC**, encode A to B, save both decks in **TapeDeck** and quit. Reopen the tape and check **Audio** for readings from both decks before pressing Play. In **Report**, try **Save CSV** and check the saved file. [Troubleshoot audio](SUPPORT.md#mac-beta-audio).
 

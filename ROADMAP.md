@@ -1,25 +1,25 @@
 # Perception Studio · Release roadmap
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Downloads](https://ensomnia.net/lab/downloads/) · [Install](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store)
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Downloads](https://ensomnia.net/lab/downloads/) · [Install](INSTALL.md) · [Historical 1.1.0 guide](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store)
 
-[Current builds](#available-now) · [Encoding and delivery](#encoding-and-delivery) · [2.1 through 2.9](#after-20) · [Four workflows for 3.0](#four-workflows-for-30) · [Release history](#release-history-and-superseded-plans)
+[Current builds](#available-now) · [Encoding and delivery](#encoding-and-delivery) · [Public roadmap for 2.0–3.0](https://ensomnia.net/lab/roadmap/#road-to-2) · [Release history](#release-history-and-superseded-plans)
 
 ## Available now
 
 The [1.9.0 source](RELEASE-NOTES.md) supports verified picture order for [AV1 Main MP4](PLAYER.md#browser-av1) conversions from A to B on compatible browsers. Standalone Mac builds can save a complete transport stream and use an eligible AV1 MP4 original for folder delivery from B. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
 
-- **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **[Web player 1.9.0](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.8.30 (35.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
 - The **[latest published suite](https://github.com/groovybits/videobench/releases/latest)** includes the player and Linux container. See [release notes](RELEASE-NOTES.md), the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
-- **Internal TestFlight 1.8.33 (68)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the Apple app guide](desktop/ios/README.md).
+- **Internal TestFlight 1.9.0 (70)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). Build 70 does not include Candle. [See the Apple app guide](desktop/ios/README.md#test-190-70).
 
 ## In progress and next
 
-**2.0 brings encoding and local AI together.** Start with a recording on either deck, change an available setting and inspect the actual new take. Keep the earlier take and the source. The eight outputs below need a usable route each. The [format guide](https://ensomnia.net/lab/formats/) lists which ones depend on the browser or standalone Mac tools.
+**[The 2.0 plan](https://ensomnia.net/lab/roadmap/#road-to-2)** covers encoding, recording to storage, local Candle setup and three planned MPEG-TS inspection tabs for TR 101 290, SCTE-35 and SEI. Start with a recording on either deck, change an available setting and inspect the actual new take. Keep the earlier take and the source. The eight outputs below need a usable route each. The [format guide](https://ensomnia.net/lab/formats/) lists which ones depend on the browser or standalone Mac tools.
 
 [Open the web player](https://ensomnia.net/lab/videobench/) to try Candle in desktop Chrome. In this source revision, **LLM AI → Models** offers an opt-in local model for questions about one reading or a compact whole report, plus optional automatic summaries. [Try the 297-packet example](PLAYER.md) and check any interpretation against the scan. The original separate preview only suggests one of two checks.
 
-**Later goal for 2.7** · Ask for a bitrate ladder in ordinary language. The assistant should clarify missing playback and delivery constraints and propose editable renditions with storage estimates. After you confirm, the encoder should run supported recipes and verify the saved results. This is a plan. Today the model can explain readings only.
+**Future experiment** · Ask for a bitrate ladder in ordinary language. The assistant should clarify missing playback and delivery constraints and propose editable renditions with storage estimates. After you confirm, the encoder should run supported recipes and verify the saved results. This is a plan. Today the model can explain readings only.
 
 In the [standalone Mac app](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b), use local FFmpeg to save a file from A to disk and inspect it on B. Internal TestFlight, the web player and the direct Mac download advance independently.
 
@@ -52,26 +52,12 @@ The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS
 
 Further work includes adaptive HLS ladders, portable reviews, embedded caption repair, wider device coverage and deeper optimization. Rate conversion can change or omit embedded captions. Retain the original if you need them.
 
-| Proposed version | Goal | Example check |
-| --- | --- | --- |
-| 2.1 | Tape Sets and reusable analysis | Reopen a source with its takes, results and notes. Mark results stale when the source changes. |
-| 2.2 | Transport measurements | Inspect individual PIDs, bitrates and clocks. Distinguish an observed zero from a missing interval. |
-| 2.3 | Broadcast metadata | Trace a service event to its time, affected program and source packets. |
-| 2.4 | HLS analysis | Compare declared bandwidth with measured segments and locate gaps or switching faults. |
-| 2.5 | Content and quality analysis | Choose scenes that represent the full recording and document coverage. |
-| 2.6 | Reproducible compression studies | Repeat a study with the same source, recipes and tool versions. |
-| 2.7 | Bitrate ladders | Encode the full program and compare each rendition with a baseline. |
-| 2.8 | Editing and production | Inspect captions, graphics, sound and privacy edits in the delivered file. |
-| 2.9 | Reliability and beta testing | Recover a long study after interruption and check every saved version. |
+The [proposed 2.1–2.9 milestones](https://ensomnia.net/lab/roadmap/#engineering) start with recording live sources in private Tape Sets. Later goals include live analysis, two-deck switching, a newsroom rundown and independent checks of the delivered program.
 
-## Four workflows for 3.0
+<a id="four-workflows-for-30"></a>
+## Six demonstrations for 3.0
 
-1. **Broadcast.** Find clock, audio and metadata faults in a recording with several programs. Report the affected services and times.
-2. **Streaming.** Locate a missing segment, incorrect bandwidth declarations and a switching fault. Verify the corrected HLS package.
-3. **Compression.** Use representative scenes to choose a bitrate ladder. Encode the whole program and independently compare the results with the original settings.
-4. **Production.** Export a branded, captioned program with a privacy edit. Reopen its Tape Set, correct the edit and keep every previous rendition.
-
-Each demonstration needs repeatable material, inspected outputs, performance results, documentation and distribution checks. [Later production ideas](#live-production-and-distribution) remain exploratory.
+The [3.0 plan](https://ensomnia.net/lab/roadmap/#studio-3) calls for six demonstrations. Record and inspect a live MPEG-TS feed, follow a moving HLS playlist, compare encoding settings, produce a three-item newscast, verify a program at its destination and repeat a protocol experiment in a second lab. These are proposed checks. See [Downloads](https://ensomnia.net/lab/downloads/) for current builds.
 
 ## Player changes by version
 

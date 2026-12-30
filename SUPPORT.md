@@ -1,12 +1,12 @@
 # Perception Studio support
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install or update](INSTALL.md) · [Manuals](https://ensomnia.net/lab/manuals/) · [Online help](https://ensomnia.net/lab/support/) · [Ask a question](https://github.com/groovybits/videobench/discussions/categories/q-a)
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Install or update](INSTALL.md) · [Historical 1.1.0 guide](https://ensomnia.net/lab/manuals/) · [Online help](https://ensomnia.net/lab/support/) · [Ask a question](https://github.com/groovybits/videobench/discussions/categories/q-a)
 
 **Check the player without sharing a recording.** Save any work you want to keep. Choose **Test Tapes → Quick test card → Run reel**. Look for 23 matched pairs. Turn on **Gaps** to see the extra picture on A. If that works, try a short local clip with the same settings that caused the problem.
 
 ## Choose the right app
 
-The [public web player](https://ensomnia.net/lab/videobench/) shows its current build beside VideoBench. If you only see file averages, check the [track requirements](ANALYZERS.md#compare-bitrates). The new file charts require 1.8.2 or later. The [direct Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.8.30 (35.0)**. For larger encodes from A, [save the file and inspect it on B](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b) with local FFmpeg. Existing internal testers can install **1.8.33 (68)** via TestFlight on iPhone, iPad and Mac Catalyst. Check your version before following the [beta instructions](desktop/ios/README.md#test-1833-68).
+Check for **1.9.0** beside VideoBench in the [web player](https://ensomnia.net/lab/videobench/). If you only see file averages, check the [track requirements](ANALYZERS.md#compare-bitrates). The new file charts require 1.8.2 or later. The [direct Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.8.30 (35.0)**. For larger encodes from A, [save the file and inspect it on B](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b) with local FFmpeg. Existing internal testers can install **1.9.0 (70)** via TestFlight on iPhone, iPad and Mac Catalyst. [TestFlight build 70](desktop/ios/README.md#test-190-70) does not include Candle. To try it, use a [compatible desktop browser](https://ensomnia.net/lab/support/#candle-setup).
 
 * **Windows and Android** — [Install or bookmark VideoBench](INSTALL.md#install-the-web-app) from Chrome, or Edge on Windows. If the install option is missing, you can use the same player in the browser.
 * **iPhone and iPad** — Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. If you have a [TestFlight invitation](INSTALL.md#get-the-iphone-or-ipad-app), include the build number shown in TestFlight when reporting a problem.
