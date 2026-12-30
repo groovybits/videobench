@@ -139,6 +139,8 @@ Keep the original for edit timing, audio trims, separate captions and metadata. 
 
 **Browser HEVC.** Load a complete, upright H.264 MP4 on the source deck. Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. This route requires a progressive picture with limited-range BT.709 tags and a compatible WebCodecs decoder and encoder. Choose the target bitrate. Select **AAC** to copy compatible original audio, or **No audio** for a silent copy. Separate captions are omitted.
 
+**Compare an HEVC MP4 on B.** Browser player 1.8.33 can verify [encoder order](#re-encode-h264-at-a-different-frame-rate) for an eligible HEVC Main MP4. Encode the complete file from A to B, with both starts at zero and the length set to **To end**. Keep both decks loaded. If the browser cannot verify the color settings or the saved picture order, keep the original and review the limitation shown in the player.
+
 Before you start, the player encodes one generated gray picture locally to check the color settings and HEVC headers. Some browsers advertise HEVC yet report a different color range. If the check fails, **Switch to H.264** keeps your size, bitrate and audio choices. It waits for you to start the encode. If it passes, choose **Encode A → B** or **Replace B**, then **Save MP4**. The player checks the HEVC Main 8-bit 4:2:0 headers and tries to open the picture before replacing B. A saved copy offered after a playback error still needs a playback check elsewhere. Keep the master for other tracks, color formats and edits.
 
 <a id="browser-av1"></a>
@@ -194,7 +196,7 @@ Choose **ENC** on A to check the source and selected encoder before recording. T
 
 In the **Browser** editor, **Advanced settings** opens on either deck. Choose a local MP4 or MOV, leave the codec at **H.264 / AVC**, then change **Output fps**. The destination stays selected. Use **Replace B** to load a new version without a Save dialog. To keep a separate file, use Save on the completed result.
 
-**Compare a rate change in 1.8.32.** For a short local Browser encode from A to B, choose H.264 MP4 or MPEG-TS, set both starts to zero and leave the length at **To end**. Keep both clips on the same working tape. When the player verifies the submitted pictures and the clocks of both files, **Encoder order** appears in the report. Use **A/B**, Play and the step keys to compare the first occurrence of each retained picture. To inspect the repeats or skipped inputs, turn on **Gaps**.
+**Compare a rate change.** For a short local Browser encode from A to B, choose H.264 MP4, H.264 MPEG-TS or HEVC Main MP4, set both starts to zero and leave the length at **To end**. Keep both clips on the same working tape. When the player verifies the submitted pictures and the clocks of both files, **Encoder order** appears in the report. Use **A/B**, Play and the step keys to compare the first occurrence of each retained picture. To inspect the repeats or skipped inputs, turn on **Gaps**.
 
 **Try it.** In **Test Tapes → Heavy compression → Encode master**, use the ten-second 24 fps master. Choose H.264, 352×288, 500 kb/s and 50 fps. Try MP4 and MPEG-TS separately. With the full order verified, 240 pairs and 260 repeats account for all 500 output pictures. Choose **Source** instead to check 240 pairs without repeats. The 352×198 picture has 44 rows above and 46 below. Paired preview and scoring use the verified picture area once. Saved files keep the bars.
 

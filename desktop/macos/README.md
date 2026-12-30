@@ -1,14 +1,14 @@
 # Perception Studio for macOS
 
-**[Download VideoBench 1.8.19 for Mac · DMG](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.19-59a2f7f6.dmg)** · [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.19-59a2f7f6.dmg.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
+**[Download VideoBench 1.8.30 for Mac · DMG](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed.dmg)** · [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed.dmg.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
 
-The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 34.0** with player revision `59a2f7f6`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
+The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 35.0** with player revision `dd2852ed`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 
-Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.8.27 (66)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
+Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.8.31 (67)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
 
-[Source for build 34.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.19-59a2f7f6-source.zip) · [Source checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.19-59a2f7f6-source.zip.sha256) · [Build instructions](../../INSTALL.md#build-the-mac-app). The standalone release uses local FFmpeg for encoding. The optional web full-file writer is separate.
+[Source for build 35.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip) · [Source checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip.sha256) · [Build instructions](../../INSTALL.md#build-the-mac-app). The standalone release uses local FFmpeg for encoding. The optional web full-file writer is separate.
 
-In 1.8.19, choose **ENC** on A or B. Check **From** and **To**, then use **Frame rate (fps)** under **Codec, color, timing and variants** for a quick H.264 copy with local FFmpeg. Select an AAC bitrate to encode sound. The [browser editor in 1.8.20](../../PLAYER.md#re-encode-h264-at-a-different-frame-rate) uses **Output fps**.
+In 1.8.30, choose **ENC** on A or B. Check **From** and **To**, then use **Frame rate (fps)** under **Codec, color, timing and variants** to re-encode H.264 with local FFmpeg. Select an AAC bitrate to encode sound. The [browser editor](../../PLAYER.md#re-encode-h264-at-a-different-frame-rate) uses **Output fps**.
 
 [Current browser layout](../../docs/monitor-decks.png) · [Which build do I have?](../../ROADMAP.md#available-now) · [Delivery settings](../../ENCODER-PLAN.md#delivery-editor) · [Encoding roadmap](../../ROADMAP.md#encoding-and-delivery)
 
@@ -41,7 +41,7 @@ This build also includes **Show gaps** and [LLM AI 🧠 visual gap review](../..
 
 The app selects Apple Intelligence when available. Open **LLM AI 🧠 → Models** to check readiness or switch sources. On a supported Mac running macOS 26 with Apple Intelligence ready, the [on-device text model](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel) can explain a measured report in **LLM AI 🧠**. It receives your question, optional instructions and a short set of measurements. Choose a writing style and use **Send** or **Summarize**.
 
-In the Mac Catalyst beta **1.8.27 (66)** and the standalone **1.8.19** app, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. With [local Ollama](../../ANALYZERS.md#use-ollama), use **Models → Download and use** to install a preset or custom model. No model or Apple account is required for measurement.
+In the Mac Catalyst beta **1.8.27 (66)** and the standalone **1.8.30** app, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. With [local Ollama](../../ANALYZERS.md#use-ollama), use **Models → Download and use** to install a preset or custom model. No model or Apple account is required for measurement.
 
 To [compare two saved reviews](../../tools/QUEUE-TAPE.md#compare-two-saved-reviews), open a saved A/B folder and choose **Compare with tape…** in Report. The second folder is checked without replacing the active recordings. New transport reviews include the audio PID and packet share when the Mac remux retains audio.
 
@@ -142,7 +142,7 @@ Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. Start with 336 Mi
 
 **Save from B without replacing it.** In this development build, pick an original local MP4 or MOV on B. Open **ENC** on B and leave **From** and **To** on B. Choose **Advanced settings**, check the preset and choose **Encode B to folder…**. Confirm the source name in the folder sheet. This uses the same local encoders as A. It creates a new delivery folder even with A empty. Playback copies, dropped files and selected TS programs are excluded. If the file changes, select it again. Use **Return to Mac settings** for a quick replacement on B.
 
-**Save from A and load B.** In the standalone 1.8.19 app, choose a local MP4 or MOV on A. Open **ENC → Advanced settings** and pick a supported single-file MP4, MOV, MPEG-TS, MXF or WebM preset. Use **Save to file & load B…** and choose the parent folder. The app writes the result into a new delivery folder, checks it and puts file details on B. Use **Encode to folder…** if you want to keep B unchanged or deliver an HLS package.
+**Save from A and load B.** In the standalone 1.8.30 app, choose a local MP4 or MOV on A. Open **ENC → Advanced settings** and pick a supported single-file MP4, MOV, MPEG-TS, MXF or WebM preset. Use **Save to file & load B…** and choose the parent folder. The app writes the result into a new delivery folder, checks it and puts file details on B. Use **Encode to folder…** if you want to keep B unchanged or deliver an HLS package.
 
 **Compare saved versions · Development builds.** Keep A in place and use **Save to file & load B…** twice. The picker on B shows the last six successful saves in this window, newest selected. B1 and B2 refer to the order you saved them, even if both files are named `output.mp4`. Selecting one checks it again and shows its file details. For playback, choose **Open picture** and pick the file from that delivery folder. For VMAF, a checked AV1 review MP4 or complete AV1 WebM can use its saved original directly.
 
@@ -318,7 +318,7 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 
 ## Build from a checkout or source archive
 
-**Local build defaults** · VideoBench 1.8.32 · Mac build 33.0 (from `build.py`). These values identify this unsigned development checkout. For the signed 1.8.19 release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.19-59a2f7f6-source.zip). Assign a fresh build number before signing any replacement.
+**Local build defaults** · VideoBench 1.8.33 · Mac build 33.0 (from `build.py`). These values identify this unsigned development checkout. For the signed 1.8.30 release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip). Assign a fresh build number before signing any replacement.
 
 Use macOS 14 or later, Apple Command Line Tools with Swift, Python 3.12 or newer, CMake, pkg-config and Rust 1.74 or newer. The universal build needs both Rust targets. With rustup, use `rustup target add aarch64-apple-darwin x86_64-apple-darwin`. A single-architecture preview only needs the matching Rust target. Start at the repository root. No player downloads, website credentials or Git history are needed.
 

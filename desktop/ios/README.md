@@ -4,11 +4,18 @@
 
 Anyone can use the [public web player](https://ensomnia.net/lab/videobench/). Check the [installation guide](../../INSTALL.md) for current versions. Public App Store release is pending. [Internal TestFlight](../../INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later.
 
-The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.8.19](../macos/README.md).
+The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.8.30](../macos/README.md).
 
 [Side-by-side decks at phone width](../../docs/monitor-phone.png) · [Desktop layout](../../docs/monitor-decks.png) · [Encoding roadmap](../../ROADMAP.md#encoding-and-delivery)
 
 The pictures show the shared browser interface. Check [current builds](../../ROADMAP.md#available-now) before looking for the same controls in TestFlight.
+
+<a id="test-1831-67"></a>
+## Install TestFlight 1.8.31 (67)
+
+TestFlight lists **Perception Studio 1.8.31 (67)** as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md).
+
+The [earlier checks](#test-1827-66) below describe build 66. Check which controls are available in your installed build.
 
 <a id="test-1827-66"></a>
 <a id="testflight-1819-65--playback-and-tape-controls"></a>
@@ -31,9 +38,9 @@ To save the source offline, open **ENC**, scroll to **MPEG-TS source and notices
 <a id="test-1810-62"></a>
 ## Recording and saved tapes
 
-The previous internal beta, build 65, used an earlier Browser encoder.
+Build 65 used an earlier Browser encoder.
 
-Existing internal testers can open **TestFlight → Perception Studio → Install** or **Update** on iPhone, iPad and Mac. Confirm **1.8.27 (66)**. Open **Test Tapes** for the built-in examples. Use **ENC** to open the encoder, even during analysis. The direct Mac download has separate native delivery tools.
+For the **1.8.27 (66)** checks, open **Test Tapes** for the built-in examples. Use **ENC** to open the encoder, even during analysis. The direct Mac download has separate native delivery tools.
 
 Select a reading in the report and follow it across graphs. Zoom into a quiet section and check whether the displayed coverage refers to that window. Ask about a transport error in LLM AI and open the proposed experiment. The selected deck and packet section should agree with the report. Measurements remain available if the writer is unavailable.
 
