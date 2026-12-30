@@ -445,7 +445,7 @@ let review=null, gapStep=null, hiddenGap=null;
 const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged,
     transportProgram:side=>recordings[side]?.video===files[side] ? recordings[side]?.selection : null,
-    monitorTrack:side=>recordings[side]?.monitorTrack});
+    monitorTrack:side=>recordings[side]?.monitorTrack, monitorHelp});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
     const {renditionMetadata}=await import('./quick-encode.js?v=studio1815');
@@ -4608,6 +4608,28 @@ function showTransportSummary() {
     });
 }
 if (desktop) $('ts-deck-guide').textContent='Choose a .ts on either deck for playback and graphs. Scan below for packets only, including unsupported video codecs.';
+// A program map describes the available choices. The AAC reader still has
+// to validate the selected stream before sound can start.
+function monitorHelp(side) {
+    const r=recordings[side];
+    if (!r?.selection || r.video!==files[side]) return '';
+    const tracks=r.encodeAudio;
+    if (!tracks) return 'Sound unavailable · audio map could not be verified.';
+    if (!tracks.length) return 'Picture only. No audio track is listed.';
+    if (!tracks.some(t=>t.codec==='AAC')) {
+        if (tracks.length===1) {
+            const {pid,codec}=tracks[0];
+            if (!codec || codec==='Unknown private stream')
+                return 'Picture only. PID '+pid+' is an unidentified stream. Audio type unknown.';
+            const label=codec.endsWith(' audio')?codec:codec+' audio';
+            return 'Picture only. '+label+' (PID '+pid+') can’t play here.';
+        }
+        return 'Picture only. This player needs AAC. Detected '+tracks.map(programAudioLabel).join(', ')+'.';
+    }
+    if (tracks.length>1 && !r.monitorTrack && !$('ts-listen-'+side).closest('[hidden]'))
+        return 'Sound unavailable · select an AAC track under Listen '+side.toUpperCase()+'.';
+    return '';
+}
 // The graph can inspect any PID without changing a picture already under
 // review. The deck alone owns the decoder selection and its cache identity.
 function monitorOptions(side,tracks=[]) {
@@ -4739,9 +4761,10 @@ async function loadProgram(side,cue='0',explicit=false) {
             trim.omittedSEI ? trim.omittedSEI+' empty bar-data messages replaced with filler' : '',
             'Meter uses original'
         ].filter(Boolean).join(' · ') : '';
+        const limitation=r.encodeAudio?.some(t=>t.codec==='AAC')?'':monitorHelp(side);
         programNote(side,r.archived?.kind==='selected-video'
             ? 'Saved video only · '+title+' · Meter reads the selected copy'
-            : isolate?limits:'Ready · '+title);
+            : [isolate?limits:'Ready · '+title,limitation].filter(Boolean).join(' · '));
         display('placeholder',files.a && files.b?'Ready to compare':'Ready to inspect');
         display('help',files.a && files.b?'Choose Play to review the pictures.':
             sides.some(s=>packetOnly[s] && !files[s])?'Check the other deck for a program to compare.':'Inspect this video or load the other deck.');

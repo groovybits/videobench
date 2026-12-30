@@ -183,6 +183,65 @@ require('./local-player.cjs')(async(page,file)=>{
         await q('play-a').click();
         console.log('PASS',program?'program switch':'source replacement',pending?'pending':'active','and unselected refusal');
     }
+    async function unsupportedSound() {
+        const data=file('unknown.bin');
+        writeFileSync(data,Buffer.from('Private data'));
+        for (const [codec,pid,expected] of [
+            ['ac3',441,'AC-3 audio (PID 441) can’t play here.'],
+            ['mp2',257,'MPEG-1 audio (PID 257) can’t play here.'],
+            ['none',null,'No audio track is listed.'],
+            ['data',451,'PID 451 is an unidentified stream. Audio type unknown.']
+        ]) {
+            const source=file(codec+'.ts');
+            const stream=codec==='none' ? ['-map','0:v','-an'] :
+                codec==='data' ? ['-f','data','-i',data,'-map','0:v','-map','1:0','-c:d','copy'] :
+                ['-map','0:v','-map','0:a:0','-c:a',codec];
+            ff('-i',master,...stream,'-c:v','mpeg2video','-bf','0','-g','12',
+                '-threads','1',...(pid===null?[]:['-streamid','1:'+pid]),'-mpegts_service_id','101',source);
+            await open('normal.ts');
+            await play('257');
+            const old=await hear('257');
+            const before=await count();
+            await q('ts-scan-a').setInputFiles(source);
+            const warning='Picture only. '+expected;
+            await q('ts-ready-a').filter({hasText:warning}).waitFor();
+            assert(await listen.isHidden());
+            assert(await page.evaluate(i=>{
+                const {element,url}=monitor.played[i];
+                return element.paused && !element.hasAttribute('src') && monitor.revoked.includes(url);
+            },old));
+            await q('play-a').click();
+            await page.waitForFunction(()=>document.querySelector('#play-a').getAttribute('aria-pressed')==='true');
+            await q('sound-a').click();
+            await q('speaker-note').filter({hasText:warning}).waitFor();
+            assert.equal(await count(),before);
+            assert.doesNotMatch(await q('speaker-note').textContent(),/Listen|Layer|MP2/i);
+            await q('sound-a').click();
+            await q('play-a').click();
+            console.log('PASS before and after speaker request',warning);
+        }
+        ff('-i',master,...reversed,'-c','copy','-c:a:0','ac3','-mpegts_service_id','101',file('mixed.ts'));
+        await open('mixed.ts');
+        assert(await listen.locator('option[value="257"]').isDisabled());
+        assert(await listen.locator('option[value="258"]').isEnabled());
+        assert(await listen.isVisible());
+        for (const id of ['ts-ready-a','speaker-note']) assert.doesNotMatch(await q(id).textContent(),/AC-3|Picture only|unknown|MPEG-1 audio/i);
+        // One playable track among several still needs an explicit choice.
+        const before=await count();
+        await q('play-a').click();
+        await page.waitForFunction(()=>document.querySelector('#play-a').getAttribute('aria-pressed')==='true');
+        await q('sound-a').click();
+        await q('speaker-note').filter({hasText:'select an AAC track under Listen A'}).waitFor();
+        assert(await listen.isVisible() && await listen.isEnabled());
+        assert.equal(await count(),before,'Mixed program played before explicit selection');
+        await q('sound-a').click();
+        await q('play-a').click();
+        await play('258');
+        await hear('258');
+        await q('sound-a').click();
+        await q('play-a').click();
+        console.log('PASS mixed AC-3 and AAC requires a visible Listen choice and plays the selected AAC PID');
+    }
     async function switchTrackOnB() {
         await q('ts-scan-b').setInputFiles(file('normal.ts'));
         const box=q('ts-listen-b');
@@ -207,6 +266,10 @@ require('./local-player.cjs')(async(page,file)=>{
         console.log('PASS B changed PID during playback, revoked both URLs and stayed silent after deselection');
     }
     await setup();
+    const viewport=page.viewportSize();
+    await page.setViewportSize({width:320,height:800});
+    await unsupportedSound();
+    await page.setViewportSize(viewport);
     for(const program of [false,true])for(const pending of [true,false])await cancel(program,pending);
     await check('normal.ts','257','258');
     await page.reload();
