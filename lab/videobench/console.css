@@ -526,6 +526,8 @@ dialog.url-help .key{width:100%;min-height:34px;margin-top:4px}
 #camera-picker::backdrop{background:#030a10ce}
 #camera-picker h2{margin:0 0 .7rem}
 #camera-source{display:block;width:100%;padding:.65rem;margin:.25rem 0 .75rem;font:500 .9rem system-ui;color:#fff;background:#0a151b;border:1px solid #67808d;border-radius:4px}
+#camera-recordings,#camera-partials{display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+#camera-saved-status,#camera-partial{display:block;overflow-wrap:anywhere}
 #camera-video{width:100%;max-height:36dvh;background:#060f15;margin-top:.6rem}
 #camera-note{margin:.7rem 0}
 #camera-elapsed{color:var(--warm);font:bold 1rem var(--mono)}

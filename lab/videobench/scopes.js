@@ -1298,10 +1298,14 @@ export async function withWebmDuration(file,seconds) {
 
 // One session per preview. Neither a late grant nor an asynchronous stop
 // belonging to a canceled attempt may replace a later recording.
-export function createCapture(report,{devices=navigator.mediaDevices,Recorder=MediaRecorder,
+import {offerRecovery} from './recover.js';
+import {armClocks} from './first-clock.js';
+import {beginCaptureStore} from './capture-store.js';
+export function createCapture(report,{devices=navigator.mediaDevices,Recorder=MediaRecorder,storage=null,
     clock=globalThis}={}) {
     let current;
     function clear(s) {
+        s.clocks?.close();
         clock.clearTimeout(s.timer);
         if (!s.stream) return;
         devices.removeEventListener?.('devicechange',s.changed);
@@ -1311,7 +1315,7 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
         releaseCaptureTracks(s.stream,s.tracks);
         s.stream=null;
     }
-    function cancel() {
+    function cancel(preserve=false) {
         const s=current;
         current=null;
         if (!s) return;
@@ -1321,12 +1325,15 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
             r.ondataavailable=r.onerror=r.onstop=null;
             try { if (r.state!=='inactive') r.stop(); } catch { /* tracks already released */ }
         }
+        if(preserve===true)s.store?.retain();else s.store?.cancel();
         s.chunks.length=0;
     }
-    function fail(s,note) {
+    function fail(s,note,reported=false) {
         if (current!==s) return;
-        cancel();
-        report({state:'error',note});
+        const interrupted=!!s.store;
+        if(interrupted&&!reported)note+=s.store.recovery();
+        cancel(true);
+        report({state:'error',note,interrupted});
     }
     async function preview(source,audio=false) {
         cancel();
@@ -1344,7 +1351,7 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
                 return fail(s,'No live picture. Choose another input.');
             s.ended=()=>{
                 if (s!==current || !s.stream) return;
-                if (s.recorder) stop('Input interrupted. Check the partial clip.');
+                if (s.recorder) stop('Input interrupted. Check the partial clip.','input');
                 else fail(s,'Input interrupted. Check your source and start a new preview.');
             };
             // A devicechange can be unrelated. Check only the granted tracks,
@@ -1364,13 +1371,16 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
                 audio?'No audio track was shared. Video only.':'Video only.'});
         } catch (error) { fail(s,captureError(error)); }
     }
-    function record() {
+    function record(toStorage=false,target=0) {
         const s=current;
         if (!s?.stream || s.recorder) return;
         s.changed(); // A device may disappear just before Record.
         if (s!==current) return;
         try {
-            const r=s.recorder=new Recorder(s.stream,{mimeType:s.mimeType});
+            if(toStorage&&![0,8000000,20000000,40000000].includes(target))return fail(s,'Select a supported recording target.');
+            const r=s.recorder=new Recorder(s.stream,{mimeType:s.mimeType,
+                ...(toStorage?{videoKeyFrameIntervalDuration:target?500:1000}:{}),
+                ...(toStorage&&target?{videoBitsPerSecond:target}:{})});
             r.onerror=event=>{
                 // A track change may signal an error before the final chunk
                 // and stop. Other errors (including loss of access) fail closed.
@@ -1379,6 +1389,12 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
             };
             r.ondataavailable=({data})=>{
                 if (s!==current || !data?.size) return;
+                const actual=(s.recorder?.mimeType || data.type || s.mimeType).split(';')[0].trim().toLowerCase();
+                if(s.store){
+                    if(actual!==s.storedType)return fail(s,'The recorder changed type. Both decks are unchanged.');
+                    s.store.append(data);
+                    return;
+                }
                 s.bytes+=data.size;
                 if (s.bytes>maxBytes) return fail(s,'Recorder output exceeded 256 MiB. The tape is unchanged.');
                 s.chunks.push(data);
@@ -1388,6 +1404,15 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
             };
             r.onstop=()=>{
                 if (s!==current) return;
+                if(s.store){
+                    if(!s.note){
+                        s.note='Input interrupted. Check the partial take.';
+                        clear(s);
+                        report({state:'stopping',note:'Checking the saved recording…'});
+                        s.timer=clock.setTimeout(()=>fail(s,'Storage did not finish. Both decks are unchanged.'),10000);
+                    }
+                    return s.store.stop(s.stopReason || 'input');
+                }
                 if (!s.bytes) return fail(s,'No video was recorded. Try a longer take.');
                 const type=(r.mimeType||s.chunks[0].type||s.mimeType).split(';')[0].trim().toLowerCase();
                 if (type!=='video/mp4' && type!=='video/webm') return fail(s,'Unsupported recording format.');
@@ -1396,22 +1421,56 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
                 cancel();
                 report({state:'ready',file,note:s.note||'Recording ended early. Check the partial clip.'});
             };
+            if(toStorage){
+                const type=s.storedType=s.mimeType.split(';')[0].trim().toLowerCase();
+                if(type!=='video/mp4')return fail(s,'This browser cannot record an MP4 to storage. Turn off browser storage and preview again for WebM.');
+                const name=(s.source==='display'?'screen':'camera')+'-'+Date.now()+'.'+type.slice(6);
+                report({state:'arming',note:'Waiting for the selected input and storage…'});
+                s.clocks=armClocks(s.stream,storage?.observe);
+                s.store=beginCaptureStore({...(storage||{}),name,type,
+                    async onOpen(){
+                        const ready=await s.clocks.ready;
+                        if(current!==s||s.note)return s.store.cancel();
+                        if(ready==='failed'||ready==='timeout')return fail(s,'The input did not provide steady timestamps. Preview it again. Both decks are unchanged.');
+                        try{
+                            s.clocks.start();
+                            r.start(250);
+                            report({state:'recording',stream:s.stream,note:(storage?.directory?'Folder '+storage.directory.name+' selected. Disk space unknown. ':'Browser storage selected. ')+(target?'Target '+target/1e6+' Mb/s. ':'')+
+                                (ready==='unmeasured'?'Input timestamps unavailable. ':'')+'Stop before leaving this tab.'});
+                        }catch{fail(s,'Could not start recording. Both decks are unchanged.')}
+                    },
+                    onReady(file,abandon){
+                        if(current!==s)return;
+                        cancel();
+                        report({state:'ready',file,abandon,note:(storage?.directory?'Saved in '+storage.directory.name+'. ':'')+(s.note||'Check the partial take.')});
+                    },
+                    onReserve(unknown){
+                        if(s!==current)return;
+                        if(unknown)stop('Browser quota became unavailable. Stopped early to finish this recording.','quota-unknown');
+                        else stop('Low browser quota. Stopped early to finish this recording.','reserve');
+                    },
+                    onError(note){fail(s,note,true)}
+                });
+                return;
+            }
             r.start(1000);
             report({state:'recording',stream:s.stream,note:'Recording locally…'});
         } catch { fail(s,'Could not start the recorder. Try another input.'); }
     }
-    function stop(note='Recording finished.') {
+    function stop(note='Recording finished.',reason='manual') {
         const s=current;
         if (!s?.recorder || s.note) return;
-        s.note=note;
+        if(s.store && s.recorder.state==='inactive')return fail(s,'Recording was interrupted before it started.');
+        s.note=note;s.stopReason=reason;
         clear(s);
-        report({state:'stopping',note:'Finishing the file…'});
+        report({state:'stopping',note:s.store?'Waiting for storage to confirm the file…':'Finishing the file…'});
         // Keep receiving chunks through the final dataavailable event.
-        s.timer=clock.setTimeout(()=>fail(s,'The recorder did not finish. Try a shorter clip.'),10000);
+        s.timer=clock.setTimeout(()=>fail(s,s.store?'Storage did not confirm completion. Both decks are unchanged.':'The recorder did not finish. Try a shorter clip.'),10000);
         try { if (s.recorder.state!=='inactive') s.recorder.stop(); }
         catch { fail(s,'Could not finish the recording. Try a shorter clip.'); }
     }
-    return {preview,record,stop,cancel,interrupt:()=>current?.ended?.(),get bytes(){return current?.bytes??0;}};
+    return {preview,record,stop,cancel,interrupt:()=>current?.ended?.(),get bytes(){return current?.store?.written??current?.bytes??0;},
+        get pendingMs(){return current?.store?.pendingMs??null;}};
 }
 
 // Stream only this reviewed recording to the Mac. No file paths or
@@ -1447,15 +1506,91 @@ export async function importTake(bridge,side,file,signal,progress,commit) {
     }
 }
 
-export function openCamera(side,validSize,load,desktop,available,onRecording=()=>{}) {
+export function openCamera(side,validSize,load,desktop,available,onRecording=()=>{},options={}) {
     const el=id=>document.getElementById('camera-'+id);
     const dialog=el('picker'), source=el('source'), audio=el('audio'), video=el('video');
     const start=el('preview'), record=el('record'), stop=el('stop'), use=el('load');
     const note=el('note'), save=el('save'), deck=side.toUpperCase();
     if (dialog.open) return;
-    const cancel=el('cancel'), retry=el('retry');
+    const cancel=el('cancel'), retry=el('retry'), keep=el('keep');
     let file, url, timer, reviewTimer, transfer, committing=false;
-    const capture=createCapture(show);
+    const storage=el('store'), storageLabel=el('store-label');
+    const canStore=!desktop && !!navigator.storage?.getDirectory && !!navigator.storage?.estimate &&
+        typeof Worker==='function';
+    const bitrate=el('bitrate'),rateLabel=el('bitrate-label');
+    storage.checked=false;bitrate.value='0';rateLabel.hidden=true;
+    storageLabel.hidden=!canStore;
+    storage.disabled=!canStore;
+    const help=el('help'),originalHelp=help.textContent;
+    const destination=el('destination'),place=el('destination-note');
+    const folderReady=canStore&&typeof window.showDirectoryPicker==='function';
+    const settings={...options.storage,directory:null};
+    const capture=createCapture(show,{...options,storage:settings});
+    let opening=false,closed=false,needsDestination=false;
+    destination.disabled=false;destination.hidden=!folderReady;
+    place.textContent='';place.hidden=true;
+    destination.textContent='Choose folder to record';
+    function chooseOther(){
+        settings.directory=null;
+        storage.disabled=!canStore;
+        storage.checked=false;
+        needsDestination=false;
+        destination.textContent='Choose folder to record';
+        place.hidden=true;
+        rateLabel.hidden=bitrate.disabled=true;
+        help.textContent=originalHelp;
+        start.disabled=false;
+    }
+    const canReconnect=folderReady&&typeof DataTransferItem!=='undefined'&&
+        typeof DataTransferItem.prototype.getAsFileSystemHandle==='function';
+    const folderHint='Drop one previously authorized folder here to reconnect. The browser cannot report its free disk space.';
+    function suggestDrop(){
+        place.hidden=!canReconnect;
+        place.textContent=canReconnect?folderHint:'';
+    }
+    suggestDrop();
+    async function connectFolder(e,dropped=false){
+        if(!e.isTrusted||opening||closed||destination.disabled||destination.hidden||!dialog.open)return;
+        if(!dropped&&(settings.directory||needsDestination)){chooseOther();suggestDrop();return}
+        // Never retain a previous target when the replacement grant is unavailable.
+        opening=true;needsDestination=true;settings.directory=null;
+        destination.disabled=storage.disabled=start.disabled=true;
+        rateLabel.hidden=bitrate.disabled=true;
+        storage.checked=false;place.hidden=false;
+        help.textContent=originalHelp;
+        destination.textContent='Return to clip settings';
+        place.textContent=dropped?'Checking the folder’s write access.':'Choose a writable local folder.';
+        const current=()=>!closed&&dialog.open&&!destination.hidden;
+        try{
+            const items=dropped&&e.dataTransfer?.items;
+            if(dropped&&(!canReconnect||items?.length!==1||items[0].kind!=='file'))
+                throw Error();
+            const dir=await (dropped?items[0].getAsFileSystemHandle():window.showDirectoryPicker({mode:'readwrite'}));
+            if(!current())return;
+            if(dir?.kind!=='directory')throw Error();
+            const access=await dir.queryPermission({mode:'readwrite'});
+            if(!current())return;
+            if(access!=='granted'){
+                place.textContent='No write access to '+dir.name+'. Return to clip settings and choose a writable folder. Use Open recording folder to review an existing take.';
+                return;
+            }
+            settings.directory=dir;needsDestination=false;
+            rateLabel.hidden=bitrate.disabled=false;
+            place.textContent='Recording folder · '+dir.name+'. A new folder will hold this take. Disk space is unknown. Stop early to finish.';
+            help.textContent='Files stay in the folder even when you close this panel. Reopen the individual recording folder to check a saved take.';
+        }catch{
+            if(current())place.textContent='No writable folder selected. Return to clip settings before you record.';
+        }finally{
+            opening=false;
+            if(current()){destination.disabled=false;start.disabled=needsDestination;}
+        }
+    }
+    destination.onclick=e=>connectFolder(e);
+    if(canReconnect){
+        destination.ondragover=e=>e.preventDefault();
+        destination.ondrop=e=>{e.preventDefault();e.stopPropagation();void connectFolder(e,true);};
+    }
+    let endRecovery;
     function detach() {
         clearInterval(timer);
         clearTimeout(reviewTimer);
@@ -1470,7 +1605,8 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
         if (url) URL.revokeObjectURL(url);
         file=url=null;
         save.removeAttribute('href');
-        save.hidden=video.controls=false;
+        save.hidden=true;
+        video.controls=false;
         video.hidden=true;
     }
     function review(clip,text,probe=true) {
@@ -1484,7 +1620,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
         const current=()=>file===clip && url===reviewURL;
         const timed=()=>Number.isFinite(video.duration) && video.duration>0;
         let settled=false;
-        note.textContent='Checking your recording…';
+        note.textContent=text+' Checking your recording…';
         video.controls=true;
         function failed() {
             if (!current() || transfer) return;
@@ -1493,7 +1629,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
             video.onseeked=null;
             use.disabled=use.hidden=true;
             retry.hidden=false;
-            note.textContent='Preview unavailable. Retry or save the clip. Your tape is unchanged.';
+            note.textContent=text+' Preview unavailable. Retry or save the clip. Your tape is unchanged.';
         }
         retry.onclick=()=>{
             if (!current()) return;
@@ -1563,16 +1699,32 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
         }
         video.src=url;
     }
-    function show({state,note:text='',stream,file:clip}) {
-        // Report only a started take, including the final recorder flush.
-        onRecording(state==='recording' || state==='stopping');
-        if (state!=='recording') detach();
-        const ready=state==='ready', locked=['request','recording','stopping'].includes(state);
+    let discardOwned;
+    function show({state,note:text='',stream,file:clip,abandon,interrupted=false}) {
+        // Keep local inference suspended while storage opens and through the final flush.
+        onRecording(state==='arming' || state==='recording' || state==='stopping');
+        if(interrupted&&settings.directory){
+            // Never reuse a failed folder grant or switch to another route silently.
+            settings.directory=null;needsDestination=true;
+            destination.textContent='Return to clip settings';
+            place.hidden=false;place.textContent='Choose the folder again before a new recording.';
+            help.textContent='Saved parts stay in place. Reopen the individual recording folder for review.';
+        }
+        if(abandon&&!settings.directory)discardOwned=abandon;
+        keep.hidden=!(state==='ready'&&discardOwned);
+        if(!keep.hidden)text+=' Keep in browser to reopen from Tuner. Save a clip before clearing site data.';
+        if (state!=='recording' && state!=='arming') detach();
+        const ready=state==='ready', locked=['request','arming','recording','stopping'].includes(state);
+        destination.hidden=!folderReady||locked||ready||state==='preview';
+        if(!needsDestination&&!settings.directory&&!opening)place.hidden=destination.hidden||!canReconnect;
+        storage.disabled=!canStore||locked||ready||opening||needsDestination||!!settings.directory;
+        bitrate.disabled=locked||ready||(!storage.checked&&!settings.directory);
         audio.disabled=source.disabled=locked||ready;
         el('settings').hidden=el('help').hidden=ready || state==='stopping' || state==='recording';
-        cancel.textContent=ready || state==='recording' || state==='stopping' ? 'Discard' : 'Cancel';
+        cancel.textContent=settings.directory?(ready?'Close':'Cancel'):(ready || state==='recording' || state==='stopping' ? 'Discard' : 'Cancel');
         if (ready) dialog.querySelector('.capture-body').scrollTop=0;
         start.hidden=locked||ready||state==='preview';
+        if(needsDestination)start.disabled=true;
         record.hidden=state!=='preview';
         stop.hidden=state!=='recording';
         use.hidden=!ready;
@@ -1602,24 +1754,42 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
             const tick=()=>{
                 const t=Math.floor((performance.now()-began)/1000);
                 const time=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':');
-                el('elapsed').textContent=time+' · '+capture.bytes.toLocaleString()+' bytes / 256 MiB';
+                const stored=storage.checked||settings.directory;
+                const wait=capture.pendingMs;
+                const suffix=stored?' bytes confirmed'+(wait===null?'':' · New data pending'):' bytes / 256 MiB';
+                el('elapsed').textContent=time+' · '+capture.bytes.toLocaleString()+suffix;
+                // Only update the live status on transitions. Never stop a healthy slow writer here.
+                const status=wait!==null&&wait>=2000?
+                    text+' Storage has not confirmed recent data. If this continues, press Stop and check the recording.':text;
+                if(note.textContent!==status)note.textContent=status;
             };
             tick();
             timer=setInterval(tick,250);
         } else if (ready) review(clip,text);
+        if(interrupted&&dialog.open&&!closed)resumeRecovery();
     }
     function reset() {
         capture.cancel();
         el('sound').textContent=source.value==='display'?'Include shared audio if available':'Include microphone';
         show({state:'idle',note:'Start preview to request access. Nothing is recorded until you press Record.'});
     }
-    function close() {
+    // Only the explicit Discard action removes a browser recording.
+    // Dismissing the dialog or leaving the page preserves committed data.
+    function close(preserve=true) {
         if (committing) return;
+        closed=true;destination.onclick=destination.ondragover=destination.ondrop=null;
+        endRecovery?.();
         transfer?.abort();
-        capture.cancel();
+        capture.cancel(preserve===true);
         onRecording(false);
+        keep.hidden=true;
+        keep.onclick=null;
+        const drop=preserve?null:discardOwned;
+        discardOwned=null;
+        help.textContent=originalHelp;
         detach();
-        window.removeEventListener('pagehide',close);
+        if(drop)void drop();
+        window.removeEventListener('pagehide',leave);
         if (dialog.open) dialog.close();
     }
     for(const option of source.options) option.disabled=option.value==='display'?
@@ -1628,10 +1798,14 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
     audio.checked=false;
     source.onchange=()=>{audio.checked=false;reset();};
     audio.onchange=reset;
+    storage.onchange=()=>{
+        rateLabel.hidden=bitrate.disabled=!storage.checked;
+        help.textContent=storage.checked?'Uses this site’s browser quota, not a chosen disk folder. Stops early if quota is low or unknown. Stop before closing. Interrupted recordings may be partial.':originalHelp;
+    };
     el('title').textContent='Tuner · Deck '+deck;
     use.textContent='Use recording on '+deck;
-    start.onclick=e=>{if (e.isTrusted) void capture.preview(source.value,audio.checked);};
-    record.onclick=e=>{if (e.isTrusted) capture.record();};
+    start.onclick=e=>{if (e.isTrusted&&!opening&&!needsDestination){endRecovery?.();void capture.preview(source.value,audio.checked)}};
+    record.onclick=e=>{if (e.isTrusted) capture.record(canStore && (storage.checked||!!settings.directory),Number(bitrate.value));};
     stop.onclick=()=>capture.stop();
     cancel.disabled=false;
     use.onclick=async event=>{
@@ -1664,13 +1838,30 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
             }
         }
         if (file!==clip) return;
+        discardOwned=null;
         close();
         load(clip);
     };
-    cancel.onclick=close;
+    keep.onclick=event=>{
+        if(event.isTrusted&&!keep.hidden&&discardOwned)close();
+    };
+    cancel.onclick=()=>close(false);
     dialog.oncancel=event=>{event.preventDefault();close();};
     dialog.onclose=()=>{if (!dialog.open) close();};
-    window.addEventListener('pagehide',close);
+    function leave(){close()}
+    window.addEventListener('pagehide',leave);
     reset();
     dialog.showModal();
+    function resumeRecovery(){
+        if(!canStore)return;
+        endRecovery?.();
+        endRecovery=offerRecovery(dialog,start,(clip,parts,ending)=>{
+            if(!dialog.open)return;
+            endRecovery?.();
+            show({state:'ready',file:clip,note:ending+' Saved recording checked. '+parts+' storage '+(parts===1?'part.':'parts joined.')+' Review before loading.'});
+            cancel.textContent='Close';
+        },()=>opening||needsDestination);
+        if(needsDestination)start.disabled=true;
+    }
+    resumeRecovery();
 }
