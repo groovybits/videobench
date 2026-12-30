@@ -5568,7 +5568,7 @@ async function hlgPreviewPair(a,b,signal) {
 // One I420 frame at a time from the report worker. For a verified AV1
 // encode it uses WebCodecs. Otherwise use the local FFmpeg reader.
 // Neither uses an HTML video clock, intermediate movie or external media URL.
-async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=new AbortController().signal,progress,queue=false,movie=false,mime,hlgCount,transportReference,framing,av1Times,pixelBudget=DECK_PIXELS}={}) {
+async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=new AbortController().signal,progress,queue=false,movie=false,mime,hlgCount,transportReference,framing,av1Times,allowTSPrefix=false,pixelBudget=DECK_PIXELS}={}) {
     check(signal);
     if (!(file instanceof File) || file.size<3*188 || file.size>EQUALITY_BYTES)
         throw new ClipError('Choose one local TS recording up to 256 MiB.');
@@ -5655,7 +5655,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             ? transportReference.samples[0].image : null;
         const [w,h]=shared ? [shared.width,shared.height] : grid(shape,Math.min(PREVIEW_PIXELS,pixelBudget/slots));
         const samples=[];
-        let previous=-1, lastStep=0, decoded=0, assumed709=false, reduced;
+        let previous=-1, lastStep=0, decoded=0, assumed709=false, reduced, stoppedEarly=false;
         while (!frame.end) {
             check(signal);
             const {us:timeUs,bytes,width:fw,height:fh}=frame;
@@ -5701,7 +5701,18 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             }
             if (decoded%24===1) progress?.(decoded,timeUs);
             check(signal);
-            frame=await pull({next:true});
+            try {
+                frame=await pull({next:true});
+            } catch (error) {
+                check(signal);
+                // Explicit one-deck Play can show pictures already returned by
+                // the strict TS decoder. Never repair packets or skip ahead.
+                if (!allowTSPrefix || movie || queue || verifyStart || samples.length<3 ||
+                    !(error instanceof ClipError) || error.message!=='The decoder could not read a complete video sequence.')
+                    throw error;
+                stoppedEarly=true;
+                break;
+            }
         }
         check(signal);
         if (hlgCount && frame.end && decoded!==hlgCount)
@@ -5710,7 +5721,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
         // The adapter supplies PTS, not the duration of the last frame. An
         // excerpt ends on the requested boundary. At EOF estimate its tail
         // from the final interval without modifying any observed timestamp.
-        const durationUs=frame.end ? previous+lastStep : previous;
+        const durationUs=frame.end || stoppedEarly ? previous+lastStep : previous;
         const truncated=startUs>0 || !frame.end || endUs<durationUs;
         const metadata={width,height,originUs,...(movie?{fileDecode:true,hlg}:queue?{queue:true}:{ts:true}),assumed709,durationEstimated:true,
             duration:durationUs/1e6,analysisDuration:(Math.min(endUs,durationUs)-startUs)/1e6,
@@ -5719,7 +5730,8 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
         // Even a selected end beyond EOF is an explicit interval for audio.
         if (area) metadata.encoderRectangle=framing.rect;
         if (movie && frame.end && startUs===0 && span==null) metadata.wholeMovie=true;
-        return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
+        if (stoppedEarly) metadata.tsStopped=true;
+        return {samples,metadata,aspect,startUs,durationUs,truncated,partial:stoppedEarly,skipped:false,missed:false,seek:false};
     } finally { worker.terminate(); }
 }
 
@@ -5797,6 +5809,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
                 if (queue && mime!=='video/mp4') throw new ClipError('Use browser playback for this file.');
                 if (hlgPair && mime!=='video/mp4') throw new ClipError('Expected an HLG MP4.');
                 const clip=await tsPreview(file,{queue,movie,mime,hlgCount:hlgPair?.[side],
+                    allowTSPrefix:isTS && inspect===side && job.playDeck===side,
                     av1Times:movie && side==='b' && encoded?.av1 && encoded===activeSchedule() &&
                         encoded.output===file ? encoded.times[1] : undefined,
                     framing:movie && side==='b' && encoded?.rectangle ?
@@ -6636,6 +6649,9 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     display('activity-summary', ['Perceptual activity · '+(seek ? 'seek samples' : native ? 'decoded samples' : 'browser samples'),
         ...signals.summary(result)].join('\n'));
     const ended = ['A','B'].filter((_,i) => partial[i]).join(' and ');
+    const stopped=result.metadata?.find(m=>m?.tsStopped);
+    const cutoff=stopped ? 'Partial TS preview · '+ended+' stopped after '+stopped.retained+
+        ' pictures. The decoder could not finish. Inspect the original in MPEG-TS.' : '';
     const sampling = [
         encodeOrderNote(result),
         ...sides.map(k=>playbackProxy(k)?k.toUpperCase()+' · AV1 playback copy. Preview bytes and picture readings describe the H.264 copy. VMAF uses the original.':''),
@@ -6657,7 +6673,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         result.metadata?.some(m => m?.clockRestart) ? 'Rechecked from the start after a playback clock jump.' : '',
         result.metadata?.some(m => m?.overview) ? 'Overview · Time sampling skips pictures by design. Choose a shorter analysis length to inspect a gap.' : '',
         identical ? 'Identical files · Verified byte for byte. Both decks share one preview. Coverage counts captured samples only.' : '',
-        ended ? 'Partial preview · Capture stopped early on ' + ended + '.' : '',
+        cutoff || (ended ? 'Partial preview · Capture stopped early on ' + ended + '.' : ''),
         seek ? 'Seek preview · Up to 10 samples/s. Timing is approximate. Check the original files for missing frames.' : '',
     ].filter(Boolean).join(' ');
     const trimmed = ['A','B'].filter((_,i) => truncated[i]).join(' and ');
@@ -6704,6 +6720,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         show('sampling-note',true);
         display('sampling-note',[heading, ranges, sampling, warning, counts].filter(Boolean).join(' · '));
         selectDeck(sequences[0].length ? 0 : 1);
+        if (cutoff) return status(cutoff,true);
         status(heading + '. ' + (both ? 'Use A or B to play and inspect each deck.' : 'Play or scrub deck '+(sequences[0].length?'A':'B')+'.') +
             (reason || encodeOrder ? '' : result.metadata?.[0]?.fileFallback ?
                 ' Browser playback was used. Check color tags on both originals and confirm the start times.' :
@@ -7209,6 +7226,7 @@ async function run(demo, inspect = false, autoplay = null, automatic = false, mo
     let measured=null;
     try {
         task = {demo, controller, automatic, monitor, analysis: !demo && !autoplay,
+            playDeck:autoplay,
             comparing: !inspect && !demo, background: !demo && (!!desktop || (!inspect && programFilePair()))};
         if (automatic && localPreviewAllowed()) task.sameInput=previewIdentity();
         if (!monitor) reset(demo ? 'Preparing the moving test card…' : 'Checking clips…','',keepSpeaker);
