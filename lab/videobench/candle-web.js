@@ -1,6 +1,6 @@
 // Separate record from the native CPU model. No automatic installation.
 export const webChoice=Object.freeze({
-    id:'qwen-05',label:'Qwen2.5 0.5B · Candle · local MPEG-TS checks',
+    id:'qwen-05',label:'Qwen2.5 0.5B · Candle · local report questions',
     recordSha256:'3fa732a925f279ba81aed8ee01355a3b68798e6e7cee1c49f2b5143abd356a3f'
 });
 export const webReceipt=Object.freeze({
@@ -17,7 +17,7 @@ export function webBridge($,cancel) {
     const files=()=>[model.files[0],tokenizer.files[0]];
     function update(){
         cancel();
-        status.textContent=files().every(Boolean)?'Files selected. Send a question with Candle to verify them.':
+        status.textContent=files().every(Boolean)?'Files selected. Ask about the whole report or a single reading.':
             'Choose both local files. The analyzer works without a model.';
     }
     for(const input of [model,tokenizer]){
@@ -81,5 +81,15 @@ export function webBridge($,cancel) {
             try{run.worker.postMessage({request,field,total:values[0],packets});}catch{stop(run);}
         });
     }
-    return {inspect,suggest,release(signal){if(active?.signal===signal)stop(active)}};
+    function explain({request,field,question,facts},signal){
+        const run=active;
+        if(!run?.ok || run.signal!==signal || run.request || signal.aborted) return {state:'unavailable'};
+        return new Promise(resolve=>{
+            run.resolve=resolve;
+            run.request=request;
+            try {run.worker.postMessage({op:'explain',request,field,question,facts});}
+            catch {stop(run);}
+        });
+    }
+    return {inspect,suggest,explain,release(signal){if(active?.signal===signal)stop(active)}};
 }

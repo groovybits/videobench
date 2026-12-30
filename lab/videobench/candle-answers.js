@@ -1,6 +1,138 @@
 import {webChoice,webReceipt} from './candle-web.js';
 // The worker verifies both local files against the supported model record.
-import {measurementRows,fieldEvidence,transportErrorReading} from './gsi-browser.js?v=studio170';
+import {measurementRows,fieldEvidence,transportErrorReading,describeReading,measuredAnswer,reportOverview} from './gsi-browser.js?v=studio170';
+
+// Use the same typed readings as the report. No original objects, service
+// names, clip names, caption content or conversation history reach Qwen.
+export function candleContext(report,field='',question='') {
+    if(!report || typeof field!=='string' || typeof question!=='string') return null;
+    let rows=measurementRows(report);
+    if(field) rows=rows.filter(row=>row.id===field);
+    if(!rows.length)return null;
+    const direct=transportErrorReading(question,report.mux,field);
+    if(direct?.field) rows=rows.filter(row=>row.id===direct.field);
+    const terms=new Set(question.toLowerCase().match(/[a-z]{3,}/g));
+    const rank=row=>Number(row.value!==null)+
+        3*Number(row.label.toLowerCase().split(/\W+/).some(w=>terms.has(w)))+
+        3*Number(row.id.startsWith('transport.') && /\b(tei|cc|packets?|continuity|transport)\b/i.test(question))+
+        2*Number(row.id==='quality.neg'||row.id.startsWith('transport.'));
+    rows.sort((a,b)=>rank(b)-rank(a));
+    const lines=rows.map(row=>{
+        if(row.id==='transport.a'||row.id==='transport.b'){
+            const side=row.id.slice(-1),d=report.mux[side];
+            const count=x=>Number.isSafeInteger(x)&&x>=0?x:'unknown';
+            return 'Tape '+side.toUpperCase()+': '+count(d.cc)+' continuity errors, '+count(d.tei)+
+                ' TEI flags (transport error indicators), '+count(d.packets)+' packets scanned.';
+        }
+        let line=row.label+': '+describeReading(row);
+        const c=row.coverage;
+        if(c)line+=' ('+c.pairs+' pairs, A '+c.a+', B '+c.b+')';
+        if(row.id==='sync.relative')line+=' relative drift only';
+        if(row.id==='file.rate')line+=' including audio and packaging';
+        if(row.id.startsWith('format.'))line+=' '+row.scope;
+        if(row.id.startsWith('program.') && field){
+            for(const t of row.tracks.slice(0,8))
+                line+='\n'+t.kind+' PID '+t.pid+': '+(t.packets??'unknown')+' packets';
+        }
+        return line;
+    });
+    const kept=[];
+    for(const line of lines){
+        if(kept.join('\n').length+line.length+1>4096)break;
+        kept.push(line);
+    }
+    const facts=kept.join('\n');
+    if(!facts)return null;
+    const guidance=direct && !direct.field?direct.text.replaceAll('in Focus','under Ask about'):null;
+    const text=guidance || direct?.text || (field?fieldEvidence(rows[0]):measuredAnswer(question,report) || reportOverview(report) || lines.slice(0,3).join(' · '));
+    return {facts,field,text,guidance,omitted:lines.length-kept.length};
+}
+
+// A number in the scan can still be wrong beside another label. Validate
+// counts in either order, including the common packet / error transposition.
+export function swappedCount(text,lines) {
+    const readings=lines.map(line=>/^Tape ([AB]): (\d+|unknown) continuity errors, (\d+|unknown) TEI flags .*?, (\d+|unknown) packets scanned\.$/.exec(line)).filter(Boolean);
+    if(!readings.length)return false;
+    const claims=[
+        /(?:continuity(?: counter)?|cc) (?:errors?|faults?|gaps?)/i,
+        /(?:transport error indicators?|TEIs?)(?: flags?)?/i,
+        /(?:total )?packets?(?: scanned)?/i
+    ];
+    for(const clause of text.split(/[.!?\n]/)){
+        const sides=new Set([...clause.matchAll(/\b(?:tape|deck|TS)\s+([AB])\b/gi)].map(m=>m[1].toUpperCase()));
+        const permitted=readings.filter(m=>!sides.size || sides.has(m[1]));
+        for(const [i,label] of claims.entries()){
+            const pattern=new RegExp('\\b(?:(\\d+)\\s+'+label.source+'|'+label.source+'(?:\\s+(?:count|is|are|of|was|were))?\\s*[:=]?\\s*(\\d+))\\b','gi');
+            for(const match of clause.matchAll(pattern)){
+                if(!permitted.some(m=>m[i+2]===(match[1]||match[2])))return true;
+            }
+        }
+    }
+    return false;
+}
+
+function localExplanation({current,bridge,active,setActive,question,whole,timeoutMs}) {
+    active?.job.abort('stale');
+    const view={...current()},field=whole?'':view.field;
+    const evidence=candleContext(view.report,field,question);
+    const answer=(state,message,suggestion=null)=>({
+        state,message,text:state==='stale'?'':evidence?.text||'',suggestion,generated:!!suggestion
+    });
+    const immediate=(state,message)=>{
+        const initial=answer(state,message);
+        return {initial,settled:Promise.resolve(initial)};
+    };
+    if (!evidence) return immediate('missing','No measurements in this selection yet. Analyze a tape or choose another section.');
+    if (evidence.guidance)return immediate('missing','Choose the measurement indicated above.');
+    if (view.selection!==webChoice.id) return immediate('unavailable',messages.unavailable);
+    if (view.busy!==false)return immediate('busy',messages.busy);
+    if (typeof question!=='string'||question.length>160||question.includes('<|'))
+        return immediate('rejected','Use a plain question of up to 160 characters.');
+    const job=new AbortController(),{signal}=job;
+    const stop=new Promise(resolve=>signal.addEventListener('abort',()=>resolve(answer(signal.reason,messages[signal.reason])),{once:true}));
+    const token={job,changed};
+    setActive(token);
+    const timer=setTimeout(()=>job.abort('timeout'),timeoutMs);
+    function changed(){
+        if(signal.aborted)return signal.reason;
+        const now=current();
+        if(now.busy!==false)return 'busy';
+        if(now.revision!==view.revision || now.selection!==view.selection || (!whole && now.field!==field) ||
+            candleContext(now.report,field,question)?.facts!==evidence.facts)return 'stale';
+        return null;
+    }
+    async function run(){
+        const {id:model,recordSha256}=webChoice;
+        const status=await bridge.inspect({model,recordSha256},signal);
+        if(signal.aborted)return;
+        if(!exact(status,webReceipt)){
+            const key=['absent','unreadable','untrusted','incompatible','unavailable','busy'].includes(status?.state)?status.state:'untrusted';
+            return answer(key,key==='absent'?'Select weights and tokenizer in Models to add a local explanation.':messages[key]);
+        }
+        const hold=changed();
+        if(hold)return answer(hold,messages[hold]);
+        const request=crypto.randomUUID();
+        const response=await bridge.explain({request,field,question,facts:evidence.facts},signal);
+        if(signal.aborted)return;
+        const {text,used}=response||{};
+        const lines=evidence.facts.split('\n');
+        if(!exact(response,{request,recordSha256,field,text,used}) || typeof text!=='string' ||
+            text.length>900 || !text.trim() || !Number.isSafeInteger(used) || used<1 || used>lines.length)
+            return answer('rejected','Candle could not complete an explanation. Try a shorter question or select one reading.');
+        // Never add a new numeric claim, link, or executable action to the report.
+        const numbers=s=>s.match(/-?\d+(?:\.\d+)?/g)??[];
+        const allowed=new Set(numbers(lines.slice(0,used).join('\n')));
+        if(swappedCount(text,lines.slice(0,used)) || numbers(text).some(n=>!allowed.has(n)) || /https?:|www\.|<\||[\u0000-\u0008]/i.test(text))
+            return answer('rejected','The local answer included an unverified value or link. The measurements are shown instead.');
+        const more=used<lines.length || evidence.omitted;
+        return answer('ready',more?'Candle used '+used+' lines from the report. Select a reading for more detail.':
+            'Local interpretation. Check it against the measurements.',text.trim());
+    }
+    const settled=Promise.race([stop,Promise.resolve().then(()=>signal.aborted?null:run()).catch(()=>answer('unavailable',messages.unavailable))])
+        .then(response=>{const hold=changed();return hold?answer(hold,messages[hold]):response;})
+        .finally(()=>{clearTimeout(timer);bridge.release(signal);setActive(null,token);});
+    return {initial:answer('pending','Candle is reading the selected measurements on this device…'),settled};
+}
 
 const transport={
     programs:'Inspect the program map and PIDs for this deck.',
@@ -23,7 +155,7 @@ const messages={
     rejected:'The suggested check did not match this reading. Try again.',
     timeout:'The local model timed out. Try again.',
     busy:'Recording or encoding has priority. Ask again when it finishes.',
-    canceled:'Suggestion canceled.',
+    canceled:'Local answer canceled.',
     stale:'The report or selection changed. Ask again.'
 };
 
@@ -59,9 +191,10 @@ export function candleAnswers({current,bridge,timeoutMs=30000}) {
         const hold=active?.changed();
         if (hold) active.job.abort(hold);
     }
-    // Resolve the question in the page. Only the existing aggregate reading
-    // may cross the bridge, never the wording or the per-category answer.
-    function ask(question='') {
+    // Only a local text worker receives the question. The suggestion-only bridge accepts totals.
+    function ask(question='',whole=false) {
+        if (bridge?.explain) return localExplanation({current,bridge,active,question,whole,timeoutMs:timeoutMs===30000?120000:timeoutMs,
+            setActive:(next,prior)=>{if(!prior||active===prior)active=next;}});
         active?.job.abort('stale');
         const {report,revision,field:choice,selection,busy}=current();
         const direct=transportErrorReading(question,report?.mux,choice);

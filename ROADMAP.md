@@ -17,7 +17,9 @@ The [1.8.34 source](RELEASE-NOTES.md) extends verified picture order to [AV1 Mai
 
 **2.0 brings encoding and local AI together.** Start with a recording on either deck, change an available setting and inspect the actual new take. Keep the earlier take and the source. The eight outputs below need a usable route each. The [format guide](https://ensomnia.net/lab/formats/) lists which ones depend on the browser or standalone Mac tools.
 
-[Try the desktop browser Candle preview](https://ensomnia.net/lab/videobench/candle-a82381ca88.html). The example has 297 packets. The scanner reports two continuity errors and three transport error flags. In **LLM AI → Models**, choose the two local Qwen files and select Candle to get a suggested next check. The model chooses between two checks. The scanner supplies the numbers. The preview is separate from the regular player and Apple builds.
+[Open the web player](https://ensomnia.net/lab/videobench/) to try Candle in desktop Chrome. In this source revision, **LLM AI → Models** offers an opt-in local model for questions about one reading or a compact whole report, plus optional automatic summaries. [Try the 297-packet example](PLAYER.md) and check any interpretation against the scan. The original separate preview only suggests one of two checks.
+
+**Later goal for 2.7** · Ask for a bitrate ladder in ordinary language. The assistant should clarify missing playback and delivery constraints and propose editable renditions with storage estimates. After you confirm, the encoder should run supported recipes and verify the saved results. This is a plan. Today the model can explain readings only.
 
 In the [standalone Mac app](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b), use local FFmpeg to save a file from A to disk and inspect it on B. Internal TestFlight, the web player and the direct Mac download advance independently.
 

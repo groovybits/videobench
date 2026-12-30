@@ -56,11 +56,11 @@ APP = [
 # Optional browser checks. Ship the engine and matching source without model files.
 CANDLE_FILES = {
     'CANDLE-NOTICE.txt': 'dbcac4dc375729aab73a659c0457891e9ccb2c87a70947850a13dbfb33f25ffe',
-    'candle-answers.js': '291e9bbd51d0a698c039e4811a392537a1be6dbc9117ce9cd3327622ac9818af',
+    'candle-answers.js': '4c7fcf32e622236cb6ceb1331360ae16eab25c2dd4e2492210f40195220516e5',
     'candle-example-297.ts': '147bcfad86ee12d610a2ec13972616c90f1f419e5987251865cbb71a8342e791',
-    'candle-source.zip': 'd52efbbf194e023312bfbe859fa5762dc8390a4ce81adbb747444d609683b560',
-    'candle-web.js': '2fd8abe04aa11231c5f7635c13aae9d1b59c854afe6dac2a16af632600e5f7ab',
-    'candle-worker.js': '14f0e7ddc4f07f9b572d0960c829620727a90224bc8c8cf22cfc3549b30c5568',
+    'candle-source.zip': '93ad32a9a48002b939e3c8f65343ea230a1eee6897c9ce0e28cbd0a216dc5b71',
+    'candle-web.js': '70e51d9290315b988d040c27dbefe50180eaac32198d1159ae119e35cc10891e',
+    'candle-worker.js': '1aa17b45036fb881d00b92602142ea175223e52fd6f2bed41fccc8a43688fcb8',
 }
 APP.extend(CANDLE_FILES)
 FILES = ASSETS + ['videobench/' + f for f in APP]
