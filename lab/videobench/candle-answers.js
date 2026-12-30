@@ -139,6 +139,22 @@ export function candleContext(report,field='',question='') {
     return {facts,field,guidance,comparison,selectedIds,text:comparison?comparison+'. '+text:text,omitted:lines.length-kept.length};
 }
 
+// Packet totals count observations. Neither a discontinuity nor a TEI flag
+// establishes how many packets went missing, even when both counters are zero.
+// Withhold the model's interpretation, keeping the original measurements.
+function unsupportedDelivery(prose,lines) {
+    const text=prose.normalize('NFKC').replace(/[\p{Cf}*_]/gu,'').replace(/[\s‐‑–—-]+/g,' ');
+    if(!lines.some(line=>/\bpackets?\b/i.test(line)) &&
+        !/\b(?:packet\w*|transport|mux|continuity|discontinuit(?:y|ies)|tei|cc)\b/i.test(text))return false;
+    // These outcomes require an independent transmission reference. Never
+    // accept them on the strength of a matching number or a zero counter.
+    const loss=/\b(?:packet)?(?:miss(?:ing|ed|es)?|lost|los(?:e|es|ing)|loss(?:es|less)?|drop(?:s|ped|ping)?|skip(?:s|ped|ping)?|discard\w*|lack\w*|absen[ct]\w*|omit\w*|vanish\w*|disappear\w*)\b/i;
+    const delivery=/\b(?:(?:un)?(?:receiv|deliver|accounted for|corrupt)\w*|arriv\w*|transmi(?:t|ssion)\w*|sent|reach(?:ed|es)?|intact|misplaced)\b/i;
+    const complete=/\b(?:all|every|each)\b.*\b(?:present|there)\b|\b(?:stream|tape|recording|delivery|packets?) (?:is |are |was |were |looks? )?(?:complete|perfect|clean|flawless)\b/i;
+    const absence=/\b(?:no|without|zero|not any|never)\b(?: \w+){0,4} (?:errors?|faults?|flags?|gaps?|discontinuities|packets?|issues?|problems?)\b|\berror free\b/i;
+    return loss.test(text) || delivery.test(text) || complete.test(text) || absence.test(text);
+}
+
 // A number in the scan can still be wrong beside another label. Validate
 // counts in either order, including the common packet / error transposition.
 export function swappedCount(text,lines) {
@@ -146,7 +162,7 @@ export function swappedCount(text,lines) {
     if(!readings.length)return false;
     const programs=lines.map(line=>/^Program (\d+) · ([AB]): (\d+) packets?$/.exec(line)).filter(Boolean);
     const claims=[
-        /(?:continuity(?: counter)?|cc) (?:errors?|faults?|gaps?)/i,
+        /(?:(?:continuity(?: counter)?|cc) (?:errors?|faults?|gaps?)|(?:(?:continuity(?: counter)?|cc) )?discontinuit(?:y|ies))/i,
         /(?:transport error indicators?|TEIs?)(?: flags?)?/i,
         /(?:total )?packets?(?: scanned)?/i
     ];
@@ -224,6 +240,8 @@ function localExplanation({current,bridge,active,setActive,question,whole,timeou
         if(evidence.comparison && (contradicts.test(prose) ||
             /\b(?:more|fewer|less|higher|lower)\b/i.test(prose)))
             return answer('rejected','Candle could not verify the comparison. The measured differences are shown instead.');
+        if(unsupportedDelivery(prose,lines))
+            return answer('rejected','The packet scan cannot verify that claim. It counts observed packets and errors, and cannot establish complete delivery or packet loss.');
         const numbers=s=>s.match(/-?\d+(?:\.\d+)?/g)??[];
         const allowed=new Set(numbers(lines.slice(0,used).join('\n')));
         const permitted=evidence.selectedIds?.map(tapeOf) ?? [tapeOf(field)].filter(Boolean);
