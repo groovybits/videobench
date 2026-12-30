@@ -89,8 +89,17 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var pending = [Pick]()
     private var tunerPair: AnyHashable?
     private var loadingReel: UUID?
-    private var take: CameraTake?
-    private var writingTake = false
+    private var take: CameraTake? { didSet { notifyMedia() } }
+    private var writingTake = false { didSet { notifyMedia() } }
+    var onMediaChange: ((Bool, Bool, Bool) -> Void)?
+    private var tunerRunning = false
+    func tunerChanged(_ running: Bool) {
+        tunerRunning = running
+        notifyMedia()
+    }
+    private func notifyMedia(changed: Bool = false) {
+        onMediaChange?(encoding != nil, take != nil || writingTake || tunerRunning, changed)
+    }
     private var variants = [Pick?]()
     // The web picker can reject a list before it ever requests slot zero.
     // Keep the previously selected group available until the new one commits.
@@ -105,6 +114,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         didSet {
             pendingVariants.removeAll()
             deckGeneration = UUID()
+            notifyMedia(changed: true)
             savingTransport?.cancel()
             for side in ["a", "b"] where oldValue[side]?.recording !== decks[side]?.recording {
                 originalTickets[side] = nil
@@ -129,7 +139,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var deliveryCheck: UUID?
     private var stopAndSave: DeliveryEncode.StopAndSave?
     private var encoding: VMAFJob? {
-        didSet { progress = nil; stopAndSave = nil }
+        didSet { progress = nil; stopAndSave = nil; notifyMedia() }
     }
     private var pendingEncode: (batch: QuickEncodes.Replacement, pair: Tape.PairGrant?)?
     private var pendingDelivery: DeliveryEncode.Replacement?

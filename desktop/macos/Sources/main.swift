@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
@@ -17,6 +18,8 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     let web: WKWebView
     let capture = CaptureBridge()
     private let externalReview = ExternalReview()
+    fileprivate var candle: CandleBridge?
+    private var tunerActivity: AnyCancellable?
     let tapes = TapeController()
     let live = LiveInput(side: "a")
     let liveB = LiveInput(side: "b")
@@ -61,6 +64,20 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         super.init(window: window)
         capture.owner = self
         externalReview.owner = self
+        if !tools, server.contains(server.mainURL),
+           FileManager.default.isExecutableFile(atPath: CandleHost.bundledRunner.path) {
+            let bridge = CandleBridge(player: server.mainURL, host: CandleHost())
+            bridge.web = web
+            candle = bridge
+            web.configuration.userContentController.addScriptMessageHandler(
+                bridge, contentWorld: .page, name: CandleBridge.name)
+            capture.onMediaChange = { [weak bridge] encoding, capture, changed in
+                bridge?.mediaChanged(encoding: encoding, capture: capture, changed: changed)
+            }
+            tunerActivity = live.$running.combineLatest(liveB.$running).sink { [weak self] a, b in
+                self?.capture.tunerChanged(a || b)
+            }
+        }
         window.delegate = self
         if !tools { live.owner = self; liveB.owner = self }
         let printHandler = PrintMessageHandler(); printHandler.target = self
@@ -136,9 +153,12 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         recording.clear()
         tapes.cancel()
         externalReview.cancel()
+        candle?.reset()
         capture.reset()
         web.configuration.userContentController.removeScriptMessageHandler(forName: "externalReview", contentWorld: .page)
         web.configuration.userContentController.removeScriptMessageHandler(forName: "videoBenchCapture", contentWorld: .page)
+        web.configuration.userContentController.removeScriptMessageHandler(forName: CandleBridge.name, contentWorld: .page)
+        tunerActivity = nil
         web.stopLoading()
         cancelDownloads()
         appDelegate?.windows.removeAll { $0 === self }
@@ -353,12 +373,14 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
         forgetDelivery()
         tapes.navigating()
         externalReview.cancel()
+        candle?.reset()
         capture.reset()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         forgetDelivery()
         tapes.cancel()
         externalReview.cancel()
+        candle?.reset()
         capture.reset()
         let alert = NSAlert(); alert.messageText = "Perception Studio needs to reload"
         alert.informativeText = "The video workspace stopped. Reload it, then choose your clips again."
@@ -403,7 +425,7 @@ final class BenchApp: NSObject, NSApplicationDelegate {
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) {
-        windows.forEach { $0.live.clear(); $0.liveB.clear(); $0.recording.clear(); $0.tapes.cancel(); $0.capture.reset(); $0.cancelDownloads() }
+        windows.forEach { $0.candle?.reset(); $0.live.clear(); $0.liveB.clear(); $0.recording.clear(); $0.tapes.cancel(); $0.capture.reset(); $0.cancelDownloads() }
         TapeController.drainOnQuit()
         server?.stop()
         VMAFJob.drainOnQuit()
