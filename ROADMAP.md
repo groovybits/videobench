@@ -15,6 +15,10 @@ The [1.8.34 source](RELEASE-NOTES.md) extends verified picture order to [AV1 Mai
 
 ## In progress and next
 
+**2.0 brings encoding and local AI together.** Start with a recording on either deck, change an available setting and inspect the actual new take. Keep the earlier take and the source. The eight outputs below need a usable route each. The [format guide](https://ensomnia.net/lab/formats/) lists which ones depend on the browser or standalone Mac tools.
+
+[Try the desktop browser Candle preview](https://ensomnia.net/lab/videobench/candle-a82381ca88.html). The example has 297 packets. The scanner reports two continuity errors and three transport error flags. In **LLM AI → Models**, choose the two local Qwen files and select Candle to get a suggested next check. The model chooses between two checks. The scanner supplies the numbers. The preview is separate from the regular player and Apple builds.
+
 In the [standalone Mac app](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b), use local FFmpeg to save a file from A to disk and inspect it on B. Internal TestFlight, the web player and the direct Mac download advance independently.
 
 ## Encoding and delivery
@@ -33,10 +37,10 @@ The goal is to encode a recording, reopen the saved file and verify its picture,
 | 1.8.28–30 | Deliver HEVC in MP4, TS and fragmented MP4 HLS, MPEG-2 video in TS, and AV1 in MP4 on supported devices. | Inspect the saved streams and decode them again. Report unsupported playback and analysis separately. |
 | 1.8.31 | Choose a program and audio track. | Verify the selected language and channels. Warn about lost tracks before encoding. |
 | 1.8.32 | Check the controls across all eight targets, including bitrate, buffer, keyframes and field order. | Reopen each output and compare actual settings with the request. Report unsupported options by device. |
-| 1.8.33–35 | Create one broadcast service, return an HLS rendition to TS, then build an adaptive HLS package. | Check program IDs, packet timing, captions and sound across segment boundaries and rendition changes. |
-| 1.8.36–37 | Reuse settings on another device and follow a live program. | Flag missing capabilities. Freeze and resume live readings without losing saved file measurements. |
-| 1.9.0–4 | Move a review between devices and recover from capture, playback or storage interruptions. | Restore versions, notes and reports after a restart and an upgrade. |
-| 2.0.0 | Deliver and verify an entire recording. | Repeat capture through export and reopening on each supported platform, including a cold start. Document omissions. |
+| 1.8.33–35 | Save a broadcast service and a single HLS rendition on supported routes. | Inspect the saved program, timing and sound. Decode the playlist and its parts. |
+| 1.8.36–37 | Keep working settings available from either deck and show what the device supports. | Confirm the intended file is selected. Explain unavailable actions before encoding. |
+| 1.9.x | Recover interrupted takes and ask about their measurements with opt-in local Candle. | Reopen the saved media. Keep measured answers visible and cancel model work when the operator starts an encode or recording. |
+| 2.0.0 | Deliver the eight core outputs across supported platforms and make local AI available in the player. | Check each working route using the actual saved result. Document platform limits and known omissions. |
 
 **Recording to storage is a 1.8.27 goal.** Let the operator choose a writable file or directory where supported. Distinguish app storage and quota-limited browser storage. Show actual OS restrictions, quota, suspension and eviction risks before recording. Write incrementally with bounded memory and no app cap on total time, pictures or bytes. A rolling tuner sample retains only a recent window.
 
@@ -45,6 +49,8 @@ For each route, verify sound and picture across earlier limits and file boundari
 The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS and HLS with fragmented MP4 segments, MPEG-2 video in TS and AV1 in MP4. A local FFmpeg command, a folder export and a playable take on B are separate capabilities.
 
 ## After 2.0
+
+Further work includes adaptive HLS ladders, portable reviews, embedded caption repair, wider device coverage and deeper optimization. Rate conversion can change or omit embedded captions. Retain the original if you need them.
 
 | Proposed version | Goal | Example check |
 | --- | --- | --- |
@@ -325,7 +331,7 @@ These are acceptance targets. A release is available when its downloads and plat
 | 1.8.1 | Check a portrait MOV copy for orientation and sound. Save `00:00:01:12` at 24 fps and reopen it as 1.5 seconds. Switch to Writing Tools and back to a draft question. |
 | Next | Export without a network connection. Verify video, audio and metadata in the output and report any omissions. |
 | 1.9.0 | Reopen a review with and without included media. Confirm that expired and revoked links deny access. |
-| 2.0.0 | Repeat capture, encoding, playback, report and restore checks twice, including a cold launch. Fix reproducible release blockers on each affected platform before publishing. Document unresolved issues. |
+| 2.0.0 | See the [current 2.0 scope](#in-progress-and-next) for the eight outputs, recording and local Candle. |
 
 We keep a failing example for each reproduced bug, then run it again after the fix. When progress stalls, record what would resolve the question and move to the next independent check. A blocked check stays open.
 
