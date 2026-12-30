@@ -600,7 +600,7 @@ export function deckSignals() {
     return {preview,source};
 }
 
-export function transport({getResult,files,seek,wipe,selectDeck,transportProgram,monitorTrack,getReview=()=>null,playbackChanged=()=>{},levels=deckSignals()}) {
+export function transport({getResult,files,seek,wipe,selectDeck,transportProgram,monitorTrack,monitorHelp,getReview=()=>null,playbackChanged=()=>{},levels=deckSignals()}) {
     const el=id=>document.getElementById(id);
     const bank=make('div',null,'keybank');
     const video=make('div',null,'vb-group'), speaker=make('div',null,'vb-group soundkeys');
@@ -835,8 +835,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                         pendingAudio=null;
                         if (input===program.file || transportProgram(sound)!==program || choice!==monitorTrack?.(sound)) {
                             silence();
-                            notify('Sound unavailable · '+(choice?'check the selected AAC track and timing':
-                                'choose an AAC track under Listen or a program with compatible audio'));
+                            notify(monitorHelp?.(sound) || 'Sound unavailable · check the AAC track and timing.');
                             return;
                         }
                     }
