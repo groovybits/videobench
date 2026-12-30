@@ -122,9 +122,9 @@
     <details id="model-setup">
       <summary>Writing models · Check this device</summary>
       <section id="candle-local" hidden aria-labelledby="candle-title">
-        <h3 id="candle-title">Candle · local MPEG-TS checks</h3>
+        <h3 id="candle-title">Candle · ask about your report</h3>
         <p>Optional desktop browser preview. Allow 1.45 GiB of WebAssembly memory plus browser overhead.
-          Candle uses only packet and error totals to suggest a check. Your question, media and model files stay on this device.</p>
+          Choose a reading or Whole report. Candle uses your question and a compact set of measurements locally. Check its interpretation against the measured values.</p>
         <p>Open the Qwen2.5 0.5B Instruct files on Hugging Face and download them there.
           <a href="https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf" target="_blank" rel="noopener noreferrer">Q4_K_M weights (491.4 MB)</a> ·
           <a href="https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/7ae557604adf67be50417f59c2c2f167def9a775/tokenizer.json" target="_blank" rel="noopener noreferrer">tokenizer.json (7.03 MB)</a></p>
@@ -133,7 +133,7 @@
         <button id="candle-clear" class="console-key" type="button">Clear model files</button>
         <p id="candle-note" role="status"></p>
         <p><a href="./candle-example-297.ts" download>Download the 297-packet example</a>.
-          In MPEG-TS, choose Scan B and open this file. In LLM AI, select Candle and focus on MPEG-TS B.
+          Open it in MPEG-TS → Scan B. In LLM AI select Candle. Leave Whole report selected or choose MPEG-TS B.
           Ask “How many continuity errors and TEI flags are in Tape B?” The packet scan finds 2 continuity errors and 3 TEI flags.</p>
         <p><a href="./CANDLE-NOTICE.txt" target="_blank" rel="noopener">Notices</a> ·
           <a href="./candle-source.zip" download>Worker source (ZIP)</a></p>
@@ -683,7 +683,7 @@
         </section>
       </section>
       <section id="gi-chat" aria-label="Questions about this report">
-        <label id="reading-focus">Focus <select id="reading-choice"><option value="">Whole report</option></select></label>
+        <label id="reading-focus">Ask about <select id="reading-choice"><option value="">Whole report</option></select></label>
         <div id="gi-compose">
           <label id="gsi-focus"><span id="gsi-question-label">Your question</span>
             <textarea id="gsi-question" rows="1" maxlength="160" autocomplete="off" autocapitalize="sentences" spellcheck="false" enterkeyhint="send" placeholder="How efficient was the compression?"></textarea>

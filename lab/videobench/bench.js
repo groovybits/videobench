@@ -3007,6 +3007,7 @@ function stopWriting() {
     refreshWriterButton();
 }
 function writerName() {
+    if ($('gi-model').value==='candle')return 'Candle · Qwen2.5';
     if (['ollama','paired-text'].includes($('gi-model').value)) return $('gi-model').selectedOptions[0].textContent;
     return desktop || nativeNotes?'Apple Intelligence':'the built-in browser model';
 }
@@ -3493,13 +3494,18 @@ candleFocus=candleAnswers({
     }),
     bridge:!candleBrowser?null:webBridge($,()=>{
         candleFocus?.cancel();
+        if ($('gi-model').value==='candle') {
+            stopWriting();
+            if($('gi-auto-write').checked && $('candle-weights').files.length && $('candle-tokens').files.length)
+                queueMicrotask(updateOverview);
+        }
         // A completed suggestion belongs to the selected model files.
         // Leave the packet evidence, question and prior exchanges intact.
         const hint=$('gi-advice').querySelector('[data-candle-hint]');
         if (!hint) return;
         hint.remove();
         $('gi-from').textContent='Measurements';
-        $('gi-status').textContent='Model files changed. Send again for a new suggestion.';
+        $('gi-status').textContent='Model files changed. Send again for a new interpretation.';
     })
 });
 if(candleBrowser){
@@ -3512,6 +3518,7 @@ if(candleBrowser){
 let candleDraftPending=false;
 let packetAnswerFocus=null;
 async function askCandle(revision,signal,question) {
+    if(autoWrite && !autoWrite.done)stopWriting();
     const {initial,settled}=candleFocus.ask(question);
     function showAnswer(answer) {
         if(revision!==guideRevision)return;
@@ -3519,14 +3526,15 @@ async function askCandle(revision,signal,question) {
         $('gi-cancel').hidden=answer.state!=='pending';
         $('gi-status').textContent=answer.state==='busy'
             ? 'Recording or encoding took priority. Send again when ready.' : answer.message;
-        $('gi-from').textContent=answer.state==='scan'?'Measurements · check from the packet scan'
+        $('gi-from').textContent=answer.generated?'Measurements and local Candle interpretation':answer.state==='scan'?'Measurements · check from the packet scan'
             : answer.state==='ready'?'Measurements · suggested check from Qwen2.5 via Candle':'Measurements';
         const advice=$('gi-advice');
         advice.textContent=answer.text;
         if (answer.suggestion) {
             const hint=document.createElement('span');
             if (answer.state==='ready') hint.dataset.candleHint='';
-            hint.textContent=' '+answer.suggestion;
+            hint.textContent=answer.generated?'Candle · '+answer.suggestion:' '+answer.suggestion;
+            if(answer.generated){hint.style.display='block';hint.prepend(' ');}
             advice.append(hint);
         }
         $('gi-advice').hidden=!answer.text;
@@ -3535,7 +3543,7 @@ async function askCandle(revision,signal,question) {
     const stop=()=>candleFocus.cancel();
     signal.addEventListener('abort',stop,{once:true});
     showAnswer(initial);
-    try {showAnswer(await settled)} finally {signal.removeEventListener('abort',stop)}
+    try {showAnswer(await withModelActivity(signal,()=>settled))} finally {signal.removeEventListener('abort',stop)}
 }
 
 function focusedReading(question) {
@@ -3614,7 +3622,10 @@ function renderReadings(data) {
 }
 function refreshWriterButton() {
     const key=$('report-writer');
-    key.hidden=$('gi-overview').hidden || appleBlocked() || !['local','ollama'].includes($('gi-model').value) ||
+    const candle=candleBrowser && $('gi-model').value==='candle';
+    key.hidden=$('gi-overview').hidden || appleBlocked() || (candle
+        ? !$('candle-weights').files.length || !$('candle-tokens').files.length
+        : !['local','ollama'].includes($('gi-model').value)) ||
         $('prompt-task').value===draftPost || hasLiveInput();
     const apple=nativeWriter && $('gi-model').value==='local';
     const status=$('report-apple-status');
@@ -3628,7 +3639,7 @@ function refreshWriterButton() {
     key.disabled=!!extraRun || !!guideJob;
     key.textContent=autoWrite?.queue?'Stop explanations':autoWrite && !autoWrite.done?'Stop summary':
         $('gi-auto-write').checked?'Refresh summary':'Enable auto-summary';
-    key.title='Summarize on this device with '+writerName()+'. Open What changed? for explanations by topic. Turn off Auto-summary in LLM AI to stop.';
+    key.title=candle?'Summarize your current measurements locally. Ask about individual readings in LLM AI.':'Summarize on this device with '+writerName()+'. Open What changed? for explanations by topic. Turn off Auto-summary in LLM AI to stop.';
 }
 $('report-writer').onclick=event=>{
     if (!event.isTrusted) return;
@@ -3723,6 +3734,39 @@ function updateOverview() {
     renderReadings(text?data:null);
     linkOverview(overview,text?data:null);
     refreshWriterButton();
+    if (candleBrowser && $('gi-model').value==='candle') {
+        if (!text || !$('gi-auto-write').checked || hasLiveInput() || extraRun ||
+            !$('candle-weights').files.length || !$('candle-tokens').files.length) return stopWriting();
+        if(guideJob)return;
+        const signature=JSON.stringify([reportRevision,measurementRows(data).map(r=>[r.id,r.value,r.coverage]),reportFacts(data)]);
+        if(autoWrite?.signature===signature && autoWrite.result===result)return;
+        stopWriting();
+        const job=autoWrite={controller:new AbortController(),facts:reportFacts(data),result,sections:[],attempted:new Set(),signature};
+        refreshWriterButton();
+        job.timer=setTimeout(async()=>{
+            if(autoWrite!==job || guideJob || localModal() || task || candleRecording){
+                if(autoWrite===job)stopWriting();
+                return;
+            }
+            const note=$('gi-written');
+            note.hidden=false;
+            note.textContent='Candle is summarizing the report locally…';
+            const cancel=()=>candleFocus.cancel();
+            const signal=job.controller.signal;
+            signal.addEventListener('abort',cancel,{once:true});
+            try{
+                const answer=await withModelActivity(signal,()=>candleFocus.ask('',true).settled);
+                if(autoWrite!==job || signal.aborted || job.result!==result)return;
+                job.done=true;
+                if(answer.generated)job.summary='Candle · Local interpretation · '+answer.suggestion;
+                note.textContent=job.summary || (answer.state==='rejected'
+                    ? 'Measurements · '+answer.text+' '+answer.message : answer.message);
+            }catch{
+                if(autoWrite===job){job.done=true;note.textContent='Candle stopped. The measurements are still available.';}
+            }finally{signal.removeEventListener('abort',cancel);refreshWriterButton();}
+        },550);
+        return;
+    }
     if (!text || appleBlocked() || !['ollama','local'].includes($('gi-model').value) ||
         !$('gi-auto-write').checked || $('prompt-task').value===draftPost || extraRun || hasLiveInput()) return stopWriting();
     const facts=reportFacts(data);
@@ -4306,7 +4350,7 @@ function guideMode() {
     const hint=systemTools?'apple-how':pairedText?'gi-disclosure':mode==='paired'?'paired-disclosure':route.id;
     route.hidden=hint!==route.id;
     if (!route.hidden) {
-        if (mode==='candle') route.textContent='Choose MPEG-TS A or B in Focus. Select local files in Models. Only the error and packet totals guide the suggestion.';
+        if (mode==='candle') route.textContent='Choose Whole report or one reading below. Ask a question or leave it blank for a summary. Your question and measured values stay on this device.';
         else if (mode==='tinybert') route.textContent='TinyBERT finds existing notes. Choose Measurements for a factual summary or open Models for a writer.';
         else if (appleBlocked()) route.textContent='Choose Measurements for answers on this device without an AI writer.';
         else if (mode==='ollama') route.textContent='Local Ollama receives your question and readings. Choose Measurements to skip the AI writer.';
@@ -4320,7 +4364,8 @@ function guideMode() {
     $('gi-local-controls').hidden=$('prompt-settings').hidden=!writing || appleBlocked();
     $('gi-disclosure').hidden=!pairedText;
     updatePromptPreview();
-    $('gi-auto-option').hidden=$('gi-auto-write').disabled=!writing || pairedText || appleBlocked() || hasLiveInput();
+    $('gi-auto-option').hidden=$('gi-auto-write').disabled=(!writing && mode!=='candle') || pairedText || appleBlocked() || hasLiveInput();
+    $('gi-auto-option').title=mode==='candle'?'Add a local Candle summary to Report after analysis':'Summarize each analysis and explain measured topics when What changed? is open';
     $('gi-style').disabled=!writing;
     $('gsi-focus').hidden=mode==='paired';
     $('gi-disclosure').textContent=pairedText?

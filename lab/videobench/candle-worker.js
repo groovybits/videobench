@@ -20,6 +20,96 @@ function prompt(vocab,total,packets) {
     if (!input.every(Number.isSafeInteger) || input.length>512) fail('incompatible');
     return input;
 }
+// Qwen2.5 uses byte-level BPE. Take vocabulary and ranks from the pinned
+// tokenizer. Special IDs are inserted only by the chat template.
+function textCodec({vocab,merges}) {
+    const letters=Array.from({length:256},(_,b)=>b);
+    let offset=256;
+    for(let b=0;b<256;b++) if(b<33 || (b>126 && b<161) || b===173) letters[b]=offset++;
+    const table=letters.map(b=>String.fromCodePoint(b));
+    const bytes=new Map(table.map((c,b)=>[c,b]));
+    const rank=new Map(merges.map((pair,i)=>[pair,i]));
+    const pieces=[];
+    for (const [str,id] of Object.entries(vocab)) pieces[id]=str;
+    const utf8=new TextEncoder();
+    const tokenize=text=>{
+        const ids=[];
+        const split=/'(?:s|t|re|ve|m|ll|d)|[^\r\n\p{L}\p{N}]?\p{L}+|\p{N}| ?[^\s\p{L}\p{N}]+[\r\n]*|\s*[\r\n]+|\s+(?!\S)|\s+/giu;
+        for(const part of text.normalize('NFC').match(split)??[]) {
+            let chunks=Array.from(utf8.encode(part),b=>table[b]);
+            while(chunks.length>1){
+                let best=Infinity,pair;
+                for(let i=1;i<chunks.length;i++) {
+                    const key=chunks[i-1]+' '+chunks[i],n=rank.get(key);
+                    if(n<best){best=n;pair=key;}
+                }
+                if(!pair)break;
+                const next=[];
+                for(let i=0;i<chunks.length;i++) {
+                    if(i+1<chunks.length && chunks[i]+' '+chunks[i+1]===pair)
+                        next.push(chunks[i]+chunks[++i]);
+                    else next.push(chunks[i]);
+                }
+                chunks=next;
+            }
+            for(const w of chunks){
+                const id=vocab[w];
+                if(!Number.isSafeInteger(id) || id>=151643)fail('rejected');
+                ids.push(id);
+            }
+        }
+        return ids;
+    };
+    const decode=ids=>{
+        const raw=[];
+        for(const id of ids) {
+            if(!pieces[id])fail('rejected');
+            for(const c of pieces[id])raw.push(bytes.get(c));
+        }
+        return new TextDecoder().decode(Uint8Array.from(raw));
+    };
+    return {tokenize,decode};
+}
+function explain(m,model,{request,field,question,facts},recordSha256) {
+    if(![request,field,question,facts].every(s=>typeof s==='string') || !request ||
+        question.length>160 || field.length>64 || !facts || facts.length>4096)fail('rejected');
+    const {tokenize,decode}=textCodec(model);
+    const role=(name,text)=>[151644,...tokenize(name+'\n'+text),151645,...tokenize('\n')];
+    const system=role('system','You are a video engineer. Use only the readings. Answer briefly in plain English. If unknown say so. Never invent a cause or number.');
+    const query=question.trim()||'Summarize the most important findings in two short sentences.';
+    const end=[...tokenize('\nQuestion: '+query),151645,...tokenize('\n'),151644,...tokenize('assistant\n')];
+    const input=[...system,151644,...tokenize('user\nReadings:\n')];
+    let used=0;
+    for(const line of facts.split('\n')){
+        const ids=tokenize(line+'\n');
+        if(input.length+ids.length+end.length>512)break;
+        input.push(...ids);used++;
+    }
+    if(!used)fail('tooLong');
+    input.push(...end);
+    state('loading');
+    if(m.load_model()!==1)fail('incompatible');
+    const ptr=m.ids();
+    function step(ids,offset){
+        new Uint32Array(m.memory.buffer,ptr,ids.length).set(ids);
+        return m.next(ids.length,offset);
+    }
+    state('thinking',{promptTokens:input.length,used});
+    const answer=[];
+    let next=step(input,0);
+    for(let i=0;i<64;i++){
+        if(next===record.eos || next===151643)break;
+        if(next>=151643)fail('rejected');
+        answer.push(next);
+        if(i>=14 && /[.?!]\s*$/.test(decode(answer)) && i>=36)break;
+        next=step([next],input.length+i);
+    }
+    let text=decode(answer).trim();
+    if(answer.length===64 && !/[.!?]$/.test(text))text=text.replace(/[^.!?]*$/,'').trim();
+    if(!text || text.includes('\uFFFD'))fail('rejected');
+    state('answer',{reply:{request,recordSha256,field,text,used},generated:answer.length});
+}
+
 async function prepare(){
     const code=Uint8Array.from(atob(binary),s=>s.charCodeAt(0));
     await verify(code,engineHash);
@@ -41,7 +131,8 @@ async function prepare(){
             };
             const raw=await readLocal(tokens);
             await verify(raw,record.tokenizer.sha256);
-            const vocab=JSON.parse(new TextDecoder().decode(raw)).model.vocab;
+            const tokenizer=JSON.parse(new TextDecoder().decode(raw)).model;
+            const vocab=tokenizer.vocab;
             const ptr=m.allocate(weights.size);
             if(!ptr) fail('incompatible');
             const bytes=new Uint8Array(m.memory.buffer,ptr,weights.size);
@@ -56,9 +147,11 @@ async function prepare(){
             state('verified',{receipt:{state:'ready',engine:'candle',version:'0.11.1',
                 platform:record.platform,model,recordSha256,weightsSha256:record.weights.sha256,
                 tokenizerSha256:record.tokenizer.sha256}});
-            const {request,field,total,packets}=await new Promise(resolve=>{
+            const message=await new Promise(resolve=>{
                 self.onmessage=({data})=>{self.onmessage=null;resolve(data);};
             });
+            if(message.op==='explain')return explain(m,tokenizer,message,recordSha256);
+            const {request,field,total,packets}=message;
             if(!['transport.a','transport.b'].includes(field)||typeof request!=='string'||
                 !Number.isSafeInteger(packets)||packets<1||!Number.isSafeInteger(total)||total<0||total>packets*2)
                 fail('rejected');
@@ -76,7 +169,7 @@ async function prepare(){
             if(m.next(1,input.length)!==record.eos) fail('rejected');
             state('answer',{reply:{request,recordSha256,field,check},choice,generated:2,bytes:m.memory.buffer.byteLength});
         } catch(e) {
-            const known=['untrusted','incompatible','rejected','missing'].includes(e.message);
+            const known=['untrusted','incompatible','rejected','missing','tooLong'].includes(e.message);
             state(known?e.message:e.name==='NotReadableError'?'missing':'failed');
         }
     };
