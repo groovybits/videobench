@@ -6,6 +6,8 @@ Run python3 -IB transport/probe_cc1_rate.py with FFmpeg and FFprobe on PATH.
 The default reports observations across versions. Use --require-text or
 --require-timing to fail on changes in the four 25 fps delivery cases.
 Picture numbers start at zero. Keep the audio lead for the main cases.
+Use --continuous-608 to vary the number of valid 608 words per picture
+without moving the active CC1 pairs or changing picture or audio timing.
 """
 import argparse
 import json
@@ -61,10 +63,16 @@ def probe(folder, args):
     if video['start_pts'] - audio['start_pts'] != 1920:
         raise ValueError('Expected the first picture 1920 ticks after the first AAC packet at 90 kHz')
 
+    if args.continuous_608:
+        print('Continuous 608 control with two valid words per picture')
     failed = []
     for te, st in [(24, 25), (24, 26), (25, 26), (26, 27)]:
         src = folder / f'{te}-{st}.ts'
-        CC['inject'](master, src, False, pairs(te, st), steps=120)
+        data = pairs(te, st)
+        if args.continuous_608:
+            # Null pairs with odd parity occupy unused field 1 and field 2 slots.
+            data = {i: data.get(i, b'\xfc\x80\x80') + b'\xfd\x80\x80' for i in range(120)}
+        CC['inject'](master, src, False, data, steps=120)
         if cue(src) != (TIMES, 'TEST'):
             raise ValueError(f'Check input CC1 for pair positions {te}/{st}')
         print(f'{te}/{st} input', TIMES, 'TEST')
@@ -92,6 +100,8 @@ if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Enable assertions for fixture verification')
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--continuous-608', action='store_true',
+                        help='include both 608 fields on every picture, filling unused slots with null pairs')
     parser.add_argument('--require-text', action='store_true', help='require TEST in every 25 fps delivery')
     parser.add_argument('--require-timing', action='store_true', help='require display at 1 s and clear at 3 s')
     with tempfile.TemporaryDirectory() as tmp:
