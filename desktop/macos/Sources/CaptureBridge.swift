@@ -101,6 +101,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var decks = [String: Pick]() {
         didSet {
             deckGeneration = UUID()
+            savingTransport?.cancel()
+            for side in ["a", "b"] where oldValue[side]?.recording !== decks[side]?.recording {
+                originalTickets[side] = nil
+            }
             pendingSavedB = nil
             savedHistory.removeAll()
             if oldValue["b"]?.identity != decks["b"]?.identity { selectedSavedB = nil }
@@ -129,6 +133,71 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var reviewGrant: Tape.ReviewGrant?
     private var reviewing = false
     private var ranking: Task<Void, Never>?
+
+    private var originalTickets = [String: Pick.Download]()
+    private var savingTransport: Progress?
+
+    private func pickerReply(_ pick: Pick, side: String) -> Any {
+        guard let ticket = Pick.Download(pick) else { return pick.selectionReply }
+        originalTickets[side] = ticket
+        return ticket.reply
+    }
+
+    private func saveTransport(_ data: [String: Any], side: String,
+                               reply: @escaping (Any?, String?) -> Void) {
+        guard data.count == 3, side == "a" || side == "b", savingTransport == nil,
+              let owner, let window = owner.window, owner.web.window === window,
+              let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html",
+              window.attachedSheet == nil, let token = data["ticket"] as? String,
+              let ticket = originalTickets[side], ticket.accepts(decks[side], token: token)
+        else { reply("changed", nil); return }
+        let generation = deckGeneration
+        let valid = { [weak self, weak owner, weak window] in
+            guard let self, let owner, let window, self.owner === owner,
+                  owner.web.window === window, owner.web.url == page, !owner.isLive,
+                  self.deckGeneration == generation, self.originalTickets[side]?.token == token else { return false }
+            return ticket.accepts(self.decks[side], token: token)
+        }
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Save original"
+        panel.message = "Choose a folder for the full TS recording. All programs and tracks are included. Existing files stay untouched."
+        let progress = Progress(totalUnitCount: 1)
+        savingTransport = progress
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let folder = panel.url else {
+                self.savingTransport = nil
+                reply(false, nil)
+                return
+            }
+            guard valid() else { self.savingTransport = nil; reply("changed", nil); return }
+            let access = folder.startAccessingSecurityScopedResource()
+            // Keep long copies off the picture decoder’s serial queue.
+            DispatchQueue.global(qos: .utility).async {
+                let copy = Result { try ticket.recording.copyOriginal(into: folder) { progress.isCancelled } }
+                DispatchQueue.main.async {
+                    defer {
+                        // Ensure the partial disappears before relinquishing the folder grant.
+                        if case .success(let pending) = copy { pending.discard() }
+                        self.savingTransport = nil
+                        if access { folder.stopAccessingSecurityScopedResource() }
+                    }
+                    guard valid() else { reply("changed", nil); return }
+                    do {
+                        try copy.get().publish(for: self.decks[side]?.recording)
+                        reply(true, nil)
+                    } catch CocoaError.fileWriteFileExists {
+                        reply("exists", nil)
+                    } catch {
+                        reply(nil, "Could not save the original TS. Check the file and available space.")
+                    }
+                }
+            }
+        }
+    }
 
     // One sequential pull per deck. Never use a caller-supplied path, slot
     // or service ID to look up a recording. Selection owns all three.
@@ -970,6 +1039,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 reply(result ?? NSNull(), nil)
             }
             return
+        case "saveOriginalTS":
+            saveTransport(data, side: side, reply: reply)
+            return
         case "transportChunk":
             transportChunk(side, data, reply: reply)
             return
@@ -1258,7 +1330,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                           variants.compactMap({ $0 }).filter({ $0.matches(data) }).count == 1
                     else { reply(false,nil); return }
                     decks[side] = pick
-                    reply(pick.selectionReply,nil)
+                    reply(pickerReply(pick, side: side),nil)
                     return
                 }
                 tapePair = nil
@@ -1272,7 +1344,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             if side == "a", tunerPair == pick.identity { pending.append(pick) }
             tunerPair = nil
             decks[side] = pick
-            reply(pick.selectionReply,nil)
+            reply(pickerReply(pick, side: side),nil)
             return
         case "current":
             // A cached preview is useful only while the original grant is live.

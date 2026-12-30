@@ -41,6 +41,9 @@ xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_M
     Sources/SelectedFile.swift Sources/MovieReader.swift Sources/VMAFJob.swift Sources/TransportMovie.swift \
     tests/transport/main.swift -o "$tmp/check"
 "$tmp/check" "$tmp"
+xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
+    Sources/SelectedFile.swift tests/transport/download.swift -o "$tmp/download"
+"$tmp/download" "$tmp"
 python3 -IB tests/transport/programs.py check "$tmp"
 python3 -IB - "$tmp" <<'PY'
 from pathlib import Path

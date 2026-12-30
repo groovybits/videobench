@@ -3136,7 +3136,10 @@ export function mountTapeFormats(av1Deliveries,onHeader,bindDownload) {
         const total=!ts && finite(seconds)?8*source.size/seconds:null;
         const extension=source.name?.match(/\.([a-z0-9]{1,8})$/i)?.[1].toUpperCase();
         const mime=(m?.mime||source.type||'').split(';')[0];
-        const format=ts?'MPEG-TS':header?.format||
+        // The native picker may return just the program's MP4 for playback.
+        // Never label the byte length of that copy as the size of the full transport.
+        const tsCopy=ts && source===s.file && source.type!=='video/mp2t' && /\(TS (?:preview|copy [0-9]+ · P[0-9]+(?: · video only)?)\)\.mp4$/i.test(source.name||'');
+        const format=tsCopy?'MP4 playback copy':ts?'MPEG-TS':header?.format||
             (extension?extension+' file':mime && mime!=='application/octet-stream'?mime:'Local file');
         const storage=source.size>=1048576?(source.size/1048576).toFixed(2)+' MiB':
             source.size>=1024?(source.size/1024).toFixed(1)+' KiB':source.size+' bytes';
@@ -3144,9 +3147,9 @@ export function mountTapeFormats(av1Deliveries,onHeader,bindDownload) {
         const amount=rate(mux?.videoBps||video?.bps||mux?.muxBps||total);
         const label=mux?.videoBps?'Video PID':video?.bps?'Video':mux?.muxBps?'Multiplex':'File';
         const original=av1Deliveries?.get(source);
-        const labelText=original?'AV1 original · H.264 preview':[kind||format,amount||(!size?storage:'')].filter(Boolean).join(' · ');
+        const labelText=tsCopy?'TS → MP4 · '+storage:original?'AV1 original · H.264 preview':[kind||format,amount||(!size?storage:'')].filter(Boolean).join(' · ');
         const info=[size,speed && (timing==='decoded average'?'≈':'')+speed,labelText].filter(Boolean);
-        const rows=[['Format',format],['Size',storage],
+        const rows=[['Format',format],[tsCopy?'Playback copy size':'Size',storage],
             ['Duration',finite(seconds)?seconds.toFixed(3)+' s':''],['File average',rate(total)],
             ['Program',track?'P'+track.program+' · PID '+track.pid:''],['Multiplex',rate(mux?.muxBps)],
             ['Video',kind],['Display size',size],['Coded size',video?.coded],['Frame rate',speed?[speed,timing].filter(Boolean).join(' · '):''],
