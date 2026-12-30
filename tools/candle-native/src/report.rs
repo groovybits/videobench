@@ -279,6 +279,148 @@ fn scope_playback_question(
     Ok(if found.len() == 1 { reading } else { None })
 }
 
+// A local scan can count observations, including flagged packets. It cannot
+// establish what was sent. Check both the question (before a bare yes/no
+// answer can lose its context) and unsolicited claims in a summary.
+fn mentions_delivery(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    let mut packet = false;
+    let mut missing = false;
+    let mut total = false;
+    let mut present = false;
+    for word in lower.split(|c: char| !c.is_ascii_alphanumeric()) {
+        match word {
+            "packet" | "packets" | "datagram" | "datagrams" | "transport" | "stream" | "pid" => {
+                packet = true
+            }
+            "lost" | "lose" | "losing" | "loss" | "losses" | "drops" | "drop" | "packetloss"
+            | "arrive" | "arrived" | "received" | "sent" | "delivery" | "delivered"
+            | "undelivered" | "deliver" | "transmitted" => return true,
+            "lossless" | "missing" | "missed" | "dropped" | "discarded" | "discards"
+            | "disappeared" | "omitted" | "absent" | "skipped" | "perfect" | "transmission"
+            | "corrupt" | "corrupted" | "reach" | "reached" | "intact" => missing = true,
+            "each" | "all" | "every" => total = true,
+            "present" | "accounted" | "through" | "there" => present = true,
+            _ => {}
+        }
+    }
+    (packet && missing)
+        || (total && present)
+        || [
+            "packets are complete",
+            "stream is complete",
+            "packets were complete",
+            "no packet errors",
+            "error free",
+        ]
+        .iter()
+        .any(|s| lower.contains(s))
+}
+
+// Accept a simple caveat, never a numerical claim attached to it.
+fn uncertainty(line: &str) -> bool {
+    if line.contains(|c: char| c.is_ascii_digit()) {
+        return false;
+    }
+    let simple = [
+        "packet loss",
+        "packet delivery",
+        "delivery",
+        "delivery status",
+    ]
+    .iter()
+    .any(|name| {
+        line.strip_prefix(name).is_some_and(|s| {
+            matches!(
+                s,
+                " is unavailable"
+                    | " is unknown"
+                    | " was not measured"
+                    | " cannot be determined"
+                    | " cannot be determined from this scan"
+            )
+        })
+    });
+    if simple {
+        return true;
+    }
+    let Some((reason, outcome)) = line.rsplit_once(' ') else {
+        return false;
+    };
+    if !matches!(outcome, "delivery" | "loss" | "lost" | "arrived") {
+        return false;
+    }
+    [
+        " cannot ",
+        " does not ",
+        " do not ",
+        " insufficient evidence to ",
+    ]
+    .iter()
+    .any(|sep| {
+        reason.split_once(sep).is_some_and(|(source, rest)| {
+            !mentions_delivery(source)
+                && matches!(
+                    rest.split_once(' '),
+                    Some((
+                        "infer" | "establish" | "determine" | "prove" | "measure" | "confirm",
+                        "packet"
+                            | "complete"
+                            | "complete packet"
+                            | "whether packets were"
+                            | "whether all packets"
+                    ))
+                )
+        })
+    })
+}
+
+// Zero error counts describe this scan only. Treat a missing counter or
+// multiple conflicting observations as insufficient for an unqualified zero.
+#[derive(Default)]
+pub(super) struct PacketScan {
+    cc_clear: Option<bool>,
+    tei_clear: Option<bool>,
+}
+
+impl PacketScan {
+    fn observe(&mut self, field: &str, value: &str) {
+        let counter = match field {
+            "continuity errors" => &mut self.cc_clear,
+            "transport errors" => &mut self.tei_clear,
+            _ => return,
+        };
+        *counter = Some(counter.unwrap_or(true) && value == "0");
+    }
+
+    pub(super) fn check_summary(&self, answer: &str) -> Result<()> {
+        let lower = answer.to_ascii_lowercase();
+        let words: Vec<_> = lower
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .collect();
+        for phrase in words.windows(3) {
+            match phrase {
+                ["no" | "zero" | "0", "continuity", "errors"] => ensure!(
+                    self.cc_clear == Some(true),
+                    "Unconfirmed zero continuity errors"
+                ),
+                ["no" | "zero" | "0", "tei", "flags"] => {
+                    ensure!(self.tei_clear == Some(true), "Unconfirmed zero TEI flags")
+                }
+                _ => {}
+            }
+        }
+        for sentence in lower.split(['.', '?', '!']) {
+            ensure!(
+                !mentions_delivery(sentence) || uncertainty(sentence.trim()),
+                "Unsupported packet delivery claim"
+            );
+        }
+        Ok(())
+    }
+}
+
 impl Report {
     pub(super) fn prepare(&self) -> Result<super::Prepared> {
         let q = self.question.as_str();
@@ -323,6 +465,7 @@ impl Report {
             || (question.starts_with("which ")
                 && (tape.is_some() || question.contains(" did this file use")));
         let mut lookup = None;
+        let mut scan: Option<PacketScan> = None;
         for row in self.facts.split('\n') {
             let (name, value) = row.split_once(": ").context("Invalid report row")?;
             let label_text = name.trim_matches(' ');
@@ -334,6 +477,13 @@ impl Report {
             let (side, field) = tape_label(&key);
             if tape.is_some() && tape != side {
                 continue;
+            }
+            let kind = metric(field);
+            if matches!(kind, "packets" | "continuity errors" | "transport errors")
+                || field.ends_with(" packets")
+            {
+                scan.get_or_insert_with(PacketScan::default)
+                    .observe(kind, value);
             }
             // An unqualified request may use a tape-specific row only when
             // it is unique across the report. Never pick the first deck.
@@ -377,6 +527,11 @@ impl Report {
         if !direct && lookup.is_none() {
             lookup = scope_playback_question(&question, tape, &mut rows)?;
         }
+        let check_packets = scan.filter(|_| lookup.is_none());
+        ensure!(
+            check_packets.is_none() || !mentions_delivery(&question),
+            "Packet delivery is not measured"
+        );
         // Validate every row first. Other numbers in the report must not
         // compete with the requested reading or an explicit absence.
         let text = if let Some(reading) = &lookup {
@@ -397,6 +552,7 @@ impl Report {
         Ok(super::Prepared {
             text,
             measurements: None,
+            check_packets,
             lookup,
         })
     }
@@ -869,5 +1025,107 @@ mod tests {
             direct("What is the preview width of Tape B?", &both, "352").unwrap(),
             "Tape B preview width: 352 pixels"
         );
+    }
+    #[test]
+    fn packet_observations_do_not_measure_delivery() {
+        for rows in [
+            "Tape B packets scanned: 27984\nTape B continuity errors: 5\nTape B TEI flags: 8",
+            "Tape B packets scanned: 27984\nTape B continuity errors: 0\nTape B TEI flags: 0",
+            "Tape B program 102 elementary packets: 11238\nTape B PID 512 packets: 10941",
+        ] {
+            for q in [
+                "Were all packets delivered on Tape B?",
+                "Is there packet loss?",
+                "Is the delivery complete?",
+                "Were all packets in program 102 delivered?",
+                "Did every packet arrive?",
+                "Did the stream lose packets?",
+                "Was there any loss?",
+                "Were all packets present?",
+                "Tell me the number of packets lost on Tape B",
+            ] {
+                assert!(playback(q, rows).is_err(), "{q}");
+            }
+            assert!(playback("Summarize this scan", rows).is_ok());
+        }
+        let facts = "Tape B packets scanned: 297\nTape B missing packets: 2";
+        assert_eq!(
+            direct("How many missing packets?", facts, "2").unwrap(),
+            "Tape B missing packets: 2"
+        );
+        assert_eq!(
+            direct("How many packets were scanned?", facts, "297").unwrap(),
+            "Tape B packets scanned: 297"
+        );
+    }
+
+    #[test]
+    fn withhold_inferred_delivery_in_free_form_reports_only() {
+        let rows = "Tape A audio scanned: 1\nTape B packets scanned: 297";
+        let scan = playback("Summarize the scan", rows)
+            .unwrap()
+            .check_packets
+            .unwrap();
+        assert!(playback("Summarize the audio on Tape A", rows)
+            .unwrap()
+            .check_packets
+            .is_none());
+        assert!(playback("How many packets were scanned?", rows)
+            .unwrap()
+            .check_packets
+            .is_none());
+        for answer in [
+            "All packets were delivered.",
+            "There are errors and missing packets.",
+            "297 packets were lost.",
+            "No packets were dropped.",
+            "Packet delivery was complete.",
+            "All packets are accounted for.",
+            "The stream is complete.",
+            "There are no continuity errors.",
+            "The scan cannot establish packet loss. 297 packets were lost.",
+            "No packet loss, but we cannot establish complete delivery.",
+        ] {
+            assert!(scan.check_summary(answer).is_err(), "{answer}");
+        }
+        for answer in [
+            "297 packets scanned. 2 continuity errors.",
+            "297 packets scanned. The audio peak is missing.",
+            "The scan cannot measure packet loss.",
+            "Packet loss cannot be determined from this scan.",
+            "Packet loss is unavailable.",
+            "The readings cannot establish complete delivery.",
+            "The error does not prove packet loss.",
+            "The peak is missing.",
+        ] {
+            assert!(scan.check_summary(answer).is_ok(), "{answer}");
+        }
+    }
+
+    #[test]
+    fn zero_counters_are_not_a_delivery_receipt() {
+        let clean = "Tape B continuity errors: 0\nTape B TEI flags: 0";
+        let mixed = format!("{clean}\nTape A continuity errors: 10");
+        for rows in [clean, &mixed] {
+            let scan = playback("Summarize the scan on Tape B", rows)
+                .unwrap()
+                .check_packets
+                .unwrap();
+            assert!(scan
+                .check_summary("No continuity errors and no TEI flags.")
+                .is_ok());
+            assert!(scan.check_summary("No packets were lost.").is_err());
+        }
+        let scan = playback("Summarize the scan", &mixed)
+            .unwrap()
+            .check_packets
+            .unwrap();
+        assert!(scan
+            .check_summary("There are no continuity errors.")
+            .is_err());
+        assert!(scan
+            .check_summary("Tape A has 10 continuity errors.")
+            .is_ok());
+        assert!(scan.check_summary("No TEI flags were recorded.").is_ok());
     }
 }

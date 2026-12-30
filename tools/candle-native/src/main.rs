@@ -28,6 +28,7 @@ struct Prepared {
     text: String,
     measurements: Option<Measurements>,
     lookup: Option<report::Reading>,
+    check_packets: Option<report::PacketScan>,
 }
 
 fn prepare(line: &str) -> Result<Prepared> {
@@ -36,6 +37,7 @@ fn prepare(line: &str) -> Result<Prepared> {
             text: prompt(&request)?,
             measurements: Some(request.measurements),
             lookup: None,
+            check_packets: None,
         }),
         Input::Report(request) => request.prepare(),
     }
@@ -150,6 +152,7 @@ fn main() -> Result<()> {
         text,
         measurements,
         lookup,
+        check_packets,
     } = prepare(&line)?;
     let (tx, rx) = mpsc::channel();
     let events = tx.clone();
@@ -190,6 +193,9 @@ fn main() -> Result<()> {
             }
             Outcome::Answer(result) => {
                 let suggestion = result.map_err(|_| anyhow!("Local inference failed"))?;
+                if let Some(scan) = check_packets {
+                    scan.check_summary(&suggestion)?;
+                }
                 let suggestion = match lookup {
                     Some(reading) => reading.confirm(&suggestion)?,
                     None => suggestion,
