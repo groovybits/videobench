@@ -120,6 +120,22 @@ class Checks(unittest.TestCase):
                 m.exclude_file_writer(assets)
             self.assertEqual(assets, {**current, **bad})
 
+    def test_both_writers_checked_before_exclusion(self):
+        base = Path(m.__file__).resolve().parents[1]
+        scripts = {"lab/" + path: (base / "lab" / path).read_bytes()
+                   for path in m.FILE_WRITER.keys() | m.NATIVE_WRITER.keys()}
+        player = {"lab/videobench/bench.js": b"import('./file-ts/panel.mjs');import('./native-ts/panel.mjs')"}
+        assets = {**player, **scripts}
+        m.exclude_file_writer(assets)
+        self.assertEqual(assets, player)
+        name = "lab/videobench/native-ts/metadata-worker.mjs"
+        for bad in ({k: v for k, v in scripts.items() if k != name}, {**scripts, name: b"changed"},
+                    {**scripts, "lab/videobench/native-ts/decoder.wasm": b"extra"}):
+            assets = {**player, **bad}
+            with self.assertRaises(ValueError):
+                m.exclude_file_writer(assets)
+            self.assertEqual(assets, {**player, **bad})
+
     def test_sparse_registry(self):
         comp = {"crate": "framealign", "version": "1.2.3-beta.1", "revision": "a" * 40}
         for revision, dirty, yanked, corrupted, expected in [

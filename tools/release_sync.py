@@ -24,7 +24,7 @@ try:
     from suite import check_browser
     from suite_assets import check_assets, check_pins
     from suite_members import component_tags, repositories
-    from verify import FILE_WRITER, player_version, stamp_player
+    from verify import FILE_WRITER, NATIVE_WRITER, player_version, stamp_player
 finally:
     sys.path.pop(0)
 
@@ -63,14 +63,19 @@ def read_public(url, limit=2_000_000):
 
 def exclude_file_writer(files):
     """Check optional assets before comparing the standard distribution."""
-    found = {path for path in files if path.startswith("lab/videobench/file-ts/")}
-    if not found and b"./file-ts/panel.mjs" not in files.get("lab/videobench/bench.js", b""):
-        return  # Older source revisions have no optional writer.
-    expected = {"lab/" + path: pin for path, pin in FILE_WRITER.items()}
-    require(found == expected.keys(), "unexpected file writer inventory")
-    for path, pin in expected.items():
-        require(digest(files[path]) == pin, "unexpected file writer content " + path)
-    for path in found:
+    # Keep historical releases valid. Check both sets before removing either.
+    player = files.get("lab/videobench/bench.js", b"")
+    approved = set()
+    for route, scripts in (("file-ts", FILE_WRITER), ("native-ts", NATIVE_WRITER)):
+        found = {path for path in files if path.startswith(f"lab/videobench/{route}/")}
+        if not found and f"./{route}/panel.mjs".encode() not in player:
+            continue
+        expected = {"lab/" + path: pin for path, pin in scripts.items()}
+        require(found == expected.keys(), "unexpected file writer inventory")
+        for path, pin in expected.items():
+            require(digest(files[path]) == pin, "unexpected file writer content " + path)
+        approved.update(found)
+    for path in approved:
         del files[path]
 
 

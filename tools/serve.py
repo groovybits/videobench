@@ -72,6 +72,26 @@ TYPES = {
 }
 
 
+def native_assets(directory):
+    """Read the optional local writer only after checking its entire manifest."""
+    if __package__:
+        from .verify import NATIVE_MODULES, NATIVE_WRITER, SITE
+    else:
+        from verify import NATIVE_MODULES, NATIVE_WRITER, SITE
+    assets = {}
+    directory = directory.absolute()
+    for name, pin in (NATIVE_WRITER | NATIVE_MODULES).items():
+        wasm = name in NATIVE_MODULES
+        path = directory / name.removeprefix('videobench/native-ts/') if wasm else SITE / name
+        if (path.resolve() != path or not path.is_file() or path.stat().st_size > 4 * 1024 * 1024):
+            raise ValueError('Missing or invalid local file export dependency: ' + name)
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != pin:
+            raise ValueError('Unexpected local file export dependency: ' + name)
+        assets['/' + name] = (TYPES['.wasm' if wasm else '.js'], data)
+    return assets
+
+
 def static_site(*, test_signal=False):
     # Snapshot only the distribution. No request path ever reaches the filesystem.
     if __package__:
@@ -393,10 +413,14 @@ def main():
     parser.add_argument('--jobs', type=int, default=os.getenv('VIDEOBENCH_JOBS', '1'))
     parser.add_argument('--variant-queue', type=Path, help='Monitor and control one trusted, initialized sweep')
     parser.add_argument('--file-ts-preview', type=Path, help='Try the private long-file encoder on loopback only')
+    parser.add_argument('--native-ts-preview', type=Path,
+                        help='With --file-ts-preview, load decoder.wasm, hd/pump.wasm and rate/pump.wasm from this directory')
     parser.add_argument('--transport-wasm', type=Path, help='Enable local TS export with the verified transport reactor')
     parser.add_argument('--transport-iat', type=Path, help='Enable loopback test signals with this trusted receiver binary')
     parser.add_argument('--open', action='store_true', help='Open the workbench in a browser')
     args = parser.parse_args()
+    if args.native_ts_preview is not None and (args.container or args.file_ts_preview is None):
+        parser.error('--native-ts-preview needs --file-ts-preview on loopback')
     if not 0 <= args.port <= 65535:
         parser.error('--port must be between 0 and 65535')
     if args.public_port is not None and not 1 <= args.public_port <= 65535:
@@ -460,6 +484,12 @@ def main():
         if page.count(marker) != 1:
             parser.error('Unexpected player metadata')
         page = page.replace(marker, marker+b'\n<meta name="videobench-file-ts" content="preview">')
+        if args.native_ts_preview is not None:
+            try:
+                assets.update(native_assets(args.native_ts_preview))
+            except (OSError, ValueError) as error:
+                parser.error(str(error))
+            page = page.replace(marker, marker+b'\n<meta name="videobench-native-ts" content="preview">')
         assets['/videobench/'] = assets['/videobench/index.html'] = (kind, page)
     variants = worker_panel(assets, args.variant_queue) if args.variant_queue else None
     address = '0.0.0.0' if args.container else '127.0.0.1'

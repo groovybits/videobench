@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.8.27 · Set the picture rate and check the finished broadcast file
+
+- **Choose the output on either deck.** For a compatible 1080p H.264 MP4 with AAC, use **ENC → Custom fps · 720p or 1080p → Full file**. Choose the frame size, frame rate, H.264 profile, maximum level, video target and keyframe spacing. The player checks each combination.
+- **Read three different rates.** Compare your target with the average encoded H.264 rate and the complete TS file average, including audio and packet overhead. A constant video rate request can still vary by browser and scene.
+- **Keep a version on B.** The custom path can select a verified TS up to 256 MiB on B when storage and playback allow. Above 96 MiB it needs space for a recovery copy. The original-rate path still loads up to 96 MiB. Use **Save TS** for a separate copy or **Save HLS ZIP** for a local playlist and segments.
+
 ## VideoBench 1.8.26 · Download the current take from either deck
 
 - **Find the file after closing ENC.** Choose a take on A or B. Select its picture size and frame rate, check the filename in Stream info, then choose **Download** beside **Done**. This works after reopening a tape that still has the complete clip.

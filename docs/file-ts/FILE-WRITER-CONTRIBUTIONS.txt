@@ -1,0 +1,53 @@
+Perception Studio | File writer and decoder contributions
+Original contributions | 30 December 2026
+
+The project owner licenses the owner's original contributions in the
+files identified below under the GNU Lesser General Public License as
+published by the Free Software Foundation, either version 2.1 of the
+License, or (at your option) any later version.
+
+SPDX-License-Identifier: LGPL-2.1-or-later
+The complete version 2.1 license accompanies this notice.
+
+Only original contributions in the identified revisions are covered.
+The earlier writer, reader, reused code, dependency licenses, copyright
+notices and attributions remain in effect. This grant does not change
+the terms of any host integration, interface, artwork, brand or other
+unlisted work. It grants no rights to third-party material.
+
+Paths below identify the reviewed source tree by SHA-256. The changed
+browser files under host/ map to the corresponding lab/ checkout paths.
+The archived test harness inputs host-files.json and local_copy.py
+identify an earlier test snapshot. Neither is needed by the current
+loader. The other sources/ files are the shipped module build inputs.
+
+242d5aa919b3cdfa28b23230bc29be0867d4cedc44cf81b2670bdd740a83246c  host/lab/videobench/native-ts/hd/file-ts/declare.mjs
+5d16d7c3060227bb43e5718175ea583ee807b4f5139e7f391961e979289b357c  host/lab/videobench/native-ts/hd/file-ts/decode.mjs
+5f9b2e7aaa42d3cd8db0e757afddeadf2d1e7ae0f878e1517ffa7ccd5a1b4a70  host/lab/videobench/native-ts/hd/file-ts/encode.mjs
+d39981f032e2880b0059b3451ca6d1304170e60e5ee30c4de615e954d62e7057  host/lab/videobench/native-ts/hd/file-ts/guard.mjs
+6083197062313170d1c0b5c7e97b07258c273b640b4bcf69ce0e60aafd768d6e  host/lab/videobench/native-ts/hd/file-ts/hls-worker.mjs
+5ac2ae34a5686448a5c9a887250202c29caf0fbc1822e336eb24ad068408b7f4  host/lab/videobench/native-ts/hd/file-ts/hls.mjs
+adf15d1d3745c509c1c474a54cd2ce0a2390372ffb5a18b3f7fa1cf34f4307ee  host/lab/videobench/native-ts/hd/file-ts/long-hls.mjs
+26f74746ee8d00b035da030fb3cf07265ac356970ce412d4af9d15fd1b0bd687  host/lab/videobench/native-ts/hd/file-ts/preflight-worker.mjs
+a4051b5eaf2af80bf35fc91fae6acf28207b5cad9abc76423538d1d148a75244  host/lab/videobench/native-ts/hd/file-ts/preflight.mjs
+9f491a38d6db594f1df3dd54dd16b2fb25b3c48e8058f945a90b4dd59f27867d  host/lab/videobench/native-ts/hd/file-ts/source.mjs
+7bdcb31dd546197f5f89785d4a5092c8cbcb285f8b38d0bf0756f6347cddb33b  host/lab/videobench/native-ts/hd/file-ts/square.mjs
+1fe131d47566502a03cf3bc1ae1591fd0a73eb1a2208d8b193713b5855e3badd  host/lab/videobench/native-ts/hd/file-ts/supervisor.mjs
+ea1dde4fc46943cd6108f4d17fe2ccc6cd5898c13572d2fef6882de93473732c  host/lab/videobench/native-ts/rate/file-ts/declare.mjs
+59a8a78eedb0a66afb0022b47a70e8875659ec255e72874678c8b17edaf64d93  host/lab/videobench/native-ts/rate/file-ts/decode.mjs
+38adc8a948a06ffd32d0f9825dec383a44d911c8ec8b5148d75fda0b4063840a  host/lab/videobench/native-ts/rate/file-ts/encode.mjs
+81bc5f00b948a69af6e64019597998b71bf41917bb2d8c8c52ece9d6b5e527f7  host/lab/videobench/native-ts/rate/file-ts/guard.mjs
+6083197062313170d1c0b5c7e97b07258c273b640b4bcf69ce0e60aafd768d6e  host/lab/videobench/native-ts/rate/file-ts/hls-worker.mjs
+5ac2ae34a5686448a5c9a887250202c29caf0fbc1822e336eb24ad068408b7f4  host/lab/videobench/native-ts/rate/file-ts/hls.mjs
+adf15d1d3745c509c1c474a54cd2ce0a2390372ffb5a18b3f7fa1cf34f4307ee  host/lab/videobench/native-ts/rate/file-ts/long-hls.mjs
+26f74746ee8d00b035da030fb3cf07265ac356970ce412d4af9d15fd1b0bd687  host/lab/videobench/native-ts/rate/file-ts/preflight-worker.mjs
+a4051b5eaf2af80bf35fc91fae6acf28207b5cad9abc76423538d1d148a75244  host/lab/videobench/native-ts/rate/file-ts/preflight.mjs
+4ba9c6a2151285a3f2f640c29dab4b6f01e286b29c8a3b83617fba7834116e6f  host/lab/videobench/native-ts/rate/file-ts/source.mjs
+1fe131d47566502a03cf3bc1ae1591fd0a73eb1a2208d8b193713b5855e3badd  host/lab/videobench/native-ts/rate/file-ts/supervisor.mjs
+c618c2e4768667398bacb184a21a04b43225fa0ac64d513d6255cd41074eaeec  sources/rate.c
+fb3437caec2ead90d61101efa1f0f7c19977d1dc88852d6698020b269718e9d9  sources/hd.c
+32cbd579212a14b8143e94990e0ff661f7def1636b23cf62e74c81c6dc8316fe  sources/decoder.c
+e0974b9147bc479d9af4b4c27f5f8cdc492a5382fd966bd66b8a18615effa3a4  sources/build.json
+92afdbc939c3684c4ba06a86aaf443cc0f0a45db9892704e83617b51cc9a7142  sources/host-files.json
+92ddc1db76b5e5522e19ff825c40834f97dffb17734c910d7d1fc3a6594018a6  sources/rebuild.py
+cc2d5a8cec26f46b7d9ae93ac41549e1f32d3b51abcaf8055bf5fd67b9654edc  sources/local_copy.py
