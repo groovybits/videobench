@@ -2,13 +2,15 @@
 import Foundation
 import Darwin
 import JavaScriptCore
+import AVFoundation
+import os
 
 // The page can provide form values only. Run the same pure recipe generator
 // as the player in a new context without a DOM, native bridge or file access.
 struct DeliveryEncode {
     enum Failure: Error {
         case av1Review, savedReviewCheck, savedReviewLimit, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
-        case aacTiming
+        case aacTiming, sourceTiming, sourceTools
         case missingAudioTrack(Int)
         case unknownSpeakerLayout(Int)
 
@@ -30,6 +32,10 @@ struct DeliveryEncode {
                 return "This recording has no audio track \(index). Choose an available track or turn audio off. Nothing was saved."
             case let Failure.unknownSpeakerLayout(index):
                 return "Audio track \(index) has no known speaker layout. Choose a track with a known speaker layout or turn audio off. Nothing was saved."
+            case Failure.sourceTiming:
+                return "Cannot preserve every picture time and the final duration at Source fps. Choose a fixed rate only if conversion is acceptable. No folder was saved."
+            case Failure.sourceTools:
+                return "Source fps needs FFmpeg with passthrough and the demuxer time base. Check the local FFmpeg installation. No folder was saved."
             case Failure.aacTiming: return "Could not verify the exported AAC duration. No folder was saved."
             case Failure.deliveryAudio: return "The delivery changed the selected audio tracks or language. No folder was saved."
             case Failure.probe: return "Could not check FFmpeg on this Mac. Try the check again."
@@ -43,6 +49,7 @@ struct DeliveryEncode {
     }
 
     private let arguments: [String]
+    private let sourceCadence: Bool
     let file: String
     let supportsAV1Review: Bool
     private let savedReviewPlan: SavedReview?
@@ -111,6 +118,7 @@ struct DeliveryEncode {
         else { throw Failure.settings }
         arguments = Array(args.dropFirst(7))
         file = output
+        sourceCadence = values["fps"] == "source" && (values["scan"] ?? "progressive") == "progressive"
         // Review is an explicit request for a new encode. Keep presets, saved
         // recipes, ordinary MP4 delivery and source-timed video unchanged.
         supportsAV1Review = output == "output.mp4" && values["codec"] == "av1" &&
@@ -1277,6 +1285,103 @@ struct DeliveryEncode {
         return end
     }
 
+    // Read sample metadata in display order. The last *coded* packet can be
+    // a B-picture before the final displayed picture. A track-average rate,
+    // a frame count or even all presentation timestamps miss a changed hold.
+    private struct SourceClock {
+        let scale: CMTimeScale
+        let ticks: [Int64]
+        let end: CMTime
+        let edit: CMTime
+
+        func matches(_ other: SourceClock) -> Bool {
+            // A legacy source edit can be rounded. Our muxer has a clock
+            // that represents the full final hold, so accept no rounding there.
+            guard ticks.count == other.ticks.count, end == other.end, end == other.edit else { return false }
+            if scale == other.scale { return ticks == other.ticks }
+            return zip(ticks, other.ticks).allSatisfy {
+                CMTime(value: $0, timescale: scale) == CMTime(value: $1, timescale: other.scale)
+            }
+        }
+
+        var options: [String] {
+            var args = ["-fps_mode:v", "passthrough", "-enc_time_base:v", "demux"]
+            // Leave the normal movie clock alone for integral milliseconds.
+            // Otherwise let the edit list represent the actual last endpoint.
+            if end.convertScale(1000, method: .default) != end {
+                args += ["-movie_timescale", String(scale)]
+            }
+            return args
+        }
+
+        static func read(_ url: URL, index: Int, job: VMAFJob) throws -> SourceClock {
+            guard !job.isCancelled else { throw VMAFJob.Failure.cancelled }
+            let asset = AVURLAsset(url: url, options: [
+                AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue,
+                AVURLAssetShouldSupportAliasDataReferencesKey: false,
+                AVURLAssetPreferPreciseDurationAndTimingKey: true
+            ])
+            let done = DispatchSemaphore(value: 0)
+            let result = OSAllocatedUnfairLock<SourceClock?>(initialState: nil)
+            let worker = Task.detached(priority: .userInitiated) {
+                defer { done.signal() }
+                let clock = try? await inspect(asset, index: index, job: job)
+                result.withLock { $0 = clock }
+            }
+            let deadline = DispatchTime.now() + .seconds(30)
+            while done.wait(timeout: .now() + .milliseconds(100)) != .success {
+                if job.isCancelled || DispatchTime.now() >= deadline {
+                    worker.cancel()
+                    asset.cancelLoading()
+                    if job.isCancelled { throw VMAFJob.Failure.cancelled }
+                    throw Failure.sourceTiming
+                }
+            }
+            guard !job.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard let clock = result.withLock({ $0 }) else { throw Failure.sourceTiming }
+            return clock
+        }
+
+        private static func inspect(_ asset: AVURLAsset, index: Int, job: VMAFJob) async throws -> SourceClock {
+            let tracks = try await asset.loadTracks(withMediaType: .video)
+            guard tracks.indices.contains(index) else { throw Failure.sourceTiming }
+            let track = tracks[index]
+            let (segments, scale) = try await track.load(.segments, .naturalTimeScale)
+            guard segments.count == 1, let segment = segments.first, !segment.isEmpty, scale > 0,
+                  let cursor = track.makeSampleCursor(presentationTimeStamp: .negativeInfinity)
+            else { throw Failure.sourceTiming }
+            let map = segment.timeMapping
+            guard map.target.start == .zero, map.source.duration == map.target.duration,
+                  map.source.start.isNumeric, map.source.start.epoch == 0,
+                  map.target.duration.isNumeric, map.target.duration > .zero else { throw Failure.sourceTiming }
+
+            var ticks = [Int64]()
+            // Cap the index at 32 MiB per track. Never decode picture data here.
+            repeat {
+                let pts = cursor.presentationTimeStamp - map.source.start
+                guard !Task.isCancelled, !job.isCancelled, ticks.count < 4_194_304,
+                      pts.isNumeric, pts.epoch == 0, !pts.hasBeenRounded, pts.timescale == scale,
+                      ticks.last.map({ pts.value > $0 }) ?? (pts.value == 0)
+                else { throw Failure.sourceTiming }
+                ticks.append(pts.value)
+            } while cursor.stepInPresentationOrder(byCount: 1) == 1
+
+            // Do not use outputDuration here. An edit can clip it and mask
+            // a different raw packet duration that the encoder will inherit.
+            let hold = cursor.currentSampleDuration
+            let end = cursor.presentationTimeStamp - map.source.start + hold
+            guard hold.isNumeric, hold > .zero, end.isNumeric, end.timescale == scale,
+                  !end.hasBeenRounded, let last = ticks.last, end.value > last else { throw Failure.sourceTiming }
+            let edit = map.target.duration
+            // MP4's default 1 kHz edit can round fractional rates either way.
+            // Compare the underlying picture clock exactly even in that case.
+            guard edit == end || (edit.timescale == 1000 &&
+                CMTimeAbsoluteValue(edit - end) < CMTime(value: 1, timescale: 1000))
+            else { throw Failure.sourceTiming }
+            return SourceClock(scale: scale, ticks: ticks, end: end, edit: edit)
+        }
+    }
+
     // Build the tee destination before inserting stream metadata. Replacing
     // the MP4 suffix afterwards would also discard the chosen audio language.
     private func av1ReviewArguments() -> [String] {
@@ -1350,6 +1455,25 @@ struct DeliveryEncode {
         // Never autodetect playlists or enable external QuickTime data references.
         let command = [tool.path, stop == nil ? "-nostdin" : "-stdin", "-hide_banner", "-n", "-protocol_whitelist", "file",
                        "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0", "-i", master.url.path]
+        // Ordinary complete local files only. Live program remuxes can have
+        // a deliberate audio lead. Partial saves have their own stop clock.
+        var sourceClock: SourceClock?
+        if sourceCadence, directMP4, deckName == nil, stop == nil, !av1Review,
+           master.recording == nil, option("-c:v") == "libx264", option("-ss") == nil, option("-t") == nil {
+            guard let map = option("-map"), map.hasPrefix("0:v:"),
+                  let index = Int(map.dropFirst(4)), (0...255).contains(index) else { throw Failure.settings }
+            let clock = try SourceClock.read(master.url, index: index, job: task)
+            guard master.current else { throw Failure.master }
+            // Check the actual tool and selected stream, without writing a take.
+            let probe = ["-map", map, "-frames:v", "0"] + clock.options + ["-f", "null", "-"]
+            do {
+                try task.invoke(command + probe, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
+                                "LC_ALL=C"], stage.path, timeoutSeconds: 15)
+            } catch VMAFJob.Failure.unsupported { throw Failure.sourceTools }
+            guard master.current else { throw Failure.master }
+            sourceClock = clock
+            output.insert(contentsOf: clock.options, at: output.count - 1)
+        }
         do {
             stop?.setActive(true)
             defer { stop?.setActive(false) }
@@ -1384,7 +1508,16 @@ struct DeliveryEncode {
         // If q raced the natural end, conservatively identify it as partial.
         let partial = stop?.deadline != nil
         if partial { try stage.markPartial() }
-        try stage.verify(validate: validateSaved)
+        if let sourceClock {
+            try stage.verify { url in
+                let saved = try SourceClock.read(url, index: 0, job: task)
+                guard sourceClock.matches(saved) else { throw Failure.sourceTiming }
+            }
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard master.current else { throw Failure.master }
+        } else {
+            try stage.verify(validate: validateSaved)
+        }
         if validateSaved != nil {
             guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
             guard master.current else { throw Failure.master }

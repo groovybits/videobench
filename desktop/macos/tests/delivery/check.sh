@@ -45,6 +45,17 @@ ffmpeg -nostdin -n -v error -stream_loop 19 -i "$tmp/Selected deck A's master.mp
     -map 0:v:0 -map 0:a:0 -map 0:a:1 -c copy "$tmp/long.mp4"
 ffmpeg -nostdin -n -v error -i "$tmp/Selected deck A's master.mp4" -t 1 -map 0:v:0 -map 0:a:0 -c copy -tables_version 1 "$tmp/version1.ts"
 before=$(shasum -a 256 "$tmp/long.mp4")
+# Both files have 150 pictures in five seconds. The second has a 50 ms
+# final hold, but its last displayed picture is coded before its neighbour.
+# Five one-second runs at 30, 20, 50, 20 and 30 fps on a 90 kHz clock.
+pts="if(lt(N,30),3000*N,if(lt(N,50),90000+4500*(N-30),if(lt(N,100),180000+1800*(N-50),"
+pts="${pts}if(lt(N,120),270000+4500*(N-100),360000+3000*(N-120)))))"
+ffmpeg -nostdin -n -v error -f lavfi -i "testsrc2=size=320x180:rate=30:duration=5,settb=expr=1/90000,setpts='$pts'" \
+    -fps_mode:v passthrough -enc_time_base:v 1/90000 -movie_timescale 90000 \
+    -c:v libx264 -threads:v 2 -bf 0 "$tmp/variable.mp4"
+ffmpeg -nostdin -n -v error -f lavfi -i "testsrc2=size=320x180:rate=20:duration=7.5,settb=expr=1/90000,setpts='if(eq(N,149),445500,3000*N)'" \
+    -fps_mode:v passthrough -enc_time_base:v 1/90000 -movie_timescale 90000 \
+    -c:v libx264 -threads:v 2 -g 150 -bf 2 -x264-params b-adapt=0:scenecut=0 "$tmp/last-hold.mp4"
 xcrun swiftc -target "$(uname -m)-apple-macos14.0" -module-cache-path "${SWIFT_MODULE_CACHE_PATH:-$tmp/cache}" \
     Sources/StaticServer.swift Sources/SelectedFile.swift Sources/VMAFJob.swift Sources/MovieReader.swift Sources/QuickEncodes.swift Sources/PlaybackCopy.swift Sources/AV1ReviewFile.swift Sources/DeliveryEncode.swift \
     tests/delivery/main.swift -o "$tmp/check"
