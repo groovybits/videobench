@@ -7,12 +7,13 @@ import CryptoKit
 // playback file. The native grant keeps the original for scoring and encoding.
 final class PlaybackCopy {
     enum Failure: LocalizedError {
-        case changed, tools, size, playback
+        case changed, tools, size, playback, audioTiming
         var errorDescription: String? {
             switch self {
             case .changed: return "The selected MP4 changed or is unavailable. Choose it again."
             case .tools: return "This Mac needs Homebrew FFmpeg and FFprobe to play this AV1 MP4."
             case .size: return "Choose a shorter AV1 clip and check free space. The source and playback copy can each be up to 256 MiB."
+            case .audioTiming: return "Could not preserve AC-3 or E-AC-3 timing in the playback copy. The original file is unchanged."
             case .playback: return "Could not make a playable H.264 copy with the same frame and audio timing. Check the AV1 file and FFmpeg installation."
             }
         }
@@ -203,8 +204,11 @@ final class PlaybackCopy {
             let index: Int
             let codec_type, codec_name, time_base: String
             let width, height: Int?
+            let start_pts, duration_ts: Int64?
             let id: String?
             let tags: [String:String]?
+
+            var dolby: Bool { codec_name == "ac3" || codec_name == "eac3" }
 
             var trackID: UInt32? {
                 guard let id, id.hasPrefix("0x") else { return nil }
@@ -221,44 +225,63 @@ final class PlaybackCopy {
         }
     }
 
+    private struct Movie {
+        var scale: Int?
+        var labels = [UInt32:String]()
+        var durations = [UInt32:UInt64]()
+    }
+
     // FFprobe can expose only one language even when an extended declaration
     // conflicts with mdhd. Require agreement by track ID on the private snapshot.
     // As in the player, an ambiguous or absent label stays unknown.
-    private static func audioLabels(_ url: URL, size: Int) throws -> [UInt32:String] {
+    private static func movieInfo(_ url: URL, size: Int) throws -> Movie {
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
         let boxes = Boxes(file)
         let top = try boxes.children(0..<size, top: true)
-        guard let movies = top["moov"], movies.count == 1 else { return [:] }
+        guard let movies = top["moov"], movies.count == 1 else { throw Failure.playback }
         let movie = try boxes.children(movies[0])
         var ids = Set<UInt32>()
-        var labels = [UInt32:String]()
+        var info = Movie()
+        if let headers = movie["mvhd"], headers.count == 1, let header = headers.first, header.count >= 4 {
+            let version = try boxes.read(header.lowerBound, 1)[0]
+            let offset = version == 0 ? 12 : 20
+            if version <= 1, header.count >= offset + 4 {
+                let scale = try boxes.read(header.lowerBound + offset, 4).reduce(0) { ($0 << 8) | Int($1) }
+                if (1...Int(Int32.max)).contains(scale) { info.scale = scale }
+            }
+        }
         for track in movie["trak"] ?? [] {
             let entry = try boxes.children(track)
-            guard let headers = entry["tkhd"], headers.count == 1, headers[0].count >= 4 else { return [:] }
+            guard let headers = entry["tkhd"], headers.count == 1, headers[0].count >= 4 else { throw Failure.playback }
             let start = headers[0].lowerBound
             let version = try boxes.read(start, 1)[0]
             let offset = version == 0 ? 12 : 20
-            guard version <= 1, headers[0].count >= offset + 4 else { return [:] }
+            guard version <= 1, headers[0].count >= offset + 4 else { throw Failure.playback }
             let id = try boxes.read(start + offset, 4).reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-            guard id != 0, ids.insert(id).inserted else { return [:] }
+            guard id != 0, ids.insert(id).inserted else { throw Failure.playback }
             guard let media = entry["mdia"], media.count == 1 else { continue }
             let fields = try boxes.children(media[0])
-            guard fields["elng"] == nil,
-                  let handlers = fields["hdlr"], handlers.count == 1, handlers[0].count >= 12,
+            guard let handlers = fields["hdlr"], handlers.count == 1, handlers[0].count >= 12,
                   try boxes.read(handlers[0].lowerBound + 8, 4).elementsEqual("soun".utf8),
                   let clocks = fields["mdhd"], clocks.count == 1, clocks[0].count >= 24 else { continue }
             let clock = clocks[0]
             let v = try boxes.read(clock.lowerBound, 1)[0]
             guard v <= 1, v == 0 || clock.count >= 36 else { continue }
+            // The codec parser can report a full last frame even when the
+            // actual MP4 sample ends earlier. Retain the media duration too.
+            let duration = try boxes.read(clock.lowerBound + (v == 0 ? 16 : 24), v == 0 ? 4 : 8)
+                .reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+            if duration > 0 { info.durations[id] = duration }
+            guard fields["elng"] == nil else { continue }
             let word = try boxes.read(clock.lowerBound + (v == 0 ? 20 : 32), 2)
                 .reduce(0) { ($0 << 8) | Int($1) }
             let letters = [10, 5, 0].map { UInt8((word >> $0) & 31) + 96 }
             guard word < 0x8000, letters.allSatisfy({ (97...122).contains($0) }) else { continue }
             let code = String(decoding: letters, as: UTF8.self)
-            if !["und", "mul", "mis", "zxx"].contains(code) { labels[id] = code }
+            if !["und", "mul", "mis", "zxx"].contains(code) { info.labels[id] = code }
         }
-        return labels
+        return info
     }
 
     private func convert(_ source: Pick, task: VMAFJob) throws -> Pick {
@@ -276,7 +299,7 @@ final class PlaybackCopy {
             let report = folder.appendingPathComponent(UUID().uuidString + ".json")
             defer { try? FileManager.default.removeItem(at: report) }
             try task.invoke([probe.path] + input + ["-show_packets", "-read_intervals", "%+#300001",
-                "-show_entries", "stream=index,codec_type,codec_name,time_base,width,height,id:stream_tags=language:packet=stream_index,pts:packet_side_data=",
+                "-show_entries", "stream=index,codec_type,codec_name,time_base,width,height,id,start_pts,duration_ts:stream_tags=language:packet=stream_index,pts:packet_side_data=",
                 "-of", "json=compact=1", "-o", report.path, "-i", name], env, folder)
             let file = try FileHandle(forReadingFrom: report)
             defer { try? file.close() }
@@ -293,11 +316,23 @@ final class PlaybackCopy {
               w * h <= 3840 * 2160, video.time_base.hasPrefix("1/"),
               let scale = Int32(video.time_base.dropFirst(2)), scale > 0, !before.times(video).isEmpty,
               before.audio.allSatisfy({ ["aac", "ac3", "eac3"].contains($0.codec_name) }) else { throw Failure.playback }
-        let labels = (try? Self.audioLabels(folder.appendingPathComponent("input.mp4"), size: source.size)) ?? [:]
+        let info = try? Self.movieInfo(folder.appendingPathComponent("input.mp4"), size: source.size)
+        let hasDolby = before.audio.contains { $0.dolby }
+        var movieScale = 1_000_000
+        var inputs = input + ["-i", "input.mp4"]
+        var maps = ["-map", "0:v:0"]
+        if hasDolby {
+            // Use the MOV sample durations for AC-3 and E-AC-3 only. Reopen
+            // the same restricted snapshot and preserve the edit-list clock.
+            guard let clock = info?.scale else { throw Failure.audioTiming }
+            movieScale = clock
+            inputs += ["-threads", "2"] + input + ["-fflags", "+noparse+nofillin", "-i", "input.mp4"]
+        }
         var metadata = [String]()
         var expected = [String]()
         for (index, track) in before.audio.enumerated() {
-            guard let id = track.trackID, let code = labels[id], track.tags?["language"] == code,
+            maps += ["-map", (track.dolby ? "1:a:" : "0:a:") + String(index)]
+            guard let id = track.trackID, let code = info?.labels[id], track.tags?["language"] == code,
                   before.streams.filter({ $0.trackID == id }).count == 1 else {
                 expected.append("und")
                 continue
@@ -305,14 +340,18 @@ final class PlaybackCopy {
             metadata += ["-metadata:s:a:" + String(index), "language=" + code]
             expected.append(code)
         }
-        try task.invoke([ffmpeg.path, "-nostdin", "-n", "-xerror", "-copyts", "-threads", "2"] + input + [
-            "-i", "input.mp4", "-map", "0:v:0", "-map", "0:a?", "-map_metadata", "-1", "-map_chapters", "-1",
+        var args = [ffmpeg.path, "-nostdin", "-n", "-xerror", "-copyts", "-threads", "2"]
+        args += inputs
+        args += maps
+        args += [
+            "-map_metadata", "-1", "-map_chapters", "-1",
             "-map_metadata:s", "-1",
             "-c:v", "libx264", "-threads:v", "2", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
             "-bf", "0", "-fps_mode:v", "passthrough", "-enc_time_base:v", "demux", "-c:a", "copy",
-            "-movie_timescale", "1000000", "-video_track_timescale", String(scale), "-avoid_negative_ts", "disabled",
+            "-movie_timescale", String(movieScale), "-video_track_timescale", String(scale), "-avoid_negative_ts", "disabled",
             "-movflags", "+faststart", "-fs", String(room), "-f", "mp4"
-        ] + metadata + ["playback.mp4"], env, folder)
+        ]
+        try task.invoke(args + metadata + ["playback.mp4"], env, folder)
         try FileManager.default.removeItem(at: folder.appendingPathComponent("input.mp4"))
         let after = try inspect("playback.mp4")
         guard after.video.count == 1, let picture = after.video.first, picture.codec_name == "h264",
@@ -322,6 +361,20 @@ final class PlaybackCopy {
               zip(before.audio, after.audio).allSatisfy({ a, b in
                   a.codec_name == b.codec_name && a.time_base == b.time_base && before.times(a) == after.times(b)
               }) else { throw Failure.playback }
+        if hasDolby {
+            let url = folder.appendingPathComponent("playback.mp4")
+            guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                  size > 0, size <= room else { throw Failure.size }
+            guard let written = try? Self.movieInfo(url, size: size),
+                  written.scale == movieScale else { throw Failure.audioTiming }
+            for (a, b) in zip(before.audio, after.audio) where a.dolby {
+                guard let start = a.start_pts, start == b.start_pts,
+                      let duration = a.duration_ts, duration > 0, duration == b.duration_ts,
+                      let oldID = a.trackID, let newID = b.trackID,
+                      let ticks = info?.durations[oldID], ticks == written.durations[newID]
+                else { throw Failure.audioTiming }
+            }
+        }
         // Keep even the original filename out of the helper command line.
         let name = source.url.deletingPathExtension().lastPathComponent
         let output = folder.appendingPathComponent((name.utf8.count <= 200 ? name : "Video") + " (AV1 playback).mp4")
