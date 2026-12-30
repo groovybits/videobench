@@ -153,6 +153,11 @@ end = check_saved("selected-aac", "h264", frames=120, rate=48000, tones=(880, 11
 assert end == 3 * 48000, end
 print("PASS selected Spanish AAC ends at 3 s and all 4 s of video remain")
 
+# Starting at picture 12 removes 19200 audio frames. Leave Length open.
+end = check_saved("selected-aac-start", "h264", frames=108, rate=48000, tones=(880, 1100), seconds=3.6)
+assert end == 3 * 48000 - 19200, end
+print("PASS start-only trim keeps 2.6 s of Spanish AAC and 3.6 s of video")
+
 if not (root / "av1-aac").is_dir():
     sys.exit(0)
 saved_end = check_saved("av1-aac", "av1")
