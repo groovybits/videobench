@@ -92,6 +92,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var take: CameraTake?
     private var writingTake = false
     private var variants = [Pick?]()
+    // The web picker can reject a list before it ever requests slot zero.
+    // Keep the previously selected group available until the new one commits.
+    private var pendingVariants = [Pick?]()
     private var pendingSavedB: DeliveryEncode.SavedB?
     private var selectedSavedB: DeliveryEncode.SavedB?
     // In creation order, including the active entry. A normal selection on
@@ -100,6 +103,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var deckGeneration = UUID()
     private var decks = [String: Pick]() {
         didSet {
+            pendingVariants.removeAll()
             deckGeneration = UUID()
             savingTransport?.cancel()
             for side in ["a", "b"] where oldValue[side]?.recording !== decks[side]?.recording {
@@ -713,6 +717,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
     func authorizePanel(_ urls: [URL]) {
+        pendingVariants.removeAll()
         take = nil
         // A report is read through the web file input only. It never becomes
         // a native video grant or supersedes a selected deck or variant.
@@ -722,9 +727,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         pending.removeAll()
         if urls.count == 1 { authorize(urls[0]) }
         if (2...6).contains(urls.count) {
-            reviewGrant = nil
-            tapePair = nil
-            variants = urls.map { Pick($0) }
+            pendingVariants = urls.map { Pick($0) }
         }
     }
 
@@ -810,10 +813,15 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     self.clearPendingReplacements()
                     self.pending = picks.count == 1 || pair != nil ? picks : []
                     self.tunerPair = both ? self.pending.first?.identity : nil
-                    self.reviewGrant = nil
-                    if picks.count > 1 {
-                        self.tapePair = nil
-                        self.variants = pair == nil ? picks : []
+                    self.pendingVariants = []
+                    if picks.count > 1 && pair == nil {
+                        self.pendingVariants = picks
+                    } else {
+                        self.reviewGrant = nil
+                        if picks.count > 1 {
+                            self.tapePair = nil
+                            self.variants.removeAll()
+                        }
                     }
                     completion(picks.map { $0.url })
                 case .failure(let error):
@@ -1318,21 +1326,46 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 reply(true,nil)
                 return
             }
+            if data["slot"] != nil {
+                let opening = data["pickerSlots"] != nil
+                let choices = opening ? pendingVariants : variants
+                guard side == "b", let index = EncodeProgress.integer(data["slot"], minimum: 0),
+                      let restored = Pick.restored(choices, at: index, for: data)
+                else { reply(false,nil); return }
+                if data["previousSlot"] != nil {
+                    guard let previous = EncodeProgress.integer(data["previousSlot"], minimum: 0),
+                          variants.indices.contains(previous), let prior = variants[previous],
+                          previous != index, let current = decks[side],
+                          prior.identity == current.identity, prior.recording === current.recording
+                    else { reply(false,nil); return }
+                }
+                if data["originalSize"] != nil {
+                    guard let size = EncodeProgress.integer(data["originalSize"]),
+                          restored.ticket?.recording.size == size else { reply(false,nil); return }
+                }
+                if opening {
+                    guard index == 0, data["previousSlot"] == nil,
+                          let slots = data["pickerSlots"] as? [[String: Any]],
+                          Pick.matchesGroup(choices, slots) else { reply(false,nil); return }
+                    variants = choices
+                    reviewGrant = nil
+                    tapePair = nil
+                }
+                cancelVMAF()
+                cancelEncode()
+                transportReads[side] = nil
+                decks[side] = restored.pick
+                originalTickets[side] = restored.ticket
+                if let ticket = restored.ticket { reply(ticket.reply,nil) }
+                else { reply(restored.pick.selectionReply,nil) }
+                return
+            }
             cancelVMAF()
             cancelEncode()
             transportReads[side] = nil
             if side == "a" && decks[side] != nil { tapePair = nil }
             decks[side] = nil
             if side == "b" {
-                if let index = data["slot"] as? Int {
-                    guard variants.indices.contains(index), let pick = variants[index],
-                          pick.matches(data),
-                          variants.compactMap({ $0 }).filter({ $0.matches(data) }).count == 1
-                    else { reply(false,nil); return }
-                    decks[side] = pick
-                    reply(pickerReply(pick, side: side),nil)
-                    return
-                }
                 tapePair = nil
                 variants.removeAll()
             }

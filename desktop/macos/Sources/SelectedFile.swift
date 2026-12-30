@@ -7,6 +7,7 @@ final class TransportRecording {
     private let source: Pick
     private let fromPicker: Bool
     var currentPickerProgram: Bool { fromPicker && source.current }
+    var grantsOriginal: Bool { fromPicker }
     let program: Int
     let pid: Int
     let audioPID: Int?
@@ -184,6 +185,26 @@ struct Pick {
             requested == token && pick?.recording === recording && pick?.current == true &&
             pick?.isPreviewProxy == false && recording.currentPickerProgram
         }
+    }
+
+    // Resolve a B take and its original together, before canceling jobs or
+    // invalidating the current deck. A lost grant cannot become a preview.
+    static func restored(_ variants: [Pick?], at slot: Int, for data: [String: Any])
+        -> (pick: Pick, ticket: Download?)? {
+        guard variants.indices.contains(slot), let pick = variants[slot],
+              pick.matches(data), pick.current,
+              !variants.indices.contains(where: { $0 != slot && variants[$0]?.matches(data) == true })
+        else { return nil }
+        if pick.recording?.grantsOriginal == true && !pick.isPreviewProxy {
+            guard let ticket = Download(pick) else { return nil }
+            return (pick, ticket)
+        }
+        return (pick, nil)
+    }
+
+    static func matchesGroup(_ picks: [Pick?], _ slots: [[String: Any]]) -> Bool {
+        (2...6).contains(picks.count) && slots.count == picks.count &&
+            slots.indices.allSatisfy { restored(picks, at: $0, for: slots[$0]) != nil }
     }
 
     var selectionReply: Any {

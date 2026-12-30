@@ -755,7 +755,7 @@ function sync() {
     show('compare', !task && !solo && !compared);
     show('repeat-compare',compared);
     $('repeat-compare').disabled=$('compare').disabled;
-    show('stop', !!task);
+    show('stop', !!task && !task.restoring);
     const fold = !!movie || (!!result?.pairs.length && available.length === 2);
     setup.hidden = !fold;
     showSetup(!fold);
@@ -835,7 +835,7 @@ function reset(message, help = '', keepSpeaker = false) {
     display('identity', 'VideoBench');
     display('position', 'Pair —');
 }
-function choose(side, file, remote = false, disk=null, savedMovie=false) {
+function choose(side, file, remote = false, disk=null, savedMovie=false, restored=null) {
     if (side==='b') {
         savedPictureCheck?.abort();
         savedPictureCheck=null;
@@ -856,7 +856,7 @@ function choose(side, file, remote = false, disk=null, savedMovie=false) {
     // A fresh selection invalidates even a same-name, same-size replacement.
     if (side === 'a') referenceSelection = !remote && file instanceof File ? {file} : null;
     if (desktop && remote) $('picture-on').checked=false;
-    selectLocal(side,remote ? null : file,disk,savedMovie);
+    selectLocal(side,remote ? null : file,disk,savedMovie,restored);
     forgetVideo(side);
     packetOnly[side]=false;
     recordings[side]=null;
@@ -1351,10 +1351,57 @@ function clearVariants() {
     $('variant').replaceChildren();
     show('variant-switch',false);
 }
-async function switchVariant(index,automatic=false) {
+function rememberOriginal(grant,file,reply) {
+    originalSizes.set(file,reply.originalSize);
+    originalTransports.set(grant,{ticket:reply.originalTS,bytes:reply.originalSize,file});
+}
+// A macOS playback copy can outlive the transport file it represents. Keep
+// the current take and cue until the native picker has renewed the grant.
+async function restoreVariant(index,picks=null) {
+    const priorList=variants, priorFile=localFiles.b;
+    const previousSlot=activeVariant, current=variants[previousSlot], target=variants[index];
+    const file=picks ? picks[0] : target.file, expected=originalSizes.get(file);
+    const describe=f=>({name:f.name,size:f.size,modified:f.lastModified});
+    const hold=task={controller:new AbortController(),background:true,restoring:true};
+    try {
+        sync();
+        const request={op:'select',side:'b',slot:index,...describe(file)};
+        if (picks) request.pickerSlots=picks.map(describe);
+        else request.previousSlot=previousSlot;
+        if (expected) request.originalSize=expected;
+        const reply=await desktop.postMessage(request);
+        if (task!==hold || priorList!==variants || priorFile!==localFiles.b ||
+            activeVariant!==previousSlot || (!picks && (current!==variants[previousSlot] ||
+            target!==variants[index] || current?.file!==priorFile))) return null;
+        if (reply===true && !expected) return true;
+        if (reply?.selected===true && reply.transportProgram===true &&
+            typeof reply.originalTS==='string' && reply.originalTS &&
+            Number.isSafeInteger(reply.originalSize) && reply.originalSize>0 &&
+            (!expected || expected===reply.originalSize)) return reply;
+    } catch {
+        // A refused native request leaves the current grant untouched.
+    } finally {
+        if (task===hold) task=null;
+    }
+    return null;
+}
+async function switchVariant(index,automatic=false,restored=null) {
     if (!variants[index] || index===activeVariant) return;
-    if (automatic && interruptPreview(()=>switchVariant(index,true))) return;
+    const target=variants[index];
+    const restore=desktop && activeVariant>=0 && !droppedB && !restored;
+    if (restore) $('variant').value=String(activeVariant);
+    if (automatic && interruptPreview(()=>{
+        if (target===variants[index]) switchVariant(index,true,restored);
+    })) return;
     if (task) return;
+    if (restore) {
+        restored=await restoreVariant(index);
+        if (!restored) {
+            sync();
+            status('Could not reopen this take. Check the original file and choose it again.',true);
+            return;
+        }
+    }
     parkVariant();
     if (activeVariant >= 0) {
         variants[activeVariant].cue = $('start-b').value;
@@ -1365,7 +1412,7 @@ async function switchVariant(index,automatic=false) {
     const reviewOpen=item.review && $('tape-review').querySelector('details')?.open;
     activeVariant = index;
     deckId.b = item.id;
-    choose('b',item.file);
+    choose('b',item.file,false,null,false,restored);
     if (item.review && queuePairs.get(localFiles.a)?.has(item.file)) item.review(reviewOpen);
     $('start-b').value = item.cue;
     if (desktop && item.levels) [$('range-b').value,$('crop-b').value]=item.levels;
@@ -1414,12 +1461,12 @@ async function switchVariant(index,automatic=false) {
 // switchVariant ignores a repeated index, including the subsequent change event.
 for (const event of ['input','change'])
     $('variant').addEventListener(event,e=>switchVariant(Number(e.target.value),true));
-function select(side, list, {remote=false,dropped=false,automatic=false,savedMovie=false}={}) {
+function select(side, list, {remote=false,dropped=false,automatic=false,savedMovie=false,initialGrant=null}={}) {
     if (!list.length) return;
     const references=side==='a' && !remote && list.length>1;
     // Recheck room if this pick resumes after an automatic preview stops.
     if (references && !tapeSet.roomForSources(list.length)) return status(tapeSet.limit,true);
-    if (automatic && interruptPreview(()=>select(side,list,{remote,dropped,automatic,savedMovie}))) return;
+    if (automatic && interruptPreview(()=>select(side,list,{remote,dropped,automatic,savedMovie,initialGrant}))) return;
     if (task) return;
     if (!remote && !savedMovie && Array.from(list).some(f=>/\.ts$/i.test(f.name))) {
         if(list.length!==1)return status('Scan one TS recording per deck.',true);
@@ -1436,6 +1483,17 @@ function select(side, list, {remote=false,dropped=false,automatic=false,savedMov
                 status('Choose up to six nonempty encodes for B.', true);
                 return;
             }
+            if (desktop && automatic && !dropped && !initialGrant) {
+                const picks=Array.from(list);
+                return restoreVariant(0,picks).then(grant=>{
+                    if (!grant) {
+                        sync();
+                        status('Both decks unchanged. Check each original file and choose distinct takes for B.',true);
+                        return;
+                    }
+                    select(side,picks,{automatic:true,initialGrant:grant});
+                });
+            }
             clearVariants();
             droppedB = dropped;
             variants = Array.from(list,(file,i)=>{
@@ -1445,7 +1503,7 @@ function select(side, list, {remote=false,dropped=false,automatic=false,savedMov
                 return {file,cue:'0',id:++selectionId,title,option};
             });
             show('variant-switch',true);
-            switchVariant(0,automatic);
+            switchVariant(0,automatic,initialGrant);
             return;
         }
         clearVariants();
@@ -2545,7 +2603,7 @@ function rememberRecording(file,sourceId,output) {
 const nativePrograms={a:null,b:null};
 // Only a current native file selection can offer the original transport.
 // Keep the complete recording out of the temporary MP4 and the web heap.
-const originalTransports=new WeakMap();
+const originalTransports=new WeakMap(), originalSizes=new WeakMap();
 function programScoringDefault() {
     if (hasLiveInput() || sides.some(s=>fromURL[s] || recordings[s]?.reviewOnly ||
         recordings[s]?.replay || recordings[s]?.archived)) return false;
@@ -4944,7 +5002,7 @@ $('vmaf-view').addEventListener('close',()=>{
 // A delivery is selected natively before its File replaces B in the player.
 // Consume this once by object identity, never by filename or picker metadata.
 const acceptedDeliveries=new WeakSet(), acceptedRecordings=new WeakSet();
-function selectLocal(side, file,disk=null,savedMovie=false) {
+function selectLocal(side, file,disk=null,savedMovie=false,restored=null) {
     if (desktop) {
         if (!disk && !(side==='b' && savedMovie && acceptedDeliveries.has(file))) clearSavedTakes();
         $('scan-'+side).value = 'off';
@@ -4975,14 +5033,14 @@ function selectLocal(side, file,disk=null,savedMovie=false) {
     const details = file ? {name:file.name, size:file.size, modified:file.lastModified} : {};
     if (file && side==='b' && activeVariant>=0) details.slot=activeVariant;
     nativePrograms[side]=null;
-    const grant=desktop.postMessage({op:'select',side,...details}).then(reply=>{
+    const grant=(restored?Promise.resolve(restored):desktop.postMessage({op:'select',side,...details})).then(reply=>{
         if (reply===true) return true;
         if (reply?.selected!==true || reply.transportProgram!==true) return false;
         if (file && selected[side]===grant && localFiles[side]===file) {
             nativePrograms[side]=grant;
             if (typeof reply.originalTS==='string' && reply.originalTS &&
                 Number.isSafeInteger(reply.originalSize) && reply.originalSize>0)
-                originalTransports.set(grant,{ticket:reply.originalTS,bytes:reply.originalSize,file});
+                rememberOriginal(grant,file,reply);
             sync();
             if (task?.comparing && queueVmaf.checked && !queueVmaf.disabled) {
                 dismissQuality();
@@ -8547,7 +8605,10 @@ function mountMacTapes() {
                 item.cue=String(run.tracks[i].cueMs/1000);
             }
             $('start-b').value=variants[0].cue;
-            if (run.active) await switchVariant(run.active);
+            if (run.active) {
+                await switchVariant(run.active);
+                if (activeVariant!==run.active) return;
+            }
         } else {
             for (const [index,d] of decks.entries()) {
                 select(d.side,[source[index]]);
@@ -13752,7 +13813,10 @@ function mountTapes() {
             setAnalysisLength(saved.lengthMs===null?'':String(saved.lengthMs/1000));
             for (const [i,item] of variants.entries()) item.cue=String(saved.tracks[i].cueMs/1000);
             $('start-b').value=String(saved.tracks[0].cueMs/1000);
-            if (saved.active) await switchVariant(saved.active);
+            if (saved.active) {
+                await switchVariant(saved.active);
+                if (activeVariant!==saved.active) return;
+            }
             if (currentBatch()!==b || task || result) return;
             $('split').value=saved.split;
             sync();
@@ -14080,7 +14144,7 @@ function mountTapes() {
         tapeSet.restore(members);
         for (const k of sides) if (restored[k]) {
             if (k==='b' && outputs) {
-                select('b',outputs);
+                select('b',outputs,{dropped:!!desktop});
                 $('start-b').value=run.tracks[0].cue;
                 variants[1].cue=run.tracks[1].cue;
                 if (run.active===1) await switchVariant(1);
@@ -14099,7 +14163,8 @@ function mountTapes() {
                 scanRecording(k,restored[k],{manual:true,replay:{
                     pick:card.transport[k],cue:card[k],packets:card.packets?.[k]}});
             } else {
-                select(k,k==='b' && queueOutputs ? queueOutputs : [restored[k]]);
+                select(k,k==='b' && queueOutputs ? queueOutputs : [restored[k]],
+                    {dropped:!!desktop && k==='b' && queueOutputs?.length>1});
                 $('start-'+k).value = card[k];
             }
         }

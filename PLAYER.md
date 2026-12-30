@@ -88,7 +88,7 @@ Choose **Settings → Console finish** to change the casing. Light Silver is the
 2. Check the deck letter and filename. Choose **Download** beside **Done**. This also works after you close **ENC** or reopen a saved tape with the complete file.
 3. The browser saves the selected file with its existing audio and other tracks. It does no additional encoding. For a transport stream you get the whole recording, including other programs. Check those tracks before sharing.
 
-**Standalone Mac builds with Original TS.** When a local program opens as an MP4 copy, its size describes playback. Look for **Original TS** and the full byte count in **Stream info**. Choose **Download**, then pick a folder without a file of the same name. This saves all programs and tracks from the selected recording. Keep the original available until saving finishes.
+**Standalone Mac builds with Original TS.** When a local program opens as an MP4 copy, its size describes playback. Look for **Original TS** and the full byte count in **Stream info**. Choose **Download**, then pick a folder without a file of the same name. This saves all programs and tracks from the selected recording. Keep the original available until saving finishes. When you switch between takes on B, the Mac checks the selected file and any linked original before changing the picture. If the file has changed, B keeps the current take, its start time and its download. Reopen the changed file to use it.
 
 If the player has only a preview, read the message beside **Download**. For a direct URL, choose **Record clip** first when offered. An HLS excerpt cannot stand in for the full recording. A verified AV1 original is labeled separately when its playback copy is on B. Keep the original if you are leaving the session.
 
