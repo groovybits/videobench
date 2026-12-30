@@ -214,3 +214,52 @@ test('a named packet question cannot send the other tape’s scan or picture',as
             ' continuity errors: '+cc+'\nTape '+side+' TEI flags: '+tei);
     }
 });
+
+test('measured silence and unavailable original size never reach the Mac model',async()=>{
+    const {ui,view,sent}=fixture();
+    await ui.choose();
+    view.field='';
+    const r=view.report.result;
+    r.audioTracks=[{peakDb:-Infinity,rmsDb:-Infinity,frames:96000},{peakDb:-9.33}];
+    r.metadata=[{width:480,height:270},{width:352,height:198}];
+    r.proxy=true;r.proxyTapes=['b'];
+    const tone=await ui.ask('Was the audio on B digitally silent?').settled;
+    assert.equal(tone.state,'measured');
+    assert.match(tone.text,/Tape B.*-9.33 dBFS/);
+    assert.doesNotMatch(tone.text,/Tape A/);
+    const silent=await ui.ask('Is A digitally silent?').settled;
+    assert.equal(silent.state,'measured');
+    assert.match(silent.text,/Tape A.*samples were zero/);
+    assert.doesNotMatch(silent.text,/Tape B/);
+    const size=await ui.ask('What were the original dimensions of Tape B?').settled;
+    assert.equal(size.state,'missing');
+    assert.match(size.text,/playback copy/i);
+    assert.deepEqual(sent,[{op:'select'}]);
+});
+
+test('only the playback tape carries a preview label, including the request key',async()=>{
+    const {ui,view,sent,bridge}=fixture();
+    view.field='';
+    const r=view.report.result;
+    r.metadata=[{width:480,height:270},{width:352,height:198}];
+    r.proxy=true;r.proxyTapes=['b'];
+    await ui.choose();
+    const a=ui.ask('What is the width on A in pixels?');
+    await tick();
+    assert.equal(sent.at(-1).tape,'a');
+    assert.equal(sent.at(-1).facts,'Tape A width: 480 pixels');
+    assert.match(a.initial.text,/Loaded video/);
+    bridge.reply('Tape A width: 480 pixels');
+    assert.equal((await a.settled).state,'ready');
+    const b=ui.ask('What is the preview width on B in pixels?');
+    await tick();
+    const message=sent.at(-1);
+    assert.equal(message.tape,'b');
+    assert.equal(message.facts,'Tape B preview width: 352 pixels');
+    assert.match(b.initial.text,/Playback copy/);
+    r.proxyTapes=['a'];
+    ui.refresh();
+    assert.deepEqual(sent.at(-1),{op:'cancel',id:message.id,reason:'cancel'});
+    bridge.reply('352 pixels');
+    assert.equal((await b.settled).state,'stale');
+});

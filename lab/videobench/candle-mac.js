@@ -31,7 +31,7 @@ const scalar=(value,unit)=>typeof value==='number' && Number.isFinite(value) &&
 // service names, program titles, file paths, notes, captions or chat history.
 function context(report,field,question) {
     const visible=answers.candleContext(report,field,question);
-    if (!visible || visible.guidance) return visible;
+    if (!visible || visible.guidance || visible.measured) return visible;
     const selected=transportErrorReading(question,report.mux,field)?.field || field;
     // Keep the question's tape and metric scope when converting the shared
     // reading to numeric rows. Do not send unrelated values to the helper.
@@ -68,7 +68,7 @@ function context(report,field,question) {
             else add('Tape '+tag+' sample peak',value,'dBFS');
         } else if(id.startsWith('format.')){
             const meta=report.result?.metadata?.[side==='a'?0:1];
-            for(const key of axes)add('Tape '+tag+(report.result?.proxy?' preview ':' ')+key,meta?.[key],'pixels');
+            for(const key of axes)add('Tape '+tag+(row.scope==='Playback copy'?' preview ':' ')+key,meta?.[key],'pixels');
         } else if(id.startsWith('text.'))add('Tape '+tag+' caption display changes',value);
         else if(id.startsWith('program.')) {
             add('Tape '+tag+' program '+id.split('.')[2]+' elementary packets',value);
@@ -111,13 +111,7 @@ function missingValue(question,facts) {
     return false;
 }
 function wrongTape(text,tape) {
-    if(!tape)return false;
-    if(/\b(?:both (?:tapes|decks)|a\s*(?:and|or|vs\.?)\s*b|b\s*(?:and|or|vs\.?)\s*a)\b/i.test(text))return true;
-    const names=/\b(?:tapes?|decks?|ts)\s*[-:]?\s*([ab])\b/gi;
-    for(const m of text.matchAll(names))if(m[1].toLowerCase()!==tape)return true;
-    const shorter=/\b(?:on|for|in|of|from)\s+([AB])(?=\s*(?:[?.,!]|$))|\b([AB])'s\b/g;
-    for(const m of text.matchAll(shorter))if((m[1]||m[2]).toLowerCase()!==tape)return true;
-    return false;
+    return !!tape && [...answers.namedTapes(text)].some(side=>side!==tape);
 }
 function usable(text,reading) {
     if(typeof text!=='string'||!text.trim()||text.length>768||prohibited.test(text)||
@@ -190,6 +184,7 @@ function macAsk({current,host,deadline=90000}){
         const immediate=state=>({initial:result(state),settled:Promise.resolve(result(state))});
         if(!evidence || !Number.isSafeInteger(revision)||revision<0)return immediate('missing');
         if(evidence.guidance)return immediate('missing');
+        if(evidence.measured)return immediate('measured');
         if(view.selection!=='mac')return immediate('measured');
         if(!model)return immediate('absent');
         if(view.priority)return immediate('busy');
