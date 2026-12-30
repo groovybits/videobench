@@ -112,6 +112,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
 
     await open(false);
     await review.check();
+    assert.match(await q('delivery-b-help').innerText(),/Keep the previous B/);
     await toB.click();
     await feedback.filter({hasText:'Ready in B'}).waitFor({timeout:12000});
     assert.deepEqual(await ops(),['encodeAV1ReviewToB','select']);
@@ -128,6 +129,31 @@ require('./local-player.cjs')(async(p,fixture)=>{
         assert.equal(dl.suggestedFilename(),name);
         assert.equal(readFileSync(await dl.path()).toString('base64'),bytes);
     };
+    const prior=await p.evaluate(()=>window.sent[1].before);
+    assert.equal(prior.length,1);
+    assert.equal(prior[0].name,'b.mp4');
+    assert.equal(prior[0].size,readFileSync(fixture('b.mp4')).length);
+    const take=q('variant');
+    assert.equal(await take.locator('option').count(),2);
+    assert.equal(await take.inputValue(),'1');
+    await q('start-b').evaluate(el=>{el.value='1.25';el.dispatchEvent(new Event('input',{bubbles:true}));});
+    // A refusal must keep the active AV1 view, cue and original download.
+    await p.evaluate(()=>window.next='deny');
+    await take.selectOption('0');
+    await q('status').filter({hasText:'Could not reopen this take'}).waitFor({state:'attached'});
+    assert.equal(await take.inputValue(),'1');
+    assert.equal(await q('start-b').inputValue(),'1.25');
+    assert.equal(writes,0);
+    await p.evaluate(()=>window.next='approved');
+    await take.selectOption('0');
+    await q('name-b').filter({hasText:'b.mp4'}).waitFor({state:'attached'});
+    await inspect();
+    assert.doesNotMatch(await note.innerText(),/AV1 original/i);
+    await save('b.mp4',readFileSync(fixture('b.mp4')).toString('base64'));
+    await q('format-close').click();
+    await take.selectOption('1');
+    await q('name-b').filter({hasText:'Result (AV1 playback).mp4'}).waitFor({state:'attached'});
+    assert.equal(await q('start-b').inputValue(),'1.25');
     await inspect();
     console.log('AV1 review after ENC',await button.isEnabled(),await note.innerText());
     const eligible=await button.isEnabled();
@@ -151,15 +177,15 @@ require('./local-player.cjs')(async(p,fixture)=>{
     console.log('late grant after replacement',!after,await note.innerText());
     assert.deepEqual([eligible,pending,denied,after],[true,true,true,true]);
     assert.match(await note.innerText(),/choose|permission|access/i);
-    assert.equal(writes,1);
+    assert.equal(writes,2);
     await replace('approved');
     await save('same.mp4',view);
-    assert.equal(writes,2);
+    assert.equal(writes,3);
     await q('format-close').click();
     await q('b').setInputFiles({name:'Result (AV1 playback).mp4',mimeType:'video/mp4',buffer:Buffer.from(view,'base64')});
     await inspect();
     assert(await button.isDisabled());
     assert.match(await note.innerText(),/playback copy/i);
-    assert.equal(writes,2);
+    assert.equal(writes,3);
     console.log('PASS AV1 original, replacement, denied and late native grants. No recreated proxy can reuse the original.');
 },'video');

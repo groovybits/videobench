@@ -5002,6 +5002,38 @@ $('vmaf-view').addEventListener('close',()=>{
 // A delivery is selected natively before its File replaces B in the player.
 // Consume this once by object identity, never by filename or picker metadata.
 const acceptedDeliveries=new WeakSet(), acceptedRecordings=new WeakSet();
+// Only direct, checked AV1 delivery to an occupied Mac deck B uses this
+// path. Keep each exact File so a proxy stays bound to its own original.
+function av1PriorFiles() {
+    return variants.length ? variants.map(t=>t.file) : localFiles.b ? [localFiles.b] : [];
+}
+function av1HistoryHold() {
+    if (!deckOccupied('b')) return '';
+    const prior=av1PriorFiles();
+    if (prior.length>=6) return 'B has six takes. Save the takes you need and open a new set before adding another.';
+    if (savedB || savedTakes.length || fromURL.b || droppedB || encodePair || batch ||
+        packetOnly.b || recordings.b || !prior.length || files.b!==localFiles.b ||
+        !prior.every(f=>f instanceof File && /\.(mp4|mov)$/i.test(f.name) && !isTransportPreview(f)) ||
+        (variants.length && variants[activeVariant]?.file!==localFiles.b))
+        return 'Cannot keep this B in the take list. Save it first and open a local MP4 or MOV on B.';
+    return '';
+}
+function appendAV1Review(file) {
+    function append(movie,cue,label) {
+        const i=variants.length, title=(i+1)+' · '+label;
+        const option=new Option(title,String(i));
+        option.title=movie.name;
+        $('variant').add(option);
+        variants.push({file:movie,cue,id:++selectionId,title,option});
+    }
+    if (!variants.length) append(localFiles.b,$('start-b').value,localFiles.b.name);
+    append(file,'0','AV1 · MP4');
+    show('variant-switch',true);
+    // The native owner granted this selection at commit. Later selections
+    // must renew that grant in restoreVariant before touching either deck.
+    void switchVariant(variants.length-1,false,true);
+}
+
 function selectLocal(side, file,disk=null,savedMovie=false,restored=null) {
     if (desktop) {
         if (!disk && !(side==='b' && savedMovie && acceptedDeliveries.has(file))) clearSavedTakes();
@@ -8135,9 +8167,14 @@ document.addEventListener('visibilitychange', () => {
     }
 });
 let unloadingPlayer=false;
-window.addEventListener('pageshow',()=>{unloadingPlayer=false;});
+window.addEventListener('pageshow',()=>{
+    if (!unloadingPlayer) return;
+    unloadingPlayer=false;
+    deliveryEditor?.sync();
+});
 window.addEventListener('pagehide', () => {
     unloadingPlayer=true;
+    deliveryEditor?.stopInspections();
     cancelPreviewStart();
     if (task?.next) task.next.length=0;
     if (task) delete task.retryVisible;
@@ -10640,16 +10677,19 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         });
     }
     let boundRoute, pickerRoute, lastCheck;
-    function invalidateRoute() {
-        boundRoute=routeState();
-        planRevision++;
-        if (pickerRoute) pickerRoute=null;
+    function stopInspections() {
         soundCheck?.control.abort();
         soundCheck=null;
         languageRead?.control.abort();
         languageRead=null;
         movieRead?.control.abort();
         movieRead=null;
+    }
+    function invalidateRoute() {
+        boundRoute=routeState();
+        planRevision++;
+        if (pickerRoute) pickerRoute=null;
+        stopInspections();
         av1Review.checked=useLanguage.checked=reviewTS.checked=false;
         preview.open=false;
         if (!boundRoute.standard) external.open=false;
@@ -10660,6 +10700,9 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         else build();
     }
     function sync() {
+        // Clearing the decks during pagehide can refresh the editor. Never
+        // restart a local file inspection after WebKit has revoked its Blob.
+        if (unloadingPlayer) return;
         const state=routeState();
         // The completed encode itself changed the destination. Rebuilding fields
         // here would discard the receipt and its Save action on Quick or Apple.
@@ -10747,7 +10790,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         let reason='',quick=null;
         if (blockedMac) reason=fromB?folderHelp:nativeHelp;
         else if (active && !edited) {
-            if (desktop) reason=audioBlock || deliveryToBReason(active) || (!capabilities?availability.textContent:issue || '');
+            if (desktop) reason=audioBlock || (av1Review.checked && av1HistoryHold()) || deliveryToBReason(active) || (!capabilities?availability.textContent:issue || '');
             else try {
                 quick=browserCopy(active);
             } catch(e) {reason=e.message;}
@@ -10829,7 +10872,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if (toB.textContent!==recordLabel) toB.textContent=recordLabel;
         why.dataset.state=reason?'blocked':'ready';
         why.textContent=reason || (!desktop?quick.message:fileReview?
-            'Direct to B · 48 MiB including any H.264 preview. Playback required. VMAF uses the AV1 original.':
+            'Direct to B · 48 MiB including any H.264 preview. Playback required. VMAF uses the AV1 original.'+
+                (localFiles.b?' Keep the previous B in the take list.':''):
             active.codec==='av1'?
             'AV1 MP4 · 48 MiB total including any H.264 playback copy. Save and VMAF use the AV1 original. B changes once playback is verified.':
             'This Mac · Up to 48 MiB. B changes once the new movie plays.');
@@ -11147,7 +11191,7 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         remove.onclick=()=>manage('remove');
     }
     resetFields();
-    return {dock,reset:resetFields,snapshot,restore,sync,invalidateRoute,summary,macStatus,checkMac,folderB,open(base){
+    return {dock,reset:resetFields,snapshot,restore,sync,stopInspections,invalidateRoute,summary,macStatus,checkMac,folderB,open(base){
         // Inspecting a fresh form should preserve the current preset, trim and
         // sound choices. A saved tape has its own complete set of controls.
         if (visited) showPlan(summary());
@@ -11930,7 +11974,12 @@ function mountEncoderEditor(selectDeckFiles) {
                     'The input stays in the tape picker. Save unsaved recordings first. Files on disk stay unchanged.'))
                     throw Error('Encoding cancelled. '+label+' is unchanged.');
             }
-            if (reviewAV1 && target==='b') checkRoom();
+            const keepReview=reviewAV1 && target==='b' && deckOccupied('b');
+            if (reviewAV1 && target==='b') {
+                checkRoom();
+                const hold=av1HistoryHold();
+                if (hold) throw Error(hold);
+            }
             const control=job=new AbortController();
             const current=()=>!control.signal.aborted && job===control && !task && dialog.open && unchanged();
             const guard=()=>{if (!current())throw Error('The decks or settings changed. Your new selection was kept.');};
@@ -12196,8 +12245,9 @@ function mountEncoderEditor(selectDeckFiles) {
                     // The final selection is a short commit. An expired temporary
                     // grant leaves both the native and visible B decks intact.
                     stop.disabled=true;
+                    const before=keepReview?av1PriorFiles().map(f=>({name:f.name,size:f.size,modified:f.lastModified})):null;
                     const ok=await desktop.postMessage({op:'select',side:'b',source:'delivery',
-                        name:movie.name,size:movie.size,modified:movie.lastModified});
+                        name:movie.name,size:movie.size,modified:movie.lastModified,...(before?{before}:{})});
                     if (ok!==true) throw Error('Could not select the new copy. B is unchanged.');
                     pendingNative=false;
                     guard();
@@ -12210,7 +12260,8 @@ function mountEncoderEditor(selectDeckFiles) {
                 checkRoom();
                 if (!file) rememberRecording(movie,ids[input],dest);
                 tapeSet.commit(input,[movie]);
-                selectDeckFiles(dest,[movie]);
+                if (keepReview) appendAV1Review(movie);
+                else selectDeckFiles(dest,[movie]);
                 if (input===dest) quickSource=null;
                 changedDeck=true;
                 setCues();
