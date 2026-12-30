@@ -8058,6 +8058,54 @@ const reels = {
     spts:{group:'ts',source:reelSource,recipe:'Open MPEG-TS and compare the clock spacing with the audio and video PID rates for program 101.'},
     mpts:{group:'ts',source:reelSource,recipe:'Try both programs on A. Check how the selected video changes while the multiplex rates cover the whole stream.'}
 };
+// Extra web reels have small, release-pinned descriptions in the page.
+// The regular offline library and the native file grants are independent.
+const hostedTapes=new Map();
+function addWebReels() {
+    const data=$('test-tapes-data');
+    if (desktop || !data || !isSecureContext || !/^https?:$/.test(location.protocol)) return;
+    const groups=['picture','audio','timing','scenes','ts'];
+    const options=document.createElement('optgroup');
+    options.label='More test tapes';
+    let items;
+    try {items=JSON.parse(data.textContent);} catch {return;}
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+        if (!item || typeof item.id!=='string' || !/^[a-z][a-z0-9-]{1,45}$/.test(item.id) || item.id in reels ||
+            item.id in reelMasters || ['alpine','current'].includes(item.id) ||
+            !groups.includes(item.group) || ![item.title,item.hint,item.recipe,item.source,item.format]
+                .every(s=>typeof s==='string' && s.trim())) continue;
+        const media=item.media,ts=item.group==='ts';
+        if (!Array.isArray(media) || !(media.length===1 || (!ts && media.length===2)) ||
+            !media.every(m=>m && typeof m.sha256==='string' && /^[0-9a-f]{64}$/.test(m.sha256) && Number.isSafeInteger(m.bytes) && m.bytes>0)) continue;
+        const bytes=media.reduce((sum,m)=>sum+m.bytes,0);
+        const image=/^[0-9a-f]{64}$/.test(item.poster)?
+            new URL('/lab/videobench/test-tapes/'+item.poster+'.webp',location.origin):null;
+        const reel={...item,image,size:(bytes/1048576).toFixed(2)+' MiB of media',single:media.length===1,ts};
+        hostedTapes.set(item.id,reel);
+        reels[item.id]=reel;
+        options.append(new Option(item.title,item.id));
+    }
+    if (options.children.length) $('demo-kind').append(options);
+}
+addWebReels();
+
+async function hostedFile(reel,index,signal) {
+    const m=reel.media[index],ext=reel.ts?'ts':'mp4';
+    // Use the same lazy data-module path as bundled examples. Neither web
+    // player allows fetch connections. Never import an arbitrary manifest URL.
+    check(signal);
+    const {default:text}=await import('/lab/videobench/test-tapes/'+m.sha256+'.js');
+    check(signal);
+    if (typeof text!=='string' || text.length!==4*Math.ceil(m.bytes/3)) throw Error();
+    const data=Uint8Array.fromBase64?Uint8Array.fromBase64(text):Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+    if (data.length!==m.bytes) throw Error();
+    const digest=await crypto.subtle.digest('SHA-256',data);
+    check(signal);
+    if (Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')!==m.sha256) throw Error();
+    const suffix=reel.single?'':index?'-B':'-A';
+    return new File([data],'VideoBench-'+reel.id+suffix+'.'+ext,{type:reel.ts?'video/mp2t':'video/mp4',lastModified:0});
+}
 const masterFor=kind=>reels[kind].master || 'master';
 const signalFilters=$('signal-filters');
 function filterSignals(group) {
@@ -8119,6 +8167,7 @@ function showSignalGrid() {
         grid.append(tile);
         screens.set(tile.value,screen);
         const image=reels[option.value].image;
+        if (!image && hostedTapes.has(option.value)) screen.hidden=true;
         if (image) {
             const still=new Image();
             still.onload=()=>{
@@ -8173,28 +8222,30 @@ function demoHint() {
     for (const tile of $('signal-grid').children)
         tile.setAttribute('aria-pressed',String(tile.value===kind));
     const ts=kind==='spts' || kind==='mpts', captions=kind==='captions';
-    const movie=!ts && !captions && kind!=='card';
-    show('demo-overview',movie);
-    if (movie) display('demo-overview',reel.master ?
+    const hosted=hostedTapes.get(kind);
+    const movie=!ts && !captions && kind!=='card' && !hosted?.single;
+    show('demo-overview',movie || !!hosted);
+    if (hosted) display('demo-overview',reel.format+' · '+reel.size+(reel.single?'':' per pair')+' · Downloads on request');
+    else if (movie) display('demo-overview',reel.master ?
         '4 s · 640×360 · '+(reel.rate || '30')+' fps · H.264 '+(reel.silent?'video only':'+ AAC stereo')+' · '+reel.size+' MP4 pair' :
         '10 s · 720p master · 24 fps · H.264 + AAC · '+reel.size+' MP4 pair');
     show('demo-encodes',movie);
     show('demo-run',!ts);
-    display('demo-run',captions?'A + B · 500 ms delay':'Run reel');
-    if (ts) display('demo-ts-b','Load '+kind.toUpperCase()+' in B');
-    show('demo-ts-b',ts);
+    display('demo-run',hosted?.single?'Load in A':captions?'A + B · 500 ms delay':'Run reel');
+    if (ts || hosted?.single) display('demo-ts-b',ts?'Load '+kind.toUpperCase()+' in B':'Load in B');
+    show('demo-ts-b',ts || !!hosted?.single);
     for (const id of ['demo-clean-pages','demo-caption-mpts','save-caption-mpts']) show(id,captions);
-    show('ts-choices',ts || captions);
+    show('ts-choices',ts || captions || !!hosted?.single);
     show('demo-damaged',captions);
     show('demo-teletext',captions);
     show('feed-test',ts);
     if (ts) describeFeed();
     for (const k of ['spts','mpts']) {
         show('demo-'+k,kind===k);
-        show('save-'+k,kind===k);
+        show('save-'+k,kind===k || (k==='spts' && !!hosted?.ts));
     }
     display('broadcast-status','');
-    display('demo-hint',captions ? 'Compare A and B on CC1 and 708 S1. In the delay test B starts half a second later. '+
+    display('demo-hint',hosted ? reel.hint : captions ? 'Compare A and B on CC1 and 708 S1. In the delay test B starts half a second later. '+
         (desktop?'Caption and packet review only.':'Choose On picture → A + B in MPEG-TS → Captions to follow both during playback.') :
         ts ? (kind==='spts'?'425 kB':'800 kB')+' · 5 s · 640×360 · 24 fps · H.264 + AAC. '+
         (kind==='spts'?'Program 101 loads automatically.':'Choose program 101 or 202 after loading.') :
@@ -8299,7 +8350,14 @@ async function broadcastFile(kind,download) {
     if (bytes.length%188 || bytes[0]!==0x47 || bytes[188]!==0x47) throw Error();
     return new File([bytes],'VideoBench-'+kind+'.ts',{type:'video/mp2t',lastModified:0});
 }
-async function loadReel(kind,signal,single=false) {
+async function loadReel(kind,signal,single=false,copy=false) {
+    const hosted=hostedTapes.get(kind);
+    if (hosted) {
+        const indexes=single?[copy?1:0]:[0,1];
+        const result=await Promise.all(indexes.map(i=>hostedFile(hosted,i,signal)));
+        result.forEach((file,i)=>reelFiles.set(file,kind+(indexes[i]?'-B':'-A')));
+        return result;
+    }
     // A Mac grant must come from the built-in reel, never an arbitrary path
     // supplied by the page. The native window owns the temporary files.
     const keys=single?[kind]:[masterFor(kind),kind];
@@ -8316,7 +8374,7 @@ async function loadReel(kind,signal,single=false) {
         return file;
     });
 }
-async function startDemo(kind,encode=false) {
+async function startDemo(kind,encode=false,copy=false) {
     if (task || (encode && kind==='card')) return;
     if (sides.some(k=>packetOnly[k] || (files[k] && !reelFiles.has(localFiles[k]))) &&
         !confirm('Replace the current decks and report with the demo? Save any new encodes first. Your original files stay unchanged.')) return;
@@ -8329,10 +8387,12 @@ async function startDemo(kind,encode=false) {
     status('Opening the demo reel…');
     let pair;
     try {
-        pair=await loadReel(kind,controller.signal,encode);
+        pair=await loadReel(kind,controller.signal,encode,copy);
         check(controller.signal);
     } catch {
-        status(controller.signal.aborted?'Demo cancelled.':'Could not open the demo movies. Reload the player or choose Quick test card.',true);
+        const cancelled=controller.signal.aborted;
+        controller.abort();
+        status(cancelled?'Demo cancelled.':hostedTapes.has(kind)?'Could not download and verify this pair. Both decks are unchanged. Retry in Test Tapes.':'Could not open the demo movies. Reload the player or choose Quick test card.',true);
         return;
     } finally {
         task=null;
@@ -13845,8 +13905,36 @@ function mountTapes() {
         showTransportSummary();
         if (damaged || desktop) status('Caption and packet review only. Reopen the transport report to inspect the captions.');
     }
-    $('demo-run').onclick=()=>!busy && ($('demo-kind').value==='captions' ?
-        work(()=>captionReel('flash')) : startDemo($('demo-kind').value));
+    const hostedChoice=()=>hostedTapes.get($('demo-kind').value);
+    let pendingTape=null;
+    async function openHosted(side) {
+        const reel=hostedChoice();
+        if (!reel?.single || (side && deckOccupied(side) &&
+            !confirm('Replace deck '+side.toUpperCase()+' with this example? The other deck stays loaded.'))) return;
+        const id=selectionId,controller=new AbortController();
+        pendingTape=controller;
+        $('close-tapes').disabled=false;
+        display('broadcast-status','Downloading '+reel.title+'…');
+        try {
+            const file=await hostedFile(reel,0,controller.signal);
+            if (!dialog.open || task || id!==selectionId || reel!==hostedChoice()) {
+                display('broadcast-status','Selection changed. Choose the tape again.');
+                return;
+            }
+            display('broadcast-status','');
+            if (!side) return requestDownload(file.name,file,file.type);
+            dialog.close();
+            showSetup(true);
+            if (reel.ts) return scanRecording(side,file,{manual:true});
+            return select(side,[file],{automatic:true});
+        } catch {
+            if (!controller.signal.aborted) display('broadcast-status','Could not download and verify this tape. Retry or choose another example.');
+        } finally { pendingTape=null; }
+    }
+    dialog.addEventListener('close',()=>pendingTape?.abort());
+    $('demo-run').onclick=()=>!busy && (hostedChoice()?.single?work(()=>openHosted('a')):
+        $('demo-kind').value==='captions'?work(()=>captionReel('flash')):startDemo($('demo-kind').value));
+    $('demo-ts-b').addEventListener('click',()=>{if (hostedChoice()?.single) work(()=>openHosted('b'));});
     $('demo-teletext').onclick=()=>work(()=>captionReel('interrupted'));
     $('demo-damaged').onclick=()=>work(()=>captionReel('damaged'));
     $('demo-clean-pages').onclick=()=>work(()=>captionReel('clean'));
@@ -13863,12 +13951,12 @@ function mountTapes() {
             display('broadcast-status','');
         } catch { display('broadcast-status','Could not prepare the caption MPTS. Retry from HTTPS or localhost.'); }
     });
-    $('demo-encode').onclick=()=>!busy && startDemo(masterFor($('demo-kind').value),true);
-    $('demo-copy').onclick=()=>!busy && startDemo($('demo-kind').value,true);
+    $('demo-encode').onclick=()=>!busy && startDemo(hostedChoice()?.id || masterFor($('demo-kind').value),true);
+    $('demo-copy').onclick=()=>!busy && startDemo($('demo-kind').value,true,true);
     for (const kind of ['spts','mpts']) {
         const label=kind.toUpperCase();
         $('demo-'+kind).onclick=()=>work(()=>broadcast(kind,false));
-        $('save-'+kind).onclick=()=>work(()=>broadcast(kind,true));
+        $('save-'+kind).onclick=()=>work(()=>hostedChoice()?.ts?openHosted(null):broadcast(kind,true));
         $('demo-ts-b').addEventListener('click',()=>{
             if ($('demo-kind').value===kind) work(()=>broadcast(kind,false,'b'));
         });
@@ -13940,7 +14028,7 @@ function mountTapes() {
         $('mac-save-pair').hidden=!desktop || !canSavePair();
         $('mac-save-tape').textContent=$('mac-save-pair').hidden?'Save local tape…':'Save active only…';
         save.disabled = busy || !canSave();
-        for (const button of dialog.querySelectorAll('button:not(#save-tape)')) button.disabled = busy;
+        for (const button of dialog.querySelectorAll('button:not(#save-tape)')) button.disabled = busy && !(pendingTape && button.id==='close-tapes');
         for (const side of sides) {
             $('shelf-'+side).disabled=busy || $(side).disabled;
             $('delivery-'+side).disabled=busy || $(side).disabled;
@@ -15073,7 +15161,7 @@ function mountTapes() {
         if (tests) dialog.querySelector('#public-tapes .selected button')?.focus();
     }
     $('close-tapes').onclick = ()=>dialog.close();
-    dialog.oncancel = e=>{if (busy) e.preventDefault();};
+    dialog.oncancel = e=>{if (busy && !pendingTape) e.preventDefault();};
     open.onclick = ()=>showShelf(false);
     $('show-signals').onclick = ()=>showShelf(true);
     new MutationObserver(controls).observe(open,{attributes:true,attributeFilter:['disabled']});

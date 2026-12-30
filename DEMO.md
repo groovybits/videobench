@@ -8,6 +8,19 @@
 2. Try **Pulse** at low volume. The pictures match. Watch the left and right meters switch sides between decks.
 3. Run **Heavy compression**. Drag the wipe over moving detail and check the **VMAF** graph when scoring finishes. Repeat with [your own camera recording](PLAYER.md#compare-a-camera-recording).
 
+## More web Test Tapes
+
+The [web shelf](https://ensomnia.net/lab/videobench/#test-tapes) can add 44 on-demand exercises to the 34 built-in choices. The size next to a title describes the media. Browsing loads short descriptions and stills. Only a request for a recording loads the media. The player checks its size and SHA-256 before using it.
+
+* **Clean transport** on A and **Audio gap with clean counters** on B illustrate why clean packet counts alone do not guarantee continuous sound. Check the audio track near the three-second mark. Start with the volume low.
+* **Faults on program 202 only** isolates a continuity error on picture PID 512 and three transport error flags on audio PID 513. Compare programs 101 and 202. Use **Save .ts** for an independent check.
+* **4 min 48 s with five incidents** contains 264,246 packets. The expected totals are 18 transport error flags, two continuity errors and one CRC error. They describe the file as a whole. Use the five times in the exercise to investigate individual events.
+* **12 scenes with two cuts** loads a 96-second A and a 93-second B. Look near 20 s and 58 s on B. **24 to 50 fps with letterboxing** combines a rate change, picture padding and an audio delay. **Encode master** or **Encode copy** opens just the requested side in A for another encode.
+
+Open **Source and experiment** for steps, the clean control when available, credits and changes. Descriptions give the known contents of the files. A decoder may support inspection only. Some faults require detailed analysis beyond the basic counters. The added recordings are hosted separately from the offline examples.
+
+The Big Buck Bunny excerpts and stills use video by the Blender Foundation, (c) copyright 2008, Blender Foundation / www.bigbuckbunny.org. The [source film](https://peach.blender.org/about/) is licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The excerpts are resized and recompressed with replacement sync tones. The tests include cuts and damaged transport packets. See the [full attribution and edits](https://ensomnia.net/lab/videobench/test-tapes/CREDITS-3e62f3444e.txt).
+
 ## Make your own copy
 
 Select **Test Tapes**. To try your own bitrate or frame size, start with **Encode master**. Keep A fixed and switch between encodes. **Encode copy** lets you see how a second round of compression affects a previously processed picture.
