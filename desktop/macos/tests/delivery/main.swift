@@ -418,34 +418,39 @@ let videoOnly = Pick(temp.appendingPathComponent("video-only.mp4"))!
 
 // Direct MP4 has a different staging path from a transport review. Keep
 // the saved files and the exact B payload for independent FFprobe checks.
-if report.pixelFormats["libx265"]?.contains("yuv420p") == true {
-    let direct = ["container":"mp4", "codec":"hevc", "pixel":"yuv420p", "audio":"aac"]
+for codec in ["h264", "hevc"] {
+    if codec == "hevc" && report.pixelFormats["libx265"]?.contains("yuv420p") != true { continue }
+    let prefix = "direct-" + codec + "-"
+    let direct = ["container":"mp4", "codec":codec, "pixel":"yuv420p", "audio":"aac"]
     var cases = [("forward", master, "1"), ("reversed", reversed, "0"), ("ac3", master, "0"),
-                 ("unknown", untagged, "0"), ("optional", videoOnly, "0")]
-    if report.pixelFormats["libx265"]?.contains("yuv420p10le") == true {
+                 ("unknown", untagged, "0"), ("optional", videoOnly, "0"), ("off", master, "0")]
+    if codec == "hevc" && report.pixelFormats["libx265"]?.contains("yuv420p10le") == true {
         cases.append(("main10", master, "1"))
     }
     for (name, input, index) in cases {
         var settings = direct
         settings["audioIndex"] = index
+        if name == "off" { settings["audio"] = "none" }
         if name == "ac3" { settings["audio"] = "ac3" }
         if name == "main10" { settings["pixel"] = "yuv420p10le" }
         let plan = try recipe(settings)
-        let parent = temp.appendingPathComponent("direct-" + name, isDirectory:true)
+        let parent = temp.appendingPathComponent(prefix + name, isDirectory:true)
         try FileManager.default.createDirectory(at:parent, withIntermediateDirectories:false)
-        let stage = try plan.run(master:input, parent:parent, task:VMAFJob())
+        // The app can offer Stop and Save even when the export runs to completion.
+        let control = codec == "h264" && name == "forward" ? DeliveryEncode.StopAndSave(requestID:3) : nil
+        let stage = try plan.run(master:input, parent:parent, task:VMAFJob(), stop:control)
         let receipt = try stage.publish()
         precondition(receipt["file"] as? String == "output.mp4" && receipt["files"] as? Int == 1)
         let saved = try stage.savedB(master:input, previous:nil, task:VMAFJob())
-        precondition(saved.payload["videoCodec"] as? String == "hevc")
-        precondition(saved.payload["audioCodec"] as? String == (name == "optional" ? "" : settings["audio"]))
+        precondition(saved.payload["videoCodec"] as? String == codec)
+        precondition(saved.payload["audioCodec"] as? String == (name == "optional" || name == "off" ? "" : settings["audio"]))
         precondition(saved.select(saved.token, decks:["a":input])?.current == true && input.current)
         if name == "forward" {
             let (grant, payload) = try plan.prepareDeckB(master:input, task:VMAFJob())
             let bytes = Data(base64Encoded:payload["base64"] as! String)!
             let stored = try Data(contentsOf:grant.file.url)
             precondition(bytes == stored)
-            try bytes.write(to:temp.appendingPathComponent("direct-b.mp4"), options:.withoutOverwriting)
+            try bytes.write(to:temp.appendingPathComponent(prefix + "b.mp4"), options:.withoutOverwriting)
         }
     }
     let missing = try recipe(direct.merging(["audioIndex":"2"]) { _,new in new })
@@ -470,7 +475,7 @@ if report.pixelFormats["libx265"]?.contains("yuv420p") == true {
     }
     let remaining = try entries()
     precondition(remaining == before && untagged.current)
-    print("PASS direct HEVC MP4 saved B, private B, missing selection, dropped audio and wrong label refusals")
+    print("PASS direct", codec, "MP4 saved B, private B, missing selection, dropped audio and wrong label refusals")
 }
 
 // Folder output from B must never silently substitute A or a playback copy.
@@ -852,7 +857,7 @@ do {
 // must leave the saved file available for a fresh review.
 do {
     let source = Pick(temp.appendingPathComponent("long.mp4"))!
-    let plan = try recipe(["size":"1280x720", "speed":"fast", "bitrate":"4000"])
+    let plan = try recipe(["size":"1280x720", "speed":"fast", "bitrate":"4000", "audioIndex":"1"])
     let control = DeliveryEncode.StopAndSave(requestID:1), task = VMAFJob()
     precondition(plan.supportsPartial && silent.supportsPartial && !control.request())
     precondition(!missingText.supportsPartial && !missingMuxer.supportsPartial && !missingVideo.supportsPartial)

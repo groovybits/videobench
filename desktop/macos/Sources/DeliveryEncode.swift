@@ -492,6 +492,7 @@ struct DeliveryEncode {
         let path: URL
         private let destination: URL
         private var file: String
+        fileprivate var stagedFile: URL { path.appendingPathComponent(file) }
         private struct Entry: Equatable {
             let device: dev_t
             let inode: ino_t
@@ -993,14 +994,10 @@ struct DeliveryEncode {
     // Check the private movie before publication. Require positive file
     // duration and a full error-free decode, including any expected AAC.
     private func checkPartial(_ stage: Staged, master: Pick, tool: URL, task: VMAFJob) throws {
-        let url = stage.path.appendingPathComponent("partial.mp4")
+        let url = stage.stagedFile
         guard let pick = Pick(url), pick.url == url else { throw Failure.partial }
         let facts = try Self.inspectSaved(pick, format: "mov", task: task)
-        var audio = false
-        if !arguments.contains("-an") {
-            audio = try Self.probeAudio(master.url, mov: true, index: selectedAudioIndex(),
-                                        tool: tool, stage: stage, task: task) != nil
-        }
+        let audio = stage.selectedAudio != nil
         guard facts["videoCodec"] as? String == "h264", facts["duration"] is Double,
               facts["audioCodec"] as? String == (audio ? "aac" : ""), pick.current else { throw Failure.partial }
         var args = [tool.path, "-nostdin", "-v", "error", "-xerror", "-abort_on", "empty_output_stream",
@@ -1094,8 +1091,8 @@ struct DeliveryEncode {
         let stage = try Staged(parent: parent, file: deckName ?? file)
         if file == "output.ts" { stage.savedTransport = SavedTransport(self) }
         var output = arguments
-        let hevcMP4 = file == "output.mp4" && option("-c:v") == "libx265"
-        let checkAudio = hevcMP4 || file == "output.ts" || file == "output.m3u8"
+        let directMP4 = file == "output.mp4" && (option("-c:v") == "libx264" || option("-c:v") == "libx265")
+        let checkAudio = directMP4 || file == "output.ts" || file == "output.m3u8"
         if checkAudio && !arguments.contains("-an") {
             stage.selectedAudio = try Self.probeAudio(master.url, mov: true, index: selectedAudioIndex(),
                                                      tool: tool, stage: stage, task: task)
@@ -1163,11 +1160,10 @@ struct DeliveryEncode {
         }
         if partial { try checkPartial(stage, master: master, tool: tool, task: task) }
         if checkAudio {
-            // Direct MP4 has no transport parts. A temporary B movie uses
-            // its own generated name instead of the folder's output.mp4.
-            let movie = hevcMP4 ? stage.path.appendingPathComponent(deckName ?? file) : stage.parts.first
+            // Use the final staged name for both temporary B and Stop and Save.
+            let movie = directMP4 ? stage.stagedFile : stage.parts.first
             guard let movie else { throw Failure.output }
-            let audio = try Self.probeAudio(movie, mov: hevcMP4 || movie.lastPathComponent == "output-init.mp4",
+            let audio = try Self.probeAudio(movie, mov: directMP4 || movie.lastPathComponent == "output-init.mp4",
                                             tool: tool, stage: stage, task: task)
             guard audio == stage.selectedAudio else { throw Failure.deliveryAudio }
             guard master.current else { throw Failure.master }
