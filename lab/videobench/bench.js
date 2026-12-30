@@ -1,5 +1,6 @@
 import {webBridge,webChoice} from './candle-web.js';
 import {candleAnswers} from './candle-answers.js';
+import {macRoute} from './candle-mac.js';
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio170';
 import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer, transportErrorAnswer } from './gsi-browser.js?v=studio170';
@@ -704,6 +705,7 @@ function guideIdle() {
     prompt.onclick=prompt.hidden?null:()=>rescan?runMeter(rescan):action.click();
 }
 function sync() {
+    if (task) refreshMacAnswer?.();
     const locked=!!task && !task.automatic;
     const opening=sides.some(side=>recordings[side]?.loading || (!desktop && packetOnly[side] && muxReadings[side]?.pending));
     $('options-open').disabled=locked;
@@ -2287,6 +2289,7 @@ function sparse(samples, startUs, duration) {
 // The macOS shell grants a file only from its own picker. The page has no
 // path-based read API. Browser jobs retain the presentation-clock safeguards.
 const desktop = globalThis.webkit?.messageHandlers?.videoBenchCapture;
+let refreshMacAnswer;
 if (!desktop) {
     $('a').multiple=true;
     $('a').setAttribute('aria-label','Choose files for A, one to six local references');
@@ -3485,18 +3488,29 @@ function recordingForCandle(active) {
     if (active) candleFocus.refresh();
 }
 const localModal=()=>['encoder-view','camera-picker','copy-review'].some(id=>$(id).open);
+const candlePriority=()=>candleRecording || hasLiveInput() || $('camera-picker').open?'capture':
+    task || localModal()?'encoding':null;
+const candleMac=macRoute({
+    desktop,webkit:globalThis.webkit,
+    current:()=>({
+        report:readings(),revision:reportRevision,field:focusChoice.value,
+        selection:$('gi-model').value==='candle'?'mac':null,priority:candlePriority()
+    })
+});
 let candleFocus;
-candleFocus=candleAnswers({
+candleFocus=candleMac || candleAnswers({
     current:()=>({
         report:readings(),revision:reportRevision,field:focusChoice.value,
         selection:$('gi-model').value==='candle'?webChoice.id:null,
         busy:candleRecording || !!task || hasLiveInput() || (candleBrowser && localModal())
     }),
-    bridge:!candleBrowser?null:webBridge($,()=>{
+    bridge:!candleBrowser?null:webBridge($,modelChanged)
+});
+function modelChanged(){
         candleFocus?.cancel();
         if ($('gi-model').value==='candle') {
             stopWriting();
-            if($('gi-auto-write').checked && $('candle-weights').files.length && $('candle-tokens').files.length)
+            if(candleBrowser && $('gi-auto-write').checked && $('candle-weights').files.length && $('candle-tokens').files.length)
                 queueMicrotask(updateOverview);
         }
         // A completed suggestion belongs to the selected model files.
@@ -3506,13 +3520,43 @@ candleFocus=candleAnswers({
         hint.remove();
         $('gi-from').textContent='Measurements';
         $('gi-status').textContent='Model files changed. Send again for a new interpretation.';
-    })
-});
-if(candleBrowser){
+}
+if(candleBrowser || candleMac){
     const priority=new MutationObserver(()=>candleFocus.refresh());
     for(const id of ['encoder-view','camera-picker','copy-review'])
         priority.observe($(id),{attributeFilter:['open']});
-    $('gi-model').add(new Option(webChoice.label,'candle'));
+    $('gi-model').add(new Option(candleMac?'Candle · local Mac':webChoice.label,'candle'));
+}
+if(candleMac){
+    refreshMacAnswer=()=>candleMac.refresh();
+    const choose=$('candle-mac-choose'),clear=$('candle-mac-clear'),note=$('candle-mac-note');
+    $('candle-mac').hidden=false;
+    const status={
+        'qwen-15':'Qwen2.5 1.5B selected. Choose Candle in LLM AI and ask about a reading or the whole report.',
+        'qwen-05':'Qwen2.5 0.5B selected. Choose Candle in LLM AI and ask about a reading or the whole report.',
+        busy:'Recording or encoding has priority. Choose the files when it finishes.',
+        cancelled:'Selection canceled. You can still read the measurements.',
+        unavailable:'Could not verify this pair. Choose both local files outside iCloud.'
+    };
+    choose.onclick=async()=>{
+        modelChanged();
+        choose.disabled=true;
+        clear.disabled=false;
+        note.textContent='Choose the model and its tokenizer on this Mac…';
+        const state=await candleMac.choose();
+        if (state==='stale') return;
+        choose.disabled=false;
+        clear.disabled=!candleMac.ready();
+        note.textContent=status[state];
+    };
+    clear.onclick=()=>{
+        modelChanged();
+        candleMac.clear();
+        choose.disabled=false;
+        clear.disabled=true;
+        note.textContent='Selection cleared. Your files are unchanged.';
+    };
+    window.addEventListener('pagehide',()=>candleMac.clear());
 }
 // Showing the analyzer reading does not complete a local suggestion.
 let candleDraftPending=false;
@@ -3533,7 +3577,7 @@ async function askCandle(revision,signal,question) {
         if (answer.suggestion) {
             const hint=document.createElement('span');
             if (answer.state==='ready') hint.dataset.candleHint='';
-            hint.textContent=answer.generated?'Candle · '+answer.suggestion:' '+answer.suggestion;
+            hint.textContent=answer.generated?(candleMac?'Local model answer · ':'Candle · ')+answer.suggestion:' '+answer.suggestion;
             if(answer.generated){hint.style.display='block';hint.prepend(' ');}
             advice.append(hint);
         }
@@ -4364,7 +4408,7 @@ function guideMode() {
     $('gi-local-controls').hidden=$('prompt-settings').hidden=!writing || appleBlocked();
     $('gi-disclosure').hidden=!pairedText;
     updatePromptPreview();
-    $('gi-auto-option').hidden=$('gi-auto-write').disabled=(!writing && mode!=='candle') || pairedText || appleBlocked() || hasLiveInput();
+    $('gi-auto-option').hidden=$('gi-auto-write').disabled=(!writing && (mode!=='candle'||!!candleMac)) || pairedText || appleBlocked() || hasLiveInput();
     $('gi-auto-option').title=mode==='candle'?'Add a local Candle summary to Report after analysis':'Summarize each analysis and explain measured topics when What changed? is open';
     $('gi-style').disabled=!writing;
     $('gsi-focus').hidden=mode==='paired';
@@ -4380,6 +4424,7 @@ guideMode();
 $('gi-model').onchange=()=>{
     const mode=$('gi-model').value;
     if (mode===previousMode && mode!=='ollama') return;
+    if (candleMac && previousMode==='candle' && mode!=='candle') $('candle-mac-clear').click();
     // A change of writer never resubmits a prompt or opts a new service into
     // background requests. Leave completed exchanges and the draft intact.
     if (guideJob) {

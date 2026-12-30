@@ -121,6 +121,16 @@
     </details>
     <details id="model-setup">
       <summary>Writing models · Check this device</summary>
+      <section id="candle-mac" hidden aria-labelledby="candle-mac-title">
+        <h3 id="candle-mac-title">Candle · local Mac answers</h3>
+        <p>Choose a Qwen2.5 Instruct Q4_K_M model (1.5B or 0.5B) and its tokenizer.json.
+          Use files stored outside iCloud. Your Mac checks both files.
+          Choose Candle and ask about a reading or the whole report.
+          The local model receives your question and up to 24 readings. You can clear the selection at any time.</p>
+        <button id="candle-mac-choose" type="button" class="console-key">Choose model and tokenizer…</button>
+        <button id="candle-mac-clear" type="button" class="console-key" disabled>Clear selection</button>
+        <p id="candle-mac-note" role="status">Optional. You can read the measurements without a model.</p>
+      </section>
       <section id="candle-local" hidden aria-labelledby="candle-title">
         <h3 id="candle-title">Candle · ask about your report</h3>
         <p>Optional desktop browser preview. Allow 1.45 GiB of WebAssembly memory plus browser overhead.
