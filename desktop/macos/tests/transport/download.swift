@@ -21,7 +21,23 @@ import Foundation
             return Pick(movie, recording: recording)!
         }
         let selection = makeSelection()
-        let ticket = Pick.Download(selection)!
+        let slot: [String: Any] = ["name": movie.lastPathComponent, "size": selection.size,
+            "modified": selection.modified.timeIntervalSince1970 * 1000]
+        let plain = Pick(movie)!
+        let preview = Pick(movie, label: "Test (TS preview).mp4", recording: selection.recording)!
+        precondition(Pick.restored([plain], at: 0, for: slot)!.ticket == nil)
+        precondition(Pick.restored([preview], at: 0, for: slot)!.ticket == nil)
+        precondition(Pick.restored([selection, selection], at: 0, for: slot) == nil)
+        precondition(Pick.restored([selection], at: 1, for: slot) == nil)
+        let other = Pick(dir.appendingPathComponent("deck.ts"))!
+        let otherSlot: [String: Any] = ["name": other.url.lastPathComponent,
+            "size": other.size, "modified": other.modified.timeIntervalSince1970 * 1000]
+        let group: [Pick?] = [other, selection]
+        precondition(Pick.matchesGroup(group, [otherSlot, slot]))
+        precondition(!Pick.matchesGroup(group, [slot, otherSlot]))
+        precondition(!Pick.matchesGroup(group, [otherSlot]))
+        precondition(!Pick.matchesGroup([plain, plain], [slot, slot]))
+        let ticket = Pick.restored([selection], at: 0, for: slot)!.ticket!
         let recording = ticket.recording
         let another = makeSelection()
         precondition(ticket.accepts(selection, token: ticket.token))
@@ -74,6 +90,10 @@ import Foundation
         try files.createDirectory(at: replacement, withIntermediateDirectories: false)
         let late = try recording.copyOriginal(into: replacement)
         try full.write(to: original, options: .atomic)
+        // The playback copy still exists with its original name, size and time.
+        precondition(selection.current && selection.matches(slot))
+        precondition(Pick.restored([selection], at: 0, for: slot) == nil)
+        precondition(!Pick.matchesGroup(group, [otherSlot, slot]))
         precondition(!ticket.accepts(selection, token: ticket.token))
         precondition((try? late.publish(for: recording)) == nil)
         late.discard()
