@@ -548,9 +548,14 @@ async function exercise(page,folder) {
     assert(readFileSync(source).equals(master));
     await manual();
     verify(source,copy);
+    const [saved]=probe(copy,'-select_streams','v:0','-show_streams').streams;
     if (av1) {
-        const [saved]=probe(copy,'-select_streams','v:0','-show_streams').streams;
         assert(receipt.includes('Level '+(2+Math.floor(saved.level/4))+'.'+saved.level%4));
+    } else {
+        // The HEVC encoder may choose a level below the requested maximum.
+        // Compare the operator's readback to the file, not the request.
+        const level=Math.floor(saved.level/30)+'.'+(saved.level%30)/3;
+        assert(receipt.includes('MP4 Level '+level+' · 8-bit 4:2:0 · Limited BT.709 · hvc1.'),receipt);
     }
     let latest=download.suggestedFilename();
     if (hd) {

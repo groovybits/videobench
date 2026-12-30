@@ -75,6 +75,7 @@ class VersionChecks(unittest.TestCase):
     def test_inconsistent_version_never_writes(self):
         v, tag = self.version, self.suite['tag']
         cases = [
+            (tool.NOTES, '/blob/' + tag + '/PLAYER.md#full-file'),
             ('suite.json', '"tag": "' + tag), ('suite.json', '"revision": "' + tag),
             ('suite.json', self.suite['release']), ('suite.json', '"stage": "stable"'),
             ('package.json', '"version": "' + v), (tool.INDEX, 'data-player-build="' + v),

@@ -59,6 +59,15 @@ require('./local-player.cjs')(async(p,fixture)=>{
         console.log('PASS real H.264 browser encode at 640 × 360 to B');
     } else console.log('No browser encoder, checked playable file import');
     await external(p);
+    if(await p.evaluate(()=>typeof VideoEncoder==='function')) {
+        assert(await p.getByRole('button',{name:'Save MP4',exact:true}).isVisible());
+        const chosen=await q('name-b').textContent();
+        await q('delivery-external').locator(':scope > summary').click();
+        await p.locator('#delivery-panel[data-local]').waitFor();
+        await external(p);
+        assert.equal(await q('name-b').textContent(),chosen);
+        assert(await p.getByRole('button',{name:'Save MP4',exact:true}).isVisible());
+    }
     await preset.selectOption('6'); // ProRes with GOP 1
     await q('delivery-fit-b').click();
     assert.equal(await q('out-gop').inputValue(),'1');

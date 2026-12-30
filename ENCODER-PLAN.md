@@ -11,6 +11,8 @@ Choose **ENC** on the tape you want to use. A starts with A → B and B starts w
 | Set up a separate encoder job | Choose **External FFmpeg**. Run the command locally with the required encoder installed. |
 | Compare two packaged outputs | Choose **TapeDeck → Open delivery**, open a [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. |
 
+[1.8.29 source changes](PLAYER.md#check-the-output) cover the selected Mac tracks and the HEVC file level. Check the installed build before relying on those readouts.
+
 ## Delivery editor
 
 ### Which files can I make?

@@ -4,6 +4,14 @@
 
 [Desktop controls](docs/monitor-decks.png) · [Phone controls](docs/monitor-phone.png) · [H.264 settings](docs/encode-options.png) · [Which build do I have?](ROADMAP.md#available-now) · [Encoding options](ENCODER-PLAN.md#delivery-editor)
 
+## Check the output
+
+- **Check the audio before saving.** In the standalone Mac editor, open an original MP4 or MOV. Advanced settings list the selected audio track and the tracks that will be left out when the file can be read. Check the index even if both tracks have the same language. If a requested track is missing, choose another or select **No audio**.
+- **Read the finished picture settings.** After a supported browser HEVC MP4 encode, open **Output details → Video** for the level recorded in the file. This can differ from the level requested from the encoder. The original codec identifier stays visible.
+- **Keep the previous result handy.** After a browser encode, you can reopen the external FFmpeg choices without losing the Save action for the current take.
+
+The standalone editor changes apply to builds made from this source. Installed Mac apps and TestFlight update separately. Browser HEVC still requires a compatible encoder and a confirmed color format. Inspect the actual output before delivery.
+
 ## What can I do on this device?
 
 Start with **Test Tapes → Quick test card → Run reel**. Check for **23 matched pairs**, turn on **Gaps** to find the extra A picture, then open **Report → Save CSV**. The file has one row per matched pair. A missing score is different from a score of zero.
