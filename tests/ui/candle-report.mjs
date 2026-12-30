@@ -152,3 +152,59 @@ test('a named picture uses only its own dimensions even with both tapes loaded',
     bridge.explain=p=>reply(p,'Tape B is 1280 pixels wide.');
     assert.equal((await ui.ask(q).settled).state,'rejected');
 });
+
+test('digital silence comes from the selected samples, never a model or the other deck',async()=>{
+    const {view,ui,sent}=fixture();
+    view.field='';
+    const silent={frames:48000,peakDb:-Infinity,rmsDb:-Infinity,start:2,duration:1};
+    const tone={frames:48000,peakDb:-9.33,rmsDb:-12.34};
+    view.report.result.audioTracks=[silent,tone];
+    for(const side of ['A','B']){
+        const other=side==='A'?'B':'A';
+        for(const field of ['', 'audio.'+side.toLowerCase()]){
+            view.field=field;
+            const answer=await ui.ask('Was the audio on '+side+' digitally silent?').settled;
+            assert.equal(answer.state,'measured');
+            assert.equal(answer.generated,false);
+            assert.match(answer.text,side==='A'?/Tape A.*all measured samples were zero.*2–3 s/i:/Tape B.*-9.33 dBFS/);
+            assert.doesNotMatch(answer.text,new RegExp('Tape '+other));
+        }
+    }
+    const q='Was the audio on Tape B digitally silent?';
+    view.field='audio.a';
+    assert.equal((await ui.ask(q).settled).state,'missing');
+    view.field='';
+    for(const track of [null,{...silent,frames:0},{peakDb:-Infinity}]){
+        view.report.result.audioTracks[1]=track;
+        assert.equal((await ui.ask(q).settled).state,'missing');
+    }
+    assert.equal(sent.length,0);
+});
+
+test('a playback copy on one deck cannot change the other deck’s picture evidence',async()=>{
+    const {view,ui,sent}=fixture();
+    view.field='';
+    const r=view.report.result;
+    r.metadata=[{width:480,height:270},{width:352,height:198}];
+    r.proxy=true;
+    for(const copy of ['a','b']){
+        const orig=copy==='a'?'b':'a';
+        r.proxyTapes=[copy];
+        const name=copy.toUpperCase(),other=orig.toUpperCase();
+        const q='What were the original dimensions of Tape '+name+'?';
+        for(const field of ['', 'format.'+copy]){
+            view.field=field;
+            const a=await ui.ask(q).settled;
+            assert.equal(a.state,'missing');
+            assert.match(a.text,/playback copy/i);
+            assert.doesNotMatch(a.text,/352|480/);
+        }
+        view.field='';
+        const original=candleContext(view.report,'','What was the original width on '+other+' in pixels?');
+        assert.match(original.facts,/Loaded video/);
+        assert.doesNotMatch(original.facts,/Playback copy/);
+        assert.deepEqual(original.selectedIds,['format.'+orig]);
+        assert.match(candleContext(view.report,'','What is the preview width on '+name+' in pixels?').facts,/Playback copy/);
+    }
+    assert.equal(sent.length,0);
+});

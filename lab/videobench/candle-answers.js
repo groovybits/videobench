@@ -7,18 +7,21 @@ import {measurementRows,fieldEvidence,transportErrorReading,describeReading,meas
 function namedTapes(text) {
     const names=new Set();
     for(const m of text.matchAll(/\b(?:tapes?|decks?|ts)\s*[-:]?\s*([ab])\b/gi))names.add(m[1].toLowerCase());
-    for(const m of text.matchAll(/\b(?:on|for|in|of|from)\s+([AB])(?=\s*(?:[?.,!]|$))|\b([AB])['’]s\b/g))names.add((m[1]||m[2]).toLowerCase());
+    for(const m of text.matchAll(/\b(?:on|for|in|of|from|was|is|does)\s+([AB])\b|\b([AB])['’]s\b/g))names.add((m[1]||m[2]).toLowerCase());
     if(/\b(?:both (?:tapes|decks)|a\s*(?:\/|and|or|vs\.?|&)\s*b|b\s*(?:\/|and|or|vs\.?|&)\s*a)\b/i.test(text)){
         names.add('a');names.add('b');
     }
     return names;
 }
 const tapeOf=id=>/^(?:format|audio|text|transport|program)\.([ab])(?:\.|$)/.exec(id)?.[1];
+const silenceQuestion=/\b(?:silence|silent)\b/i;
+const pictureQuestion=/\b(?:width|height|dimensions?|resolution|pixels?)\b/i;
+
 function scopedReadings(rows,question) {
     const names=namedTapes(question);
     const kinds=[];
-    if(/\b(?:width|height|dimensions?|resolution|pixels?)\b/i.test(question))kinds.push('format');
-    if(/\b(?:sample[ -]?peaks?|peaks?|dbfs)\b/i.test(question))kinds.push('audio');
+    if(pictureQuestion.test(question))kinds.push('format');
+    if(silenceQuestion.test(question) || /\b(?:sample[ -]?peaks?|peaks?|dbfs)\b/i.test(question))kinds.push('audio');
     if(/\b(?:packet count|packets? (?:were )?scanned|how many packets)\b/i.test(question) &&
         !/\b(?:pid|program|service)\b/i.test(question))kinds.push('transport');
     if(!names.size)return {rows};
@@ -44,6 +47,26 @@ export function candleContext(report,field='',question='') {
     const scope=direct?{rows}:scopedReadings(rows,question);
     if(scope.missing)return {facts:'',field,guidance:scope.missing,text:scope.missing};
     rows=scope.rows;
+    // A playback picture is not evidence of the original raster. Decide this
+    // before invoking either model, including when the operator chose one row.
+    const missing=text=>({facts:'',field,guidance:text,text});
+    if(pictureQuestion.test(question) && /\b(?:original|source|native)\b/i.test(question)){
+        const pictures=rows.filter(r=>r.id.startsWith('format.'));
+        if(!pictures.length)return missing('No picture dimensions in this selection.');
+        const copy=pictures.find(r=>r.scope==='Playback copy');
+        if(copy)return missing('Tape '+tapeOf(copy.id).toUpperCase()+' has only playback copy dimensions. Open the original to check its size.');
+    }
+    if(silenceQuestion.test(question)){
+        const peaks=rows.filter(r=>/^audio\.[ab]$/.test(r.id));
+        if(!peaks.length)return missing('No audio samples were measured in this selection.');
+        const text=peaks.map(row=>{
+            const side=tapeOf(row.id).toUpperCase();
+            const observation=row.value==='Digital silence'?'All measured samples were zero.':
+                'The measured audio was not digitally silent. Sample peak '+describeReading(row)+'.';
+            return 'Tape '+side+' · '+observation+' '+row.scope+'.';
+        }).join('\n');
+        return {measured:true,text,field,selectedIds:peaks.map(r=>r.id)};
+    }
     const terms=new Set(question.toLowerCase().match(/[a-z]{3,}/g));
     const rank=row=>Number(row.value!==null)+
         3*Number(row.label.toLowerCase().split(/\W+/).some(w=>terms.has(w)))+
@@ -154,6 +177,7 @@ function localExplanation({current,bridge,active,setActive,question,whole,timeou
     };
     if (!evidence) return immediate('missing','No measurements in this selection yet. Analyze a tape or choose another section.');
     if (evidence.guidance)return immediate('missing','Choose the measurement indicated above.');
+    if (evidence.measured)return immediate('measured','Answer from measured samples.');
     if (view.selection!==webChoice.id) return immediate('unavailable',messages.unavailable);
     if (view.busy!==false)return immediate('busy',messages.busy);
     if (typeof question!=='string'||question.length>160||question.includes('<|'))
