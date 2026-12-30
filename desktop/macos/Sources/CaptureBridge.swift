@@ -1189,6 +1189,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     case .success(let report):
                         var payload = report.payload
                         payload["deliveryFromB"] = true
+                        payload["deliveryFromAV1Original"] = true
                         payload["av1ReviewFileB"] = report.av1ReviewFileB && AV1ReviewFile(server: owner.server) != nil
                         reply(payload, nil)
                     case .failure(let error): reply(nil, DeliveryEncode.Failure.message(error))

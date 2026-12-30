@@ -154,12 +154,25 @@ struct Pick {
     // Playback can require a local compatibility copy. Preserve the original
     // grant separately for encoding, VMAF and saving the experiment.
     private final class Original {
+        let id = UUID()
         let source: Pick
         init(_ source: Pick) { self.source = source }
     }
     private let originalGrant: Original?
     var original: Pick? { originalGrant?.source }
     var source: Pick { original ?? self }
+
+    // Only the retained delivery stage can attest to this exact playback
+    // grant. Reimporting either pathname creates no such association.
+    protocol DirectReviewOwner: AnyObject {
+        func confirmsReview(_ playback: Pick, grant: UUID) -> Bool
+    }
+    var playbackGrant: UUID? { originalGrant?.id }
+    var currentDirectReview: Bool {
+        guard let grant = originalGrant, let owner = grant.source.backing as? DirectReviewOwner
+        else { return false }
+        return owner.confirmsReview(self, grant: grant.id)
+    }
     // Reopened tapes use a different disk name but retain the original label.
     var isPreviewProxy: Bool {
         label.hasSuffix(" (TS preview).mp4") || url.lastPathComponent.hasSuffix(" (TS preview).mp4")
