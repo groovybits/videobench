@@ -21,6 +21,8 @@ Standalone Mac 1.8.19 (34.0) is signed and notarized. The public disk image stay
 
 The goal is to encode a recording, reopen the saved file and verify its picture, sound, timing, tracks and metadata. Keep the source and earlier takes intact. These are proposed groups of changes. A patch can combine several items. [Use the current controls](ENCODER-PLAN.md#delivery-editor) or [check published releases](https://github.com/groovybits/videobench/releases).
 
+**How updates reach you.** Web patches can ship independently as soon as they pass their checks. We release ready changes immediately and aim to keep the standalone Mac app and internal TestFlight on iPhone, iPad and Mac Catalyst current daily. We skip unchanged builds. Public App Store submissions follow a separate review process.
+
 **Two goals run in parallel.** Browser player 1.8.25 adds preview and scoring for eligible local A → B H.264 MP4 frame rate conversions. The broader H.264 controls and the 1.8.32 checks across all eight outputs continue together. The aim is to offer frame size, frame rate, profile, level, color conversion and encoder tuning wherever the chosen encoder supports them. Show unavailable options and explain why. Check the saved pixels as well as the color tags.
 
 | Proposed version | What the operator should be able to do | Check before shipping |
@@ -249,7 +251,7 @@ In TestFlight **1.8.19 (65)**, check that Apple Intelligence automatically summa
 
 The earlier internal TestFlight build **1.4.0 (56)** combined recording, reports and encoding in one release. [Read the changes and known issues](CHANGELOG.md#perception-studio-140--internal-testflight).
 
-Each affected platform needs at least two sessions, including a cold launch near the end of the [48-hour minimum](RELEASE-CHECKLIST.md#stable-app-updates). A changed binary restarts its checks. Verify [public availability](STORE-READINESS.md) separately for each channel.
+For each affected platform, run the [focused release checks](RELEASE-CHECKLIST.md#stable-app-updates) on the exact build. Repeat affected checks when the binary changes. Verify [public availability](STORE-READINESS.md) separately for each channel.
 
 | Area | What to try | What to verify |
 | --- | --- | --- |
@@ -262,7 +264,7 @@ Each affected platform needs at least two sessions, including a cold launch near
 
 ### Planned point updates
 
-We test independent fixes in parallel and ship related changes together to the web, source and containers. Urgent fixes can ship separately. About once a week we collect the verified changes into a minor version for Apple. Each candidate needs [stability checks](RELEASE-CHECKLIST.md#stable-app-updates) and review. These are targets, not promised store dates.
+We test independent fixes in parallel and ship related changes together to the web, source and containers. Urgent fixes can ship separately. See the [current app release process](RELEASE-CHECKLIST.md#stable-app-updates).
 
 | Target | What changes | How to check it |
 | --- | --- | --- |
