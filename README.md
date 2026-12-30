@@ -10,7 +10,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 ## Choose a way to run it
 
-**VideoBench 1.8.34** · [Source and Linux packages](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Check the badge beside the player name for the version in your browser.
+**VideoBench 1.9.0** · [Source and Linux packages](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Check the badge beside the player name for the version in your browser.
 
 The [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.8.30 (35.0)**. [Install or upgrade](INSTALL.md#install-videobench-on-a-mac). Existing internal testers can install [Perception Studio 1.8.33 (68)](desktop/ios/README.md#test-1833-68) in TestFlight on iPhone, iPad and Mac Catalyst.
 
@@ -19,7 +19,7 @@ The [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is *
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
 | iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
-| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.34 suite locally](INSTALL.md#run-from-source). |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.9.0 suite locally](INSTALL.md#run-from-source). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-the-tests-cover)
 
@@ -142,7 +142,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.34](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.9.0](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>

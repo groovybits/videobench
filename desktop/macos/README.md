@@ -318,7 +318,7 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 
 ## Build from a checkout or source archive
 
-**Local build defaults** · VideoBench 1.8.34 · Mac build 36.0 (from `build.py`). These values identify this unsigned development checkout. For the signed 1.8.30 release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip). Build 36.0 is reserved for the next standalone candidate. Store builds are numbered separately.
+**Local build defaults** · VideoBench 1.9.0 · Mac build 37.0 (from `build.py`). These values identify this unsigned development checkout. For the signed 1.8.30 release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip). The 1.8.34 source used build 36.0. Store builds are numbered separately.
 
 For local answers with the optional native runner, follow the [universal Candle build and paired source checks](../../tools/DEVELOPER-ID.md#optional-native-candle-helper). The helper runs only with the same verified signing team as the app. The build does not include model files. In a signed build, open Models, choose the model and tokenizer, then ask about a measured reading or the whole report. The numbers remain available without loading a model.
 

@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.9.0 · Ask about a recording and recover a browser capture
+
+- **Ask about a report.** In a compatible desktop browser, choose a reading or the whole report. Candle can explain the measurements locally with a model you select. You can read the measurements without a model.
+- **Keep a longer capture.** Where supported, record MP4 in browser storage or choose a recording folder. After an interruption, check for a partial MP4 and review its ending before using it.
+- **Inspect a transport stream.** The report distinguishes packets observed on the tape from packets counted for a program. Continuity errors and transport error flags alone cannot establish packet loss. The local monitor displays eligible 720 × 480 MPEG-2 video at 4:3 when it has 8:9 pixels and limited-range SMPTE 170M tags.
+
 ## VideoBench 1.8.34 · Review an AV1 MP4 on B
 
 - **See which pictures were kept.** For an eligible AV1 Main MP4 encoded from A to B, paired playback, stepping and VMAF use the first verified output for each retained source picture. **Encoder order** lists repeats and skips separately.
