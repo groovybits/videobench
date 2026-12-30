@@ -15,9 +15,9 @@ Choose **ENC** on the tape you want to use. A starts with A → B and B starts w
 
 ### Which files can I make?
 
-The columns describe output files. Check playback and analysis separately. The Mac column applies to the standalone candidate with the required local FFmpeg encoders. [Download and beta versions](ROADMAP.md#available-now) differ.
+The columns describe output files. Check playback and analysis separately. The Mac column applies to the standalone Mac download with the required local FFmpeg encoders. [Download and beta versions](ROADMAP.md#available-now) differ.
 
-| Output | Hosted web 1.8.27 | TestFlight 1.8.19 (65) | Standalone Mac 1.8.19 (34.0) |
+| Output | Hosted web 1.8.27 | TestFlight 1.8.27 (66) | Standalone Mac 1.8.19 (34.0) |
 | --- | --- | --- | --- |
 | H.264 MP4 | Yes | Yes | Yes |
 | H.264 MPEG-TS | Yes | Browser mode only | Folder |
@@ -28,7 +28,7 @@ The columns describe output files. Check playback and analysis separately. The M
 | MPEG-2 video in MPEG-TS | — | — | Folder |
 | AV1 MP4 | Device dependent | — | Encoder dependent |
 
-**Folder** saves a file or a playlist with segments to a chosen Mac folder. **Browser mode only** requires the transport writer, a supported source and a compatible encoder. **—** means this build has no built-in output for the combination. A terminal recipe requires separate software.
+**Folder** saves a file or a playlist with segments to a chosen Mac folder. **Browser mode only** requires the transport writer, a supported source and a compatible encoder. In TestFlight, check **Full file** for eligible HD movies. The separate **On device** encoder keeps source timing. **—** means this build has no built-in output for the combination. A terminal recipe requires separate software.
 
 ### Choose the source and destination
 

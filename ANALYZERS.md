@@ -26,7 +26,7 @@ Open **Report → What changed?**. Select the value to see the measurement or **
 
 The **AI** lamp near **Analysis** lights while a model request is active. The segments pulse for both automatic summaries and questions, even if you switch tabs. Read **LLM AI** for the result or an error. The pulse indicates activity only. With reduced motion on, the lights stay steady until the work ends.
 
-In TestFlight **1.8.19 (65)**, **Report** automatically shows an on-device summary for eligible file analyses when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. With a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Request live summaries manually. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
+In TestFlight **1.8.27 (66)**, **Report** automatically shows an on-device summary for eligible file analyses when Apple Intelligence is ready and selected. Turn **Auto-summary · Apple Intelligence** off in Report or **Auto-summary** off in LLM AI to stop writing for the session. With a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Request live summaries manually. Check the cited values before acting on a suggestion. A model cannot add matches or change a measured score.
 
 In **LLM AI 🧠**, start with VMAF, gaps, audio sync or MPEG-TS. Edit the question before sending. VideoBench shows relevant readings as you type. When a reading is missing, use the link to open that instrument. Asking a question leaves the analyzer switches unchanged.
 
@@ -65,7 +65,7 @@ An [installed browser text model](#other-model-options) or [local Ollama](#use-o
 
 Start in **Report** to see how many audio tracks each source contains. When the source has individual audio entries, the summary lists up to two formats. Open **Stream info** for the full list. A channel count describes one track. For example, two stereo tracks each have two channels.
 
-For live UDP or RTP in the Mac development build, choose one PID before reception. Use the [same control in the CLI](tools/transport-iat/README.md#follow-one-pid) with `--pid 256` for PID 256. Each complete quarter second shows the whole multiplex rate, the selected PID’s full packet rate and its TS payload rate. A measured zero means no traffic for that reading. A blank means the interval is incomplete. The public Mac 1.1.0 download predates these controls.
+For live UDP or RTP in the standalone Mac app, choose one PID before reception. Use the [same control in the CLI](tools/transport-iat/README.md#follow-one-pid) with `--pid 256` for PID 256. Each complete quarter second shows the whole multiplex rate, the selected PID’s full packet rate and its TS payload rate. A measured zero means no traffic for that reading. A blank means the interval is incomplete.
 
 Open **Streams** as soon as a tape is loaded. If the panel has sections, choose **Inputs**. Play A or B to follow that deck, click a chart or use the slider and arrow keys while paused. Each tape keeps its own time. **Audio** shows the sound tracks and **Picture** shows the video tracks. Select the deck heading for file details.
 

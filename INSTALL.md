@@ -4,7 +4,7 @@
 
 [Official downloads](https://ensomnia.net/lab/downloads/) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
 
-**Which version will I get?** Check the [release channels](ROADMAP.md#available-now) for the latest recorded versions. The [web player](#install-the-web-app) shows the installed version beside VideoBench. The [direct Mac installer](#install-videobench-on-a-mac) is **1.1.0**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.8.27**. Internal TestFlight offers **1.8.19 (65)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight). The signed and notarized standalone Mac 1.8.19 (34.0) installer is undergoing [stability checks](ROADMAP.md#in-progress-and-next).
+**Which version will I get?** Check the [release channels](ROADMAP.md#available-now) for the latest recorded versions. The [web player](#install-the-web-app) shows the installed version beside VideoBench. The [direct Mac installer](#install-videobench-on-a-mac) is **1.8.19 (34.0)**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.8.27**. Internal TestFlight offers **1.8.27 (66)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight).
 
 In TestFlight, Apple Intelligence [summarizes eligible file reports](PLAYER.md#read-the-report-and-ask-a-question) automatically when ready and selected. Turn off **Auto-summary** in **Report** for the session. Request live summaries manually. In the browser, summaries start off. To enable them, select a local writer in **LLM AI 🧠** and turn on **Auto-summary**. In your iPhone browser, you can also use **Writing Tools** manually on selected report text.
 
@@ -25,21 +25,21 @@ These shortcuts open the web player. Keep your original files and use the same b
 
 The public App Store release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available. In the meantime, [open the web player](https://ensomnia.net/lab/videobench/) without an invitation.
 
-Invited internal testers on iOS or iPadOS 18 or later can open their invitation in TestFlight, accept it and choose **Install** or **Update**. Confirm **Perception Studio 1.8.19 (65)** in TestFlight before following the [recording and saved tape checks](desktop/ios/README.md#test-1819-65). [Try a phone recording](desktop/ios/README.md#compare-a-recording).
+Invited internal testers on iOS or iPadOS 18 or later can open their invitation in TestFlight, accept it and choose **Install** or **Update**. Confirm **Perception Studio 1.8.27 (66)** in TestFlight before following the [recording and saved tape checks](desktop/ios/README.md#test-1827-66). [Try a phone recording](desktop/ios/README.md#compare-a-recording).
 
 ## Test the Mac app with TestFlight
 
-On macOS 15 or later, invited internal testers can open **TestFlight → Perception Studio → Install** or **Update**. Confirm **1.8.19 (65)** before following the [beta test notes](desktop/ios/README.md#test-1819-65). The Mac Catalyst beta has its own tape library. Keep your originals and the [full desktop app](#install-videobench-on-a-mac) for live tuners and native FFmpeg jobs.
+On macOS 15 or later, invited internal testers can open **TestFlight → Perception Studio → Install** or **Update**. Confirm **1.8.27 (66)** before following the [beta test notes](desktop/ios/README.md#test-1827-66). The Mac Catalyst beta has its own tape library. Keep your originals and the [full desktop app](#install-videobench-on-a-mac) for live tuners and native FFmpeg jobs.
 
 Try a short MOV or MP4 with mono or stereo AAC-LC audio. Open **ENC**, encode A to B, save both decks in **TapeDeck** and quit. Reopen the tape and check **Audio** for readings from both decks before pressing Play. In **Report**, try **Save CSV** and check the saved file. [Troubleshoot audio](SUPPORT.md#mac-beta-audio).
 
 ## Install VideoBench on a Mac
 
-1. Download the [VideoBench 1.1.0 disk image](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.1.0-96d8903f.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.1.0-96d8903f.dmg.sha256). The signed and notarized DMG contains build **27.0**, player **96d8903f**, for Intel and Apple silicon Macs running macOS 14 or later.
+1. Download the [VideoBench 1.8.19 disk image · 52.4 MB](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.19-59a2f7f6.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.19-59a2f7f6.dmg.sha256). The signed and notarized DMG contains build **34.0**, player **59a2f7f6**, for Intel and Apple silicon Macs running macOS 14 or later.
 2. To verify the download, keep both files together with their original names. In Terminal, run the following command from that folder. Look for `OK`. If verification fails, download both files again before installing.
 
    ```sh
-   shasum -a 256 -c VideoBench-macOS-1.1.0-96d8903f.dmg.sha256
+   shasum -a 256 -c VideoBench-macOS-1.8.19-59a2f7f6.dmg.sha256
    ```
 
 3. Quit any earlier version. Keep a backup of the old app and [your tape folders](#upgrade-the-player-and-reopen-an-experiment). Open the DMG and drag **VideoBench** to the **Applications** folder in the window. When copying finishes, eject the disk and open **VideoBench** from Applications. The menu bar says **Perception Studio**.
@@ -267,9 +267,11 @@ node tests/ui/upgrade.cjs /path/to/VideoBench-0.8.0.zip
 
 ## Build the Mac app
 
+For the exact **1.8.19 (34.0)** source, get the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.19-59a2f7f6-source.zip) and [its checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.19-59a2f7f6-source.zip.sha256). Run `shasum -a 256 -c VideoBench-macOS-1.8.19-59a2f7f6-source.zip.sha256` in the download folder. After verification, extract the ZIP and work in the `videobench` directory. Use the Mac build instructions in that archive. The Mac archive includes the standalone build number and notice checks. Its release-day notes refer to earlier downloads.
+
 These steps produce a local development build. To install the notarized release, use the [Mac download](#install-videobench-on-a-mac).
 
-On macOS 14 or later, install Apple Command Line Tools with Swift, Python 3.12+, CMake, pkg-config and Rust 1.74+. Download the two pinned source archives in the [Mac build instructions](desktop/macos/README.md#build-from-a-checkout-or-source-archive) before building.
+On macOS 14 or later, install Apple Command Line Tools with Swift, Python 3.12+, CMake, pkg-config and Rust 1.74+. Download the two pinned source archives in the [Mac build instructions](desktop/macos/README.md#build-from-a-checkout-or-source-archive) before building. For the Mac 1.8.19 archive only, run `export VIDEOBENCH_REVISION=59a2f7f624164417d5bfb3a1ef488cf127227cd3` in the same Terminal window before building. For a different checkout, use its own revision.
 
 ```sh
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
@@ -278,7 +280,7 @@ python3 desktop/macos/scripts/package-app.py
 open desktop/macos/build/VideoBench.app
 ```
 
-The locally signed universal app and `VideoBench-macOS.zip` are in `desktop/macos/build/`. The [1.1.0 source release](https://github.com/groovybits/videobench/blob/suite-v1.1.0/desktop/macos/README.md) builds Mac 27.0. The development branch can have a newer build. Keep the locally signed ZIP private. To encode locally, install Homebrew FFmpeg with the required encoders. [Check the delivery options](ENCODER-PLAN.md#delivery-editor) before loading a new copy into B.
+The locally signed universal app and `VideoBench-macOS.zip` are in `desktop/macos/build/`. Keep the locally signed ZIP private. To encode locally, install Homebrew FFmpeg with the required encoders. [Check the delivery options](ENCODER-PLAN.md#delivery-editor) before loading a new copy into B.
 
 ## Add command-line analysis
 
