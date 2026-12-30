@@ -2,6 +2,36 @@ import {webChoice,webReceipt} from './candle-web.js';
 // The worker verifies both local files against the supported model record.
 import {measurementRows,fieldEvidence,transportErrorReading,describeReading,measuredAnswer,reportOverview} from './gsi-browser.js?v=studio170';
 
+// Bind a named tape before ranking or shortening the report. Seeing a value
+// elsewhere in the report does not establish that it belongs to this tape.
+function namedTapes(text) {
+    const names=new Set();
+    for(const m of text.matchAll(/\b(?:tapes?|decks?|ts)\s*[-:]?\s*([ab])\b/gi))names.add(m[1].toLowerCase());
+    for(const m of text.matchAll(/\b(?:on|for|in|of|from)\s+([AB])(?=\s*(?:[?.,!]|$))|\b([AB])['’]s\b/g))names.add((m[1]||m[2]).toLowerCase());
+    if(/\b(?:both (?:tapes|decks)|a\s*(?:\/|and|or|vs\.?|&)\s*b|b\s*(?:\/|and|or|vs\.?|&)\s*a)\b/i.test(text)){
+        names.add('a');names.add('b');
+    }
+    return names;
+}
+const tapeOf=id=>/^(?:format|audio|text|transport|program)\.([ab])(?:\.|$)/.exec(id)?.[1];
+function scopedReadings(rows,question) {
+    const names=namedTapes(question);
+    const kinds=[];
+    if(/\b(?:width|height|dimensions?|resolution|pixels?)\b/i.test(question))kinds.push('format');
+    if(/\b(?:sample[ -]?peaks?|peaks?|dbfs)\b/i.test(question))kinds.push('audio');
+    if(/\b(?:packet count|packets? (?:were )?scanned|how many packets)\b/i.test(question) &&
+        !/\b(?:pid|program|service)\b/i.test(question))kinds.push('transport');
+    if(!names.size)return {rows};
+    const available=rows.filter(r=>names.has(tapeOf(r.id)) && (!kinds.length || kinds.includes(r.id.split('.')[0])));
+    for(const side of names){
+        const has=kind=>available.some(r=>r.id===kind+'.'+side);
+        if(kinds.some(k=>!has(k)) || !available.some(r=>tapeOf(r.id)===side))
+            return {missing:'Tape '+side.toUpperCase()+' has no matching reading in this selection. Check the tape and the Ask about menu.'};
+    }
+    if(names.size>1 && !kinds.length)return {rows};
+    return {rows:available,scoped:true};
+}
+
 // Use the same typed readings as the report. No original objects, service
 // names, clip names, caption content or conversation history reach Qwen.
 export function candleContext(report,field='',question='') {
@@ -11,6 +41,9 @@ export function candleContext(report,field='',question='') {
     if(!rows.length)return null;
     const direct=transportErrorReading(question,report.mux,field);
     if(direct?.field) rows=rows.filter(row=>row.id===direct.field);
+    const scope=direct?{rows}:scopedReadings(rows,question);
+    if(scope.missing)return {facts:'',field,guidance:scope.missing,text:scope.missing};
+    rows=scope.rows;
     const terms=new Set(question.toLowerCase().match(/[a-z]{3,}/g));
     const rank=row=>Number(row.value!==null)+
         3*Number(row.label.toLowerCase().split(/\W+/).some(w=>terms.has(w)))+
@@ -64,9 +97,11 @@ export function candleContext(report,field='',question='') {
     const facts=kept.join('\n');
     if(!facts)return null;
     const guidance=direct && !direct.field?direct.text.replaceAll('in Focus','under Ask about'):null;
-    const text=guidance || direct?.text || (field?fieldEvidence(rows[0]):measuredAnswer(question,report) || reportOverview(report) || lines.slice(0,3).join(' · '));
+    const text=guidance || direct?.text || (field?fieldEvidence(rows[0]):scope.scoped?lines.slice(0,3).join(' · '):
+        measuredAnswer(question,report) || reportOverview(report) || lines.slice(0,3).join(' · '));
     const comparison=differences.join('. ');
-    return {facts,field,guidance,comparison,text:comparison?comparison+'. '+text:text,omitted:lines.length-kept.length};
+    const selectedIds=scope.scoped?rows.map(row=>row.id):null;
+    return {facts,field,guidance,comparison,selectedIds,text:comparison?comparison+'. '+text:text,omitted:lines.length-kept.length};
 }
 
 // A number in the scan can still be wrong beside another label. Validate
@@ -155,7 +190,9 @@ function localExplanation({current,bridge,active,setActive,question,whole,timeou
             return answer('rejected','Candle could not verify the comparison. The measured differences are shown instead.');
         const numbers=s=>s.match(/-?\d+(?:\.\d+)?/g)??[];
         const allowed=new Set(numbers(lines.slice(0,used).join('\n')));
-        if(swappedCount(text,lines.slice(0,used)) || numbers(prose).some(n=>!allowed.has(n)) || /https?:|www\.|<\||[\u0000-\u0008]/i.test(text))
+        const permitted=evidence.selectedIds?.map(tapeOf) ?? [tapeOf(field)].filter(Boolean);
+        const wrongTape=permitted.length && [...namedTapes(text)].some(side=>!permitted.includes(side));
+        if(wrongTape || swappedCount(text,lines.slice(0,used)) || numbers(prose).some(n=>!allowed.has(n)) || /https?:|www\.|<\||[\u0000-\u0008]/i.test(text))
             return answer('rejected','The local answer included an unverified value or link. The measurements are shown instead.');
         const more=used<lines.length || evidence.omitted;
         return answer('ready',more?'Candle used '+used+' lines from the report. Select a reading for more detail.':

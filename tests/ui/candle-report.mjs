@@ -102,3 +102,45 @@ test('program count is scoped separately from the tape total in a local summary'
         assert.equal((await ui.ask('',true).settled).state,state);
     }
 });
+
+test('questions about missing or conflicting tapes never start a worker',async()=>{
+    for(const [side,other] of [['A','B'],['B','A']]){
+        const {ui,view,sent,bridge}=fixture();
+        const filled=other==='A'?0:1;
+        const metadata=[null,null],audioTracks=[null,null];
+        metadata[filled]={width:640,height:360};
+        audioTracks[filled]={peakDb:-10.08};
+        view.report={result:{metadata,audioTracks}};
+        bridge.inspect=()=>assert.fail('a missing reading must not load a model');
+        for(const [field,q] of [['','What is the width on Tape '+side+'?'],
+            ['','What is the peak of deck '+side+'?'],['','What is the width on '+side+'?'],
+            ['format.'+other.toLowerCase(),'What is Tape '+side+'’s height?'],
+            ['','Compare both tapes'],['','Compare the dimensions on tapes A and B']]){
+            view.field=field;
+            const value=await ui.ask(q).settled;
+            assert.equal(value.state,'missing');
+            assert.match(value.text,new RegExp('Tape '+side));
+            assert.doesNotMatch(value.text,/640|10\.08/);
+        }
+        metadata[1-filled]={width:1280,height:720};
+        assert.equal((await ui.ask('What is Tape '+side+' peak?').settled).state,'missing');
+        assert.equal(sent.length,0);
+    }
+});
+
+test('a named picture uses only its own dimensions even with both tapes loaded',async()=>{
+    const {ui,view,bridge}=fixture();
+    view.field='';
+    view.report.result.metadata[0]={width:1280,height:720};
+    const q='What is the width on Tape A?';
+    bridge.explain=p=>{
+        assert.match(p.facts,/Picture A: 1280 × 720/);
+        assert.doesNotMatch(p.facts,/640|297|Tape B/);
+        return reply(p,'Tape A is 1280 pixels wide.');
+    };
+    const a=await ui.ask(q).settled;
+    assert.equal(a.state,'ready');
+    assert.doesNotMatch(a.text,/640|297/);
+    bridge.explain=p=>reply(p,'Tape B is 1280 pixels wide.');
+    assert.equal((await ui.ask(q).settled).state,'rejected');
+});
