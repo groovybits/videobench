@@ -11,7 +11,7 @@ Choose **ENC** on the tape you want to use. A starts with A → B and B starts w
 | Set up a separate encoder job | Choose **External FFmpeg**. Run the command locally with the required encoder installed. |
 | Compare two packaged outputs | Choose **TapeDeck → Open delivery**, open a [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. |
 
-[1.8.29 source changes](PLAYER.md#check-the-output) cover the selected Mac tracks and the HEVC file level. Check the installed build before relying on those readouts.
+[1.8.30 source changes](PLAYER.md#check-the-output) explain picture-only monitoring and check the selected audio language on Mac. Check the installed build before relying on those readouts.
 
 ## Delivery editor
 
@@ -19,7 +19,7 @@ Choose **ENC** on the tape you want to use. A starts with A → B and B starts w
 
 The columns describe output files. Check playback and analysis separately. The Mac column applies to the standalone Mac download with the required local FFmpeg encoders. [Download and beta versions](ROADMAP.md#available-now) differ.
 
-| Output | Hosted web 1.8.28 | TestFlight 1.8.27 (66) | Standalone Mac 1.8.19 (34.0) |
+| Output | [Hosted web](https://ensomnia.net/lab/videobench/) | TestFlight 1.8.27 (66) | Standalone Mac 1.8.19 (34.0) |
 | --- | --- | --- | --- |
 | H.264 MP4 | Yes | Yes | Yes |
 | H.264 MPEG-TS | Yes | Browser mode only | Folder |
@@ -40,7 +40,7 @@ The columns describe output files. Check playback and analysis separately. The M
 
 In this example B already has a recording, so the action reads **Replace B**. Check the summary at the bottom of the window before continuing.
 
-In browser player 1.8.28, **Advanced settings** opens on either deck. Check **From** and **To**, then choose a preset or edit the fields directly. Dimmed options are unavailable for the current combination. For automatic sizing, choose **Quick settings** and select **Smaller file**, **Balanced** or **Fine detail**.
+In the browser player, **Advanced settings** opens on either deck. Check **From** and **To**, then choose a preset or edit the fields directly. Dimmed options are unavailable for the current combination. For automatic sizing, choose **Quick settings** and select **Smaller file**, **Balanced** or **Fine detail**.
 
 Choose **Encode A → B** or **Replace B** if B already holds a clip. Read the settings beside the button before recording. If a format cannot go directly to B, choose **Apply browser defaults** on the web or **Use H.264 defaults for B** in the Mac app when offered. Review the new size, bitrate and audio choice, then start recording. Changing the recipe alone leaves B unchanged.
 

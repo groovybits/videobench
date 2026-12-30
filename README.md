@@ -10,7 +10,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 ## Choose a way to run it
 
-**VideoBench 1.8.29** · [Source and Linux packages](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Check the badge beside the player name for the version in your browser.
+**VideoBench 1.8.30** · [Source and Linux packages](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Check the badge beside the player name for the version in your browser.
 
 The [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.8.19 (34.0)**. [Install or upgrade](INSTALL.md#install-videobench-on-a-mac). Existing internal testers can install [Perception Studio 1.8.27 (66)](desktop/ios/README.md#test-1827-66) in TestFlight on iPhone, iPad and Mac Catalyst.
 
@@ -19,7 +19,7 @@ The [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is *
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
 | iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
-| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.29 suite locally](INSTALL.md#run-from-source). |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.8.30 suite locally](INSTALL.md#run-from-source). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-the-tests-cover)
 
@@ -62,15 +62,15 @@ Local files are processed on your device. [External review and URL inputs are op
 
 **Save a take after closing ENC.** On either deck, choose the take, then select the picture size and frame rate. Choose [Download beside Done](PLAYER.md#download-the-clip-on-a-or-b) to keep the full file and all its tracks.
 
-**Check an AV1 MP4 on A or B.** Browser player 1.8.29 can analyze eligible AV1 recordings that store pictures ahead of display. Open [VMAF](NATIVE-VMAF.md) to check the original pictures. Playback, encoding and analysis each require separate capabilities on your device.
+**Check an AV1 MP4 on A or B.** Browser player 1.8.30 can analyze eligible AV1 recordings that store pictures ahead of display. Open [VMAF](NATIVE-VMAF.md) to check the original pictures. Playback, encoding and analysis each require separate capabilities on your device.
 
-**Check a converted take in 1.8.29.** [Play and step through a rate change](PLAYER.md#re-encode-h264-at-a-different-frame-rate). For eligible A → B H.264 MP4 conversions, the player verifies which pictures were used and shows repeated or skipped pictures separately. Use full clips with both starts at zero and a supported browser decoder. The encoder order is available only on the current working tape.
+**Check a converted take in 1.8.30.** [Play and step through a rate change](PLAYER.md#re-encode-h264-at-a-different-frame-rate). For eligible A → B H.264 MP4 conversions, the player verifies which pictures were used and shows repeated or skipped pictures separately. Use full clips with both starts at zero and a supported browser decoder. The encoder order is available only on the current working tape.
 
-**Change the frame rate.** [See the H.264 controls](docs/encode-options.png). In browser player 1.8.29, choose **ENC** on either deck. Check **From** and **To**, select H.264 or a compatible [HEVC](PLAYER.md#browser-hevc) or [AV1](PLAYER.md#browser-av1) MP4 preset, then change **Output fps**. For example, to make a 25 fps copy of B, leave B selected in both fields. Choose **Replace B** and confirm. [Check the output and timing limits](PLAYER.md#re-encode-h264-at-a-different-frame-rate).
+**Change the frame rate.** [See the H.264 controls](docs/encode-options.png). In browser player 1.8.30, choose **ENC** on either deck. Check **From** and **To**, select H.264 or a compatible [HEVC](PLAYER.md#browser-hevc) or [AV1](PLAYER.md#browser-av1) MP4 preset, then change **Output fps**. For example, to make a 25 fps copy of B, leave B selected in both fields. Choose **Replace B** and confirm. [Check the output and timing limits](PLAYER.md#re-encode-h264-at-a-different-frame-rate).
 
 **Make a transport stream or HLS download.** For an eligible 720p or 1080p H.264 MP4 with AAC, open **ENC** on A or B. Choose **Custom fps → [Full file](PLAYER.md#full-file) → Video target → Custom · kb/s** to enter 3000–12000 kb/s. Check the actual H.264 and TS rates when the job finishes. The custom route can keep a verified take up to 256 MiB on B when storage and playback allow. Above 96 MiB it needs a recovery copy. The original-rate and [short TS](PLAYER.md#transport-delivery) routes still load up to 96 MiB on B. Check [device support](https://ensomnia.net/lab/formats/). Local servers and containers need the [optional writer](tools/transport-remux/README.md).
 
-**Encode AV1 to B.** In the 1.8.29 browser player, load a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → Delivery preset → MP4 · AV1 · 8-bit · Source**. Check the audio choice before replacing B. Use **Save AV1 MP4** to keep the file. [Check browser requirements and limits](PLAYER.md#browser-av1).
+**Encode AV1 to B.** In the 1.8.30 browser player, load a short SDR H.264 MP4 on A. Choose **ENC → Advanced settings → Delivery preset → MP4 · AV1 · 8-bit · Source**. Check the audio choice before replacing B. Use **Save AV1 MP4** to keep the file. [Check browser requirements and limits](PLAYER.md#browser-av1).
 
 **Try HEVC in a compatible browser.** Load a progressive H.264 MP4 on A. Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. The [HEVC check](PLAYER.md#browser-hevc) explains whether this browser can make the copy.
 
@@ -138,7 +138,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.29](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.8.30](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>
