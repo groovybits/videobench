@@ -14,7 +14,7 @@ const moduleHash='81af0770a0f9e526354249b21a239f6566cef29e141dd153996f19ce026040
 
 // Decode only a user-selected File, in the disposable scoring worker. The
 // module can request byte ranges of this file and has no host filesystem.
-const decoderHash='df3027ccdef025bacd05490a4da3a97a2ccfa393110741936f194199922b6753';
+const decoderHash='50924fec5c765d2a49e623866640202f835096fc4b83681faa89fd50bba6a37d';
 const reasons=[
     '', 'Choose a nonempty recording up to 256 MiB.',
     'Unrecognized container. Choose a self-contained movie or recording.',
@@ -36,7 +36,7 @@ function checked(code) {
     if(code<0) throw Error(reasons[-code]||'The local video decoder stopped.');
     return code;
 }
-async function openLocal(file,assume709) {
+async function openLocal(file,assume709,tsMonitor=false) {
     if(!decoderModule) {
         const response=await fetch(new URL('./decoder.wasm?v=phone132',import.meta.url),{
             mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'
@@ -61,7 +61,7 @@ async function openLocal(file,assume709) {
     }});
     e=instance.exports;
     e._initialize();
-    const rc=e.video_open(file.size,assume709?1:0);
+    const rc=tsMonitor ? e.video_open_ts_preview(file.size) : e.video_open(file.size,assume709?1:0);
     if(rc<0) { e.video_close(); checked(rc); }
     return e;
 }
@@ -514,8 +514,8 @@ async function previewAV1(file,clock) {
 
 // Decode upright pictures for the MP4 writer or a local TS preview.
 // Each request grants one frame. The caller terminates this worker on cancel.
-async function pictureSource(file,preview=false,movie=false) {
-    const e=await openLocal(file,true);
+async function pictureSource(file,preview=false,movie=false,tsMonitor=false) {
+    const e=await openLocal(file,true,tsMonitor);
     const w=e.video_width(), h=e.video_height();
     // Local movie comparisons reuse the scoring pass's planar signatures.
     // Keep only one reduced preview plane set in flight. No VMAF model runs.
@@ -545,7 +545,7 @@ async function pictureSource(file,preview=false,movie=false) {
         const bytes=new Uint8Array(e.memory.buffer,pos,width*height*3/2).slice();
         const thumbnail=sample?.(bytes);
         self.postMessage({width,height,us:time-origin,hlg:!!e.video_hlg(),assumed:!!e.video_assumed(),
-            sourceWidth:w,sourceHeight:h,originUs:origin,bytes,thumbnail,hint},[bytes.buffer]);
+            sourceWidth:w,sourceHeight:h,originUs:origin,bytes,thumbnail,hint,sd43:!!e.video_sd43()},[bytes.buffer]);
     }
     self.onmessage=()=>{
         try { send(); }
@@ -565,7 +565,8 @@ self.onmessage=async ({data})=>{
             await previewAV1(data.tsPreview,data.av1Times);
         } else if ((data.encode instanceof File || data.tsPreview instanceof File) && !inputs) {
             self.onmessage=null;
-            await pictureSource(data.encode ?? data.tsPreview, data.tsPreview instanceof File, data.movie===true && data.tsPreview instanceof File);
+            await pictureSource(data.encode ?? data.tsPreview, data.tsPreview instanceof File, data.movie===true && data.tsPreview instanceof File,
+                data.tsMonitor===true && data.tsPreview instanceof File && !data.encode && !data.movie);
         } else if (data.files && !inputs) {
 
             inputs=[];

@@ -17,7 +17,7 @@ function generate(file, options, high = false) {
   run("ffmpeg", ["-nostdin", "-filter_threads", "1", "-f", "lavfi", "-i", "testsrc2=size=" + size,
     "-frames:v", high ? "24" : "6", "-threads:v", "2", ...options, file]);
 }
-function read(file, {scale=1, assumed=1, short=false}={}) {
+function read(file, {scale=1, assumed=1, short=false, monitor=false}={}) {
   const data = fs.readFileSync(path.join(directory, file));
   const e = new WebAssembly.Instance(wasm, {env:{read_at(offset, dest, n) {
     assert(offset >= 0 && n > 0 && n <= 131072 && offset + n <= data.length);
@@ -29,7 +29,7 @@ function read(file, {scale=1, assumed=1, short=false}={}) {
   assert.equal(e.video_open(256 * 1024 * 1024 + 1, assumed), -1);
   const times = [];
   try {
-    let result = e.video_open(data.length, assumed);
+    let result = monitor ? e.video_open_ts_preview(data.length) : e.video_open(data.length, assumed);
     if (result < 0) return {result};
     result = e.video_output_scale(scale);
     if (result < 0) return {result};
@@ -47,7 +47,7 @@ function read(file, {scale=1, assumed=1, short=false}={}) {
     const probe = JSON.parse(run("ffprobe", ["-select_streams", "v:0", "-show_entries",
       "frame=best_effort_timestamp_time", "-of", "json", file]));
     assert.deepEqual(times, probe.frames.map(f => Math.round(Number(f.best_effort_timestamp_time) * 1e6)));
-    return {result, first, times, hint, width, height, rotation:e.video_rotation(),
+    return {result, first, times, hint, width, height, sd43:e.video_sd43(), rotation:e.video_rotation(),
       hlg:e.video_hlg(), assumed:e.video_assumed(),
       depth:e.video_depth(), chroma:e.video_chroma()};
   } finally {
@@ -119,6 +119,20 @@ try {
   ]) assert.equal(read(matrix("sdr.mp4",values)).result,-13);
   generate("sar.mov", ["-vf","setsar=4/3",...avc]);
   assert.equal(read("sar.mov").result,-14);
+  assert.equal(read("sar.mov", {monitor:true}).result,-14);
+  function sd(file, sar, color) {
+    run("ffmpeg", ["-nostdin","-filter_threads","1","-f","lavfi","-i","testsrc2=size=720x480:rate=30000/1001",
+      "-frames:v","6","-vf","setsar="+sar+",setparams=range=tv:color_primaries="+color+
+      ":color_trc="+color+":colorspace="+color,"-c:v","mpeg2video","-threads:v","1",file]);
+  }
+  sd("bars.ts","8/9","smpte170m");
+  for (const assumed of [0,1]) assert.equal(read("bars.ts",{assumed}).result,-14);
+  const bars=read("bars.ts",{monitor:true});
+  assert.deepEqual([bars.result,bars.sd43,bars.width,bars.height,bars.times.length,bars.assumed],[0,1,720,480,6,0]);
+  sd("wide.ts","32/27","smpte170m");
+  assert.equal(read("wide.ts",{monitor:true}).result,-14);
+  sd("other.ts","8/9","bt709");
+  assert.equal(read("other.ts",{monitor:true}).result,-7);
   generate("portrait.mov", ["-vf","transpose=clock",...avc]);
   const portrait = read("portrait.mov");
   assert.deepEqual([portrait.result,portrait.rotation,portrait.width,portrait.height],[0,0,360,640]);

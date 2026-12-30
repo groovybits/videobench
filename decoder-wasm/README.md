@@ -41,7 +41,7 @@ decoder-source.zip and DECODER-NOTICE.txt beside the module when distributing it
   array views after memory grows. Call _initialize() once.
 * video_open(fileSize, assume709) returns zero on success. Pass 1 only when
   the caller explicitly declares missing SDR tags as limited BT.709.
-  video_width() and video_height() are full upright display dimensions.
+  video_width() and video_height() are upright sample dimensions.
   video_rotation() gives the applied clockwise angle in degrees.
   video_count_hint() is the stream frame count or zero if unknown.
   Before reading any pictures, video_output_scale(divisor) accepts 1
@@ -49,6 +49,12 @@ decoder-source.zip and DECODER-NOTICE.txt beside the module when distributing it
   Divide the reported width and height by the divisor for the I420 grid.
   For example, a 3840×2160 movie rotated 90° returns 2160×3840 and
   divisor 6 gives upright 360×640 output.
+* video_open_ts_preview(fileSize) is for the local TS monitor only.
+  It keeps the monitor's BT.709 fallback for ordinary square pixels.
+  When video_sd43() returns 1, the decoder requires upright 720×480
+  MPEG-2 in TS, explicit 8:9 sample aspect ratio and limited SMPTE 170M.
+  It checks every decoded picture. Use the 170M matrix and display the
+  full sample grid at 4:3. Keep encoding and scoring on video_open().
 * video_next() returns a byte offset valid until the next call, zero at
   end, or a negative error. At output width W and height H, read W×H luma
   bytes and W×H/4 bytes each of Cb and Cr. Copy any data needed later.
@@ -67,7 +73,8 @@ decoder-source.zip and DECODER-NOTICE.txt beside the module when distributing it
 MOV/MP4, Matroska/WebM, MPEG-TS, MXF and AVI demuxers are built in.
 See build.py for the decoder list. Container, codec, timestamps, geometry
 and color must all qualify. Only one non-cover video track is allowed.
-Frames must be progressive, square-pixel and even in both dimensions.
+Frames must be progressive and even in both dimensions. Only the TS
+monitor supports the specific non-square signal described above.
 The short side must be 180–2160 pixels and the long side 320–3840, at
 most 4:1 in either direction. Native portrait and landscape work. A fixed
 display matrix may specify 0°, 90°, 180° or 270° with no translation or

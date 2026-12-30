@@ -5584,8 +5584,8 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
         throw new ClipError('Choose a valid TS start and analysis length.');
 
     // FFmpeg box-filters large frames first. Average the available I420
-    // cells into a limited-range BT.709 preview, even without VideoFrame.
-    function render({width:w,height:h,bytes,hlg},width,height) {
+    // cells into a limited-range preview, even without VideoFrame.
+    function render({width:w,height:h,bytes,hlg,sd43},width,height) {
         const image=new ImageData(width,height), rgba=image.data, size=w*h;
         let p=0;
         for (let y=0;y<height;y++) {
@@ -5604,9 +5604,10 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
                 v=v/n-128;
                 // BT.2020 non-constant luminance for HLG. This preview
                 // shows signal levels, without an HDR display transform.
-                rgba[p++]=level+(hlg?1.678674:1.792741)*v;
-                rgba[p++]=level-(hlg ? .187326:.213249)*u-(hlg ? .650424:.532909)*v;
-                rgba[p++]=level+(hlg?2.141772:2.112402)*u;
+                // The 4:3 MPEG-2 preview requires verified limited SMPTE 170M.
+                rgba[p++]=level+(sd43?1.402:hlg?1.678674:1.792741)*v;
+                rgba[p++]=level-(sd43 ? .344136:hlg ? .187326:.213249)*u-(sd43 ? .714136:hlg ? .650424:.532909)*v;
+                rgba[p++]=level+(sd43?1.772:hlg?2.141772:2.112402)*u;
                 rgba[p++]=255;
             }
         }
@@ -5632,7 +5633,11 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
         }
     }
     try {
-        let frame=await pull({tsPreview:file,movie,av1Times});
+        const tsMonitor=!movie && !queue && !verifyStart;
+        let frame=await pull({tsPreview:file,movie,av1Times,tsMonitor});
+        const sd43=frame.sd43;
+        if (sd43 && (!tsMonitor || frame.sourceWidth!==720 || frame.sourceHeight!==480 || frame.assumed || frame.hlg))
+            throw new ClipError('Could not verify the 4:3 MPEG-2 preview.');
         const {sourceWidth:width,sourceHeight:height,originUs,hlg}=frame;
         if (![width,height].every(n=>Number.isInteger(n) && n>=180 && n<=3840) ||
             !Number.isSafeInteger(originUs) || width/height>4 || width/height<.25)
@@ -5644,7 +5649,8 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             const {activePicture}=await import('./quick-encode.js?v=studio1815');
             area=activePicture(framing.rect,framing.a.width,framing.a.height,width,height);
         }
-        const aspect=area?area.width/area.height:width/height, shape=expected && Math.abs(aspect/expected-1)<=.015 ? expected : aspect;
+        const aspect=sd43?4/3:area?area.width/area.height:width/height;
+        const shape=expected && Math.abs(aspect/expected-1)<=.015 ? expected : aspect;
         // Reserve a stable grid up front on phones. An inaccurate count hint
         // never changes the timestamps or caps the actual number of pictures.
         const slots=movie ? Math.min(4096,Math.max(1,framing?.count || frame.hint || 4096)) : 1;
@@ -5653,7 +5659,13 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
         // second, canvas-only resize of B would distort preview PSNR.
         const shared=transportReference?.metadata.width===width && transportReference.metadata.height===height
             ? transportReference.samples[0].image : null;
-        const [w,h]=shared ? [shared.width,shared.height] : grid(shape,Math.min(PREVIEW_PIXELS,pixelBudget/slots));
+        // Keep the monitor at exact display aspect even after budget reduction.
+        const previewGrid=pixels=>{
+            if (!sd43 || shape!==aspect) return grid(shape,pixels);
+            const n=Math.floor(Math.sqrt(pixels/12));
+            return [4*n,3*n];
+        };
+        const [w,h]=shared ? [shared.width,shared.height] : previewGrid(Math.min(PREVIEW_PIXELS,pixelBudget/slots));
         const samples=[];
         let previous=-1, lastStep=0, decoded=0, assumed709=false, reduced, stoppedEarly=false;
         while (!frame.end) {
@@ -5662,7 +5674,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             if (++decoded>4096 || !Number.isSafeInteger(timeUs) || timeUs>=300000000 ||
                 (decoded===1 ? timeUs!==0 : timeUs-previous<8332) || originUs!==frame.originUs)
                 throw new ClipError('Choose a TS clip with increasing timestamps, up to 4,096 pictures and five minutes.');
-            if (width!==frame.sourceWidth || height!==frame.sourceHeight || fw*height!==fh*width ||
+            if (sd43!==frame.sd43 || width!==frame.sourceWidth || height!==frame.sourceHeight || fw*height!==fh*width ||
                 !(bytes instanceof Uint8Array) || bytes.length!==fw*fh*3/2)
                 throw new ClipError('The TS picture format changed during decoding.');
             if (hlgCount && (frame.hlg!==true || frame.assumed || decoded>hlgCount))
@@ -5681,7 +5693,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
                 // TS has no reliable count hint. Retain every PTS. If needed,
                 // shrink the old and new pictures identically for 4,096 slots.
                 if (!reduced && (samples.length+1)*w*h>pixelBudget) {
-                    const [rw,rh]=grid(shape,pixelBudget/4096);
+                    const [rw,rh]=previewGrid(pixelBudget/4096);
                     const src=canvas(w,h), dst=canvas(rw,rh);
                     reduced=image=>{
                         src.putImageData(image,0,0);
@@ -5728,6 +5740,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             mime:movie?mime:queue?'video/mp4':'video/mp2t',bytes:file.size,remote:false,seek:false,overview:false,
             decoded,retained:samples.length};
         // Even a selected end beyond EOF is an explicit interval for audio.
+        if (sd43) metadata.sd43=true;
         if (area) metadata.encoderRectangle=framing.rect;
         if (movie && frame.end && startUs===0 && span==null) metadata.wholeMovie=true;
         if (stoppedEarly) metadata.tsStopped=true;
@@ -6665,6 +6678,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         result.metadata?.[0]?.fileFallback ? result.metadata[0].fileFallback+' Both decks used browser playback.' : '',
         ...sides.map((side,i)=>result.metadata?.[i]?.ts || result.metadata?.[i]?.queue ?
             side.toUpperCase()+(result.metadata[i].ts?' · TS':' · TapeDeck')+' preview · Last picture duration estimated.'+
+            (result.metadata[i].sd43?' 8:9 pixels · 4:3 display · SMPTE 170M. Preview only.':'')+
             (result.metadata[i].assumed709?' Missing color tags. Preview assumes limited BT.709.':'') : ''),
         ...sides.map((side,i) => result.metadata?.[i]?.scan ? side.toUpperCase()+' · '+scanSummary(result.metadata[i])+'. See Cadence for field timing.' : ''),
         result.metadata?.[0]?.reused ? 'Reused local A preview.' : '',
@@ -14673,7 +14687,7 @@ function mountTapes() {
         // Preview grids can be rounded or shared. Prefer the prepared picture,
         // then the source dimensions. Never infer pixel shape from SD size.
         const info=result.metadata?.[result.identical?0:index];
-        fitStill(screen,src,info?.picture?.target ?? [info?.width,info?.height]);
+        fitStill(screen,src,info?.sd43 ? [4,3] : info?.picture?.target ?? [info?.width,info?.height]);
         return screen;
     }
     // Older saves have no picture. Read just one visible tape at a time,
