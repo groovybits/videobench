@@ -4,7 +4,7 @@
 
 [Official downloads](https://ensomnia.net/lab/downloads/) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
 
-**Which version will I get?** Check the [release channels](ROADMAP.md#available-now) for the latest recorded versions. The [web player](#install-the-web-app) shows the installed version beside VideoBench. The [direct Mac installer](#install-videobench-on-a-mac) is **1.8.19 (34.0)**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.8.30**. Internal TestFlight offers **1.8.27 (66)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight).
+**Which version will I get?** Check the [release channels](ROADMAP.md#available-now) for the latest recorded versions. The [web player](#install-the-web-app) shows the installed version beside VideoBench. The [direct Mac installer](#install-videobench-on-a-mac) is **1.8.19 (34.0)**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.8.31**. Internal TestFlight offers **1.8.27 (66)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight).
 
 In TestFlight, Apple Intelligence [summarizes eligible file reports](PLAYER.md#read-the-report-and-ask-a-question) automatically when ready and selected. Turn off **Auto-summary** in **Report** for the session. Request live summaries manually. In the browser, summaries start off. To enable them, select a local writer in **LLM AI 🧠** and turn on **Auto-summary**. In your iPhone browser, you can also use **Writing Tools** manually on selected report text.
 
@@ -53,7 +53,7 @@ If Chrome says **Blocked by your organization**, ask your administrator to revie
 
 ## Run from source
 
-Download the [VideoBench source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.8.30/VideoBench-1.8.30.zip) and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
+Download the [VideoBench source ZIP](https://github.com/groovybits/videobench/releases/download/suite-v1.8.31/VideoBench-1.8.31.zip) and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
 
 Keep the files from one [numbered suite release](https://github.com/groovybits/videobench/releases) together. Run the commands below from the extracted folder. Each tool keeps its own version. This command lists the versions and revisions selected by [suite.json](suite.json) for that release.
 
@@ -69,7 +69,7 @@ The player and the Mac app use the same interface. TapeDeck keeps recordings and
 
 ## Run the player in a container
 
-The [release Compose file](compose.registry.yaml) selects the `ghcr.io/groovybits/videobench:1.8.30` image for Linux AMD64 and ARM64. Start Docker with Compose or use Podman with a Compose provider. For Podman, substitute `podman compose` and see the [rootless volume options](HOME.md).
+The [release Compose file](compose.registry.yaml) selects the `ghcr.io/groovybits/videobench:1.8.31` image for Linux AMD64 and ARM64. Start Docker with Compose or use Podman with a Compose provider. For Podman, substitute `podman compose` and see the [rootless volume options](HOME.md).
 
 ```sh
 docker compose -f compose.registry.yaml up -d

@@ -36,9 +36,11 @@ require('./local-player.cjs')(async(p,fixture)=>{
             if(msg.op==='modelAvailability') return 'unsupported';
             if(msg.op==='encodeDeliveryFromB'){
                 (window.fromB??=[]).push(msg);
+                if(window.expired)return {stalePickedAV1:true};
                 return {file:'output.mp4',folder:'Generated',files:1};
             }
             if(msg.op==='deliveryCapabilities') return {deliveryFromB:true,
+                deliveryFromPickedAV1:!!window.pickerEnabled,
                 deliveryFromAV1Original:!window.noOriginal,encoders:['libx264','libsvtav1','aac'],
                 pixelFormats:{libx264:['yuv420p'],libsvtav1:['yuv420p']},...(window.legacy?{}:{av1Review:true}),
                 ...(window.saveReview?{av1ReviewFileB:true}:{})};
@@ -59,6 +61,8 @@ require('./local-player.cjs')(async(p,fixture)=>{
             if(msg.op==='select' && msg.side==='b' && !msg.source){
                 if(window.next==='wait')return await new Promise(resolve=>{window.finishGrant=resolve;});
                 if(window.next==='deny')return false;
+                if(window.picked && msg.name?.endsWith(' (AV1 playback).mp4'))
+                    return {selected:true,pickedAV1:window.picked};
             }
             if(msg.op==='vmaf') {
                 window.sent.push(msg);
@@ -251,5 +255,50 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('delivery-render').evaluate(el=>el.onclick());
     assert.deepEqual(await p.evaluate(()=>window.fromB||[]),[]);
     console.log('PASS unbound playback and missing original export capability stay unavailable.');
+
+    // A fresh picker selection has no in-page AV1 File. Never send the
+    // playback file as an ordinary movie or recreate a direct Review stamp.
+    const token=randomUUID();
+    const choose=async(picked,enabled)=>{
+        await p.reload();
+        await q('options-open').click();
+        await q('auto-preview').uncheck();
+        await q('options-close').click();
+        await p.evaluate(([picked,enabled])=>{window.picked=picked;window.pickerEnabled=enabled},[picked,enabled]);
+        await q('b').setInputFiles({name:'Selected (AV1 playback).mp4',mimeType:'video/mp4',buffer:Buffer.from(view,'base64')});
+        await q('encoder-open-b').click();
+    };
+    await choose(token,true);
+    await advanced(p);
+    await q('delivery-preset').selectOption('0');
+    await q('out-fps').selectOption('30');
+    await q('delivery-mac-tracks').filter({hasText:'Audio 0'}).waitFor();
+    assert.match(await q('delivery-reopen').innerText(),/AV1 original/);
+    await q('delivery-render').click();
+    await feedback.filter({hasText:'Saved output.mp4'}).waitFor();
+    const [picked]=await p.evaluate(()=>window.fromB);
+    assert.equal(picked.pickedAV1,token);
+    assert.equal(picked.original,undefined);
+    assert.equal(picked.settings.fps,'30');
+    assert.equal(picked.source.name,'Selected (AV1 playback).mp4');
+    await p.evaluate(()=>window.expired=true);
+    await q('delivery-render').click();
+    await feedback.filter({hasText:'Choose the original file on B again'}).waitFor();
+    assert(await q('delivery-render').isDisabled());
+    assert.match(await q('delivery-reopen').innerText(),/Choose the original file on B again/);
+    await q('delivery-render').evaluate(el=>el.onclick());
+    assert.equal(await p.evaluate(()=>window.fromB.length),2);
+    await q('encoder-close').click();
+    await p.evaluate(()=>window.picked=null);
+    await q('b').setInputFiles({name:picked.source.name,mimeType:'video/mp4',buffer:Buffer.from(view,'base64')});
+    await q('encoder-open-b').click();
+    assert(await q('delivery-mode').isHidden());
+    assert.equal(await p.evaluate(()=>window.fromB.length),2);
+    for(const [receipt,enabled] of [[token,false],['bad',true]]){
+        await choose(receipt,enabled);
+        assert(await q('delivery-mode').isHidden());
+        assert.deepEqual(await p.evaluate(()=>window.fromB || []),[]);
+    }
+    console.log('PASS picker original job, same-name replacement, missing capability and invalid receipt.');
     console.log('PASS AV1 original, replacement, denied and late native grants. No recreated proxy can reuse the original.');
 },'video');

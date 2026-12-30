@@ -173,6 +173,16 @@ struct Pick {
         else { return false }
         return owner.confirmsReview(self, grant: grant.id)
     }
+    // A file-panel AV1 import can authorize folder encoding but never
+    // recreate a direct Review, a saved take or a download.
+    protocol ImportProof {
+        func confirms(_ playback: Pick) -> Bool
+    }
+    var importProof: ImportProof?
+    var pickedAV1: String? {
+        guard let grant = playbackGrant, importProof?.confirms(self) == true else { return nil }
+        return grant.uuidString
+    }
     // Reopened tapes use a different disk name but retain the original label.
     var isPreviewProxy: Bool {
         label.hasSuffix(" (TS preview).mp4") || url.lastPathComponent.hasSuffix(" (TS preview).mp4")
@@ -221,6 +231,7 @@ struct Pick {
     }
 
     var selectionReply: Any {
+        if let token = pickedAV1 { return ["selected": true, "pickedAV1": token] }
         guard recording?.currentPickerProgram == true, !isPreviewProxy, current else { return true }
         return ["selected": true, "transportProgram": true]
     }

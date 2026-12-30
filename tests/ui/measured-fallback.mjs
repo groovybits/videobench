@@ -30,7 +30,7 @@ function setup(focused=false) {
     $('gsi-question').value='How many packets?';
     const app={...measurements,jointReading,jointReply,missingReading,$,AbortController,
         document:{createElement:()=>({append:noop})},answerFacts:null,guideRevision:0,reportRevision:0,
-        previousMode:'local',guideJob:null,result:null,autoWrite:null,trial:{},focusChoice:{},
+        nativeWriter:false,previousMode:'local',guideJob:null,result:null,autoWrite:null,trial:{},focusChoice:{},
         guideAdvice:{muxError:'Inspect the packets.'},sides:['a','b'],muxReadings:mux,readings,
         vmaf:{summary:()=>null},meter:{finding:()=>null},explainPreview:noop,nativeNoteKey:()=>'muxError',
         focusedReading:q=>focused?{row:field(),...measurements.fieldQuestion(field(),q)}:null,
@@ -101,11 +101,22 @@ for (const focused of [false,true]) {
     assert.doesNotMatch($('gi-advice').textContent,/canceled suggestion/);
 }
 {
-    const {$,reply,start}=setup();
+    const {app,$,reply,start}=setup();
+    app.nativeWriter=true;
     const done=start();
     reply.resolve('Inspect the affected PIDs.');
     await done;
     assert.equal($('gi-advice').textContent,'Inspect the affected PIDs.');
     assert.equal($('gsi-question').value,'');
 }
-console.log('PASS 9 cases. Writer changes, delayed replies, unavailable writer, missing drift, replaced reports, cancellation and normal completion.');
+{
+    const {$,reply,start}=setup();
+    const done=start();
+    const measured=$('gi-advice').textContent;
+    assert.match(measured,/137 packets/);
+    reply.resolve('Inspect the affected PIDs.');
+    await done;
+    assert.equal($('gi-advice').textContent,measured+'\n\nBrowser suggestion · Inspect the affected PIDs.');
+    assert.equal($('gsi-question').value,'');
+}
+console.log('PASS 10 cases. Writer changes, delayed replies, unavailable writer, missing drift, replaced reports, cancellation and normal completion.');

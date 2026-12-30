@@ -441,7 +441,14 @@ export function measuredAnswer(question,data) {
         ['a','b'].some(side=>data.mux?.[side]?.packets)) {
         return measuredSummary('summary',{mux:data.mux});
     }
-    if (/\b(?:compress(?:ion|ed)?|efficien\w*|bit\s?rates?|file sizes?|size savings|smaller|savings?)\b/i.test(question)) {
+    const q=data.quality;
+    if (!sound && !/\b(?:bit\s?rates?|file sizes?|compress\w*|savings?|less data|lighter on data)\b/i.test(question) &&
+        /\b(?:VMAF|scored|unscored)\b/i.test(question) &&
+        [q?.count,q?.referenceCount,q?.candidateCount].every(n=>Number.isSafeInteger(n) && n>0) &&
+        q.count<=Math.min(q.referenceCount,q.candidateCount) && (!q.scaled || Array.isArray(q.target)) &&
+        [q.means?.neg,q.means?.v1,q.means?.legacy].every(Number.isFinite))
+        return measuredSummary('summary',{quality:q});
+    if (/\b(?:compress(?:ion|ed)?|efficien\w*|bit\s?rates?|less data|lighter on data|file sizes?|size savings|smaller|savings?)\b/i.test(question)) {
         const rates=fileRates(data.result)?.map(Math.round);
         const lead=rates?'A averages '+rates[0]+' kb/s and B '+rates[1]+' kb/s. ':
             'To compare bitrate savings, use two complete local files of similar duration with matching pictures. ';
