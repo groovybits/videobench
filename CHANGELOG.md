@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 1.8.32 · Compare H.264 pictures in MP4 and MPEG-TS
+
+- **Check a rate change on B.** After a local H.264 browser encode from A to B, look for **Encoder order**. When the player verifies the submitted pictures and both clips’ timestamps, paired playback, stepping and VMAF use the first output for each retained source picture. The report counts repeated outputs and skipped inputs separately.
+- **Compare the picture inside the bars.** When this encoder records the exact fit, preview and scoring use the same picture area. This also works with **Source** or an explicitly unchanged frame rate. The saved MP4 or TS keeps its full frame and bars.
+
 ## VideoBench 1.8.31 · Check browser answers and use the original recording on Mac
 
 - **See why a browser suggestion is missing.** Ask about VMAF or scored pictures to see the measured summary when the report has the required readings. The report keeps measured values visible when the local writer cannot provide a verified suggestion. Check **Models** for availability or download status. A file reference or link can prevent submission. The player also distinguishes a 30-second timeout, an empty reply and a number or unit it could not verify. Choose **Measurements** to read the results without a writer.

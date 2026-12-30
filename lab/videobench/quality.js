@@ -665,8 +665,14 @@ export function nativeQuality(text) {
         !working.rotation || working.rotation.some(Boolean) || Math.max(map.reference_count,map.candidate_count)>64) fail();
   }
   let a=-1,b=-1;
+  if (working?.active_picture_b!==undefined) {
+    const r=working.active_picture_b;
+    if (!map.provenance || !Array.isArray(r) || r.length!==4 ||
+        !r.every(n=>Number.isInteger(n) && n>=0 && !(n%2)) || !r[2] || !r[3] ||
+        r[0]+r[2]>working.sources[1][0] || r[1]+r[3]>working.sources[1][1]) fail();
+  }
   if (map.provenance!==undefined) {
-    if (engine!=='videobench-web-vmaf/2' || !validEncodeOrder(map.provenance,map.pairs,map.times_us)) fail();
+    if (engine!=='videobench-web-vmaf/2' || !validEncodeOrder(map.provenance,map.pairs,map.times_us,working?.active_picture_b)) fail();
   } else for (const row of map.pairs) {
     if (!Array.isArray(row) || row.length!==3 || !row.every(Number.isInteger) ||
         row[0]<=a || row[0]>=map.reference_count || row[1]<=b ||
@@ -682,11 +688,11 @@ export function nativeQuality(text) {
   return {...report,map,hashes,working,engine,version};
 }
 
-function validEncodeOrder(proof,pairs,times) {
+function validEncodeOrder(proof,pairs,times,rectangle) {
     if (!proof || proof.schema!=='videobench.encode-order.v1' || !Array.isArray(proof.sources) ||
         !Array.isArray(times) || times.length!==2 || !times.every(row=>Array.isArray(row) && row[0]===0) ||
         proof.sources.length!==times[1].length || proof.sources[0]!==0 ||
-        (!proof.repeated && !proof.dropped) || proof.repeated!==times[1].length-pairs.length || proof.dropped!==times[0].length-pairs.length) return false;
+        (!proof.repeated && !proof.dropped && !rectangle) || proof.repeated!==times[1].length-pairs.length || proof.dropped!==times[0].length-pairs.length) return false;
     let n=0;
     for (const [i,source] of proof.sources.entries()) {
         if (!Number.isInteger(source) || source<0 || source>=times[0].length ||
@@ -1089,7 +1095,8 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     const {map,count}=entry.data;
     if (!map.provenance) return 'Both file digests match · Full clips';
     return 'Both file digests match · Encoder order · '+count+' distinct source pictures scored · '+
-      map.provenance.repeated+' repeated outputs · '+map.provenance.dropped+' skipped inputs';
+      map.provenance.repeated+' repeated outputs · '+map.provenance.dropped+' skipped inputs'+
+      (entry.data.working?.active_picture_b?' · Active picture only':'');
   }
   function note(msg,kind=operation?'busy':'ready') {
     feedback.dataset.state=kind;
@@ -1134,6 +1141,10 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     }
     const {map,count,series,working}=saved.data;
     if(working?.diagnostic==='hlg-code-values') add(box,'p','','HLG signal only · No HDR viewing prediction.');
+    if (working?.active_picture_b) {
+      const [x,y,w,h]=working.active_picture_b;
+      add(box,'p','','B active picture '+w+' × '+h+' at '+x+', '+y+' · Bars excluded from comparison, retained in the file.');
+    }
     if(working?.scaled_for_budget || working?.fit_hd) add(box,'p','','Scored at '+working.target.join(' × ')+'.');
     if (map.provenance) add(box,'p','','Encoder order · '+count+' unique source pictures · '+map.provenance.repeated+
       ' repeated outputs · '+map.provenance.dropped+' skipped inputs. Save the report separately. Tape graphs require a different format.');
@@ -1362,7 +1373,8 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
       if (!current()) return;
       if (complete() && data.map.provenance) {
         const order=data.map.provenance;
-        if (!schedule || !schedule.times.every((rows,s)=>rows.length===data.map.times_us[s].length &&
+        if (!schedule || JSON.stringify(schedule.rectangle)!==JSON.stringify(data.working?.active_picture_b) ||
+            !schedule.times.every((rows,s)=>rows.length===data.map.times_us[s].length &&
             rows.every((time,i)=>time===data.map.times_us[s][i])) ||
             !order.sources.every((source,i)=>source===schedule.provenance.sources[i]))
           problem('This report needs its original active encode. Open it with both decks empty for separate inspection.');

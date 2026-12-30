@@ -53,7 +53,7 @@ export async function scoreBrowser(files,signal,notice,{assume709=false,match,sc
                     const {provenance}=schedule;
                     const pairs=provenance.sources.flatMap((ref,i,all)=>i && ref===all[i-1]?[]:[[ref,i]]);
                     notice('Scoring '+pairs.length+' unique source pictures…');
-                    worker.postMessage({pairs,provenance});
+                    worker.postMessage({pairs,provenance,rectangle:schedule.rectangle});
                 } else if (data.samples) {
                     notice('Finding matching pictures…');
                     const rows=match ? await match(data.samples,control.signal) : await align(...data.samples,{signal:control.signal});

@@ -1032,11 +1032,40 @@ function pictureBox(w,h,width,height) {
     const even=n=>Math.max(2,2*Math.round(n*scale/2));
     return [even(w),even(h)];
 }
-function pictureFit(w,h,width,height,full=false,dw=w,dh=h) {
+// Only apply an in-memory encoder rectangle to the complete decoded B
+// raster. Never infer bars from the image, resolution, or a saved report.
+export function activePicture(rect,sw,sh,fw,fh) {
+    const fail='The decoded picture size differs from this encode. No active picture was verified.';
+    check(Array.isArray(rect) && rect.length===4 && [sw,sh,fw,fh,...rect].every(n=>
+        Number.isInteger(n) && n>=0 && n<=3840 && !(n%2)),fail);
+    const [x,y,width,height]=rect;
+    const [w,h]=pictureBox(sw,sh,fw,fh);
+    check(w===width && h===height && w*sh===h*sw && (fw>w || fh>h) &&
+        x===2*Math.floor((fw-w)/4) && y===2*Math.floor((fh-h)/4) && w*h>0 && fw*fh<=2073600,fail);
+    const pixels=fw*fh, out=new Uint8Array(w*h*3/2);
+    function plane(src,start,offset,step) {
+        const stride=fw/step;
+        for (let row=0;row<h/step;row++) {
+            const pos=start+(y/step+row)*stride+x/step;
+            out.set(src.subarray(pos,pos+w/step),offset+row*w/step);
+        }
+    }
+    return {width,height,extract(bytes) {
+        check(bytes.length===pixels*3/2,fail);
+        plane(bytes,0,0,1);
+        plane(bytes,pixels,w*h,2);
+        plane(bytes,pixels*5/4,w*h*5/4,2);
+        return out;
+    }};
+}
+
+function pictureFit(w,h,width,height,full=false,dw=w,dh=h,record) {
     const [activeW,activeH]=pictureBox(dw,dh,width,height);
     if (activeW===width && activeH===height && dw===w && dh===h) return null;
     // Align the origin as well as the dimensions to the 4:2:0 chroma grid.
     const x=2*Math.floor((width-activeW)/4), y=2*Math.floor((height-activeH)/4);
+    if (record && dw===w && dh===h && activeW*h===activeH*w)
+        record(Object.freeze([x,y,activeW,activeH]));
     const pixels=width*height, source=w*h;
     const output=new Uint8Array(pixels*3/2);
     output.fill(full?0:16,0,pixels);
@@ -2629,12 +2658,21 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
         });
         encoder.ondequeue = wake;
         encoder.configure(settings);
-        const encodedFrom=[];
+        let rectangle;
+        const remember=box=>{rectangle=box;};
+        const encodedFrom=[], sourceUs=[];
+        const sourceFit=onSchedule && !schedule && codec==='h264' && container==='mp4' &&
+            !transport && !review && !clock.trim && !clock.videoDelay;
         function submit(frame) {
             const keyFrame = gop===undefined ? frame.timestamp - lastKey >= 2000000 : submitted%gop===0;
             if (keyFrame) lastKey = frame.timestamp;
             encoder.encode(frame, {keyFrame});
             if (onSchedule && schedule) encodedFrom.push(decoded);
+            else if (sourceFit && rectangle) {
+                // Source fps has no rate plan. Retain the actual accepted frame.
+                encodedFrom.push(decoded);
+                sourceUs.push(frame.timestamp);
+            }
             submitted++;
             heartbeat();
         }
@@ -2680,7 +2718,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
             const colorSpace=sdr?.colorSpace ?? (clock.hlg ?
                 {primaries:'bt2020',transfer:'hlg',matrix:'bt2020-ncl',fullRange:false} :
                 {primaries:'bt709',transfer:'bt709',matrix:'bt709',fullRange:false});
-            const fit=pictureFit(w,h,width,height,colorSpace.fullRange);
+            const fit=pictureFit(w,h,width,height,colorSpace.fullRange,w,h,remember);
             if (fit) onStage('preparing','Fitting the full picture with black bars');
             while (!picture.end) {
                 await encoderReady();
@@ -2744,7 +2782,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
                     color = tag;
                     if (needsFit) {
                         convert??=fitDecoded(sourceW,sourceH,width,height,
-                            pictureFit(sourceW,sourceH,width,height,frame.colorSpace.fullRange??range709,dw,h));
+                            pictureFit(sourceW,sourceH,width,height,frame.colorSpace.fullRange??range709,dw,h,remember));
                         const fitted=await convert(frame);
                         try {
                             job.throwIfAborted();
@@ -2918,16 +2956,22 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
         // exact sequence, including any deliberate cut made by the encoder.
         // Issue an in-memory receipt only for the exact movie just read back.
         // Each index was captured at a successful submission, never inferred from fps.
-        if (onSchedule && schedule && (schedule.repeated || schedule.dropped) &&
-            codec==='h264' && container==='mp4' && !transport && !transportOutput &&
+        // No receipt from equal nominal rates or counts. Require every accepted
+        // source timestamp and index to agree with the complete output sample table.
+        const exactFit=sourceFit && rectangle && count===sourceCount && sourceUs.length===count &&
+            encodedFrom.every((source,i)=>source===i && sourceUs[i]===order[source]?.us &&
+                sourceUs[i]===verify.rows[i]?.us);
+        if (onSchedule && (exactFit || (schedule && (schedule.repeated || schedule.dropped || rectangle))) &&
+            codec==='h264' && container==='mp4' && !transport &&
+            (w*height===h*width || rectangle) &&
             !review && !clock.trim && !clock.videoDelay && order.length===sourceCount &&
-            encodedFrom.length===count && encodedFrom.every((source,i)=>source===outputOrder[i].source)) {
+            encodedFrom.length===count && (exactFit || encodedFrom.every((source,i)=>source===outputOrder[i].source))) {
             const times=[order,verify.rows].map(rows=>Object.freeze(rows.map(row=>row.us)));
             if (times.every(rows=>rows[0]===0 && rows.every((t,i)=>Number.isSafeInteger(t) && (!i || t>rows[i-1]))))
-                onSchedule(Object.freeze({file,output,times:Object.freeze(times),provenance:Object.freeze({
+                onSchedule(Object.freeze({file,output,rectangle,times:Object.freeze(times),provenance:Object.freeze({
                     schema:'videobench.encode-order.v1',sources:Object.freeze(encodedFrom),
-                    repeated:schedule.repeated,dropped:schedule.dropped
-                })}));
+                    repeated:exactFit?0:schedule.repeated,dropped:exactFit?0:schedule.dropped
+                })}),transportOutput ? verify : undefined);
         }
         if (status==='copied') onTransportAudio?.(audio);
         onAudio?.({status,message:(rendered?'Camera colors rendered by this device. The copy may differ from the original. ':'')+
