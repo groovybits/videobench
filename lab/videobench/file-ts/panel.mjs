@@ -18,6 +18,21 @@ function displayRate(ticks){
 
 const MiB=1048576;
 const size=n=>(n/MiB).toFixed(1)+' MiB';
+// Use the completed video span for both averages. H.264 bytes are counted
+// before packaging. The whole file includes audio, tables and packet overhead.
+function outputAverages(file,receipt,decision){
+    const {bytes,packets,videoPES,report}=receipt;
+    const {encoded,pictureTicks,codedBytes}=report;
+    if(!Number.isSafeInteger(encoded) || encoded<=0 || encoded!==videoPES || encoded!==decision.frames ||
+       !Number.isSafeInteger(pictureTicks*4) || pictureTicks<=0 || pictureTicks!==decision.pictureTicks ||
+       !Number.isSafeInteger(bytes) || bytes<=0 || bytes!==file.size || !Number.isSafeInteger(packets) || bytes!==packets*188)
+        return 'Averages unavailable';
+    const seconds=encoded*pictureTicks/90000;
+    const rate=n=>(n*8/seconds/1e6).toFixed(2)+' Mb/s';
+    const video=Number.isSafeInteger(codedBytes) && codedBytes>0 && codedBytes<bytes?rate(codedBytes):'unavailable';
+    return 'Encoded H.264 avg '+video+' · TS file avg '+rate(bytes)+' over '+Number(seconds.toFixed(3))+' s of video';
+}
+
 const requireValue=(ok,why)=>{if(!ok)throw Error(why)};
 async function loadModule(signal){
     const url=new URL('./pump.wasm',import.meta.url);
@@ -393,7 +408,8 @@ export function openFileDelivery({dialog,movie,side,current,exit,managed=null}){
             verify(s);
             const {file,receipt}=s.ready;
             details.textContent=receipt.videoPES.toLocaleString('en-US')+' pictures · '+receipt.report.key+' keyframes · '+receipt.report.audioPackets.toLocaleString('en-US')+
-                ' AAC packets · '+size(file.size)+' · '+(receipt.report.measuredVideoBps/1e6).toFixed(2)+' Mb/s video measured against a '+(s.decision.output.bitrate/1e6)+' Mb/s target';
+                ' AAC packets · '+size(file.size)+' · Video target '+(s.decision.output.bitrate/1e6)+' Mb/s'+
+                ' · '+outputAverages(file,receipt,s.decision);
             s.profile=hlsProfile(s.ready,s.decision);
             if(s.profile){
                 const {keys,frames,gop,reserve}=s.profile, last=frames%gop || gop;
@@ -486,7 +502,7 @@ export function openFileDelivery({dialog,movie,side,current,exit,managed=null}){
                 'The temporary ZIP is unavailable.');
             if(s.zipLink?.file!==file){
                 releaseZipLink(s);
-                s.zipLink={file,url:URL.createObjectURL(file)};
+                s.zipLink={file,url:URL.createObjectURL(file.slice(0,file.size,'application/zip'))};
             }
             const a=document.createElement('a');
             a.href=s.zipLink.url;
@@ -520,7 +536,7 @@ export function openFileDelivery({dialog,movie,side,current,exit,managed=null}){
             const packet=new Uint8Array(await file.slice(-188).arrayBuffer());
             verify(s);
             requireValue(packet.length===188 && packet[0]===71,'Temporary output is incomplete. Check the source again.');
-            if(!url)url=URL.createObjectURL(file);
+            if(!url)url=URL.createObjectURL(file.slice(0,file.size,'video/mp2t'));
             const a=document.createElement('a');
             a.href=url;
             a.download='VideoBench-'+side.toUpperCase()+'-H264-1080p'+(s.decision.pictureTicks===1501.5?'59.94':s.decision.pictureTicks===3753.75?'23.976':s.decision.pictureTicks===3003?'29.97':String(90000/s.decision.pictureTicks))+'.ts';

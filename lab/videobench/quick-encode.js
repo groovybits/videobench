@@ -1974,7 +1974,7 @@ function compressorRate({count,hz,ticks,deltas}) {
 }
 
 const browserRates=new Set(['24000/1001','24','25','30000/1001','30','50','60000/1001','60']);
-function requestedRate(fps,codec) {
+export function requestedRate(fps,codec) {
     if (fps==null || fps==='source') return;
     check(['h264','hevc','av1'].includes(codec) && browserRates.has(fps),
         'Choose Source or a supported frame rate for H.264, HEVC or AV1.');

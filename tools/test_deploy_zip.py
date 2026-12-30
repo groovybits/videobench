@@ -6,15 +6,23 @@ from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZipFile
 from deploy_zip import INDEX, build, check
-from verify import FILES, FILE_WRITER, SITE, stamp_player, verify_inventory
+from verify import FILES, FILE_WRITER, NATIVE_WRITER, NATIVE_MODULES, SITE, stamp_player, verify_inventory
 
 
 class PublicFiles(unittest.TestCase):
     def test_file_writer_stays_separate(self):
-        inventory = set(FILES) | FILE_WRITER.keys()
+        inventory = set(FILES) | FILE_WRITER.keys() | NATIVE_WRITER.keys()
         verify_inventory(inventory)
         self.assertEqual(len(FILE_WRITER), 16)
-        for name in FILE_WRITER:
+        self.assertEqual(len(NATIVE_WRITER), 42)
+        self.assertEqual(len(NATIVE_MODULES), 3)
+        for name in NATIVE_MODULES:
+            with self.subTest(name=name), self.assertRaisesRegex(SystemExit, 'Unexpected or missing'):
+                verify_inventory(inventory | {name})
+        with patch.dict(NATIVE_WRITER, {'videobench/native-ts/panel.mjs': '0' * 64}):
+            with self.assertRaisesRegex(SystemExit, 'Unexpected file writer script'):
+                verify_inventory(inventory)
+        for name in FILE_WRITER.keys() | NATIVE_WRITER.keys():
             with self.subTest(name=name), self.assertRaisesRegex(SystemExit, 'missing paths'):
                 verify_inventory(inventory - {name})
         with self.assertRaisesRegex(SystemExit, 'Unexpected or missing'):
@@ -70,6 +78,8 @@ class PublicFiles(unittest.TestCase):
                 self.assertIn('lab/videobench/result-store.js', z.namelist())
                 self.assertFalse(any('/file-ts/' in name for name in z.namelist()))
                 self.assertNotIn(b'videobench-file-ts', z.read(INDEX))
+                self.assertFalse(any('/native-ts/' in name for name in z.namelist()))
+                self.assertNotIn(b'videobench-native-ts', z.read(INDEX))
                 self.assertIn('lab/videobench/experiment.js', z.namelist())
                 for suffix in ('js', 'css'):
                     self.assertIn('lab/videobench/tools.' + suffix, z.namelist())

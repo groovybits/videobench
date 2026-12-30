@@ -2309,6 +2309,11 @@ const recordings={a:null,b:null}, muxReadings={a:null,b:null};
 const savedVideoOnly=record=>record?.archived?.kind==='selected-video';
 // The tape outlives a deck selection. It owns only local source files and
 // completed copies. Picker ids are never permissions, scores or device paths.
+const transferOwners=new WeakMap();
+function releaseTransfer(file){
+    const release=transferOwners.get(file);
+    if(release){transferOwners.delete(file);release()}
+}
 const tapeSet=(()=>{
     let items=[], serial=0, version=0;
     function planTS(input,movie) {
@@ -2319,7 +2324,7 @@ const tapeSet=(()=>{
         if(items.length+missing+1>64)return null;
         const valid=()=>version===revision && same(source,forSide(input)) &&
             (b?same(b,forSide('b')):!deckOccupied('b'));
-        return {valid,replace:!!b,adopt(file){
+        return {valid,previous:b?.file??null,replace:!!b,adopt(file){
             if(!valid())throw Error('The working tape changed. Check the file again.');
             const parent=add(source);
             if(b)add(b);
@@ -2422,6 +2427,9 @@ const tapeSet=(()=>{
             for (const file of outputs) add({file,...program},'encode',source?.id ?? null);
     }
     function restore(list) {
+        for(const t of items){
+            if(!list?.some(u=>u.file===t.file))releaseTransfer(t.file);
+        }
         items=list || [];
         serial=Math.max(0,...items.map(t=>t.id));
         version++;
@@ -2485,6 +2493,7 @@ const tapeSet=(()=>{
             button.onclick=()=>{
                 if (button.disabled || !items.includes(item)) return;
                 items=items.filter(t=>t!==item);
+                if(!items.some(t=>t.file===item.file))releaseTransfer(item.file);
                 for (const t of items) if (t.parent===item.id) t.parent=null;
                 version++;
                 list();
@@ -11149,7 +11158,7 @@ async function prepareBrowserTS(movie,track,signal,expectedAudio,output='b') {
 
 // The full-file editor has its own progress meter. Use the transport
 // receiver to check the finished TS before changing any tape or deck.
-const checkDeliveryB=(file,signal)=>meter.prepareDelivery('b',file,true,signal);
+const checkDeliveryB=(file,signal,checkedFullFile=false)=>meter.prepareDelivery('b',file,true,signal,{checkedFullFile});
 
 function mountEncoderEditor(selectDeckFiles) {
     const dialog=$('encoder-view'), close=$('encoder-close'), editor=$('encoder-editor');
@@ -11562,13 +11571,20 @@ function mountEncoderEditor(selectDeckFiles) {
     saveLong.hidden=true;
     let filePanel=null, request=0;
     const fileOption=node('div','file-delivery-choice');
+    let fileChoiceFor=null;
+    const fileRoute=node('select');
+    fileRoute.id='file-ts-route';
+    fileRoute.setAttribute('aria-label','Full file H.264 encoding');
+    fileRoute.style.cssText='width:100%;max-width:100%;min-width:0;font:inherit';
+    fileRoute.add(new Option('Custom fps · 720p or 1080p','native'));
+    fileRoute.add(new Option('Original fps · 1080p','standard'));
     if(fileMode){
-        const note=node('span','','Separate 1080p preset for 23.976, 24, 25, 29.97, 30, 50, 59.94 or 60 fps. '+
+        const note=node('span','','H.264 with AAC. ' +
             (canRetain?'Review the destination before encoding.':'Both decks stay loaded.'));
         note.id='file-ts-choice-note';
         saveLong.setAttribute('aria-describedby',note.id);
         fileOption.hidden=true;
-        fileOption.append(saveLong,note);
+        fileOption.append(fileRoute,saveLong,note);
         intro.after(fileOption);
         deliveryBox.addEventListener('change',event=>{
             if(event.target.id!=='delivery-preset')return;
@@ -11593,22 +11609,27 @@ function mountEncoderEditor(selectDeckFiles) {
     saveLong.onclick=async()=>{
         if(!dialog.open || job || task || filePanel || saveLong.disabled || saveLong.hidden)return;
         const mine=++request, side=from.value, movie=localFiles[side], ids={...deckId};
+        const route=fileRoute.value, native=route==='native', target=to.value;
+        const localMOV=native && /[.]mov$/i.test(movie.name);
+        if(native && (fileChoiceFor!==movie || fileRoute.hidden))return;
         // Reserve a place only for a route that can retain the result safely.
         const plan=canRetain && to.value==='b' && tapeSet.planTS(side,movie);
         let adopted=null,installing=false;
         // After a same-deck commit, B holds the output. The previous input
         // is still owned by the working tape and may be selected again.
-        const current=()=>mine===request && dialog.open && !job && !task && side===from.value &&
+        const current=()=>mine===request && to.value===target && fileRoute.value===route && dialog.open && !job && !task && side===from.value &&
             (!plan || to.value==='b') && (adopted ?
                 deckId.a===ids.a && (installing || recordings.b?.file===adopted) :
                 localFiles[side]===movie && !fromURL[side] && sides.every(s=>ids[s]===deckId[s]));
         const managed=plan && {
+            previous:plan.previous,
+            valid:()=>current() && plan.valid() && !task && !job,
             confirm:()=>current() && plan.valid() && (!plan.replace ||
                 confirm('Load the checked TS on B? Keep the previous B in the working tape.')),
-            async prepare(stage,signal){
-                const file=new File([stage],'VideoBench-'+side.toUpperCase()+'-1080p.ts',{type:'video/mp2t'});
+            async prepare(stage,signal,height=1080,large=false){
+                const file=new File([stage],'VideoBench-'+side.toUpperCase()+'-'+height+'p.ts',{type:'video/mp2t'});
                 let install;
-                try{ install=await checkDeliveryB(file,signal); }
+                try{ install=await checkDeliveryB(file,signal,large && native); }
                 catch(error){
                     // Only a capability refusal can leave a verified, save-only TS.
                     // Corruption, unknown failures and stale jobs must stay blocked.
@@ -11616,10 +11637,11 @@ function mountEncoderEditor(selectDeckFiles) {
                     if(error?.name!=='NotSupportedError' || !current() || !plan.valid())throw error;
                     return null;
                 }
-                return ()=>{
+                return release=>{
                     signal.throwIfAborted();
                     if(!current())throw Error('The selected decks changed.');
                     plan.adopt(file);
+                    if(large && release)transferOwners.set(file,release);
                     adopted=file;
                     rememberRecording(file,ids[side],'b');
                     installing=true;
@@ -11630,9 +11652,10 @@ function mountEncoderEditor(selectDeckFiles) {
         };
         saveLong.disabled=true;
         try{
-            const {openFileDelivery}=await import('./file-ts/panel.mjs');
+            const [{openFileDelivery},{requestedRate}]=await Promise.all([
+                native?import('./native-ts/panel.mjs'):import('./file-ts/panel.mjs'),import('./quick-encode.js?v=studio1815')]);
             if(!current() || saveLong.hidden)return;
-            filePanel=openFileDelivery({dialog,movie,side,current,exit:exitFilePanel,managed});
+            filePanel=openFileDelivery({dialog,movie,side,current,exit:exitFilePanel,managed,requestedRate,localMOV});
             editor.hidden=true;
             dialog.scrollTop=0;
             filePanel.start();
@@ -12426,6 +12449,15 @@ function mountEncoderEditor(selectDeckFiles) {
             // The full-file writer has its own format and clock. Keep it reachable
             // even when the short replacement job starts in MP4 mode.
             fileOption.hidden=saveLong.hidden;
+            if(!filePanel){
+                const movieFile=!!file && /[.]mov$/i.test(file.name);
+                const canSetRate=document.querySelector('meta[name="videobench-native-ts"]')?.content===fileDeliveryFlag && !!file && (movieFile || /[.]mp4$/i.test(file.name)) && file.size<=256*1048576;
+                fileRoute.options[0].text=movieFile?'Local MOV decoder · AVC color · 1080p':'Custom fps · 720p or 1080p';
+                fileRoute.hidden=!canSetRate;
+                fileRoute.options[0].disabled=!canSetRate;
+                if(!canSetRate || fileChoiceFor!==file)fileRoute.value=canSetRate && !movieFile?'native':'standard';
+                fileChoiceFor=file;
+            }
             if(anchor && fileOption.previousElementSibling!==anchor)anchor.after(fileOption);
         }
         if(filePanel && !filePanel.current())filePanel.dismiss(true);
@@ -13061,6 +13093,9 @@ function mountEncoderEditor(selectDeckFiles) {
         done.hidden=true;
         meter.reset();
         refresh();
+    });
+    for(const field of [fileRoute,from,to])field.addEventListener('change',()=>{
+        if(!filePanel && saveLong.disabled)request++;
     });
     from.onchange=to.onchange=()=>{
         if (job || proposal) return;

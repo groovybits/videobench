@@ -2640,11 +2640,12 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     }
     // A generated copy must pass the entire local scan before the caller
     // replaces a deck. Its File and all meter state stay private until install.
-    async function prepareDelivery(side,file,withSound,signal) {
+    async function prepareDelivery(side,file,withSound,signal,options={}) {
+        const maxMiB=options.checkedFullFile===true && side==='b' && withSound ? 256 : 96;
         signal?.throwIfAborted();
         check(!native && sides.includes(side) && file instanceof File && /[.]ts$/i.test(file.name) &&
-            int(file.size,188,96*mib) && !(file.size%188) && typeof withSound==='boolean',
-            'Expected a complete local MPEG-TS copy up to 96 MiB.');
+            int(file.size,188,maxMiB*mib) && !(file.size%188) && typeof withSound==='boolean',
+            'Expected a complete local MPEG-TS copy up to '+maxMiB+' MiB.');
         const job=await scan(side,file,null,false,{signal});
         signal?.throwIfAborted();
         const d=job.data, [p]=d.programs, audio=job.audioByProgram.get(101);

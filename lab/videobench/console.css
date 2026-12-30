@@ -1297,6 +1297,9 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 .ts-select:not([hidden]){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;contain:inline-size;gap:3px 7px;margin:6px 0;font-size:.78rem}
 .ts-select label{color:var(--aqua);font-weight:bold}
 #ts-select-b label{color:var(--warm)}
+/* A long native program option can grow the scrollable area in WebKit
+   even when its select fits the deck. Leave room for the focus ring. */
+.ts-select:not([hidden]){overflow:clip;padding:4px;margin:2px -4px}
 .ts-select select{width:100%;min-width:0;color:#f1f6f8;background:#132129;border:1px solid #74848a;border-radius:5px;padding:6px 2px;font:inherit;text-overflow:ellipsis}
 .ts-select small{grid-column:1/-1;font-size:.74rem;line-height:1.28;color:#d7e6e9;overflow-wrap:anywhere}
 .ts-select small.problem{color:#ffc291}
