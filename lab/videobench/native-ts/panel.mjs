@@ -59,13 +59,14 @@ function modules(signal){
 }
 
 const videoTargets=[3e6,6e6,9e6,12e6];
+const validTarget=n=>Number.isSafeInteger(n) && n>=3e6 && n<=12e6 && n%1000===0;
 async function capacity(decision,options,mayRecover=false){
     // Use one estimate for the selected target and every enabled lower option.
     // A suggestion never changes the selection or authorizes an encode.
     const {seconds,output:{bitrate}}=decision, budget=MAX_STANDALONE_BYTES;
     const estimate=rate=>Math.ceil(8*MiB + seconds*(rate*1.25+500000)/8);
     const reserve=estimate(bitrate);
-    requireValue(Number.isFinite(seconds) && seconds>0 && videoTargets.includes(bitrate) &&
+    requireValue(Number.isFinite(seconds) && seconds>0 && validTarget(bitrate) &&
         Number.isSafeInteger(reserve) && reserve>0,'Check the duration and video target again.');
     const over=reserve>budget;
     const lower=Array.from(options).filter(option=>!option.disabled)
@@ -161,6 +162,64 @@ export function openFileDelivery({dialog,movie,side,current,exit,managed=null,re
     level.setAttribute('aria-describedby',levelNote.id);
     for(const opt of level.options)opt.disabled=opt.value!=='auto';
     const rate=select('rate','Video target',videoTargets.map(n=>[n,n/1e6+' Mb/s']),6e6);
+    const customOption=new Option('Custom · kb/s','custom');
+    customOption.disabled=true;
+    rate.add(customOption);
+    const customField=add('label','custom-field','Video target · kb/s',settings);
+    const custom=add('input','custom-rate','',customField);
+    custom.type='text';
+    custom.inputMode='numeric';
+    custom.enterKeyHint='done';
+    custom.autocomplete='off';
+    custom.placeholder='3000–12000';
+    custom.size=8;
+    custom.style.cssText='width:100%;min-width:0;min-height:44px;font-size:1rem;padding:0 .5rem;cursor:text';
+    const hint=add('span','custom-hint','',customField);
+    custom.setAttribute('aria-label','Video target in kilobits per second');
+    custom.setAttribute('aria-describedby',hint.id);
+    const targetBps=()=>rate.value!=='custom'?Number(rate.value):
+        !customOption.disabled && /^[1-9][0-9]{3,4}$/.test(custom.value)?Number(custom.value)*1000:NaN;
+    const prompt='Use 3000–12000 kb/s in whole numbers.';
+    function rateHint(){
+        const active=rate.value==='custom',n=targetBps(),valid=validTarget(n);
+        customField.hidden=!active;
+        customField.style.display=active?'':'none';
+        custom.setAttribute('aria-invalid',String(active && !valid));
+        hint.textContent=valid?n/1e6+' Mb/s':prompt;
+        return valid;
+    }
+    rateHint();
+    rate.addEventListener('change',rateHint,true);
+    custom.oninput=()=>{
+        if(closed || rate.value!=='custom')return;
+        const valid=rateHint();
+        if(phase==='review')void reset('Check the new video target.',false,true);
+        if(phase==='idle')status.textContent=valid?'Check the new video target.':prompt;
+    };
+    const reviewCustomRate=()=>{
+        if(rate.value==='custom' && phase==='idle' && rateHint())void inspect();
+    };
+    // Starting a review disables the menus. Let a click or Tab reach the
+    // next control first. A menu change checks both edits in one pass.
+    let enteringMenu=false;
+    settings.addEventListener('pointerdown',event=>{
+        enteringMenu=Boolean(event.target.closest('select:enabled'));
+    },true);
+    for(const event of ['pointerup','pointercancel','keydown','focusin'])
+        settings.addEventListener(event,()=>{enteringMenu=false},true);
+    settings.addEventListener('focusout',event=>{
+        if(enteringMenu || settings.contains(event.relatedTarget))return;
+        reviewCustomRate();
+    });
+    custom.onkeydown=e=>{
+        if(e.key==='Enter' && !e.isComposing){
+            e.preventDefault();
+            if(!rateHint())return;
+            custom.blur();
+            // Blur can be a no-op. The idle guard keeps a synchronous blur from checking twice.
+            reviewCustomRate();
+        }
+    };
     const mode=select('mode','Rate control',[['variable','Variable'],['constant','Constant request']],'variable');
     mode.options[1].disabled=true;
     const modeNote=add('p','mode-limits');
@@ -186,7 +245,7 @@ export function openFileDelivery({dialog,movie,side,current,exit,managed=null,re
         await inspect();
     };
     const selection=software=>{
-        return {...(localMOV?{localQuickTimeI420:true}:{}),...(software?{software:true}:{}),bitrate:Number(rate.value),bitrateMode:mode.value,keySeconds:Number(gop.value),
+        return {...(localMOV?{localQuickTimeI420:true}:{}),...(software?{software:true}:{}),bitrate:targetBps(),bitrateMode:mode.value,keySeconds:Number(gop.value),
             ...(level.value==='auto'?{}:{levelMax:Number(level.value)}),
             ...(avc.value==='100'?{}:{profileIdc:Number(avc.value)}),
             ...(outputSize.value==='source'?{}:{outputHeight:Number(outputSize.value)}),
@@ -327,6 +386,7 @@ export function openFileDelivery({dialog,movie,side,current,exit,managed=null,re
         cancelCheck.hidden=state!=='verifying';
         back.disabled=state==='cleaning';
         level.disabled=avc.disabled=outputSize.disabled=rate.disabled=mode.disabled=fps.disabled=gop.disabled=!['idle','review'].includes(state);
+        if(state!=='cleaning')custom.disabled=rate.disabled || rate.value!=='custom';
         status.textContent=text;
         status.setAttribute('aria-live',['checking','running','verifying','packaging'].includes(state)?'off':'polite');
     }
@@ -430,6 +490,11 @@ export function openFileDelivery({dialog,movie,side,current,exit,managed=null,re
         const software=true;
         if(closed || phase!=='idle' || session)return;
         if(!current())return;
+        if(!rateHint()){
+            set('idle',prompt);
+            if(rate.value==='custom')custom.focus();
+            return;
+        }
         offerSoftware=false;
         const s=session={controller:new AbortController(),software};
         const {signal}=s.controller;
@@ -443,6 +508,7 @@ export function openFileDelivery({dialog,movie,side,current,exit,managed=null,re
             const ticket=await resolver.review(selectionNow);
             s.args=resolver.take(ticket);
             s.decision=s.args.decision;
+            customOption.disabled=!['hd','rate'].includes(ticket.route);
             s.inputHeight=ticket.route==='hd'?720:1080;
             s.height=s.decision.output.outputHeight??s.inputHeight;
             outputSize.options[1].disabled=s.inputHeight!==1080 || !s.decision.canReduce;
@@ -500,6 +566,7 @@ export function openFileDelivery({dialog,movie,side,current,exit,managed=null,re
             requireValue(typeof note==='string' && note.trim().length,'Missing export review.');
             const span=s.decision.span;
             details.textContent=frames.toLocaleString('en-US')+' pictures · '+seconds.toFixed(3)+' s'+
+                (rate.value==='custom'?' · Video target '+s.decision.output.bitrate/1e6+' Mb/s':'')+
                 (span.deltaQ?' · Ends '+(Math.abs(span.deltaQ)/360).toFixed(3)+' ms '+(span.deltaQ>0?'after':'before')+' the source edit.':'');
             space.textContent=s.recoveryOnly?'':storageNote(plan);
             warning.textContent=note+' The transport file may omit labels'+(language && language!=='unknown'?' ('+language+')':'')+

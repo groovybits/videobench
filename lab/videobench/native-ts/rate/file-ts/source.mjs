@@ -705,7 +705,7 @@ export async function inspectInWorker(movie,module,output={bitrate:6000000,keySe
     check(profileIdc===77 || profileIdc===100,'Choose High or Main profile.');
     check(software===true,'Choose the local I420 decoder explicitly.');
     check(bitrateMode==='variable' || bitrateMode==='constant','Choose variable or constant video bitrate.');
-    check([3000000,6000000,9000000,12000000].includes(bitrate) &&
+    check(Number.isSafeInteger(bitrate) && bitrate>=3e6 && bitrate<=12e6 && bitrate%1000===0 &&
           [1,2].includes(keySeconds),'Review the video rate and keyframe interval.');
     check(movie instanceof File && movie.size>=16 && movie.size<=MAX_SOURCE_BYTES &&
           module instanceof WebAssembly.Module,'Check the local file and encoder. Maximum source size is '+SOURCE_LIMIT_TEXT+'.');
@@ -801,7 +801,7 @@ export async function inspectInWorker(movie,module,output={bitrate:6000000,keySe
             try{
                 const answer=await VideoEncoder.isConfigSupported(config);
                 return answer.supported && answer.config?.codec===config.codec && answer.config.width===geometry.width && answer.config.height===geometry.height &&
-                    answer.config.framerate===config.framerate &&
+                    answer.config.framerate===config.framerate && answer.config.bitrate===bitrate &&
                     (mode!=='constant' || answer.config?.bitrateMode==='constant');
             }catch{return false}
         }

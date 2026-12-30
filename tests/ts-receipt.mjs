@@ -66,3 +66,24 @@ for(const route of ['native-ts','file-ts']) {
         }
     });
 }
+
+test('custom video targets retain kb/s precision without changing either measured average',()=>{
+    const render=renderer('native-ts');
+    const sample=fixture();
+    sample.decision.output.bitrate=7525000;
+    const result=render(sample);
+    assert.match(result,/Video target 7\.525 Mb\/s/);
+    assert.match(result,/Encoded H\.264 avg 4\.00 Mb\/s · TS file avg 4\.51 Mb\/s/);
+});
+
+for(const writer of ['hd','rate']) {
+    test(writer+' validates whole kb/s before reading the recording',async()=>{
+        const {inspectInWorker}=await import('../lab/videobench/native-ts/'+writer+'/file-ts/source.mjs');
+        const review=bitrate=>inspectInWorker(null,null,{software:true,bitrate,keySeconds:1});
+        for(const bad of [null,'3000000',-1,2999000,2999999,12000001,12001000,7450123,7036000.5,NaN,Infinity])
+            await assert.rejects(review(bad),/Review the video rate/);
+        // A valid request still needs an actual local file and decoder.
+        for(const valid of [3000000,3001000,5275000,6000000,7525000,9000000,11999000,12000000])
+            await assert.rejects(review(valid),/Check the local file/);
+    });
+}
