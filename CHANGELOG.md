@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 1.8.33 · Review an HEVC Main MP4 on B
+
+- **Compare the pictures you encoded.** On a compatible browser, encode a complete H.264 MP4 from A to B as HEVC Main MP4. Look for **Encoder order**. When the player verifies both picture clocks and the saved file, paired playback, stepping and VMAF use the first output for each retained source picture. Repeated outputs and skipped inputs appear separately.
+- **Check the active picture.** When the browser encoder records the exact fit, preview and scoring compare the picture inside the bars. This also applies at **Source** frame rate. The saved MP4 keeps the full frame.
+
 ## VideoBench 1.8.32 · Compare H.264 pictures in MP4 and MPEG-TS
 
 - **Check a rate change on B.** After a local H.264 browser encode from A to B, look for **Encoder order**. When the player verifies the submitted pictures and both clips’ timestamps, paired playback, stepping and VMAF use the first output for each retained source picture. The report counts repeated outputs and skipped inputs separately.

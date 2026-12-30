@@ -6,12 +6,12 @@
 
 ## Available now
 
-The [1.8.32 source](RELEASE-NOTES.md) adds verified picture order for eligible H.264 transport streams and compares the active picture when the browser encoder records its fit. Standalone Mac builds can save a complete transport stream and use an eligible AV1 MP4 original for folder delivery from B. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
+The [1.8.33 source](RELEASE-NOTES.md) adds verified picture order for [HEVC Main MP4](PLAYER.md#browser-hevc) conversions from A to B on compatible browsers. Standalone Mac builds can save a complete transport stream and use an eligible AV1 MP4 original for folder delivery from B. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
-- **Direct Mac download 1.8.19 (34.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
+- **Direct Mac download 1.8.30 (35.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
 - The **[latest published suite](https://github.com/groovybits/videobench/releases/latest)** includes the player and Linux container. See [release notes](RELEASE-NOTES.md), the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
-- **Internal TestFlight 1.8.27 (66)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the Apple app guide](desktop/ios/README.md).
+- **Internal TestFlight 1.8.31 (67)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). [See the Apple app guide](desktop/ios/README.md).
 
 ## In progress and next
 
@@ -68,6 +68,11 @@ The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS
 Each demonstration needs repeatable material, inspected outputs, performance results, documentation and distribution checks. [Later production ideas](#live-production-and-distribution) remain exploratory.
 
 ## Player changes by version
+
+### 1.8.33 · Review an HEVC Main MP4 on B
+
+- **Compare the pictures you encoded.** On a compatible browser, encode a complete H.264 MP4 from A to B as HEVC Main MP4. Look for **Encoder order**. When the player verifies both picture clocks and the saved file, paired playback, stepping and VMAF use the first output for each retained source picture. Repeated outputs and skipped inputs appear separately.
+- **Check the active picture.** When the browser encoder records the exact fit, preview and scoring compare the picture inside the bars. This also applies at **Source** frame rate. The saved MP4 keeps the full frame.
 
 ### 1.8.32 · Compare H.264 pictures in MP4 and MPEG-TS
 

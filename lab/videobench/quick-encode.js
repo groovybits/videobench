@@ -2661,8 +2661,11 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
         let rectangle;
         const remember=box=>{rectangle=box;};
         const encodedFrom=[], sourceUs=[];
-        const sourceFit=onSchedule && !schedule && codec==='h264' && container==='mp4' &&
+        // The MP4 reader verifies the saved AVC or HEVC Main sample table
+        // before issuing an order for this exact take.
+        const recordOrder=onSchedule && (codec==='h264' || hevc) && container==='mp4' &&
             !transport && !review && !clock.trim && !clock.videoDelay;
+        const sourceFit=recordOrder && !schedule;
         function submit(frame) {
             const keyFrame = gop===undefined ? frame.timestamp - lastKey >= 2000000 : submitted%gop===0;
             if (keyFrame) lastKey = frame.timestamp;
@@ -2961,10 +2964,8 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
         const exactFit=sourceFit && rectangle && count===sourceCount && sourceUs.length===count &&
             encodedFrom.every((source,i)=>source===i && sourceUs[i]===order[source]?.us &&
                 sourceUs[i]===verify.rows[i]?.us);
-        if (onSchedule && (exactFit || (schedule && (schedule.repeated || schedule.dropped || rectangle))) &&
-            codec==='h264' && container==='mp4' && !transport &&
-            (w*height===h*width || rectangle) &&
-            !review && !clock.trim && !clock.videoDelay && order.length===sourceCount &&
+        if (recordOrder && (exactFit || (schedule && (schedule.repeated || schedule.dropped || rectangle))) &&
+            (w*height===h*width || rectangle) && order.length===sourceCount &&
             encodedFrom.length===count && (exactFit || encodedFrom.every((source,i)=>source===outputOrder[i].source))) {
             const times=[order,verify.rows].map(rows=>Object.freeze(rows.map(row=>row.us)));
             if (times.every(rows=>rows[0]===0 && rows.every((t,i)=>Number.isSafeInteger(t) && (!i || t>rows[i-1]))))
