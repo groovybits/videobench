@@ -6,7 +6,7 @@
 
 ## Available now
 
-The [1.8.31 source](RELEASE-NOTES.md) explains missing browser suggestions. Standalone Mac builds can save a complete transport stream and use an eligible AV1 MP4 original for folder delivery from B. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
+The [1.8.32 source](RELEASE-NOTES.md) adds verified picture order for eligible H.264 transport streams and compares the active picture when the browser encoder records its fit. Standalone Mac builds can save a complete transport stream and use an eligible AV1 MP4 original for folder delivery from B. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
 
 - **[Web player](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
 - **Direct Mac download 1.8.19 (34.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
@@ -68,6 +68,11 @@ The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS
 Each demonstration needs repeatable material, inspected outputs, performance results, documentation and distribution checks. [Later production ideas](#live-production-and-distribution) remain exploratory.
 
 ## Player changes by version
+
+### 1.8.32 · Compare H.264 pictures in MP4 and MPEG-TS
+
+- **Check a rate change on B.** After a local H.264 browser encode from A to B, look for **Encoder order**. When the player verifies the submitted pictures and both clips’ timestamps, paired playback, stepping and VMAF use the first output for each retained source picture. The report counts repeated outputs and skipped inputs separately.
+- **Compare the picture inside the bars.** When this encoder records the exact fit, preview and scoring use the same picture area. This also works with **Source** or an explicitly unchanged frame rate. The saved MP4 or TS keeps its full frame and bars.
 
 ### 1.8.31 · Check browser answers and use the original recording on Mac
 

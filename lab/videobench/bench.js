@@ -11,7 +11,7 @@ import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio187';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio1821';
 import { mountTapeText } from './tape-text.js?v=studio185';
-import { createPacketMeter, readTransportAAC, summaryMaxBytes } from './transport-picture.js?v=studio1815';
+import { createPacketMeter, readTransportAAC, copiedVideoClock, summaryMaxBytes } from './transport-picture.js?v=studio1815';
 import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio1815';
 import { mountVmaf } from './quality.js?v=studio1815';
@@ -1080,7 +1080,9 @@ const tapeSchedules=new WeakMap();
 function scheduleForTakes(save=null) {
     if (desktop || !localFiles.a || !localFiles.b) return null;
     const source=tapeSet.find({file:localFiles.a});
-    const take=tapeSet.find({file:localFiles.b});
+    const r=recordings.b;
+    if (r && (r.file!==localFiles.b || r.video!==r.file || r.selection?.program!==101 || r.selection.pid!==256)) return null;
+    const take=tapeSet.find(r ? r.selection : {file:localFiles.b});
     if (!source || !take || take.role!=='encode' || take.parent!==source.id) return null;
     let outputs=tapeSchedules.get(source);
     if (save) {
@@ -1117,9 +1119,10 @@ function previewEncodeOrder(order,sequences,metadata) {
                 clock.length===frames.length && clock[0]===0 && clock.every((t,i)=>
                     Number.isSafeInteger(t) && (!i || t>clock[i-1]) && t===frames[i].timeUs && !frames[i].interrupted);
         })) return null;
+    if (metadata[1].encoderRectangle!==order.rectangle) return null;
     const [a,b]=order.times, proof=order.provenance;
     if (proof?.schema!=='videobench.encode-order.v1' || !Array.isArray(proof.sources) ||
-        proof.sources.length!==b.length || proof.sources[0]!==0 || (!proof.repeated && !proof.dropped)) return null;
+        proof.sources.length!==b.length || proof.sources[0]!==0 || (!proof.repeated && !proof.dropped && !order.rectangle)) return null;
     const pairs=[];
     for (let i=0;i<b.length;i++) {
         const source=proof.sources[i];
@@ -1134,7 +1137,8 @@ function previewEncodeOrder(order,sequences,metadata) {
 function encodeOrderNote(data) {
     const order=data.encodeOrder;
     return order ? 'Encoder order · '+data.pairs.length+' unique source pictures · '+order.repeated+
-        ' repeated outputs · '+order.dropped+' skipped inputs.' : '';
+        ' repeated outputs · '+order.dropped+' skipped inputs.'+
+        (data.metadata?.[1]?.encoderRectangle?' Active picture only · saved bars excluded.':'') : '';
 }
 let droppedB = false;
 let completed = null;
@@ -5402,7 +5406,7 @@ async function hlgPreviewPair(a,b,signal) {
 }
 // A single outstanding I420 frame from the same FFmpeg worker used by VMAF.
 // No HTML video clock, intermediate movie, WebCodecs or external media URL.
-async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=new AbortController().signal,progress,queue=false,movie=false,mime,hlgCount,transportReference,pixelBudget=DECK_PIXELS}={}) {
+async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=new AbortController().signal,progress,queue=false,movie=false,mime,hlgCount,transportReference,framing,pixelBudget=DECK_PIXELS}={}) {
     check(signal);
     if (!(file instanceof File) || file.size<3*188 || file.size>EQUALITY_BYTES)
         throw new ClipError('Choose one local TS recording up to 256 MiB.');
@@ -5473,10 +5477,15 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             throw new ClipError('The TS decoder did not return a supported video clock and size.');
         if (verifyStart && (width!==verifyStart.width || height!==verifyStart.height))
             throw new ClipError('The decoded TS picture size differs from the selected output.');
-        const aspect=width/height, shape=expected && Math.abs(aspect/expected-1)<=.015 ? expected : aspect;
+        let area;
+        if (framing) {
+            const {activePicture}=await import('./quick-encode.js?v=studio1815');
+            area=activePicture(framing.rect,framing.a.width,framing.a.height,width,height);
+        }
+        const aspect=area?area.width/area.height:width/height, shape=expected && Math.abs(aspect/expected-1)<=.015 ? expected : aspect;
         // Reserve a stable grid up front on phones. An inaccurate count hint
         // never changes the timestamps or caps the actual number of pictures.
-        const slots=movie ? Math.min(4096,Math.max(1,frame.hint || 4096)) : 1;
+        const slots=movie ? Math.min(4096,Math.max(1,framing?.count || frame.hint || 4096)) : 1;
         // A TS may have no frame-count hint while its MP4 copy has one. For
         // equal source sizes, sample both directly on A's bounded grid. A
         // second, canvas-only resize of B would distort preview PSNR.
@@ -5522,7 +5531,8 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
                         row.image=reduced(row.image);
                     }
                 }
-                const image=render(frame,w,h);
+                if (area && (fw!==width || fh!==height)) throw new ClipError('Use the full decoded frame for this encode.');
+                const image=render(area?{...frame,width:area.width,height:area.height,bytes:area.extract(bytes)}:frame,w,h);
                 const row={timeUs,interrupted:false,image:reduced ? reduced(image) : image};
                 if (movie) row.thumbnail=frame.thumbnail;
                 samples.push(row);
@@ -5545,12 +5555,13 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             mime:movie?mime:queue?'video/mp4':'video/mp2t',bytes:file.size,remote:false,seek:false,overview:false,
             decoded,retained:samples.length};
         // Even a selected end beyond EOF is an explicit interval for audio.
+        if (area) metadata.encoderRectangle=framing.rect;
         if (movie && frame.end && startUs===0 && span==null) metadata.wholeMovie=true;
         return {samples,metadata,aspect,startUs,durationUs,truncated,partial:false,skipped:false,missed:false,seek:false};
     } finally { worker.terminate(); }
 }
 
-async function localClips(signal, starts, inspect, job = {}, playbackOnly=false) {
+async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,encoded) {
     const clips = [];
     let key;
     let identical = false;
@@ -5572,8 +5583,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
     // On failure discard both partial clocks. Never combine unlike captures.
     // A selected TS and its new MP4 must use the same presentation clock
     // and picture sampling. Playback callbacks can miss 60 fps pictures.
-    const transportCopy=bounded && sides.some(side=>recordings[side]?.video===localFiles[side] &&
-        hasLocalCopy(side));
+    const transportCopy=bounded && ((recordings.b && activeSchedule()) ||
+        sides.some(side=>recordings[side]?.video===localFiles[side] && hasLocalCopy(side)));
     const eligible=bounded && !queue && !inspect && ((!recordings.a && !recordings.b) || transportCopy) &&
         !(trustedPreview && $('avc-control').checked);
     // A local MP4 restored from TapeDeck has no recording association.
@@ -5623,6 +5634,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false)
                 if (queue && mime!=='video/mp4') throw new ClipError('Use browser playback for this file.');
                 if (hlgPair && mime!=='video/mp4') throw new ClipError('Expected an HLG MP4.');
                 const clip=await tsPreview(file,{queue,movie,mime,hlgCount:hlgPair?.[side],
+                    framing:movie && side==='b' && encoded?.rectangle ?
+                        {rect:encoded.rectangle,a:clips[0].metadata,count:encoded.times[1].length} : null,
                     transportReference:movie && transportCopy && side==='b' ? clips[0] : null,
                     startUs:starts[side],span:$('span-seconds').valueAsNumber || null,
                     expected:inspect ? undefined : clips[0]?.aspect, signal,
@@ -7057,7 +7070,7 @@ async function run(demo, inspect = false, autoplay = null, automatic = false, mo
                 task.nativeJob = true;
                 await nativeRequest(signal,{op:'begin'});
             }
-            let {sequences, skipped, truncated, seek, identical, partial, reason, metadata} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect,task);
+            let {sequences, skipped, truncated, seek, identical, partial, reason, metadata} = demo ? {sequences:await example(signal)} : await localClips(signal,starts,inspect,task,false,order);
             check(signal);
             checkOrder();
             compareLamps(order?'Checking encoder order':'Aligning samples');
@@ -12029,7 +12042,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const control=job=new AbortController();
             const current=()=>!control.signal.aborted && job===control && !task && dialog.open && unchanged();
             const guard=()=>{if (!current())throw Error('The decks or settings changed. Your new selection was kept.');};
-            let submittedSchedule,pendingNative=false,ready=false,receipt='',stoppedTS=false;
+            let submittedSchedule,transportTrack,pendingNative=false,ready=false,receipt='',stoppedTS=false;
             busy(true);
             if (!file) meter.begin();
             else meter.reset('Checking the finished file…');
@@ -12176,7 +12189,7 @@ function mountEncoderEditor(selectDeckFiles) {
                         transport,
                         transportOutput:spec.transportOutput===true,
                         onTransportAudio:spec.transportOutput?a=>{transportAudio=a;}:undefined,
-                        onSchedule:r=>{submittedSchedule=r;},displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
+                        onSchedule:(r,t)=>{submittedSchedule=r;transportTrack=t;},displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
                         (n,total)=>meter.show('encoding','Frame '+n+' of '+total,n/total),
                         (stage,details)=>meter.show(stage,details));
                     guard();
@@ -12206,6 +12219,13 @@ function mountEncoderEditor(selectDeckFiles) {
                         throw Error('The player could not verify the first three TS pictures. '+label+' is unchanged. Try H.264 MP4.');
                     }
                     guard();
+                    let tsOrder;
+                    if (transportTrack && submittedSchedule?.output===movie && input==='a' && dest==='b') {
+                        const {file,times,provenance,rectangle}=submittedSchedule;
+                        const clock=await copiedVideoClock(ts,movie,transportTrack,control.signal);
+                        guard();
+                        if (clock) tsOrder=Object.freeze({file,output:ts,times:Object.freeze([times[0],clock]),provenance,rectangle});
+                    }
                     checkRoom();
                     // No deck or tape writes before both the worker and the actual
                     // receiver have checked this one immutable File.
@@ -12214,6 +12234,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     tapeSet.commit(input,[ts],{program:101,pid:256});
                     setCues();
                     scanRecording(dest,ts,{manual:true,install});
+                    bindSchedule(tsOrder,input,dest,ids[input]);
                     if (input===dest) quickSource=null;
                     changedDeck=true;
                     const save=button('Save TS');

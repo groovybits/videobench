@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // One local job per worker, either an encode input or a VMAF pair.
 import {readTrack} from './avc-clock.js?v=studio1815';
-import {checkScoringFile,av1InputValidator} from '../quick-encode.js?v=studio1815';
+import {checkScoringFile,av1InputValidator,activePicture} from '../quick-encode.js?v=studio1815';
 import {createScorer} from './vmaf-wasm.js?v=phone132';
 
 const budget=134217728;
@@ -402,11 +402,11 @@ async function* pictures(source,ids) {
     }
 }
 
-function validEncodeOrder(proof,pairs,times) {
+function validEncodeOrder(proof,pairs,times,rectangle) {
     if (!proof || proof.schema!=='videobench.encode-order.v1' || !Array.isArray(proof.sources) ||
         !Array.isArray(times) || times.length!==2 || !times.every(row=>Array.isArray(row) && row[0]===0) ||
         proof.sources.length!==times[1].length || proof.sources[0]!==0 ||
-        (!proof.repeated && !proof.dropped) || proof.repeated!==times[1].length-pairs.length || proof.dropped!==times[0].length-pairs.length) return false;
+        (!proof.repeated && !proof.dropped && !rectangle) || proof.repeated!==times[1].length-pairs.length || proof.dropped!==times[0].length-pairs.length) return false;
     let n=0;
     for (const [i,source] of proof.sources.entries()) {
         if (!Number.isInteger(source) || source<0 || source>=times[0].length ||
@@ -418,10 +418,10 @@ function validEncodeOrder(proof,pairs,times) {
     }
     return n===pairs.length && n>0;
 }
-async function score(decks,pairs,provenance) {
+async function score(decks,pairs,provenance,rectangle) {
     const counts=decks.map(d=>d.times.length);
     if (provenance!==undefined)
-        check(validEncodeOrder(provenance,pairs,decks.map(d=>d.times)),'Invalid encoder submission order.');
+        check(validEncodeOrder(provenance,pairs,decks.map(d=>d.times),rectangle),'Invalid encoder submission order.');
     else check(pairs.length && pairs.length<=Math.min(...counts) && pairs.every((p,i)=>p.length===3 &&
         p.every(Number.isInteger) && p[2]>=0 && p[2]<=64 && counts.every((n,s)=>p[s]>=0 && p[s]<n &&
         (!i || p[s]>pairs[i-1][s]))),'The pair list is invalid.');
@@ -435,7 +435,13 @@ async function score(decks,pairs,provenance) {
     // alignment actually requested the same picture on both sides.
     const shared=decks[0]===decks[1] && pairs.every(([a,b])=>a===b);
     const active=shared ? [decks[0]] : decks;
-    const transforms=active.map(d=>fit(d,{width,height}));
+    let area;
+    if (rectangle) {
+        check(provenance && !shared && !rotation.some(Boolean) &&
+            decks.every((d,i)=>d.width===display[i][0] && d.height===display[i][1]),'Expected both original frame sizes.');
+        area=activePicture(rectangle,...display[0],...display[1]);
+    }
+    const transforms=active.map((d,i)=>fit(i && area?area:d,{width,height}));
     const scorer=await loadScorer(width,height);
     const streams=active.map((d,i)=>(d.ffmpeg?replayLocal:pictures)(d,pairs.map(p=>p[i])));
     try {
@@ -444,14 +450,14 @@ async function score(decks,pairs,provenance) {
             const [a,b]=await Promise.all(streams.map(s=>s.next()));
             check(!a.done && (shared || !b.done),'An input ended before its last match.');
             const reference=transforms[0].apply(a.value);
-            scorer.add(reference,shared ? reference : transforms[1].apply(b.value));
+            scorer.add(reference,shared ? reference : transforms[1].apply(area?area.extract(b.value):b.value));
         }
         check((await Promise.all(streams.map(s=>s.next()))).every(step=>step.done),'Unexpected extra output.');
     } finally {await Promise.all(streams.map(s=>s.return()));}
     const frames=scorer.finish();
     check(frames.length===pairs.length,'Incomplete VMAF result.');
     return {version:'3.2.1',engine:'videobench-web-vmaf/2',frames,source_sha256:hashes,
-        working:{target:[width,height],sources,rotation,fit_hd:fitHD,kernel:'bicubic',
+        working:{target:[width,height],sources,rotation,...(area?{active_picture_b:rectangle}:{}),fit_hd:fitHD,kernel:'bicubic',
             scoring_format:'yuv420p',scaled_for_budget:reduced,
             diagnostic:decks[0].hlg?'hlg-code-values':undefined,
             decks:decks.map(d=>({codec:d.codec??'h264',depth:d.depth??8,chroma:d.chroma??420,
@@ -579,7 +585,7 @@ self.onmessage=async ({data})=>{
             self.postMessage({samples:inputs.map(d=>d.samples)});
         } else {
             self.onmessage=null;
-            self.postMessage({report:await score(inputs,data.pairs,data.provenance)});
+            self.postMessage({report:await score(inputs,data.pairs,data.provenance,data.rectangle)});
         }
     } catch(e) {self.postMessage({error:String(e.message||'Scoring failed.').slice(0,220)});}
 };

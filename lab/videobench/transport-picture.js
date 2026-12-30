@@ -83,6 +83,77 @@ function unpack(bytes,pid,row,nextCC) {
     return {firstCC,data:data.subarray(header,size)};
 }
 
+// Only the browser writer's one-PES-per-picture AVC output qualifies.
+// Check every sample in order against the exact pre-mux movie. A different
+// layout can still be inspected but cannot inherit this encoder receipt.
+export async function copiedVideoClock(file,movie,{config,rows},signal) {
+    try {
+        const d=config.description, n=d[6]*256+d[7], p=9+n;
+        check((d[4]&3)===3 && (d[5]&31)===1 && d[p-1]===1);
+        const sps=d.subarray(8,p-1), pps=d.subarray(p+2,p+2+d[p]*256+d[p+1]);
+        check(sps.length && pps.length && rows.length && rows.length<=4096);
+        const starts=[], times=[];
+        for (let base=0;base<file.size;base+=packet*4096) {
+            signal.throwIfAborted();
+            const b=new Uint8Array(await file.slice(base,base+packet*4096).arrayBuffer());
+            for (let i=0;i<b.length;i+=packet) {
+                if (((b[i+1]&31)*256+b[i+2])!==256 || !(b[i+1]&64)) continue;
+                const j=i+(b[i+3]&32?b[i+4]+5:4);
+                check(j+14<=i+packet && starts.length<rows.length);
+                const raw=timestamp(b,j+9,2);
+                const origin=starts[0]?.raw??raw;
+                check(raw-origin===Math.round(rows[starts.length].us*9/100));
+                starts.push({offset:base+i,raw,dts:null});
+                // The file decoder rounds absolute PTS before rebasing.
+                times.push(Math.round(raw*100/9)-Math.round(origin*100/9));
+            }
+        }
+        check(starts.length===rows.length && !(file.size%packet));
+        let next;
+        for (let i=rows.length-1;i>=0;i--) {
+            signal.throwIfAborted();
+            const {offset,size,key}=rows[i], start=starts[i], end=starts[i+1]?.offset??file.size;
+            check(end-start.offset<=8*mib && size<=4*mib);
+            const packets=new Uint8Array(await file.slice(start.offset,end).arrayBuffer());
+            const {data,firstCC}=unpack(packets,256,start,next);
+            next=firstCC;
+            const bytes=new Uint8Array(await movie.slice(offset,offset+size).arrayBuffer());
+            const view=new DataView(bytes.buffer);
+            let j=0, picture=false;
+            function delimiter() {
+                check(data[j++]===0 && data[j++]===0);
+                if (data[j]===0) j++;
+                check(data[j++]===1);
+            }
+            function same(nal) {
+                delimiter();
+                check(nal.every((v,k)=>data[j+k]===v));
+                j+=nal.length;
+            }
+            delimiter();
+            check(data[j++]===9 && (data[j++]&31)===16);
+            for (let k=0;k<size;) {
+                const length=view.getUint32(k);
+                k+=4;
+                check(length>0 && k+length<=size);
+                const type=bytes[k]&31;
+                if (type===5 && !picture) { same(sps); same(pps); }
+                if (type===1 || type===5) {
+                    check((type===5)===!!key);
+                    picture=true;
+                }
+                same(bytes.subarray(k,k+length));
+                k+=length;
+            }
+            check(picture && j===data.length);
+        }
+        return Object.freeze(times);
+    } catch {
+        signal.throwIfAborted();
+        return null;
+    }
+}
+
 // Read just the supported progressive 8-bit 4:2:0 SPS geometry. WebCodecs
 // independently verifies the decoded visible rectangle in decodeWindow.
 function configuration(sps) {
