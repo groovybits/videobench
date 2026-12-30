@@ -2661,9 +2661,9 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
         let rectangle;
         const remember=box=>{rectangle=box;};
         const encodedFrom=[], sourceUs=[];
-        // The MP4 reader verifies the saved AVC or HEVC Main sample table
-        // before issuing an order for this exact take.
-        const recordOrder=onSchedule && (codec==='h264' || hevc) && container==='mp4' &&
+        // The MP4 reader verifies the saved sample table for each codec
+        // before issuing an order. AV1 also reopens every saved picture.
+        const recordOrder=onSchedule && (codec==='h264' || main) && container==='mp4' &&
             !transport && !review && !clock.trim && !clock.videoDelay;
         const sourceFit=recordOrder && !schedule;
         function submit(frame) {
@@ -2969,7 +2969,7 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
             encodedFrom.length===count && (exactFit || encodedFrom.every((source,i)=>source===outputOrder[i].source))) {
             const times=[order,verify.rows].map(rows=>Object.freeze(rows.map(row=>row.us)));
             if (times.every(rows=>rows[0]===0 && rows.every((t,i)=>Number.isSafeInteger(t) && (!i || t>rows[i-1]))))
-                onSchedule(Object.freeze({file,output,rectangle,times:Object.freeze(times),provenance:Object.freeze({
+                onSchedule(Object.freeze({file,output,rectangle,...(av1?{av1:true}:{}),times:Object.freeze(times),provenance:Object.freeze({
                     schema:'videobench.encode-order.v1',sources:Object.freeze(encodedFrom),
                     repeated:exactFit?0:schedule.repeated,dropped:exactFit?0:schedule.dropped
                 })}),transportOutput ? verify : undefined);

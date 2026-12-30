@@ -11,9 +11,10 @@ The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs 
 The pictures show the shared browser interface. Check [current builds](../../ROADMAP.md#available-now) before looking for the same controls in TestFlight.
 
 <a id="test-1831-67"></a>
-## Install TestFlight 1.8.31 (67)
+<a id="test-1833-68"></a>
+## Install TestFlight 1.8.33 (68)
 
-TestFlight lists **Perception Studio 1.8.31 (67)** as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md).
+TestFlight lists **Perception Studio 1.8.33 (68)** as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md).
 
 The [earlier checks](#test-1827-66) below describe build 66. Check which controls are available in your installed build.
 

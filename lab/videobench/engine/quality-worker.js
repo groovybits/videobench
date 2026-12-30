@@ -491,6 +491,27 @@ async function transportClock(file) {
     } finally { e.video_close(); }
 }
 
+// For B made by this encoder only. Use the same validated AV1 planes and
+// presentation clock as the report. Never substitute a playback clock.
+async function previewAV1(file,clock) {
+    const source=await webInput(file,false);
+    const {width,height,times}=source;
+    check(source.codec==='av1' && Array.isArray(clock) && clock.length===times.length &&
+        times.every((t,i)=>t===clock[i]),'The AV1 output clock could not be verified.');
+    const sample=signature(width,height);
+    let i=0;
+    for await (const frame of pictures(source,times.map((_,index)=>index))) {
+        // The decoder reuses frame. Transfer one copy per preview request.
+        const bytes=frame.slice(), thumbnail=sample(bytes);
+        await new Promise(resolve=>{
+            self.onmessage=()=>{self.onmessage=null;resolve();};
+            self.postMessage({width,height,us:times[i++],hlg:false,assumed:false,
+                sourceWidth:width,sourceHeight:height,originUs:0,bytes,thumbnail,hint:times.length},[bytes.buffer]);
+        });
+    }
+    self.postMessage({end:true});
+}
+
 // Decode upright pictures for the MP4 writer or a local TS preview.
 // Each request grants one frame. The caller terminates this worker on cancel.
 async function pictureSource(file,preview=false,movie=false) {
@@ -539,6 +560,9 @@ self.onmessage=async ({data})=>{
         if (data.transportClock instanceof File && !inputs) {
             self.onmessage=null;
             await transportClock(data.transportClock);
+        } else if (data.tsPreview instanceof File && data.movie===true && data.av1Times && !inputs) {
+            self.onmessage=null;
+            await previewAV1(data.tsPreview,data.av1Times);
         } else if ((data.encode instanceof File || data.tsPreview instanceof File) && !inputs) {
             self.onmessage=null;
             await pictureSource(data.encode ?? data.tsPreview, data.tsPreview instanceof File, data.movie===true && data.tsPreview instanceof File);

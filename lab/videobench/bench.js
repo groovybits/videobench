@@ -5404,9 +5404,10 @@ async function hlgPreviewPair(a,b,signal) {
         check(signal);
     }
 }
-// A single outstanding I420 frame from the same FFmpeg worker used by VMAF.
-// No HTML video clock, intermediate movie, WebCodecs or external media URL.
-async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=new AbortController().signal,progress,queue=false,movie=false,mime,hlgCount,transportReference,framing,pixelBudget=DECK_PIXELS}={}) {
+// One I420 frame at a time from the report worker. For a verified AV1
+// encode it uses WebCodecs. Otherwise use the local FFmpeg reader.
+// Neither uses an HTML video clock, intermediate movie or external media URL.
+async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=new AbortController().signal,progress,queue=false,movie=false,mime,hlgCount,transportReference,framing,av1Times,pixelBudget=DECK_PIXELS}={}) {
     check(signal);
     if (!(file instanceof File) || file.size<3*188 || file.size>EQUALITY_BYTES)
         throw new ClipError('Choose one local TS recording up to 256 MiB.');
@@ -5421,7 +5422,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
         (span!=null && (!Number.isSafeInteger(endUs) || endUs<=startUs)))
         throw new ClipError('Choose a valid TS start and analysis length.');
 
-    // The decoder box-filters large frames first. Average the remaining I420
+    // FFmpeg box-filters large frames first. Average the available I420
     // cells into a limited-range BT.709 preview, even without VideoFrame.
     function render({width:w,height:h,bytes,hlg},width,height) {
         const image=new ImageData(width,height), rgba=image.data, size=w*h;
@@ -5470,7 +5471,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
         }
     }
     try {
-        let frame=await pull({tsPreview:file,movie});
+        let frame=await pull({tsPreview:file,movie,av1Times});
         const {sourceWidth:width,sourceHeight:height,originUs,hlg}=frame;
         if (![width,height].every(n=>Number.isInteger(n) && n>=180 && n<=3840) ||
             !Number.isSafeInteger(originUs) || width/height>4 || width/height<.25)
@@ -5574,7 +5575,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
         throw new ClipError('Choose local files on both decks to compare fields, or inspect the decks separately.');
     // MP4 sample duration can end at the final PTS. Mixing the playback
     // clock and a direct decoder then loses the tail and can mix color
-    // conversions. Read both on the same bounded decoder or retry both.
+    // conversions. Read both on bounded file clocks or retry both.
+    // For a verified AV1 output require file clocks on both decks.
     const bounded=decks===sides && !playbackOnly && !desktop && sides.every(s=>!fromURL[s] &&
         localFiles[s] instanceof File && localFiles[s].size<=EQUALITY_BYTES && starts[s]<300000000);
     const queue=bounded && queuePairs.get(files.a)?.has(files.b);
@@ -5634,6 +5636,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
                 if (queue && mime!=='video/mp4') throw new ClipError('Use browser playback for this file.');
                 if (hlgPair && mime!=='video/mp4') throw new ClipError('Expected an HLG MP4.');
                 const clip=await tsPreview(file,{queue,movie,mime,hlgCount:hlgPair?.[side],
+                    av1Times:movie && side==='b' && encoded?.av1 && encoded===activeSchedule() &&
+                        encoded.output===file ? encoded.times[1] : undefined,
                     framing:movie && side==='b' && encoded?.rectangle ?
                         {rect:encoded.rectangle,a:clips[0].metadata,count:encoded.times[1].length} : null,
                     transportReference:movie && transportCopy && side==='b' ? clips[0] : null,
@@ -5651,6 +5655,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
                 continue;
             } catch (error) {
                 check(signal);
+                if (movie && encoded?.av1) throw new ClipError(id+' · '+error.message);
                 if (queue || (movie && !transportCopy)) {
                     clips.length=0;
                     display('help','Switching both decks to browser playback…');

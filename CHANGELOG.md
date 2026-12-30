@@ -1,5 +1,10 @@
 # Perception Studio changes
 
+## VideoBench 1.8.34 · Review an AV1 MP4 on B
+
+- **See which pictures were kept.** For an eligible AV1 Main MP4 encoded from A to B, paired playback, stepping and VMAF use the first verified output for each retained source picture. **Encoder order** lists repeats and skips separately.
+- **Check the fit.** When the encoder can verify where it put the picture, preview and scoring use that area. **Save AV1 MP4** keeps the whole frame, including the bars.
+
 ## VideoBench 1.8.33 · Review an HEVC Main MP4 on B
 
 - **Compare the pictures you encoded.** On a compatible browser, encode a complete H.264 MP4 from A to B as HEVC Main MP4. Look for **Encoder order**. When the player verifies both picture clocks and the saved file, paired playback, stepping and VMAF use the first output for each retained source picture. Repeated outputs and skipped inputs appear separately.
