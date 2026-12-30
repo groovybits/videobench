@@ -22,6 +22,10 @@ TRACKS = ["-map", "0:v:0", "-map", "0:a:0"]
 ENCODE = [
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "31",
     "-fps_mode:v", "passthrough", "-enc_time_base:v", "demux",
+    # Preserve the audio lead on the 90 kHz encoder clock. Signal two AVC
+    # timing ticks per picture for this 30 fps source. Otherwise ffprobe can
+    # omit video packet durations in the TS used for Mac review.
+    "-bsf:v", "h264_metadata=tick_rate=60/1",
     "-a53cc", "1", "-bf", "2", "-g", "30", "-keyint_min", "30",
     "-sc_threshold", "0", "-threads", "1",
 ]
@@ -64,6 +68,18 @@ def ms(stamp):
     return ((h*60+m)*60+s)*1000+sub
 
 
+def check_ts_pictures(name):
+    probe = json.loads(command("ffprobe", "-v", "error", "-protocol_whitelist", "file",
+        "-select_streams", "v:0", "-show_entries", "stream=time_base:packet=pts,duration", "-of", "json", name))
+    stream, = probe["streams"]
+    packets = probe["packets"]
+    assert stream["time_base"] == "1/90000" and len(packets) == 90, name
+    # Check the reported durations separately from presentation order across B frames.
+    pts = sorted(p["pts"] for p in packets)
+    assert all(b - a == 3000 for a, b in zip(pts, pts[1:])), name
+    assert all(p.get("duration") == 3000 for p in packets), (name, "missing or wrong picture duration")
+
+
 def aac_clock(name, expected=()):
     probe = json.loads(command("ffprobe", "-v", "error", "-protocol_whitelist", "file",
         "-select_streams", "a:0", "-show_entries",
@@ -99,6 +115,8 @@ def examine(name, *, audio=True):
         '-of', 'json', name))['streams']
     assert [s['codec_name'] for s in streams] == (['h264', 'aac'] if audio else ['h264'])
     assert (streams[0]['width'], streams[0]['height'], streams[0]['avg_frame_rate']) == (640, 360, '30/1')
+    if str(name).endswith(".ts"):
+        check_ts_pictures(name)
     starts = [s['start_pts'] * Fraction(s['time_base']) for s in streams]
     # Use original cue timestamps to avoid confusing mux offsets with drift.
     srt = ff('-copyts', '-f', 'lavfi', '-i', f'movie={name}[out0+subcc]',
