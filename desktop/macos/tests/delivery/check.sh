@@ -96,15 +96,15 @@ if test -d "$tmp/av1-aac"; then
 import array, json, subprocess, sys
 from pathlib import Path
 
-for kind in ("aac", "silent"):
+for kind, codec, size in (("aac", "av1", (320, 180)), ("silent", "av1", (480, 270)),
+                          ("recalled", "h264", (320, 180))):
     movie, = (Path(sys.argv[1]) / ("av1-" + kind)).glob("VideoBench Delivery */output.mp4")
     data = subprocess.check_output([
         "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-count_frames",
         "-show_entries", "stream=codec_name,width,height,nb_read_frames,sample_rate,channels:stream_tags:format_tags", "-of", "json", movie])
     assert b"PrivateTest" not in data
     video, *audio = json.loads(data)["streams"]
-    assert video["codec_name"] == "av1" and video["nb_read_frames"] == "72", video
-    size = (320, 180) if kind == "aac" else (480, 270)
+    assert video["codec_name"] == codec and video["nb_read_frames"] == "72", video
     assert (video["width"], video["height"]) == size, video
     if kind == "silent":
         assert not audio, audio
@@ -119,6 +119,7 @@ for kind in ("aac", "silent"):
     crossings = sum(x <= 0 < y for x, y in zip(samples, samples[1:]))
     assert len(samples) == 44100 and abs(crossings - 880) <= 1, crossings
 print("PASS saved AV1 files decoded 72 frames each, Spanish track 1 at 880 Hz and audio off")
+print("PASS H.264 from recalled AV1 decoded 72 frames with Spanish track 0 at 880 Hz")
 PY
 fi
 
