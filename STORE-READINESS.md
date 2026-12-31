@@ -2,14 +2,14 @@
 
 [Release checklist](RELEASE-CHECKLIST.md#check-each-app) · [Official download routes](https://ensomnia.net/lab/downloads/)
 
-Check the version beside VideoBench in the [public web player](https://ensomnia.net/lab/videobench/). The [direct Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.8.30 (35.0)**. Apple received the separate iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available.
+Check the version beside VideoBench in the [public web player](https://ensomnia.net/lab/videobench/). The [direct Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.9.0 (37.0)**. Apple received the separate iPhone and iPad submission for **1.0.0 (51)** on December 25, 2026. Public release is pending. Check [App Store status](https://ensomnia.net/lab/downloads/#apple-store) for the official link when available.
 
 ## How to tell when a version is available
 
 | Platform | Public access | Version and release status |
 | --- | --- | --- |
 | iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. See the [1.9.0 beta instructions](desktop/ios/README.md#test-190-70). The store submission uses build 51. |
-| Mac desktop | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.8.30, build 35.0, player `dd2852ed`. Supports Intel and Apple silicon on macOS 14 or later. |
+| Mac desktop | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 1.9.0, build 37.0, player `b8f56a58`. Supports Intel and Apple silicon on macOS 14 or later. |
 | Mac App Store | No public download yet | [Mac TestFlight](INSTALL.md#test-the-mac-app-with-testflight) requires an internal invitation and macOS 15 or later. The public listing is a draft. [Mac release checks](desktop/ios/STORE-MAC.md) |
 | Mobile app on Mac | [App Store status](https://ensomnia.net/lab/downloads/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
 | Android and Windows | [Install the web app or add a shortcut](INSTALL.md#install-the-web-app) | Use Chrome on Android or Windows, or Edge on Windows. |

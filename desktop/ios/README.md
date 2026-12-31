@@ -4,7 +4,7 @@
 
 Anyone can use the [public web player](https://ensomnia.net/lab/videobench/). Check the [installation guide](../../INSTALL.md) for current versions. Public App Store release is pending. [Internal TestFlight](../../INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later.
 
-The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.8.30](../macos/README.md).
+The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.9.0](../macos/README.md).
 
 [Side-by-side decks at phone width](../../docs/monitor-phone.png) · [Desktop layout](../../docs/monitor-decks.png) · [Encoding roadmap](../../ROADMAP.md#encoding-and-delivery)
 

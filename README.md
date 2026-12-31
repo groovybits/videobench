@@ -12,7 +12,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 **VideoBench 1.9.0** · [Source and Linux packages](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Check the badge beside the player name for the version in your browser.
 
-The [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.8.30 (35.0)**. [Install or upgrade](INSTALL.md#install-videobench-on-a-mac). Existing internal testers can install [Perception Studio 1.9.0 (70)](desktop/ios/README.md#test-190-70) in TestFlight on iPhone, iPad and Mac Catalyst.
+The [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.9.0 (37.0)**. [Install or upgrade](INSTALL.md#install-videobench-on-a-mac). Existing internal testers can install [Perception Studio 1.9.0 (70)](desktop/ios/README.md#test-190-70) in TestFlight on iPhone, iPad and Mac Catalyst.
 
 | Device | Start here |
 | --- | --- |

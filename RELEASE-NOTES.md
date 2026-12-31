@@ -8,7 +8,7 @@ VideoBench 1.9.0 · Ask about a recording and recover a browser capture
 
 **Try it.** Open **LLM AI → Models**, download the 297-packet example and open it in **MPEG-TS → Scan B**. Ask “How many continuity errors and TEI flags are in Tape B?” Check the answer against the scan. It shows 2 continuity errors and 3 transport error indicators.
 
-**Optional local answers.** For the desktop browser preview, choose the Qwen2.5 0.5B Instruct Q4_K_M weights and matching tokenizer linked in Models. Allow about 1.45 GiB of WebAssembly memory plus browser overhead. Select **Candle** and send a question or enable **Auto-summary**. Check any interpretation against the readings. Standalone Mac builds require the optional native helper for Candle. Model files are separate.
+**Optional local answers.** For the desktop browser preview, choose the Qwen2.5 0.5B Instruct Q4_K_M weights and matching tokenizer linked in Models. Allow about 1.45 GiB of WebAssembly memory plus browser overhead. Select **Candle** and send a question or enable **Auto-summary**. Check any interpretation against the readings. The [standalone Mac download](desktop/macos/README.md#local-candle-answers) includes the Candle helper. Model files are separate.
 
 **Recording limits.** Browser storage uses the site quota and can be cleared or evicted. Save a separate copy of important footage. For a chosen folder, check free space yourself and keep all parts together. Recovery depends on how much was written before the interruption.
 
@@ -18,7 +18,7 @@ VideoBench 1.9.0 · Ask about a recording and recover a browser capture
 
 **Picture coverage.** The scene strip covers the sampled preview. Quick edits can fall between samples. Use Picture → Scene cues to inspect individual cuts.
 
-**Apple availability.** TestFlight lists [Perception Studio build 70](desktop/ios/README.md#test-190-70) as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. The [signed and notarized Mac installer](https://ensomnia.net/lab/downloads/#mac-download) remains at 1.8.30 (35.0). It uses local FFmpeg for encoding.
+**Apple availability.** TestFlight lists [Perception Studio build 70](desktop/ios/README.md#test-190-70) as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. The [signed and notarized Mac installer](https://ensomnia.net/lab/downloads/#mac-download) is build 37.0 with player revision `b8f56a58`. It uses local FFmpeg for encoding.
 
 [Open the web player](https://ensomnia.net/lab/videobench/) · [Downloads by platform](https://ensomnia.net/lab/downloads/)
 
