@@ -1,6 +1,7 @@
 import {webBridge,webChoice} from './candle-web.js';
 import {candleAnswers,candleContext} from './candle-answers.js';
 import {macRoute,mountNativeModels} from './candle-mac.js';
+import {localChoice} from './local-choice.js';
 import {mountCandleStorage} from './candle-store.js';
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio170';
@@ -2927,7 +2928,7 @@ $('gap-model').onclick=async()=>{
 
 const withModelActivity=mountModelActivity($('tab-gsi'));
 let guideRevision=0, guideJob=null;
-const localService=nativeNotes ? null : mountLocalService($);
+const localService=nativeNotes ? null : mountLocalService($,!!desktop,localChoice(desktop));
 const pairedService=mountPairedService($,nativeNoteKey);
 const browserModel=mountBrowserModel($,nativeNoteKey);
 $('model-routes').hidden=!!(pairedService || localService);
@@ -3058,11 +3059,23 @@ function promptPreferences() {
     }
     return {instructions,settings};
 }
-// This writer needs only the selected tape's counts. Other providers keep
-// their own report inputs, and an unavailable scan never reaches a model.
-function browserPacketReading(question) {
-    if (nativeWriter || $('gi-model').value!=='local' || $('prompt-task').value===draftPost) return null;
+// Keep the selected Apple writer across Settings changes. Use measurements
+// for this request if the native app currently has no writer available.
+function answerMode() {
+    return nativeNotes && appleBlocked()?'standard':$('gi-model').value;
+}
+// In the browser and native mobile player, send only the selected tape's
+// counts. An unavailable scan never reaches a writer.
+function localPacketReading(question) {
+    if ((nativeWriter && !nativeNotes) || $('gi-model').value!=='local' || $('prompt-task').value===draftPost) return null;
     return transportErrorReading(question,muxReadings,focusChoice.value);
+}
+// Keep the preview and the native request in sync. The tape's exact counts
+// are already on screen, so the writer only needs to suggest a check.
+function writerRequest(question,evidence,instructions) {
+    if (nativeNotes && !instructions && question && localPacketReading(question)?.text===evidence)
+        instructions='Suggest one check of the packet stream. Use no numbers and do not infer network loss.';
+    return reportRequest(question,evidence,instructions);
 }
 function updatePromptPreview() {
     const mode=$('gi-model').value;
@@ -3074,16 +3087,16 @@ function updatePromptPreview() {
     if (!show || !prefs) { $('prompt-preview').textContent=''; return; }
     const question=$('gsi-question').value.trim();
     const scope=focusedReading(question);
-    const packet=browserPacketReading(question);
+    const packet=localPacketReading(question);
     if (packet && !packet.field) { $('prompt-preview').textContent=packet.text; return; }
-    const request=reportRequest(question,packet?.text || scope?.facts || reportFacts(readings()),prefs.instructions);
+    const request=writerRequest(question,packet?.text || scope?.facts || reportFacts(readings()),prefs.instructions);
     $('prompt-preview').textContent=previewRequest(mode,$('ollama-model').value,
         question,request.evidence,$('gi-style').value,request.instructions,prefs.settings);
 }
 async function writeReport(question,evidence,event,signal,section=false,onIssue) {
     const prefs=promptPreferences();
     if(!prefs)return null;
-    const {evidence:facts,instructions}=reportRequest(question,evidence,section ?
+    const {evidence:facts,instructions}=writerRequest(question,evidence,section ?
         'Explain just this measured topic in one sentence. Suggest a specific check and why. Do not repeat numbers or assume a cause.' :
         prefs.instructions);
     const {settings}=prefs;
@@ -4072,7 +4085,7 @@ function transportNotes(side) {
 // transcript is replayed. A change of source invalidates the original request.
 async function explainField(scope,event,rev,signal,question) {
     const {row,facts,missing}=scope;
-    const status=$('gi-status'),mode=$('gi-model').value,revision=reportRevision;
+    const status=$('gi-status'),mode=answerMode(),revision=reportRevision;
     const write=writerMode(mode) && !missing;
     const source=write?writerName().replace(/^Write with (.+) · paired$/,'Paired Ollama · $1'):'';
     let interpretation=null, issue='';
@@ -4115,12 +4128,13 @@ async function explainField(scope,event,rev,signal,question) {
     }
 }
 async function explainReadings(event,rev,signal,question) {
-    const direct=['standard','candle'].includes($('gi-model').value) &&
+    const mode=answerMode();
+    const direct=['standard','candle'].includes(mode) &&
         transportErrorAnswer(question,muxReadings,focusChoice.value);
     // A general Candle question also shows the current field's measurements,
     // including when recording or encoding interrupts the suggestion.
     const usingCandle=$('gi-model').value==='candle';
-    const packet=browserPacketReading(question);
+    const packet=localPacketReading(question);
     packetAnswerFocus=(direct || usingCandle || packet)?focusChoice.value:null;
     if (usingCandle) return askCandle(rev,signal,question);
     if (direct || (packet && !packet.field)) {
@@ -4168,7 +4182,6 @@ async function explainReadings(event,rev,signal,question) {
     const evidence=readings();
     const facts=reportFacts(evidence);
     if (!items.length && !facts) { status.textContent='Inspect a recording or compare two clips for more evidence.';return; }
-    const mode=$('gi-model').value;
     const remote=mode==='paired', portable=mode==='tinybert';
     const overview=mode==='standard' && !question;
     // In note search, a topic such as 'packet' is a ranking request.
@@ -4217,7 +4230,7 @@ async function explainReadings(event,rev,signal,question) {
         catch { /* The measured notes are complete without inference. */ }
     }
     if(rev!==guideRevision)return;
-    if (revision!==reportRevision || (packet && browserPacketReading(question)?.text!==packet.text)) {
+    if (revision!==reportRevision || (packet && localPacketReading(question)?.text!==packet.text)) {
         $('gi-advice').hidden=true;
         status.textContent='The report changed. Ask again for current measurements.';
         return;
@@ -4246,12 +4259,19 @@ async function explainReadings(event,rev,signal,question) {
             ?summary+' '+unavailable:unavailable;
         status.textContent='Reading unavailable. No model request was sent.';
     } else if (!signal.aborted && writing) {
+        // A packet suggestion may guide inspection. Only the scan supplies
+        // the numbers, since a writer can transpose the two valid counts.
+        if (nativeNotes && packet && written && /\p{N}/u.test(written)) {
+            written=null;
+            issue='Showing the measured counters only. The Apple Intelligence suggestion included numbers.';
+        }
         // Keep app-computed readings first, even when an explanation succeeds.
         if (browser && written) {
             const lead=reportOverview(evidence);
             if (lead && written.startsWith(lead+' ')) written=written.slice(lead.length+1);
         }
-        answer=browser && written?fallback+'\n\nBrowser suggestion · '+written:written || fallback;
+        answer=browser && written?fallback+'\n\nBrowser suggestion · '+written:
+            packet && written?fallback+'\n\n'+source+' suggestion · '+written:written || fallback;
         status.textContent=written?source.replace(/^the built-in browser model$/,'Browser model')+' · Verify in Report.':
             issue || 'No usable answer from '+source+'. Showing measurements. '+(modelIssue() || 'Check Models or try a shorter question.');
     } else if (!signal.aborted && summary) {
@@ -4367,7 +4387,8 @@ function updateComposer() {
     const canAsk=!search && mode!=='writing-tools' && !$('gi-review').hidden && !guideJob;
     $('gi-start').hidden=!canAsk || typed;
     questionContext(canAsk?field.value.trim():'');
-    button.textContent=guideJob?'Working…':appleBlocked()?'Model setup':search?'Find notes':typed?'Send':'Summarize';
+    button.textContent=guideJob?'Working…':!nativeNotes && appleBlocked()?'Model setup':
+        search?'Find notes':typed?'Send':'Summarize';
     field.rows=Math.min(5,Math.max(2,field.value.split('\n').reduce((n,line)=>n+Math.max(1,Math.ceil(line.length/36)),0)));
 }
 async function askReport(event) {
@@ -4375,8 +4396,8 @@ async function askReport(event) {
     if (!event.isTrusted || guideJob || button.disabled || $('gi-model').value==='writing-tools') return;
     const question=$('gsi-focus').hidden?'':field.value.trim();
     const direct=directReportAnswer(question,muxReadings,focusChoice.value);
-    if (!direct && appleBlocked()) { $('model-open').click(); return; }
-    if(!direct && writerMode($('gi-model').value) && !promptPreferences()) {
+    if (!direct && !nativeNotes && appleBlocked()) { $('model-open').click(); return; }
+    if(!direct && writerMode(answerMode()) && !promptPreferences()) {
         $('prompt-settings').open=true;
         updatePromptPreview();
         $('prompt-status').scrollIntoView({block:'center'});
@@ -4469,7 +4490,9 @@ function guideMode() {
     if (!route.hidden) {
         if (mode==='candle') route.textContent='Choose Whole report or one reading below. Ask a question or leave it blank for a summary. Your question and measured values stay on this device.';
         else if (mode==='tinybert') route.textContent='TinyBERT finds existing notes. Choose Measurements for a factual summary or open Models for a writer.';
-        else if (appleBlocked()) route.textContent='Choose Measurements for answers on this device without an AI writer.';
+        else if (appleBlocked()) route.textContent=nativeNotes?
+            'Ask uses Measurements while Apple Intelligence is unavailable. Choose Check again after changing Settings.':
+            'Choose Measurements for answers on this device without an AI writer.';
         else if (mode==='ollama') route.textContent='Local Ollama receives your question and readings. Choose Measurements to skip the AI writer.';
         else if (writing) route.textContent='Your question and readings stay on this device. Choose Measurements to skip the AI writer.';
         else if (mode==='standard' && candleBridge?.storageOnly)

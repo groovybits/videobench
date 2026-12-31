@@ -88,6 +88,7 @@ async function test() {
         await q('paired-setup').waitFor();
         const connect=q('paired-connect'), input=q('paired-code');
         if(hosted){
+            await q('paired-jump').click();
             const address=q('paired-address');
             for(const host of ['http://127.0.0.1','https://example.org','https://127.0.0.1:11434','https://10.0.0.2/private']){
                 await address.fill(host);
@@ -108,6 +109,15 @@ async function test() {
         await connect.click();
         await status(/Paired for up to/);
         assert((await input.inputValue()).length===0);
+        const allow=q('paired-write');
+        assert.equal(await allow.isVisible(),hosted && answers);
+        if(hosted && answers){
+            await allow.evaluate(el=>el.click());
+            assert.equal(await q('gi-model').inputValue(),'paired');
+            assert.equal(await q('gi-model').locator('[value="paired-text"]').count(),0);
+            await allow.click();
+            assert(await allow.isHidden());
+        }
         assert.equal(await q('gi-model').inputValue(),answers?'paired-text':'paired');
         const writer=q('gi-model').locator('option[value="paired-text"]');
         assert.equal(await writer.count(),answers?1:0);
@@ -132,6 +142,8 @@ async function test() {
             assert.match(await q('gi-disclosure').innerText(),/paired computer/);
             assert(await q('gi-auto-write').isDisabled());
             assert(await q('gi-auto-option').isHidden());
+            phase='style controls';
+            if(!await q('prompt-settings').evaluate(el=>el.open))await page.locator('#prompt-settings>summary').click();
             await q('gi-style').selectOption('broadcast');
             await q('gsi-question').fill('What needs checking?');
             await q('gi-read').evaluate(el=>el.click());

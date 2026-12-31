@@ -44,8 +44,17 @@ assert.match(file('bench.js'), /\bfrom\s+['"]\.\/console\.js\?v=studio1821['"]/)
 assert.match(file('console.js'), /\bfrom\s+['"]\.\/audio-meter\.js\?v=studio182['"]/);
 assert.match(file('bench.js'), /\bfrom\s+['"]\.\/gsi-browser\.js\?v=studio170['"]/);
 assert.match(file('bench.js'), /\bfrom\s+['"]\.\/experiment\.js\?v=studio170['"]/);
-for (const name of ['bench.js', 'experiment.js', 'report-model.js', 'packet-finding.js', 'gsi-browser.js', 'engine/gsi-worker.js', 'engine/gsi-gpu.js', 'engine/gsi-inference.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'caption-reader.js', 'tape-text.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js','engine/capture-worker.js','engine/avc-clock.js','engine/avc-bounded.js']) {
+for (const name of ['bench.js', 'local-choice.js', 'experiment.js', 'report-model.js', 'packet-finding.js', 'gsi-browser.js', 'engine/gsi-worker.js', 'engine/gsi-gpu.js', 'engine/gsi-inference.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'caption-reader.js', 'tape-text.js', 'quick-encode.js', 'quick-score.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'tools.js', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'filters.js', 'sync.js', 'example-reports.js','feed.js','quality.js','scopes.js','demo.js','engine/framealign.js','engine/worker.js','engine/capture-worker.js','engine/avc-clock.js','engine/avc-bounded.js']) {
   let source=file(name);
+  if (name==='local-choice.js') {
+    assert.match(source,/const key='videobench\.preferredOllamaTag';/);
+    assert.match(source,/location\.protocol!=='http:' .*\['127\.0\.0\.1','localhost'\]\.includes\(location\.hostname\)/);
+    assert.doesNotMatch(source,/\b(?:fetch|XMLHttpRequest|WebSocket|cookie)\b/);
+    for (const op of ['removeItem(key)','setItem(key,tag)','getItem(key)']) {
+      assert.ok(source.includes('localStorage.'+op));
+      source=source.replace('localStorage.'+op,'');
+    }
+  }
   if (name==='gsi-browser.js') source=source.replace('indexedDB.databases()', '').replace('indexedDB.deleteDatabase(cacheName)', '');
   if (name==='engine/gsi-worker.js') {
     assert.match(source, /store\.put\(buffers,'tinybert'\)/);
