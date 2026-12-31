@@ -12,6 +12,7 @@ struct DeliveryEncode {
         case av1Review, savedReviewCheck, savedReviewLimit, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
         case aacTiming, sourceTiming, sourceTools
         case missingAudioTrack(Int)
+        case exhaustedAudioTrack(Int)
         case unknownSpeakerLayout(Int)
 
         static func message(_ error: Error) -> String {
@@ -30,6 +31,8 @@ struct DeliveryEncode {
             case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
             case let Failure.missingAudioTrack(index):
                 return "This recording has no audio track \(index). Choose an available track or turn audio off. Nothing was saved."
+            case let Failure.exhaustedAudioTrack(index):
+                return "Audio track \(index) has ended by the chosen start. Choose an earlier start, another track, or turn audio off. Nothing was saved."
             case let Failure.unknownSpeakerLayout(index):
                 return "Audio track \(index) has no known speaker layout. Choose a track with a known speaker layout or turn audio off. Nothing was saved."
             case Failure.sourceTiming:
@@ -1293,17 +1296,18 @@ struct DeliveryEncode {
         return end
     }
 
-    private func presentedAACFrames(endingAt end: Int) -> Int? {
-        // Only a partial input packet needs correction. An exact number of
-        // AAC blocks may remain after trimming and must pass the output probe.
-        guard end % 1024 != 0 else { return nil }
-        guard let start = option("-ss") else { return end }
-        guard let seconds = Double(start), seconds > 0, seconds < 120,
+    private func presentedAACFrames(endingAt end: Int, index: Int) throws -> Int? {
+        guard let start = option("-ss") else { return end % 1024 == 0 ? nil : end }
+        guard let seconds = Double(start), seconds > 0, seconds <= 86400,
               let hz = option("-ar").flatMap(Int.init), [44100, 48000].contains(hz) else { return nil }
         let ms = Int((seconds * 1000).rounded())
-        guard Double(ms) / 1000 == seconds, ms * hz % 1000 == 0 else { return nil }
-        let remaining = end - ms * hz / 1000
-        return remaining > 0 ? remaining : nil
+        guard Double(ms) / 1000 == seconds else { return nil }
+        // A start between samples can still be past the selected track.
+        // Only a positive trim needs an exact sample count.
+        let scaledStart = ms * hz
+        guard scaledStart < end * 1000 else { throw Failure.exhaustedAudioTrack(index) }
+        guard scaledStart % 1000 == 0, end % 1024 != 0 else { return nil }
+        return end - scaledStart / 1000
     }
 
     // Read sample metadata in display order. The last *coded* packet can be
@@ -1500,7 +1504,8 @@ struct DeliveryEncode {
                                        tool: tool, stage: stage, task: task, budget: &probeBudget)
             guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
             guard master.current else { throw Failure.master }
-            if probeBudget >= 1_000_000_000, let inputEnd, let frames = presentedAACFrames(endingAt: inputEnd) {
+            if let inputEnd, let frames = try presentedAACFrames(endingAt: inputEnd, index: audioIndex),
+               probeBudget >= 1_000_000_000 {
                 // The audio filter sees the original timestamps. Output-side
                 // -ss removes the start once, before we verify the saved span.
                 output.insert(contentsOf: ["-af", "atrim=end_pts=\(inputEnd)"], at: output.count - 1)

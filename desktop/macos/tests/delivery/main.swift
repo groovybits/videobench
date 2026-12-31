@@ -65,6 +65,28 @@ do {
     }
 }
 
+// Track 1 has ended, but track 0 is still available if explicitly chosen.
+for (hz, starts) in [("48000", ["3.2", "3.201"]), ("44100", ["3", "3.001", "3.018"])] {
+    let source = Pick(temp.appendingPathComponent("exhausted-\(hz).mp4"))!
+    let folder = temp.appendingPathComponent("exhausted-\(hz)", isDirectory: true)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    func plan(_ track: String, _ start: String) throws -> DeliveryEncode {
+        try recipe(["container":"mp4", "codec":"h264", "fps":"source", "audio":"aac",
+                    "audioIndex":track, "audioHz":hz, "channels":"2", "trimStart":start])
+    }
+    for start in starts {
+        do {
+            _ = try plan("1", start).run(master: source, parent: folder, task: VMAFJob())
+            fatalError("Accepted an exhausted audio track")
+        } catch DeliveryEncode.Failure.exhaustedAudioTrack(1) {}
+        let remaining = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        precondition(remaining.isEmpty && source.current)
+    }
+    let receipt = try plan("0", starts[0]).run(master: source, parent: folder, task: VMAFJob()).publish()
+    precondition(source.current && receipt["file"] as? String == "output.mp4")
+    print("PASS start at or past the Spanish AAC end refused without fallback, explicit English saved at \(hz) Hz")
+}
+
 // Model a private writer that crosses the size limit between two polls.
 // Sleeping through the check makes a stale clock sample observable even on a fast host.
 do {
