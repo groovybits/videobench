@@ -894,6 +894,16 @@ let mov = try checkDeck(["container":"mov","codec":"prores","profile":"hq",
                          "pixel":"yuv422p10le","audio":"pcm"],ext:"mov",copy:true)
 precondition(!FileManager.default.fileExists(atPath:h264.path) && !FileManager.default.fileExists(atPath:mov.path))
 if report.encoders.contains("libsvtav1") {
+    // Ordinary folder save, independent of AV1 review support on this Mac.
+    do {
+        let source = Pick(temp.appendingPathComponent("selected-aac.mp4"))!
+        let folder = temp.appendingPathComponent("selected-aac-av1", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        let plan = try recipe(["container":"mp4", "codec":"av1", "avSpeed":"8", "fps":"source",
+                               "audio":"aac", "audioIndex":"1", "audioHz":"48000", "channels":"2"])
+        let receipt = try plan.run(master: source, parent: folder, task: VMAFJob()).publish()
+        precondition(source.current && receipt["file"] as? String == "output.mp4")
+    }
     let av1 = try checkDeck(["codec":"av1","audio":"aac","avSpeed":"8"], ext:"mp4")
     precondition(!FileManager.default.fileExists(atPath:av1.path))
     let review = ["codec":"av1","audio":"aac","color":"bt709","range":"limited","avSpeed":"8"]

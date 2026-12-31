@@ -1498,13 +1498,17 @@ struct DeliveryEncode {
         }
         // Limit only the chosen audio stream, never a longer picture track.
         // The staged MP4 always maps that selection to audio index zero.
-        // A start-only cut keeps the ordinary 1 kHz movie clock.
-        let sourceMovieScale: CMTimeScale? = sourceFolder && !checkedAV1 ? (sourceClock?.movieScale ?? 1000) : nil
+        // Full AV1 folder exports use the ordinary 1 kHz movie clock, as
+        // do start-only AVC cuts. Keep checked reviews on their own path.
+        let av1Folder = directMP4 && deckName == nil && stop == nil && !av1Review && !checkedAV1 &&
+            master.recording == nil && option("-c:v") == "libsvtav1" && option("-ss") == nil && option("-t") == nil
+        let sourceMovieScale: CMTimeScale? = av1Folder ? 1000 :
+            (sourceFolder && !checkedAV1 ? (sourceClock?.movieScale ?? 1000) : nil)
         var expectedEnd: Int?
         var probeBudget = 5_000_000_000
         if directMP4, let audioIndex, stage.selectedAudio != nil,
            sourceMovieScale != nil || (checkedAV1 && audioIndex == 0 && option("-ss") == nil),
-           option("-c:v") == "libx264", option("-c:a") == "aac", option("-af") == nil,
+           (av1Folder || option("-c:v") == "libx264"), option("-c:a") == "aac", option("-af") == nil,
            option("-t") == nil, option("-c:s") == nil {
             // Uncertain input keeps the ordinary recipe. A corrected output
             // must pass the same timing checks before publication.

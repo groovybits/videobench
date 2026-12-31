@@ -173,6 +173,11 @@ end = check_saved("selected-aac-short", "h264", frames=31, rate=48000, tones=(88
 assert end == 3 * 1024, end
 print("PASS start-only trim keeps the last 64 ms of Spanish AAC and 31 pictures")
 
+if (root / "selected-aac-av1").is_dir():
+    end = check_saved("selected-aac-av1", "av1", frames=120, rate=48000, tones=(880, 1100), seconds=4)
+    assert end == 3 * 48000, end
+    print("PASS AV1 folder export keeps 3 s of selected Spanish AAC and all 120 pictures")
+
 if not (root / "av1-aac").is_dir():
     sys.exit(0)
 saved_end = check_saved("av1-aac", "av1")
