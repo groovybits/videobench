@@ -25,7 +25,7 @@ def run(answers, hosted=False, engine="webkit"):
                     'answer': 'Inspect the 37 trailing bytes after the 137 packets.'})}}
                 replies = [SHOW, text, SHOW, text] if answers else [SHOW, CHAT]
                 if hosted and answers:
-                    replies.extend([SHOW, {'done': True, 'message': {'content': json.dumps({
+                    replies.extend([SHOW, OSError('simulated inference failure'), SHOW, {'done': True, 'message': {'content': json.dumps({
                         'answer': 'Inspect the program map.'})}}])
                 with patch.object(paired, 'ollama', side_effect=replies) as api:
                     subprocess.run(['node', Path(__file__).with_suffix('.cjs')], input=json.dumps(test),

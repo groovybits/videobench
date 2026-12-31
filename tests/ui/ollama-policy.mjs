@@ -57,6 +57,32 @@ assert.equal(await pending,null);
 assert.equal(await service.answer('question',evidence,click),null);
 assert.equal(requests,3);
 assert.equal(stopped,requests);
+// Delivering text to the player does not yet mean it reached the operator.
+$('ollama-model').value='mock:latest';
+$('ollama-model').onchange();
+const late=new AbortController(), newer=new AbortController();
+await service.answer('first',evidence,click,late.signal);
+assert.match($('ollama-status').textContent,/Untested/);
+await service.answer('second',evidence,click,newer.signal);
+service.displayed(late.signal,true);
+assert.match($('ollama-status').textContent,/Untested/);
+service.displayed(newer.signal,false);
+assert.match($('ollama-status').textContent,/Withheld/);
+service.displayed(newer.signal,true);
+const canceled=new AbortController();
+await service.answer('cancel',evidence,click,canceled.signal);
+canceled.abort();
+service.displayed(canceled.signal,true);
+assert.match($('ollama-status').textContent,/Withheld/);
+await service.answer('stale',evidence,click,late.signal);
+$('ollama-model').value='other:latest';
+$('ollama-model').onchange();
+service.displayed(late.signal,true);
+assert.match($('ollama-status').textContent,/other:latest .*Untested/);
+$('ollama-model').value='mock:latest';
+$('ollama-model').onchange();
+assert.match($('ollama-status').textContent,/mock:latest .*Withheld/);
+console.log('PASS late, duplicate, aborted and switched model results leave status unchanged');
 console.log('PASS local-only Ollama consent, automatic mode, input limits, abort and model switch');
 
 // Exercise the real worker with intercepted, synthetic loopback responses.
