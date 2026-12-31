@@ -101,7 +101,10 @@ function fileDepot(){
                 signal.throwIfAborted();
                 const previous=current();
                 const writing=action==='save'||action==='download';
-                const root=await navigator.storage.getDirectory();
+                let root;
+                try { root=await navigator.storage.getDirectory(); }
+                catch { fail('directory'); }
+                signal.throwIfAborted();
                 let dir;
                 try {dir=await root.getDirectoryHandle(folder,{create:writing});}
                 catch (e) {
@@ -237,8 +240,15 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
     const depot=fileDepot();
     // Manual files still work when the browser blocks site storage or lacks locks.
     // Never collect a whole model in memory to emulate persistent storage.
-    const tabOnly=mobile && !depot && !bridge.storageOnly && globalThis.isSecureContext &&
+    const canUseTab=mobile && !bridge.storageOnly && globalThis.isSecureContext &&
         globalThis.Worker && globalThis.crypto?.subtle && typeof crypto.randomUUID==='function';
+    let tabOnly=false;
+    function offerTab() {
+        tabOnly=true;
+        $('candle-destination').textContent='This browser cannot save the pair. Choose both local files below to verify them for this tab. Nothing will be saved.';
+        save.textContent='Verify and use in this tab';
+        provider=null;
+    }
     if (mobile) {
         panel.hidden=false;
         $('candle-destination').textContent='Keep Qwen2.5 0.5B Instruct in this site’s private browser storage. Safari can evict it. Keep your originals.';
@@ -246,10 +256,8 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
             save.textContent='Save and verify files';
             open.textContent='Reopen and verify files';
         }
-        if (tabOnly) {
-            $('candle-destination').textContent='This browser cannot save the pair. Choose both local files below to verify them for this tab. Nothing will be saved.';
-            save.textContent='Verify and use in this tab';
-            provider=null;
+        if (!depot && canUseTab) {
+            offerTab();
         } else if (!depot) {
             save.disabled=true;
             note.textContent='This browser lacks the private storage or verification features needed to save these files.';
@@ -279,7 +287,7 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
     if (mobile) document.addEventListener('visibilitychange',()=>{if(document.hidden) cancel();});
     if (depot) {
         window.addEventListener('storage',e=>{
-            if (e.key!==folder && e.key!==null) return;
+            if (tabOnly || (e.key!==folder && e.key!==null)) return;
             cancel();
             bridge.forgetLocal();
             stored=!!depot.current();
@@ -430,7 +438,16 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
             note.textContent='Verified and selected the saved files. Ask checks them again before loading Candle.';
             select();
         } catch (e) {
+            // Some private sessions expose the filesystem API but cannot
+            // open its root. Keep an existing saved pair available for retry.
+            if (e?.state==='directory' && !signal.aborted && !stored && canUseTab) {
+                offerTab();
+                if (download) download.hidden=true;
+            }
             const reasons={
+                directory:'Could not open site storage. '+(tabOnly?
+                    'Choose both local files for this tab or reload to retry.':
+                    'Retry in a regular window with site storage enabled.'),
                 inuse:'The saved model is changing in another tab. Try again.',
                 unknown:'Site storage space could not be checked. No model was saved.',
                 source:'The download is unavailable. Retry or import the two files manually.',
@@ -442,8 +459,8 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
                 busy:'Recording or encoding has priority.',
                 incompatible:'The browser could not prepare the local model.'
             };
-            const state=depot && e.name==='QuotaExceededError'?'quota':
-                depot && e.name==='NotFoundError'?'missing':e.state;
+            const state=depot && e?.name==='QuotaExceededError'?'quota':
+                depot && e?.name==='NotFoundError'?'missing':e?.state;
             note.textContent=signal.aborted?'Stopped. No new model was selected.':
                 reasons[state] || 'Could not use this pair. Retry or use the original files.';
             cancel();
