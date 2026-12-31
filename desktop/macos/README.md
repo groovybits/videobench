@@ -16,6 +16,10 @@ Choose **ENC** on A or B. Check **From** and **To**, then use **Frame rate (fps)
 
 The standalone Mac download includes the Candle helper. Model files are separate. TestFlight build 70 does not include Candle.
 
+In development builds that show **Use Candle** under **LLM AI → Models**, choose it to verify and select the saved 0.5B model. If no copy is present, the app asks before downloading the model and tokenizer. If a saved copy fails verification, the app leaves it in place and offers manual selection. An existing selection stays available if setup fails.
+
+To use your own local files, including in builds with only a file picker, follow these steps.
+
 1. Keep a supported Qwen2.5 Instruct Q4_K_M model (0.5B or 1.5B) and its matching `tokenizer.json` on your Mac outside iCloud.
 2. Open **LLM AI → Models**. Under **Candle · local Mac answers**, click **Choose model and tokenizer…**. Choose the GGUF file and its tokenizer. Wait for the app to verify both files.
 3. Select **Candle** and ask about a reading or the whole report. Check the answer against the measurements. Use **Clear selection** in Models to stop using the files.

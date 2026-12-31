@@ -59,7 +59,7 @@ CANDLE_FILES = {
     'candle-check.js': 'b1dea462046427bcf8246f7043667b0365eb51e503456169cb3d01255194cd84',
     'candle-answers.js': 'e49dd8bc9e813cd1d32513f1c43537ae6d2dfc9d896613cd882857625267c9b7',
     'candle-example-297.ts': '147bcfad86ee12d610a2ec13972616c90f1f419e5987251865cbb71a8342e791',
-    'candle-mac.js': '58fd0eb82a1bb3fdf9f3db0c81ec45a781dfad724772d4afef4a1b07db42f0e3',
+    'candle-mac.js': '2ebecebfd605b279c7c198ea19ba6161fa26244f6a4e9c6f438c44b9310a6207',
     'candle-source.zip': '7f70a8867cd719addf6e20d70260cca297a708bc1955a421fba04b8054175f33',
     'candle-download.js': 'a1dd6f64e920d9646b9b67e7cc103e070e373b78585ea841ccb170c50ea7dc68',
     'candle-store.js': 'af256136cfa46ac1bb91b5bb8b137a30632f6fc181b0818af95ca4fa07a6215d',

@@ -99,13 +99,21 @@ import UniformTypeIdentifiers
                 reply(["status":"busy"],nil);return
             }
             let ticket=generation
-            let install=op == "install"
             picking=Task {
                 defer {if generation == ticket {picking=nil}}
                 @MainActor func current()->Bool {
                     !Task.isCancelled && generation == ticket && trusted(message) && web?.window === window
                 }
                 guard current() else {reply(["status":"cancelled"],nil);return}
+                let install: Bool
+                do {
+                    install = try op == "install" && CandleInstall.needsDownload()
+                } catch {
+                    reply(["status":"savedUnavailable"],nil)
+                    return
+                }
+                // A saved selection never gets network permission, even if
+                // its files disappear before activation finishes.
                 if install {
                     guard await confirmInstall(window), current() else {
                         reply(["status":"cancelled"],nil);return
@@ -113,7 +121,7 @@ import UniformTypeIdentifiers
                 }
                 let selected=await session.activate(install:install,trusted:current)
                 guard current() else {reply(["status":"cancelled"],nil);return}
-                guard let selected else {reply(["status":"unavailable"],nil);return}
+                guard let selected else {reply(["status":install ? "unavailable":"savedUnavailable"],nil);return}
                 reply(["status":"selected","model":selected],nil)
             }
             return
