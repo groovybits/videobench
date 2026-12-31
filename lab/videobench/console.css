@@ -2936,6 +2936,12 @@ header .intro>div{display:grid;grid-template-columns:auto auto auto;align-items:
 #ts-meter .ts-empty button{display:block;margin-top:9px}
 #ts-meter .ts-chart canvas{display:block}
 #ts-meter #ts-top-pids{margin-top:7px}
+#ts-meter[data-pane=tr290] #ts-readings,#ts-meter .ts-observations:not([hidden])+.ts-empty{display:none}
+#ts-meter .ts-observations{border-left:3px solid var(--signal);padding:6px 9px;background:#091820;margin:8px 0;overflow-wrap:anywhere}
+#ts-meter .ts-observations[id^=ts-report-]{border-color:#94aec1}
+#ts-meter .ts-observations h3{font:650 .85rem/1.4 system-ui,sans-serif;color:#eef8fa;margin:0 0 4px}
+#ts-meter .ts-observations p{font:550 .79rem/1.4 system-ui,sans-serif;color:#ccdbdf;margin:4px 0}
+#ts-meter .ts-observations .ts-alert{color:#ffbb87}
 #ts-meter [role=tabpanel]:focus-visible{outline:1px solid var(--aqua);outline-offset:2px}
 #rate-change{font:550 .82rem/1.4 system-ui,sans-serif;padding:7px 8px;margin:9px 0;background:#daf1e6;border-left:3px solid #317563;color:#12382f}
 @media(pointer:coarse){.analysis-sections button,#ts-tabs button,#ts-stream{min-height:44px}#ts-stream{font-size:1rem}}

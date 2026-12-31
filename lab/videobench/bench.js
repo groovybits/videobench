@@ -735,6 +735,7 @@ function sync() {
         display('picture-state',pictureEnabled()?'· On':'· Off');
     }
     $('saved-results').disabled = locked;
+    $('ts-open-scte35').disabled = $('ts-open-sei').disabled = !!task;
     $('ts-inspect').disabled = $('ts-open').disabled = !!task;
     $('ts-pick-a').disabled = $('ts-pick-b').disabled = !!task;
     $('vmaf-inspect').disabled = locked;
