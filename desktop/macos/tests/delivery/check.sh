@@ -174,9 +174,13 @@ assert end == 3 * 1024, end
 print("PASS start-only trim keeps the last 64 ms of Spanish AAC and 31 pictures")
 
 if (root / "selected-aac-av1").is_dir():
-    end = check_saved("selected-aac-av1", "av1", frames=120, rate=48000, tones=(880, 1100), seconds=4)
-    assert end == 3 * 48000, end
-    print("PASS AV1 folder export keeps 3 s of selected Spanish AAC and all 120 pictures")
+    # The span can stop before the selected audio ends or continue beyond it.
+    for suffix, frames, samples in [("", 120, 144000), ("-start", 108, 124800),
+                                   ("-past", 90, 124800), ("-inside", 66, 105600)]:
+        end = check_saved("selected-aac-av1" + suffix, "av1", frames=frames, rate=48000,
+                          tones=(880, 1100), seconds=frames / 30)
+        assert end == samples, (suffix, end, samples)
+        print("PASS AV1 folder kept", samples, "selected Spanish AAC frames and", frames, "pictures")
 
 if not (root / "av1-aac").is_dir():
     sys.exit(0)
