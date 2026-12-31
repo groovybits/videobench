@@ -3035,6 +3035,17 @@ function stopWriting() {
     $('gi-written').textContent='';
     refreshWriterButton();
 }
+// Keep preview and setup available without canceling a question. Yield only
+// when capture arms or an encode starts. Preserve readings and the draft.
+function pauseLocalWriterForMedia(activity) {
+    if (!['local','ollama'].includes($('gi-model').value)) return;
+    if (autoWrite?.done) pauseSections();
+    else if (autoWrite) stopWriting();
+    if (!guideJob) return;
+    ++guideRevision;
+    guideJob.abort('media-priority');
+    $('gi-status').textContent=activity+' took priority. Send again when ready.';
+}
 function writerName() {
     if ($('gi-model').value==='candle')return 'Candle · Qwen2.5';
     if (['ollama','paired-text'].includes($('gi-model').value)) return $('gi-model').selectedOptions[0].textContent;
@@ -3532,6 +3543,7 @@ function recordingForCandle(active) {
     candleRecording=active;
     // Invalidate the in-flight suggestion. Releasing the hold never submits a question.
     if (active) {
+        pauseLocalWriterForMedia('Capture');
         candleStorage?.cancel();
         candleBridge?.interruptSelection();
         if(nativeModels)nativeModels.refresh();
@@ -4442,8 +4454,11 @@ async function askReport(event) {
     } finally {
         guideJob=null;
         refreshWriterButton();
-        if (!autoWrite && $('gi-auto-write').checked) queueMicrotask(updateOverview);
-        else explainSections(autoWrite);
+        // Do not replace the canceled answer with another inference job.
+        if (controller.signal.reason!=='media-priority') {
+            if (!autoWrite && $('gi-auto-write').checked) queueMicrotask(updateOverview);
+            else explainSections(autoWrite);
+        }
         $('gi-cancel').hidden=true;
         focusChoice.disabled=button.hidden=button.disabled=field.readOnly=$('gi-clear').disabled=false;
         if (rev===guideRevision) {
@@ -12478,6 +12493,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const current=()=>!control.signal.aborted && job===control && !task && dialog.open && unchanged();
             const guard=()=>{if (!current())throw Error('The decks or settings changed. Your new selection was kept.');};
             let submittedSchedule,transportTrack,pendingNative=false,ready=false,receipt='',stoppedTS=false;
+            if (!file) pauseLocalWriterForMedia('Encoding');
             busy(true);
             if (!file) meter.begin();
             else meter.reset('Checking the finished file…');
@@ -13683,6 +13699,7 @@ function mountEncoderEditor(selectDeckFiles) {
             if (polling && currentRun()) pollTimer=setTimeout(poll,240);
         }
         job=control;
+        pauseLocalWriterForMedia('Encoding');
         busy(true);
         done.hidden=true;
         stop.disabled=false;
