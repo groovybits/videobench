@@ -5,6 +5,8 @@ const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const {chromium,webkit}=require('playwright');
 const {base,code,answers,hosted,engine}=JSON.parse(readFileSync(0,'utf8'));
+const packetQuestion='How many continuity errors and TEI indicators on Tape B?';
+const counters='Tape B · 2 continuity errors · 3 transport error indicators · 297 packets scanned.';
 let phase='startup';
 async function test() {
     assert(/^https:\/\/127\.0\.0\.1:\d+$/.test(base));
@@ -41,7 +43,12 @@ async function test() {
                 if(target.pathname==='/videobench/_answer/') {
                     const body=req.postDataJSON();
                     const question=phase==='manual question'?'What needs checking?':'';
-                    if(!answers || !['manual question','manual summary'].includes(phase) ||
+                    if (phase==='packet question') {
+                        if (!answers || !hosted || body.question!==packetQuestion || body.style!=='scientific' ||
+                            Object.keys(body).sort().join(',')!=='evidence,instructions,question,style' ||
+                            body.evidence!==counters || !/Use no numbers/.test(body.instructions))
+                            issues.push('unexpected paired packet request');
+                    } else if(!answers || !['manual question','manual summary'].includes(phase) ||
                         Object.keys(body).sort().join(',')!=='evidence,question,style' ||
                         body.question!==question || body.style!==(question?'broadcast':'scientific') ||
                         !body.evidence.includes('137 packets') || /private\.ts|What needs checking/.test(body.evidence))
@@ -160,6 +167,26 @@ async function test() {
             await q('gi-read').click();
             await q('gi-from').filter({hasText:/Scientific/}).waitFor();
             assert.match(await q('gi-status').innerText(),/^Write with .+ · paired · Verify in Report\./);
+            if(hosted){
+                phase='missing packet scan';
+                await q('gsi-question').fill(packetQuestion);
+                await q('gi-read').click();
+                await q('gi-status').filter({hasText:/No model request/}).waitFor();
+                assert.match(await q('gi-advice').innerText(),/Tape B packet scan unavailable/);
+                assert.equal(posts.length,4);
+                phase='packet question';
+                const tape=readFileSync(join(__dirname,'../../lab/videobench/candle-example-297.ts'));
+                await q('ts-scan-b').setInputFiles({name:'private.ts',mimeType:'video/mp2t',buffer:tape});
+                await q('report-mux-b').filter({hasText:/2 CC · 3 TEI/}).waitFor({state:'attached'});
+                await q('tab-gsi').click();
+                await q('gsi-question').fill(packetQuestion);
+                assert((await q('prompt-preview').textContent()).includes(counters));
+                await q('gi-read').click();
+                await q('gi-status').filter({hasText:/paired · Verify in Report/}).waitFor();
+                const answer=await q('gi-advice').innerText();
+                assert(answer.startsWith(counters));
+                assert.match(answer,/Inspect the program map/);
+            }
         } else {
             phase='held rank';
             await q('gi-read').click();
@@ -180,7 +207,8 @@ async function test() {
         assert.equal(await q('gi-model').inputValue(),'standard');
         assert.equal(await writer.count(),0);
         const action=answers?'/videobench/_answer/':'/videobench/_rank/';
-        assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/',action,action,'/videobench/_unpair/']);
+        assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/',action,action,
+            ...(hosted && answers?[action]:[]),'/videobench/_unpair/']);
         assert.deepEqual(issues,[]);
         console.log(engine,hosted?'hosted':'private',answers?'PASS opt-in private questions, manual summaries, writing styles and disconnect':
             'PASS static isolation, wrong code, pairing, cancel and retry, approved category ranking and disconnect');

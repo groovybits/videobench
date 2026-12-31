@@ -3075,16 +3075,21 @@ function promptPreferences() {
 function answerMode() {
     return nativeNotes && appleBlocked()?'standard':$('gi-model').value;
 }
-// In the browser and native mobile player, send only the selected tape's
+// Both Ollama routes may send questions only after explicit opt-in.
+const ollamaPacketWriter=mode=>mode==='ollama' || mode==='paired-text';
+// For an explicit packet question, send only the selected tape's
 // counts. An unavailable scan never reaches a writer.
 function localPacketReading(question) {
-    if ((nativeWriter && !nativeNotes) || $('gi-model').value!=='local' || $('prompt-task').value===draftPost) return null;
+    const mode=$('gi-model').value;
+    if ($('prompt-task').value===draftPost) return null;
+    if (!ollamaPacketWriter(mode) && (mode!=='local' || (nativeWriter && !nativeNotes))) return null;
     return transportErrorReading(question,muxReadings,focusChoice.value);
 }
-// Keep the preview and the native request in sync. The tape's exact counts
+// Keep the preview and the writer request in sync. The tape's exact counts
 // are already on screen, so the writer only needs to suggest a check.
 function writerRequest(question,evidence,instructions) {
-    if (nativeNotes && !instructions && question && localPacketReading(question)?.text===evidence)
+    if ((nativeNotes || ollamaPacketWriter($('gi-model').value)) && !instructions &&
+        question && localPacketReading(question)?.text===evidence)
         instructions='Suggest one check of the packet stream. Use no numbers and do not infer network loss.';
     return reportRequest(question,evidence,instructions);
 }
@@ -4273,7 +4278,11 @@ async function explainReadings(event,rev,signal,question) {
     } else if (!signal.aborted && writing) {
         // A packet suggestion may guide inspection. Only the scan supplies
         // the numbers, since a writer can transpose the two valid counts.
-        if (nativeNotes && packet && written && /\p{N}/u.test(written)) {
+        if (packet && written && ollamaPacketWriter(mode) &&
+            (/\p{N}/u.test(written) || /\b(?:loss(?:es)?|lost|losing|drop(?:s|ped|ping)?|missing|discard(?:s|ed|ing)?)\b/i.test(written))) {
+            written=null;
+            issue='Showing the measured counters only. The suggestion included numbers or referred to packet loss.';
+        } else if (nativeNotes && packet && written && /\p{N}/u.test(written)) {
             written=null;
             issue='Showing the measured counters only. The Apple Intelligence suggestion included numbers.';
         }
