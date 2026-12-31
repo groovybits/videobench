@@ -25,10 +25,13 @@ cannot verify the final duration.
 
 The test checks playlist durations against actual picture intervals and
 compares independently decoded parts with continuous video. It checks AAC
-continuity and placement at cuts, both tones through the final 100 ms
-window and the audio endpoint relative to the last picture. The timing
-checks allow up to 1 ms for edit-list rounding and assume FFmpeg's native
-AAC encoder.
+continuity and placement at cuts and the audio endpoint relative to the
+last picture. After priming, it measures both markers in 50 ms windows,
+including one ending at the final source sample. Each marker completes
+whole cycles in 50 ms. This shorter window caught a substituted final AAC
+packet in both fractional-rate controls that passed a 100 ms check.
+The timing checks allow up to 1 ms for edit-list rounding and assume
+FFmpeg's native AAC encoder.
 
 This covers the saved files. It leaves track selection in the app, program
 and PID selection, playback on B and device testing to separate checks.

@@ -18,7 +18,9 @@ SOURCES = ('StaticServer', 'SelectedFile', 'VMAFJob', 'MovieReader', 'QuickEncod
            'PlaybackCopy', 'AV1ReviewFile', 'DeliveryEncode')
 PAIRS = ((440, 660), (880, 1100))
 RATE = 48000
-WINDOW = RATE // 10
+# At 50 ms each marker completes whole cycles. A longer window can
+# dilute an incorrect final AAC packet below the energy threshold.
+WINDOW = RATE // 20
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,7 @@ def check_tones(movie, index, pair, fixture, *, joined=False, packets=None):
     samples = array.array('h', ffmpeg('-protocol_whitelist', 'file', '-i', movie, '-map',
                                       f'0:a:{index}', '-f', 's16le', '-'))
     # An isolated AAC fragment lacks the preceding overlap. Check its center.
-    # Include the final window even if the duration is not a multiple of 100 ms.
+    # Include the final window even if the duration is not a multiple of 50 ms.
     length = len(samples) // 2
     if joined:
         end = 1024 + fixture.samples
@@ -73,7 +75,7 @@ def check_tones(movie, index, pair, fixture, *, joined=False, packets=None):
         require(length == expected and length >= WINDOW, f'{movie.name} incomplete audio')
         starts = [(length - WINDOW) // 2]
     for channel, hz in enumerate(pair):
-        # Each 100 ms window holds whole cycles. Measure the fraction of signal
+        # Each 50 ms window holds whole cycles. Measure the fraction of signal
         # energy in the expected tone, independent of its starting phase.
         phase = [math.tau * hz * i / RATE for i in range(WINDOW)]
         sine, cosine = list(map(math.sin, phase)), list(map(math.cos, phase))
