@@ -509,6 +509,9 @@ impl CounterPair {
         if reply != format!("{first} and {second}") {
             let body = reply
                 .strip_prefix(&prefix.to_ascii_lowercase())
+                .or_else(|| {
+                    reply.strip_suffix(&format!(" are in tape {}", self.tape.to_ascii_lowercase()))
+                })
                 .unwrap_or(&reply);
             let (a, b) = body
                 .split_once(" and ")
@@ -1337,6 +1340,33 @@ mod tests {
             ] {
                 assert!(ask(fields, reply).is_err(), "{reply}");
             }
+        }
+    }
+
+    #[test]
+    fn labeled_scan_sentence_must_end_on_the_selected_tape() {
+        let scan = CounterPair {
+            tape: 'B',
+            cc: 3,
+            tei: 2,
+            cc_first: true,
+        };
+        let expected = "Tape B has 3 continuity errors and 2 TEI flags.";
+        for reply in [
+            "3 continuity errors and 2 TEI flags are in Tape B.",
+            "2 TEI flags and 3 continuity errors are in Tape B.",
+        ] {
+            assert_eq!(scan.confirm(reply).unwrap(), expected);
+        }
+        for reply in [
+            "3 continuity errors and 2 TEI flags are in Tape A.",
+            "2 continuity errors and 3 TEI flags are in Tape B.",
+            "3 and 2 are in Tape B.",
+            "Tape A has 3 continuity errors and 2 TEI flags are in Tape B.",
+            "Tape B has 3 continuity errors and 2 TEI flags are in Tape B.",
+            "3 continuity errors and 2 TEI flags are in Tape B. No loss.",
+        ] {
+            assert!(scan.confirm(reply).is_err(), "{reply}");
         }
     }
 
