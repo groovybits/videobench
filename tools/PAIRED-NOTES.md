@@ -5,8 +5,8 @@ Use a nearby computer's installed Ollama model from a phone. By default the mode
 ## Use the public player with your own Ollama
 
 1. Start the helper on your computer as described below. Add both `--allow-labs --allow-answers` to the command. Leave Ollama listening on loopback.
-2. In [VideoBench](https://ensomnia.net/lab/videobench/), open **LLM AI 🧠 → Models → Writing models → Use Ollama from this browser**. Paste the private HTTPS address printed by the helper. Enter the eight-digit code, choose **Pair with Ollama** and allow local network access if the browser asks.
-3. Choose **Done**. In **LLM AI 🧠**, select **Summarize** or ask a question and tap **Send**. Written replies use the model shown in the picker. You can disconnect in Models.
+2. In [VideoBench](https://ensomnia.net/lab/videobench/), open **LLM AI 🧠 → Models → Writing models → Pair a Mac or PC**. Paste the private HTTPS address printed by the helper. Enter the eight-digit code, choose **Pair with Ollama** and allow local network access if the browser asks.
+3. Pairing starts in **Find notes** mode. Check the model shown and tap **Use written answers** if you want to share measurements, your question, style and instructions when you send a request. Choose **Done**. In **LLM AI 🧠**, select **Summarize** or ask a question and tap **Send**. Written replies use the model shown in the picker. You can disconnect in Models.
 
 This requires a trusted TLS certificate. Never proceed past a certificate warning. If local network access from the public page is blocked, open the private player link printed by the helper in a new tab. Load the clips again there. Your original tab and results stay separate.
 

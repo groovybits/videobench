@@ -545,7 +545,14 @@ export function mountPairedService($,noteKey) {
     const writer=mode.querySelector('[value="paired-text"]');
     const enter=$('paired-code'), connect=$('paired-connect'), leave=$('paired-disconnect');
     const status=$('paired-status'), notice=$('paired-disclosure');
-    let token=null, ranking=null, expiry;
+    const jump=$('paired-jump'), allow=$('paired-write');
+    let token=null, ranking=null, expiry, offered=false;
+    jump.hidden=!hosted;
+    jump.onclick=()=>{
+        const target=token ? (offered ? allow : leave) : address;
+        target.focus();
+        $('paired-setup').scrollIntoView({block:'nearest'});
+    };
     $('paired-setup').hidden=false;
     mode.addEventListener('change',()=>{notice.hidden=mode.value!=='paired';});
     const cancel=()=>{
@@ -556,6 +563,9 @@ export function mountPairedService($,noteKey) {
         cancel();
         clearTimeout(expiry);
         token=null;
+        offered=false;
+        allow.hidden=true;
+        jump.textContent='Pair a Mac or PC';
         address.disabled=false;
         enter.value='';
         connect.hidden=$('paired-label').hidden=false;
@@ -588,6 +598,19 @@ export function mountPairedService($,noteKey) {
         } catch {return null;}
         finally {clearTimeout(timer);}
     }
+    function selectWriter() {
+        offered=false;
+        allow.hidden=true;
+        writer.hidden=writer.disabled=false;
+        mode.add(writer);
+        mode.value='paired-text';
+        mode.dispatchEvent(new Event('change'));
+        status.textContent='Paired for up to 30 minutes in this tab. '+writer.textContent+'. Choose Done, then Summarize or Send in LLM AI.';
+    }
+    allow.onclick=event=>{
+        if(!event.isTrusted || !offered || !token || !$('options-view').open || !$('model-setup').open)return;
+        selectWriter();
+    };
     connect.onclick=async event=>{
         if(!event.isTrusted || connect.disabled || token || !$('options-view').open || !$('model-setup').open)return;
         if(hosted) {
@@ -622,15 +645,20 @@ export function mountPairedService($,noteKey) {
         option.textContent='Private Ollama · '+reply.model;
         option.hidden=option.disabled=leave.hidden=false;
         connect.hidden=$('paired-label').hidden=true;
-        writer.hidden=writer.disabled=reply.answers!==true;
-        if(!writer.hidden)writer.textContent='Write with '+reply.model+' · paired';
+        jump.textContent='Manage paired computer';
         mode.add(option);
-        if (!writer.hidden) mode.add(writer);
-        mode.value=writer.hidden?'paired':'paired-text';
-        mode.dispatchEvent(new Event('change'));
-        status.textContent='Paired for up to 30 minutes in this tab. '+(writer.hidden?
-            'Find notes only. For written replies, start the helper with --allow-answers.':
-            'Ready to write with '+reply.model+'. Choose Done, then Summarize or ask a question in LLM AI 🧠.');
+        // The hosted helper grants a capability. The person using this tab chooses whether to use it.
+        offered=reply.answers===true;
+        if(offered)writer.textContent='Write with '+reply.model+' · paired';
+        if(!hosted && offered)selectWriter();
+        else {
+            allow.hidden=!offered;
+            mode.value='paired';
+            mode.dispatchEvent(new Event('change'));
+            status.textContent='Paired for up to 30 minutes in this tab. Find notes only with '+reply.model+'. '+
+                (offered?'Select “Use written answers” to enable Send and Summarize.':
+                    'For written replies, restart the helper with --allow-answers and pair again.');
+        }
         expiry=setTimeout(()=>reset('Session ended. Restart the private server for a new code.'),1800000);
     };
     leave.onclick=async event=>{
@@ -672,7 +700,7 @@ export function mountPairedService($,noteKey) {
     }};
 }
 
-export function mountLocalService($) {
+export function mountLocalService($,mac=false,choice=null) {
     if (!local()) return null;
     const find=$('ollama-find'), picker=$('ollama-model'), status=$('ollama-status'), mode=$('gi-model');
     const option=mode.querySelector('[value="ollama"]');
@@ -870,6 +898,144 @@ export function mountLocalService($) {
             return usable ? reply : null;
         }
     };
+    const sample={question:'What should I check in this transport stream?',
+        evidence:'MPEG-TS A · 137 packets, 0 mux errors, 3 programs, 14 PIDs. 37 trailing bytes.'};
+    if (choice) {
+        // Stage candidates separately. Only a successful, explicitly requested
+        // sample may replace the current writer. Never submit a loaded report.
+        const panel=$('model-setup'), dialog=$('options-view'), box=document.createElement('section');
+        function control(tag,id,text='') {
+            const el=document.createElement(tag);
+            el.id='mac-ai-'+id;
+            el.textContent=text;
+            if (tag==='button') { el.type='button'; el.className='console-key'; }
+            box.append(el);
+            return el;
+        }
+        const start=control('button','setup',mac?'Set up AI on this Mac':'Set up AI on this computer');
+        const note=control('p','note');
+        note.setAttribute('role','status');
+        const candidate=control('select','candidate'), run=control('button','test','Test and use');
+        candidate.setAttribute('aria-label','Installed Ollama model to test');
+        run.setAttribute('aria-describedby',note.id);
+        const remember=control('button','remember',mac?'Remember model on this Mac':'Remember model in this browser');
+        const saved=control('p','saved'), forget=control('button','forget','Forget saved choice');
+        saved.setAttribute('role','status');
+        remember.setAttribute('aria-describedby',saved.id);
+        $('candle-mac').before(box);
+        let names=[], checking=null, preferred='', saving=false, revision=0;
+        function showChoice() {
+            const active=mode.value==='ollama' && picker.value;
+            const tested=active && outcomes.get(active)?.label==='Answered';
+            remember.hidden=!tested || active===preferred;
+            forget.hidden=!preferred;
+            saved.textContent=(preferred?'Saved choice · '+preferred+'. ':'')+
+                (tested && active!==preferred?'Remember saves just the model name. No question or report is saved. ':
+                    preferred?'Choose Set up AI to check it again. ':'');
+        }
+        async function preference(tag) {
+            const version=++revision;
+            const write=tag!==undefined;
+            if (write) saving=remember.disabled=forget.disabled=true;
+            try {
+                const value=await choice(tag);
+                if (version!==revision) return;
+                if (typeof value!=='string' || (value && !localName(value)) || (write && value!==tag))
+                    throw Error('preference');
+                preferred=value;
+                showChoice();
+            } catch {
+                if (version===revision && !write) {
+                    preferred='';
+                    showChoice();
+                }
+                if (version===revision && write) saved.textContent='Could not '+(tag?'save':'remove')+
+                    ' this choice. The current writer is unchanged.';
+            } finally {
+                if (write) saving=remember.disabled=forget.disabled=false;
+            }
+        }
+        remember.onclick=forget.onclick=event=>{
+            if (!event.isTrusted || saving || checking || !dialog.open || !panel.open) return;
+            if (event.currentTarget===forget && preferred) return preference('');
+            if (event.currentTarget===remember && mode.value==='ollama' &&
+                outcomes.get(picker.value)?.label==='Answered' && localName(picker.value)) preference(picker.value);
+        };
+        function reset() {
+            checking?.abort();
+            names=[];
+            candidate.hidden=run.hidden=true;
+            showChoice();
+            note.textContent=mode.value==='ollama' ? 'Active writer · Ollama · '+picker.value :
+                'Check installed Ollama models on this computer. No downloads.';
+        }
+        reset();
+        mode.addEventListener('change',()=>{
+            reset();
+            $('model-result').hidden=mode.value==='ollama';
+        });
+        $('model-check').addEventListener('click',()=>{
+            // A deliberate device check may still show Apple availability.
+            $('model-result').hidden=false;
+        });
+        dialog.addEventListener('close',reset);
+        panel.addEventListener('toggle',()=>{
+            if (!panel.open) reset();
+            else if (!saving) preference();
+        });
+        candidate.onchange=()=>{
+            run.hidden=!candidate.value;
+            note.textContent=candidate.value?'Test '+candidate.value+' with a sample report only. A usable answer switches this session to Ollama.':
+                'Choose an installed model to test. Your active writer stays selected.';
+        };
+        start.onclick=run.onclick=async event=>{
+            const discover=event.currentTarget===start;
+            const model=candidate.value;
+            if (!event.isTrusted || !panel.open || !dialog.open || testing || saving || installing || cancel ||
+                (!discover && (!model || !names.includes(model)))) return;
+            if (discover) reset();
+            const controller=checking=testing=new AbortController();
+            const initialWriter=mode.value, initialTag=picker.value;
+            start.disabled=run.disabled=candidate.disabled=true;
+            note.textContent=discover?'Checking Ollama on this computer…':'Testing '+model+' with the sample report…';
+            if (discover) await preference();
+            if (controller.signal.aborted) {
+                checking=testing=null;
+                start.disabled=run.disabled=candidate.disabled=false;
+                return;
+            }
+            const result=await request(discover?{action:'list'}:{action:'answer',model,...sample,manual:true},
+                discover?4000:90000,controller.signal);
+            checking=testing=null;
+            start.disabled=run.disabled=candidate.disabled=false;
+            if (controller.signal.aborted || !panel.open || !dialog.open || mode.value!==initialWriter ||
+                picker.value!==initialTag || (!discover && candidate.value!==model)) return;
+            if (result===undefined) { reset(); return; }
+            if (discover && Array.isArray(result) && result.length) {
+                names=result;
+                candidate.replaceChildren(new Option('Choose a model…',''));
+                for (const name of names) candidate.add(new Option(name,name));
+                const found=names.includes(preferred);
+                candidate.hidden=names.length===1 && (!preferred || found);
+                candidate.value=found?preferred:candidate.hidden?names[0]:'';
+                candidate.onchange();
+                if (preferred && !found) note.textContent='Saved model not found. Choose an installed model to test. Your active writer stays selected.';
+            } else if (!discover && typeof result==='string' && result.trim()) {
+                outcomes.set(model,{label:'Answered',note:'The sample test passed on this computer.'});
+                list(names);
+                picker.disabled=false;
+                picker.value=model;
+                select();
+                choose();
+                note.textContent='Ready · Ollama · '+model+'. Choose Done, then ask about your report.';
+            } else {
+                const reason=Object.hasOwn(issues,result?.issue)?issues[result.issue]:
+                    discover?(Array.isArray(result)?'No installed local models found.':issues.connection):
+                    'No usable sample answer. Try a different text model.';
+                note.textContent=(discover?'':model+' · ')+reason+' Your active writer is unchanged.';
+            }
+        };
+    }
     test.onclick=idleTest.onclick=async event=>{
         if(!event.isTrusted || testing || installing || find.disabled || !picker.value || mode.value!=='ollama') return;
         const fromSetup=event.currentTarget===test;
@@ -883,8 +1049,7 @@ export function mountLocalService($) {
         const controller=testing=new AbortController();
         const text=message=>{idle.textContent=status.textContent=model+' · '+message;};
         text('Testing with a sample report. No video or personal data is used.');
-        const reply=await service.answer('What should I check in this transport stream?',
-            'MPEG-TS A · 137 packets, 0 mux errors, 3 programs, 14 PIDs. 37 trailing bytes.',event,controller.signal);
+        const reply=await service.answer(sample.question,sample.evidence,event,controller.signal);
         testing=null;
         test.disabled=idleTest.disabled=false;
         if(picker.value!==model || mode.value!=='ollama')return;

@@ -9,7 +9,8 @@ import {jointReading,jointReply,missingReading} from '../../lab/videobench/repor
 
 const src=readFileSync(new URL('../../lab/videobench/bench.js',import.meta.url),'utf8');
 const section=(start,end)=>src.slice(src.indexOf(start),src.indexOf(end,src.indexOf(start)));
-const handlers=section('function openFinding(', "$('gi-cancel').onclick=")+
+const handlers=section('function answerMode(', 'function updatePromptPreview(')+
+    section('function openFinding(', "$('gi-cancel').onclick=")+
     section('async function askReport(', "$('gi-read').onclick=")+
     section("$('gi-model').onchange=", "$('gi-auto-write').onchange=");
 
@@ -30,7 +31,7 @@ function setup(focused=false) {
     $('gsi-question').value='How many packets?';
     const app={...measurements,jointReading,jointReply,missingReading,$,AbortController,
         document:{createElement:()=>({append:noop})},answerFacts:null,guideRevision:0,reportRevision:0,
-        nativeWriter:false,previousMode:'local',guideJob:null,result:null,autoWrite:null,trial:{},focusChoice:{},
+        candleMac:null,nativeNotes:null,nativeWriter:false,previousMode:'local',candleDraftPending:false,packetAnswerFocus:null,guideJob:null,result:null,autoWrite:null,trial:{},focusChoice:{},
         guideAdvice:{muxError:'Inspect the packets.'},sides:['a','b'],muxReadings:mux,readings,
         vmaf:{summary:()=>null},meter:{finding:()=>null},explainPreview:noop,nativeNoteKey:()=>'muxError',
         focusedReading:q=>focused?{row:field(),...measurements.fieldQuestion(field(),q)}:null,

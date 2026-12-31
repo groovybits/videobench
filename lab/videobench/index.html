@@ -121,6 +121,7 @@
     </details>
     <details id="model-setup">
       <summary>Writing models · Check this device</summary>
+      <button id="paired-jump" class="console-key" type="button" aria-controls="paired-setup" hidden>Pair a Mac or PC</button>
       <section id="candle-mac" hidden aria-labelledby="candle-mac-title">
         <h3 id="candle-mac-title">Candle · local Mac answers</h3>
         <p id="candle-mac-info">Download Qwen2.5 0.5B Instruct or choose verified 0.5B or 1.5B Q4_K_M files outside iCloud.
@@ -175,16 +176,17 @@
       <div id="paired-setup" hidden>
         <b>Use Ollama from this browser</b>
         <div id="paired-host" hidden>
-          <p>Start the <a href="https://github.com/groovybits/videobench/blob/main/tools/PAIRED-NOTES.md" target="_blank" rel="noopener">private helper</a> on your computer with <code>--allow-labs --allow-answers</code>. Keep both devices on your private network. Paste its HTTPS address and allow local network access when prompted. If your browser blocks the connection, open the private player link from the helper.</p>
+          <p>On your Mac or PC, start the <a href="https://github.com/groovybits/videobench/blob/main/tools/PAIRED-NOTES.md" target="_blank" rel="noopener">private helper</a> with <code>--allow-labs</code>. Add <code>--allow-answers</code> for written replies. Keep both devices on your private network. Paste the helper’s trusted HTTPS address and allow local network access if prompted.</p>
           <label>Computer address
             <input id="paired-address" type="url" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="https://192.168.1.25:8443">
           </label>
         </div>
-        <p>Pair with the code from your computer. Send and Summarize share your question and measurements with that computer. Find notes sends only categories. No video or sound is sent.</p>
+        <p>Pairing sends the code. Find notes shares only the types of findings. Send and Summarize share measurements, style, your question and any instructions with that computer. The player keeps video, audio and filenames here.</p>
         <label id="paired-label">One-time code
           <input id="paired-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="8 digits" spellcheck="false">
         </label>
         <button class="console-key" type="button" id="paired-connect">Pair with Ollama</button>
+        <button class="console-key" type="button" id="paired-write" aria-describedby="paired-status" hidden>Use written answers</button>
         <button class="console-key" type="button" id="paired-disconnect" hidden>Disconnect</button>
         <p role="status" id="paired-status"></p>
       </div>

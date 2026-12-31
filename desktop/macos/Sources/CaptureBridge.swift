@@ -1021,6 +1021,15 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             cameraMessage(data, op: op, owner: owner, reply: reply)
             return
         }
+        if op == "ollamaChoice" {
+            let origin = message.frameInfo.securityOrigin
+            guard origin.protocol == "http", origin.host == "127.0.0.1", origin.port == Int(owner.server.port),
+                  let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html",
+                  let tag = OllamaChoice.handle(data, defaults: .standard)
+            else { reply(nil, "Unavailable"); return }
+            reply(tag, nil)
+            return
+        }
         if op == "forgetDelivery", data.count == 1 {
             owner.forgetDelivery()
             reply(true, nil)
