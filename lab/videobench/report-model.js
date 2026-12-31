@@ -412,7 +412,10 @@ if (typeof DedicatedWorkerGlobalScope!=='undefined' && self instanceof Dedicated
 // private HTTPS helper and its one-use code. No discovery, persistence,
 // credentials, redirects, media or connections to the raw Ollama port.
 const labsPlayer=()=>location.origin==='https://ensomnia.net' &&
-    /^\/lab\/videobench\/(?:index\.html|report-model\.js)?$/.test(location.pathname);
+    /^\/lab\/videobench\/(?:index\.html)?$/.test(location.pathname);
+// import.meta.url keeps the published module's -p and ten lowercase digest digits.
+const labsPairWorker=()=>location.origin==='https://ensomnia.net' &&
+    /^\/lab\/videobench\/report-model(?:-p[0-9a-f]{10})?\.js$/.test(location.pathname);
 export function privateComputer(input) {
     const parts=/^https:\/\/((?:[0-9]{1,3}\.){3}[0-9]{1,3})(?::([1-9]\d{0,4}))?(?:\/|\/videobench\/(?:#gsi)?)?$/.exec(input);
     if(!parts) return null;
@@ -424,7 +427,7 @@ export function privateComputer(input) {
 
 // The same worker module as local Ollama, with a separate, narrow protocol
 // for the opt-in private helper. One action per worker, only JSON responses.
-if(typeof DedicatedWorkerGlobalScope!=='undefined' && self instanceof DedicatedWorkerGlobalScope && labsPlayer()){
+if(typeof DedicatedWorkerGlobalScope!=='undefined' && self instanceof DedicatedWorkerGlobalScope && labsPairWorker()){
     self.onmessage=async ({data:{host,path,data,key}})=>{
         try {
             if(!host || privateComputer(host)!==host || !['pair','rank','answer','unpair'].includes(path) ||
