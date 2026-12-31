@@ -1,5 +1,6 @@
 // Separate record from the native CPU model. No automatic installation.
 export const webChoice=Object.freeze({
+    mobileInference:false,
     id:'qwen-05',label:'Qwen2.5 0.5B · Candle · local report questions',
     recordSha256:'3fa732a925f279ba81aed8ee01355a3b68798e6e7cee1c49f2b5143abd356a3f'
 });
@@ -11,28 +12,18 @@ export const webReceipt=Object.freeze({
     tokenizerSha256:'c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539'
 });
 
-// A small SIMD validation check, never a trial allocation. A working
-// validator cannot promise that this tab has enough memory for inference.
-function mobileRuntime() {
-    try {
-        if (navigator.deviceMemory>0 && navigator.deviceMemory<4) return false;
-        // (module (func (drop (i8x16.splat (i32.const 0)))))
-        return WebAssembly.validate(Uint8Array.of(0,97,115,109,1,0,0,0,
-            1,4,1,96,0,0,3,2,1,0,10,9,1,7,0,65,0,253,15,26,11));
-    } catch { return false; }
-}
-
+// The current browser model can close a mobile tab before its worker
+// reports an error. SIMD capability does not establish a safe memory budget.
+// Keep the streaming verifier separate from the large inference worker.
 export function webBridge($,cancel,busy=()=>false,mobile=false) {
-    const storageOnly=mobile && !mobileRuntime();
+    const storageOnly=mobile && !webChoice.mobileInference;
     const panel=$('candle-local'),model=$('candle-weights'),tokenizer=$('candle-tokens');
     const status=$('candle-note');
     panel.hidden=false;
     if (storageOnly) {
         $('candle-title').textContent='Candle · model files';
-        $('candle-intro').textContent='Save and verify model files on this device. Candle answers are unavailable here. You can still ask about Measurements.';
+        $('candle-intro').textContent='Candle answers are unavailable in this mobile browser. Loading the model can close the tab. You can still save and verify model files. Ask uses Measurements without loading Candle.';
         $('candle-guide').hidden=true;
-    } else if (mobile) {
-        $('candle-intro').textContent='Optional mobile preview. Select a verified pair, then send a question to try Candle. It may need over 1.45 GiB of memory. Safari can close a tab under pressure. Keep your original tapes. Measurements work without Candle.';
     }
     let active,selected;
     const files=()=>selected ?? [model.files[0],tokenizer.files[0]];
@@ -96,6 +87,7 @@ export function webBridge($,cancel,busy=()=>false,mobile=false) {
         return prepare({model,recordSha256},signal,[weights,tokens],persist,commit);
     }
     function prepare({model:id,recordSha256},signal,staged,persist,commit) {
+        if (storageOnly && !staged) return {state:'incompatible'};
         stop(active);
         if (signal.aborted || id!==webChoice.id || recordSha256!==webChoice.recordSha256)
             return {state:'unavailable'};

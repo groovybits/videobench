@@ -33,7 +33,10 @@ function setup(phone,disk=new Map(),options={}){
         userAgent:phone?'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Version/18.5 Mobile/15E148 Safari/605.1.15':
             'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Version/18.5 Safari/605.1.15',
         locks:{request:async(name,options,fn)=>fn(env.contended?null:{})},
-        storage:{estimate:async()=>({quota:env.quota,usage:0}),getDirectory:async()=>root}};
+        storage:{estimate:async()=>env.estimate?env.estimate():({quota:env.quota,usage:0}),getDirectory:async()=>{
+            if(env.refuseRoot)throw new DOMException('Private directory unavailable','UnknownError');
+            return root;
+        }}};
     if(options.noLocks) delete navigator.locks;
     if(options.storageBlocked) Object.defineProperty(navigator,'storage',{get(){
         throw new DOMException('No site storage','SecurityError');
@@ -100,7 +103,7 @@ function setup(phone,disk=new Map(),options={}){
     const ctx=vm.createContext({$,Worker,Blob,URL,navigator,DOMException,AbortController,TransformStream,ReadableStream,
         Uint8Array,crypto,clearTimeout,setTimeout,isSecureContext:true,location:new URL(base),
         FileSystemFileHandle:options.noWrite?undefined:Handle,window:{addEventListener:listen},
-        WebAssembly:options.runtime?WebAssembly:{validate:()=>false},Event,
+        WebAssembly:options.runtime||options.simd?WebAssembly:{validate:()=>false},Event,
         localStorage:{getItem(key){
             if (options.denied) throw new DOMException('Blocked','SecurityError');
             return disk.get(key)??null;
@@ -114,7 +117,11 @@ function setup(phone,disk=new Map(),options={}){
     const get=name=>mount.match(new RegExp('const '+name+'=.*;'))[0];
     const calls=guard+'\nconst candleBrowser=true;\n'+get('candleBridge')+'\n'+get('candleStorage')+
         '\n;({candleBridge,candleStorage,webChoice})';
-    const {candleBridge,candleStorage,webChoice}=vm.runInContext((code+'\n'+store)
+    // Only the 11-byte synthetic runtime exercises future mobile activation.
+    // Production-policy cases retain the reviewed record's exact mobile decision.
+    const source=options.runtime && !options.desktop ?
+        code.replace('mobileInference:false','mobileInference:true') : code;
+    const {candleBridge,candleStorage,webChoice}=vm.runInContext((source+'\n'+store)
         .replaceAll('import.meta.url',JSON.stringify(base+'candle-store.js')).replaceAll('export ','')+'\n'+calls,ctx);
     env.receipt=vm.runInContext('webReceipt',ctx);
     function hide(){ctx.document.hidden=true;emit('visibilitychange');}
@@ -126,12 +133,39 @@ function setup(phone,disk=new Map(),options={}){
     assert.equal(candleBridge.storageOnly,!options.runtime);
     assert.equal($('gi-model').value,'standard');
     if(!options.runtime) assert.equal($('candle-guide').hidden,true);
-    if(!options.desktop) assert.match($('candle-intro').textContent,options.runtime?/memory/:/unavailable/);
+    if(!options.desktop && !options.runtime) assert.match($('candle-intro').textContent,/close the tab/);
     assert.deepEqual(workers,[]);
     return {disk,env,$,emit,hide,workers,reads,files,click,candleBridge,candleStorage,webChoice};
 }
 for(const phone of [true,false]){
     const label=phone?'phone':'touch tablet with desktop UA';
+    test(label+' shipped record blocks inference even with SIMD, restored or manual files',async()=>{
+        const disk=new Map();
+        const original=setup(phone,disk,{simd:true});
+        assert.equal(original.webChoice.mobileInference,false);
+        original.files();
+        await original.click('save');
+        const before=new Map(disk);
+        const reopened=setup(phone,disk,{simd:true});
+        assert.match(await reopened.click('reopen'),/Reopened and verified/);
+        const state={report:{mux:{b:{packets:297,cc:2,tei:3,errors:[5],programs:1,pids:5}}},
+            revision:1,field:'transport.b',selection:webReceipt.model,busy:false};
+        for(const [tab,manual] of [[original,false],[reopened,false],[reopened,true]]){
+            if(manual)tab.files();
+            assert(!tab.candleBridge.hasPair());
+            const ui=candleAnswers({current:()=>state,bridge:tab.candleBridge});
+            for(const question of ['How many continuity errors and TEI flags are in Tape B?',
+                'What should I check?', '']){
+                const answer=await ui.ask(question).settled;
+                assert.match(answer.text,/297/);
+                assert(!answer.generated);
+            }
+            assert.equal(tab.$('gi-model').value,'standard');
+            assert.deepEqual(tab.workers,['candle-check.js']);
+            assert.equal(tab.reads.length,0);
+            assert.deepEqual(disk,before);
+        }
+    });
     test(label+' saves and rechecks both files without selecting or running a model',async()=>{
         const first=setup(phone);first.files();
         assert.match(await first.click('save'),/Saved and verified/);
@@ -196,7 +230,7 @@ for(const phone of [true,false]){
 // The inference worker here is a strict software substitute. Only the
 // storage verifier runs Wasm. No model files or network are needed.
 for (const phone of [true,false]){
-    const label=phone?'iPhone context':'touch iPad desktop-UA context';
+    const label=phone?'synthetic small-model iPhone':'synthetic small-model touch iPad';
     const fixture=disk=>setup(phone,disk,{runtime:true});
     const question='How many continuity errors and TEI flags are in Tape B?';
     const state={report:{mux:{b:{packets:297,cc:2,tei:3,errors:[5],programs:1,pids:5}}},
@@ -205,6 +239,65 @@ for (const phone of [true,false]){
         for(let i=0;i<200 && r.$('candle-save').disabled;i++)await turn();
         assert.equal(r.$('candle-save').disabled,false);
     };
+    test(label+' an advertised but inaccessible directory offers verified tab use without downloading',async()=>{
+        const r=fixture();
+        r.env.refuseRoot=true;
+        r.$('candle-download').onclick({isTrusted:true});
+        await wait(r);
+        assert.match(r.$('candle-storage-note').textContent,/open site storage/i);
+        assert.equal(r.$('candle-download').hidden,true);
+        assert.match(r.$('candle-save').textContent,/this tab/);
+        assert.equal(r.$('gi-model').value,'standard');
+        r.files();
+        await r.$('candle-save').onclick({isTrusted:false});
+        assert.deepEqual(r.workers,[]);
+        await r.$('candle-save').onclick({isTrusted:true});
+        assert(r.candleBridge.hasPair());
+        assert.equal(r.$('gi-model').value,'candle');
+        assert.equal(r.disk.size,0);
+        assert.equal(r.reads.length,0);
+    });
+    test(label+' temporary directory failure preserves a previous pair and allows retry',async()=>{
+        const r=fixture();
+        r.files();
+        await r.click('save');
+        const old=new Map(r.disk);
+        r.env.refuseRoot=true;
+        assert.match(await r.click('reopen'),/open site storage/i);
+        assert.deepEqual(r.disk,old);
+        assert(r.candleBridge.hasPair());
+        assert.equal(r.$('candle-reopen').hidden,false);
+        r.env.refuseRoot=false;
+        assert.match(await r.click('reopen'),/Reopened and verified/);
+        assert.equal(r.reads.length,0);
+    });
+    for(const action of ['hide','cancel']) test(label+' '+action+' during a pending space check keeps the old pair usable',async()=>{
+        const r=fixture();
+        r.files();
+        assert.match(await r.click('save'),/Saved and verified/);
+        const previous=new Map(r.disk);
+        let release;
+        r.env.estimate=()=>new Promise(resolve=>{release=resolve;});
+        r.$('candle-download').onclick({isTrusted:true});
+        await turn();
+        assert.equal(typeof release,'function');
+        assert.equal(r.$('candle-save').disabled,true);
+        r.env.estimate=null;
+        if(action==='hide')r.hide();
+        else r.$('candle-cancel').onclick();
+        await wait(r);
+        assert.match(r.$('candle-storage-note').textContent,/Stopped/);
+        assert(r.candleBridge.hasPair());
+        assert.deepEqual(r.disk,previous);
+        const space=r.$('candle-space').textContent;
+        release({quota:9000000,usage:0});
+        await turn();
+        assert.equal(r.$('candle-space').textContent,space);
+        assert.deepEqual(r.workers,['candle-check.js']);
+        assert.deepEqual(r.disk,previous);
+        assert.equal(r.reads.length,0);
+        assert.match(await setup(phone,r.disk,{runtime:true}).click('reopen'),/Reopened and verified/);
+    });
     for (const capability of ['denied','noLocks','storageBlocked']) test(label+' verified manual pair with '+capability,async()=>{
         const disk=new Map([['protected','untouched']]);
         const r=setup(phone,disk,{runtime:true,[capability]:true});
@@ -345,7 +438,7 @@ for (const phone of [true,false]){
 }
 
 for(const phone of [true,false]){
-    const label=phone?'iPhone context':'touch iPad desktop-UA context';
+    const label=phone?'synthetic small-model iPhone':'synthetic small-model touch iPad';
     test(label+' hidden setup abort and cross-tab removal discard only the active handles',async()=>{
         const options={runtime:true},r=setup(phone,new Map(),options);
         r.files();

@@ -2949,6 +2949,7 @@ const browserWriter=typeof globalThis.LanguageModel?.availability==='function' &
     typeof globalThis.LanguageModel?.create==='function';
 const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (/Mac/.test(navigator.platform) && navigator.maxTouchPoints>1);
+const candleMobile=appleMobile || navigator.userAgentData?.mobile===true || /Android|Mobile/i.test(navigator.userAgent);
 const appleWeb=!nativeWriter && (appleMobile || /Mac/.test(navigator.platform));
 if (appleWeb) {
     const menu=$('gi-model');
@@ -3534,7 +3535,7 @@ const candleMac=macRoute({
 });
 let candleFocus;
 const candleBusy=()=>candleRecording || !!task || hasLiveInput() || (candleBrowser && localModal());
-const candleBridge=candleBrowser?webBridge($,modelChanged,candleBusy,appleMobile):null;
+const candleBridge=candleBrowser?webBridge($,modelChanged,candleBusy,candleMobile):null;
 candleFocus=candleMac || candleAnswers({
     current:()=>({
         report:readings(),revision:reportRevision,field:focusChoice.value,
@@ -4425,6 +4426,8 @@ function guideMode() {
         else if (appleBlocked()) route.textContent='Choose Measurements for answers on this device without an AI writer.';
         else if (mode==='ollama') route.textContent='Local Ollama receives your question and readings. Choose Measurements to skip the AI writer.';
         else if (writing) route.textContent='Your question and readings stay on this device. Choose Measurements to skip the AI writer.';
+        else if (mode==='standard' && candleBridge?.storageOnly)
+            route.textContent='Ask uses Measurements. Candle is off in this mobile browser because loading the model can close the tab.';
         else route.textContent='Answers use readings on this device without an AI writer. '+
             (appleReady?'Choose Apple Intelligence in the Model menu for a written summary.':
              appleWeb?'For a written summary, choose Writing Tools in the Model menu, tap Select report text, then choose Writing Tools → Summarize if available.':
