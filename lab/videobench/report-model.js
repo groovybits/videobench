@@ -821,6 +821,31 @@ export function mountLocalService($) {
     return service;
 }
 
+// Only the selected scan's typed measurement can authorize a split count.
+// Matching digits from an aggregate, a PID or the opposite deck are insufficient.
+function browserPacketQuote(line,scan) {
+    const [,side,cc,tei,packets]=scan;
+    const prefix=line.match(/^(?:Tape )?([AB]) (?:has|contains|shows|recorded) /i);
+    const suffix=line.match(/ (?:in|on|for) Tape ([AB])$/i);
+    if (prefix && suffix || (prefix || suffix)?.[1]?.toUpperCase()!==side) return false;
+    const body=prefix?line.slice(prefix[0].length):line.slice(0,-suffix[0].length).replace(/^There (?:are|is) /i,'');
+    const total=body.match(/(?:,? and |, | in | across | out of )(\d+) packets?(?: scanned)?$/i);
+    if (total && total[1]!==packets) return false;
+    const parts=(total?body.slice(0,total.index):body).split(/,? and |, /i);
+    // Verify the label on each count independently, in either order.
+    const expected=new Map();
+    if (cc!==undefined) expected.set('cc',cc);
+    if (tei!==undefined) expected.set('tei',tei);
+    for (const part of parts) {
+        const entry=part.match(/^(\d+) ((?:CC|continuity(?: counter)?) errors?|TEI flags?|transport error indicators?)$/i);
+        if (!entry) return false;
+        const key=/^(?:CC|continuity) /i.test(entry[2])?'cc':'tei';
+        if (expected.get(key)!==entry[1]) return false;
+        expected.delete(key);
+    }
+    return expected.size===0;
+}
+
 // Use the browser's already installed text model. Installation is a separate
 // user action in Model settings. Never hand off a failed prompt to a server.
 // A repeated digit is not proof of a measurement. Permit only simple,
@@ -828,6 +853,12 @@ export function mountLocalService($) {
 function browserReply(reply,request) {
     if (!reply.trim().match(/[a-z]/i) || reply.length>1200 || privateText.test(reply)) return null;
     const {evidence}=request;
+    const scan=evidence.match(/^Tape ([AB]) · (?:(\d+) continuity errors? · )?(?:(\d+) transport error indicators? · )?(\d+) packets? scanned\.$/);
+    if (scan) {
+        const other=scan[1]==='A'?'B':'A';
+        if (new RegExp('\\b(?:tape|deck|ts) '+other+'\\b','i').test(request.question+' '+reply) ||
+            /\b(?:loss|lost|dropped|missing|caused|proves?)\b/i.test(reply)) return null;
+    }
     const lines=reply.trim().split('\n');
     // Drop only consecutive step numbers preceding actual instructions.
     const list=lines.length>=2 && lines.every((line,i)=>
@@ -838,6 +869,10 @@ function browserReply(reply,request) {
     for (const part of text.split(/[!?\n;]|\.(?!\d)/)) {
         const line=part.trim();
         if (!line) continue;
+        if (scan && /\d/.test(line)) {
+            if (!browserPacketQuote(line,scan)) return null;
+            continue;
+        }
         if (!/\b(?:video|audio|detail|pixels?|texture|motion|gaps?|playback|pictures?|frames?|pairs?|quality|VMAF|compression|bitrate|packets?|programs?|PIDs?|continuity|PCR|transport|timing|sound(?:tracks?)?|sync|drift|trailing bytes?|mux errors?|edges?)\b/i.test(line) &&
             !/^B moved from .+ relative to A$/i.test(line)) return null;
         if (!/\d/.test(line)) {

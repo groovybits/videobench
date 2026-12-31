@@ -48,7 +48,7 @@ export function webBridge($,cancel,busy=()=>false,mobile=false) {
         status.textContent=issue==='absent'?'Choose both local files. The analyzer works without a model.':
             issue?'The local file sizes do not match this model. Check both files.':
             storageOnly?'Files selected for verification.':
-            mobile && !selected?'Save and verify both files before asking.':
+            mobile && !selected?'Verify both files before asking.':
             selected?'Local model files verified and selected for this session.':
             'Files selected. Candle checks both files when you ask.';
         if (!storageOnly) cancel(hasPair());

@@ -4,7 +4,7 @@ import {macRoute,mountNativeModels} from './candle-mac.js';
 import {mountCandleStorage} from './candle-store.js';
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio170';
-import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer, transportErrorAnswer } from './gsi-browser.js?v=studio170';
+import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer, transportErrorAnswer, transportErrorReading } from './gsi-browser.js?v=studio170';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio110';
@@ -3055,6 +3055,12 @@ function promptPreferences() {
     }
     return {instructions,settings};
 }
+// This writer needs only the selected tape's counts. Other providers keep
+// their own report inputs, and an unavailable scan never reaches a model.
+function browserPacketReading(question) {
+    if (nativeWriter || $('gi-model').value!=='local' || $('prompt-task').value===draftPost) return null;
+    return transportErrorReading(question,muxReadings,focusChoice.value);
+}
 function updatePromptPreview() {
     const mode=$('gi-model').value;
     $('prompt-options').hidden=mode!=='ollama';
@@ -3065,7 +3071,9 @@ function updatePromptPreview() {
     if (!show || !prefs) { $('prompt-preview').textContent=''; return; }
     const question=$('gsi-question').value.trim();
     const scope=focusedReading(question);
-    const request=reportRequest(question,scope?.facts || reportFacts(readings()),prefs.instructions);
+    const packet=browserPacketReading(question);
+    if (packet && !packet.field) { $('prompt-preview').textContent=packet.text; return; }
+    const request=reportRequest(question,packet?.text || scope?.facts || reportFacts(readings()),prefs.instructions);
     $('prompt-preview').textContent=previewRequest(mode,$('ollama-model').value,
         question,request.evidence,$('gi-style').value,request.instructions,prefs.settings);
 }
@@ -4074,16 +4082,17 @@ async function explainReadings(event,rev,signal,question) {
     // A general Candle question also shows the current field's measurements,
     // including when recording or encoding interrupts the suggestion.
     const usingCandle=$('gi-model').value==='candle';
-    packetAnswerFocus=(direct || usingCandle)?focusChoice.value:null;
+    const packet=browserPacketReading(question);
+    packetAnswerFocus=(direct || usingCandle || packet)?focusChoice.value:null;
     if (usingCandle) return askCandle(rev,signal,question);
-    if (direct) {
+    if (direct || (packet && !packet.field)) {
         $('gi-notes').replaceChildren();
-        showMeasurements(direct);
+        showMeasurements(direct || packet.text);
         $('gi-status').textContent='MPEG-TS measurements only. No model request was sent.';
         return;
     }
     const scope=focusedReading(question);
-    if (scope) return explainField(scope,event,rev,signal,question);
+    if (scope && !packet) return explainField(scope,event,rev,signal,question);
     const revision=reportRevision;
     const items=[], links=[];
     const add=(tab,text,action)=>{items.push(text);links.push({tab,...action});};
@@ -4138,7 +4147,7 @@ async function explainReadings(event,rev,signal,question) {
     const noScore=/\bVMAF\b/i.test(question) && !evidence.quality?.count && !joint;
     const unavailable=!assist && (joint?joint.missing:
         [missingReading(question,facts),noScore?'No VMAF score yet. Open VMAF to compare two recordings.':''].filter(Boolean).join(' '));
-    const fallback=summary || reportOverview(evidence) || facts;
+    const fallback=packet?.text || summary || reportOverview(evidence) || facts;
     if (writing && facts && !unavailable) {
         showMeasurements(joint?jointReply(joint,null).answer:fallback);
         $('gi-cancel').hidden=false;
@@ -4147,7 +4156,7 @@ async function explainReadings(event,rev,signal,question) {
         if (event.isTrusted) {
             try {
                 if (autoWrite && !autoWrite.done) stopWriting();
-                written=await withModelActivity(signal,()=>writeReport(question,facts,event,signal,false,message=>{issue=message;}));
+                written=await withModelActivity(signal,()=>writeReport(question,packet?.text || facts,event,signal,false,message=>{issue=message;}));
             } catch { /* Keep the measurements visible even if the service stops. */ }
         }
     } else if (assist && !overview && !summary && items.length>=2) {
@@ -4170,7 +4179,7 @@ async function explainReadings(event,rev,signal,question) {
         catch { /* The measured notes are complete without inference. */ }
     }
     if(rev!==guideRevision)return;
-    if (revision!==reportRevision) {
+    if (revision!==reportRevision || (packet && browserPacketReading(question)?.text!==packet.text)) {
         $('gi-advice').hidden=true;
         status.textContent='The report changed. Ask again for current measurements.';
         return;
