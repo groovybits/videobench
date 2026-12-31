@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Generated MPEG-TS packet scan and deliberately incomplete readings.
 import assert from 'node:assert/strict';
-import {transportErrorAnswer as answer} from '../../lab/videobench/gsi-browser.js';
+import {reportFacts,transportErrorAnswer as answer} from '../../lab/videobench/gsi-browser.js';
 
 const a={packets:297,cc:1,tei:1,errors:[1,1]};
 const b={packets:100,cc:0,tei:4,errors:[4]};
@@ -33,3 +33,19 @@ for (const d of [null,{}, {...a,pending:true},{...a,packets:0}])
 for (const q of ['Turn on CC captions','Which program is on Tape A?','How many packets?',''])
     assert.equal(answer(q,{a,b}),null);
 console.log('PASS separate CC and TEI counters, explicit zeros, unavailable scans, selected deck and scope.');
+
+// Keep the manual text handoff separate from other model requests.
+const opts={packetBreakdown:true};
+const sample={packets:297,cc:2,tei:3,errors:[5],filename:'private.ts'};
+const summary=reportFacts({mux:{a,b:sample}},opts);
+assert.match(summary,/MPEG-TS A · 297 packets, 2 mux errors, 1 continuity error, 1 transport error indicator/);
+assert.match(summary,/MPEG-TS B · 297 packets, 5 mux errors, 2 continuity errors, 3 transport error indicators/);
+assert.doesNotMatch(summary,/private/);
+assert.doesNotMatch(reportFacts({mux:{b:sample}}),/continuity error|transport error indicator/);
+assert.match(reportFacts({mux:{b}},opts),/0 continuity errors, 4 transport error indicators/);
+assert.doesNotMatch(reportFacts({mux:{b:{...sample,pending:true}}},opts),/continuity error|transport error indicator/);
+for (const bad of [undefined,null,false,-1,0.5,298,NaN,Infinity,'0']) {
+    assert.doesNotMatch(reportFacts({mux:{b:{...sample,cc:bad}}},opts),/continuity error/);
+    assert.doesNotMatch(reportFacts({mux:{b:{...sample,tei:bad}}},opts),/transport error indicator/);
+}
+console.log('PASS opt-in report text keeps measured transport counts separate on both decks.');
