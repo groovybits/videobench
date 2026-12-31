@@ -35,6 +35,9 @@ function setup(phone,disk=new Map(),options={}){
         locks:{request:async(name,options,fn)=>fn(env.contended?null:{})},
         storage:{estimate:async()=>({quota:env.quota,usage:0}),getDirectory:async()=>root}};
     if(options.noLocks) delete navigator.locks;
+    if(options.storageBlocked) Object.defineProperty(navigator,'storage',{get(){
+        throw new DOMException('No site storage','SecurityError');
+    }});
     class Handle {
         constructor(key){this.key=key;}
         async getFile(){return disk.get(this.key);}
@@ -202,7 +205,7 @@ for (const phone of [true,false]){
         for(let i=0;i<200 && r.$('candle-save').disabled;i++)await turn();
         assert.equal(r.$('candle-save').disabled,false);
     };
-    for (const capability of ['denied','noLocks']) test(label+' verified manual pair with '+capability,async()=>{
+    for (const capability of ['denied','noLocks','storageBlocked']) test(label+' verified manual pair with '+capability,async()=>{
         const disk=new Map([['protected','untouched']]);
         const r=setup(phone,disk,{runtime:true,[capability]:true});
         assert.ok(r.candleStorage);

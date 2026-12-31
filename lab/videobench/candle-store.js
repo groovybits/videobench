@@ -86,11 +86,12 @@ async function collect(streams,signal,progress) {
 // Desktops without private file writers can still use IndexedDB.
 const folder='videobench-candle-05-files';
 function fileDepot(){
-    if (!globalThis.isSecureContext || !globalThis.Worker || !globalThis.WebAssembly ||
-        !globalThis.crypto?.subtle || !crypto.randomUUID || !globalThis.TransformStream ||
-        !navigator.locks?.request || !navigator.storage?.getDirectory ||
-        !globalThis.FileSystemFileHandle?.prototype?.createWritable) return null;
     try {
+        // Accessing a storage API can itself fail under browser policy.
+        if (!globalThis.isSecureContext || !globalThis.Worker || !globalThis.WebAssembly ||
+            !globalThis.crypto?.subtle || !crypto.randomUUID || !globalThis.TransformStream ||
+            !navigator.locks?.request || !navigator.storage?.getDirectory ||
+            !globalThis.FileSystemFileHandle?.prototype?.createWritable) return null;
         const pointer=globalThis.localStorage;
         const current=()=>pointer.getItem(folder);
         current();

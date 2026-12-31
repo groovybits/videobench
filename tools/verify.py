@@ -62,7 +62,7 @@ CANDLE_FILES = {
     'candle-mac.js': '8b80f52861dbfa9c94070cfbac1da02c933246a694be47a5ff4623b8a8b77121',
     'candle-source.zip': '7f70a8867cd719addf6e20d70260cca297a708bc1955a421fba04b8054175f33',
     'candle-download.js': 'a1dd6f64e920d9646b9b67e7cc103e070e373b78585ea841ccb170c50ea7dc68',
-    'candle-store.js': '350e221cd4b7e30bc954e119e856d7f1b760f0a34a6e7e1d6675a7f989d1c011',
+    'candle-store.js': '68a7aae0cf68a90a487b7749f3aaebd713253ebc937fac8326eb62774876c3cb',
     'candle-web.js': 'ab334a377f58aaaa556b0425c236cb9e3a42e37dcf873c7b271b3eac93102944',
     'candle-worker.js': '1025ddaf130839327072ca9f830a22513bbb702c44b10ffb0064b35d1d15b710',
 }
