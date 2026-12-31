@@ -273,7 +273,7 @@
           </div>
           <button class="tape-format" id="format-a" type="button" aria-haspopup="dialog" aria-controls="format-view" hidden><span></span><span></span></button>
           <div class="tape-transport">
-            <button id="encoder-open" type="button" class="deck-encode key" data-enc="a" aria-label="Encode from A" aria-haspopup="dialog" aria-controls="encoder-view" title="Encode from A to B or choose a destination">
+            <button id="encoder-open" type="button" class="deck-encode key" data-enc="a" aria-label="ENC on deck A · Choose source video" aria-haspopup="dialog" aria-controls="encoder-view" title="Choose source video on A">
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg>ENC
             </button>
             <button type="button" class="deck-play key" id="play-a" data-channel="A" aria-pressed="false" disabled>Play A</button>
@@ -338,7 +338,7 @@
           </div>
           <button class="tape-format" id="format-b" type="button" aria-haspopup="dialog" aria-controls="format-view" hidden><span></span><span></span></button>
           <div class="tape-transport">
-            <button id="encoder-open-b" type="button" class="deck-encode key" data-enc="b" aria-label="Encode from B" aria-haspopup="dialog" aria-controls="encoder-view" title="Encode from B to B or choose a destination">
+            <button id="encoder-open-b" type="button" class="deck-encode key" data-enc="b" aria-label="ENC on deck B · Choose source video" aria-haspopup="dialog" aria-controls="encoder-view" title="Choose source video on B">
               <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/></svg>ENC
             </button>
             <button type="button" class="deck-play key" id="play-b" data-channel="B" aria-pressed="false" disabled>Play B</button>
@@ -1307,7 +1307,7 @@
   <button id="hls-close" type="button" class="key">Cancel</button>
 </dialog>
 <dialog id="encoder-view" aria-labelledby="encoder-title">
-  <div class="vm-actions"><h2 id="encoder-title">Encode from A</h2>
+  <div class="vm-actions"><h2 id="encoder-title">Choose source video</h2>
     <button type="button" class="console-key" id="encoder-close">Close</button></div>
   <div id="encoder-editor"></div>
 </dialog>

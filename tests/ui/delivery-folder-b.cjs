@@ -41,6 +41,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
         } else await q('b').setInputFiles(fixture('b.mp4'));
         await q('encoder-open-b').click();
         await q('encoder-view').waitFor();
+        if(mode==='both') await q('encoder-from').selectOption('b');
         assert.equal(await q('encoder-from').inputValue(),'b');
         assert.equal(await q('encoder-to').inputValue(),'b');
     };

@@ -66,6 +66,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     });
     const enter=async()=>{
         await el(same?'encoder-open-b':'encoder-open').click();
+        if(same) await el('encoder-from').selectOption('b');
         assert.equal(await el('encoder-from').inputValue(),same?'b':'a');
         assert.equal(await el('encoder-to').inputValue(),'b');
         await el('file-ts-open').click();
@@ -245,6 +246,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     if(same){
         // The completed TS is reviewable. Full file accepts MP4/MOV only.
         await el('encoder-open-b').click();
+        await el('encoder-from').selectOption('b');
         assert(await el('file-ts-open').isHidden());
         await el('encoder-close').click();
         await el('tape-take-b').selectOption(String(oldId));

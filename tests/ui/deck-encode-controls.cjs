@@ -22,23 +22,32 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('auto-vmaf').dispatchEvent('change');
     await q('options-close').click();
 
-    async function open(side,expected='') {
+    async function route(input,output,expected) {
+        const origin=input.toUpperCase(), target=output.toUpperCase();
+        assert.equal(await q('encoder-from').inputValue(),input);
+        assert.equal(await q('encoder-to').inputValue(),output);
+        assert.equal(await q('encoder-title').innerText(),'Encode '+origin+' → '+target);
+        const take=await q('encoder-source').locator('span').textContent();
+        assert(take.endsWith(expected || 'Choose source video'),take);
+        assert.equal(await q('encoder-title').getAttribute('aria-label'),'Encode from '+origin+' to '+target+' · '+take);
+        assert((await q('encoder-source').getAttribute('aria-label')).endsWith(take));
+        assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        return take;
+    }
+    async function open(side,input=side,expected='') {
         const tag=side.toUpperCase();
         const deck=page.locator('.deck-'+side);
-        const key=deck.getByRole('button',{name:'Encode from '+tag,exact:true});
+        const key=deck.getByRole('button',{name:new RegExp('^ENC on deck '+tag+' · Encode from '+input.toUpperCase()+' to B · ')});
         assert(await key.isEnabled());
         assert.equal(await key.getAttribute('id'),side==='a'?'encoder-open':'encoder-open-b');
         assert(await deck.getByRole('button',{name:'Inspect '+tag+' only',exact:true}).isVisible());
         await key.focus();
         await page.keyboard.press('Enter');
         await dialog.waitFor();
-        assert.equal(await q('encoder-from').inputValue(),side);
-        assert.equal(await q('encoder-to').inputValue(),'b');
-        assert.equal(await key.getAttribute('title'),'Encode from '+tag+' to B or choose a destination');
-        assert.equal(await q('encoder-title').innerText(),'Encode from '+tag);
-        assert.equal(await q('encoder-source').locator('span').textContent(),expected || 'Choose source video');
-        if (!expected) assert(await q('encoder-run').isDisabled(),'Empty deck must never encode its neighbor');
-        assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+        const take=await route(input,'b',expected);
+        assert((await key.getAttribute('title')).endsWith(take));
+        if (!expected) assert(await q('encoder-run').isDisabled(),'Empty decks must prompt for a source');
+        return take;
     }
 
     for (const side of ['a','b']) {
@@ -50,19 +59,21 @@ require('./local-player.cjs')(async(page,fixture)=>{
         assert(await q('inspect-'+side).isEnabled());
         assert(await q('inspect-'+target).isDisabled());
         assert(await q('compare').isDisabled());
-        await open(target); // Even with a single occupied deck, the empty key stays explicit.
+        await open(target,side,name(side));
         await close();
-        await open(side,name(side));
+        await open(side,side,name(side));
         await close();
         await q('eject-'+side).click();
     }
 
     const original={a:pcm(fixture(name('a'))),b:pcm(fixture(name('b')))};
     assert(!original.a.equals(original.b) && Object.values(original).every(samples=>samples.some(n=>n!==0)));
-    await load('a');
-    await load('b');
-    assert(await q('compare').isEnabled());
-    assert.equal(await q('compare').innerText(),'Compare clips');
+    await q('b').setInputFiles(['a','b'].map(side=>fixture(name(side))));
+    assert.match(await open('b','b',name('a')),/^B1 of 2 · /);
+    await close();
+    await q('variant').selectOption('1');
+    assert.match(await open('b','b',name('b')),/^B2 of 2 · /);
+    await close();
     assert.equal(await q('clear').getAttribute('aria-label'),'Eject both decks');
     async function replaceB(accept) {
         const [message]=await Promise.all([
@@ -81,12 +92,24 @@ require('./local-player.cjs')(async(page,fixture)=>{
         selection:document.getElementById('tape-take-'+side).value,
         choices:document.getElementById('tape-take-'+side).options.length
     })));
-    for (const [side,target] of [['a','b'],['b','b'],['b','a']]) {
-        await open(side,name(side));
-        if (target==='a') {
-            await q('encoder-to').selectOption('a');
-            assert.equal(await q('encoder-to').inputValue(),'a');
+    for (const [side,target] of [['b','b'],['a','b'],['b','a']]) {
+        if (side===target) {
+            assert.match(await open('a','b',name('b')),/^B2 of 2 · /);
+        } else {
+            if (side==='a') {
+                await load('a');
+                assert(await q('compare').isEnabled());
+                assert.equal(await q('compare').innerText(),'Compare clips');
+            }
+            await open(side,'a',name('a'));
+            // The selected B remains the source when changing settings.
+            await q('encoder-from').selectOption('b');
+            await route('b','b',name('b'));
+            if (side==='a') await q('encoder-from').selectOption('a');
+            else await q('encoder-to').selectOption('a');
         }
+        await require('./encoder-panels.cjs').quick(page);
+        await route(side,target,name(side));
         if (webkit) {
             // Some WebKit builds cannot encode this profile. Keep the routing check independent.
             await close();
@@ -140,11 +163,22 @@ require('./local-player.cjs')(async(page,fixture)=>{
             const picker=q('tape-take-b');
             const sourceOption=picker.locator('option').filter({hasText:/^Source .* · sound-b\.mp4 ·/});
             assert.equal(await sourceOption.count(),1);
+            assert.equal(await picker.locator('option').filter({hasText:/^Source .* · sound-a\.mp4 ·/}).count(),1);
+            const encoded=await picker.inputValue();
+            assert(encoded);
             await picker.selectOption(await sourceOption.getAttribute('value'));
             await q('name-b').filter({hasText:name('b')}).waitFor();
-            console.log('PASS declined replacement, mid-encode Stop, retry and restore original B from the tape picker');
+            assert.match(await open('a','b',name('b')),/^Source [0-9]+ · /);
+            await close();
+            await picker.selectOption(encoded);
+            assert.match(await open('b','b',download.suggestedFilename()),/^Encode [0-9]+ · /);
+            await close();
+            await picker.selectOption(await sourceOption.getAttribute('value'));
+            await q('name-b').filter({hasText:name('b')}).waitFor();
+            console.log('PASS selected B2, declined replacement, mid-encode Stop, retry, both originals and new take in picker');
         }
-        await open(side,name(side)); // Reopening also resets the explicit B → A override.
+        const next=side===target?'b':'a';
+        await open(side,next,await q('name-'+next).textContent()); // A fresh open resets the override.
         await close();
         console.log('PASS re-encoded H.264 slices and original AAC',side,'→',target,frames,'pictures');
         if (side==='a') await load('b'); // Restore the independently identifiable B source.

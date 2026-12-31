@@ -43,6 +43,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     };
     const enter=async key=>{
         await el(key).click();
+        if(key==='encoder-open-b') await el('encoder-from').selectOption('b');
         await el('file-ts-open').click();
     };
     const state=async wanted=>{

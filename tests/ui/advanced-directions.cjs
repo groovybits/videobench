@@ -74,6 +74,8 @@ require('./local-player.cjs')(async(page,file)=>{
         const before=await names();
         assert.deepEqual(before,['a.mp4','b.mp4']);
         await q(s==='a'?'encoder-open':'encoder-open-b').click();
+        await fields('a','b');
+        if(s==='b') await from.selectOption('b');
         await fields(s,'b');
         if(process.env.ENCODER_SHOTS && width===320) await page.screenshot({path:process.env.ENCODER_SHOTS+'/'+s+'-controls.png'});
         await from.selectOption(s==='a'?'b':'a');

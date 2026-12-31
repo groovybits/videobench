@@ -72,10 +72,10 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await decide(encB,true);
     assert(await dialog.isHidden());
     assert.match(await q('action-receipt').innerText(),/Stopping analysis.*ENC/);
-    await press(enc); // The pending B request must keep its original direction.
+    await press(enc); // A second key cannot replace the pending request.
     assert.match(await q('action-receipt').innerText(),/Waiting for analysis/);
     await release();
-    await opened('b');
+    await opened('a'); // Both keys use A after the pending analysis stops.
     assert.deepEqual(await names(),['a.mp4','b.mp4']);
     assert.equal(await q('start-b').inputValue(),'0.5');
     assert(await q('results').isHidden());
