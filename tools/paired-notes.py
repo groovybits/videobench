@@ -71,12 +71,27 @@ def object_json(raw):
     return data
 
 
+class ContextSize(ValueError):
+    """Only token counts leave the bounded local error parser."""
+
+
 def ollama(op, data):
     # Direct loopback transport. No environment proxies, redirects or model pulls.
     conn = HTTPConnection('127.0.0.1', 11434, timeout=4 if op == 'show' else 22)
     try:
         conn.request('POST', '/api/' + op, json.dumps(data), {'Content-Type': 'application/json'})
         response = conn.getresponse()
+        if (response.status == 400 and op == 'chat' and data['format']['required'] == ['answer']
+                and response.headers.get_content_type() == 'application/json'):
+            raw = response.read(1025)
+            if len(raw) <= 1024:
+                error = object_json(raw).get('error')
+                match = isinstance(error, str) and re.fullmatch(
+                    r'request \(([1-9]\d{0,7}) tokens?\) exceeds the available context size '
+                    r'\(([1-9]\d{0,7}) tokens?\)(?:, try increasing it)?\.?', error, re.ASCII | re.I)
+                if match and int(match[1]) > int(match[2]):
+                    raise ContextSize(int(match[1]))
+            raise ValueError()
         if response.status != 200 or response.headers.get_content_type() != 'application/json':
             raise ValueError()
         raw = response.read(524289)
@@ -146,8 +161,23 @@ def figures(text):
     return values
 
 
-def answer(model, question, evidence, style, instructions=None):
-    capabilities = check_model(model)
+ANSWER_LIMIT = 200
+
+
+def answer_context(messages, minimum=0):
+    # Budget each complete message separately, including non-ASCII UTF-8 bytes.
+    needed = 80 + ANSWER_LIMIT
+    for message in messages:
+        text = message['content']
+        ascii_bytes = len(text.encode('ascii', 'ignore'))
+        needed += 8 + (ascii_bytes + 2) // 3 + len(text.encode()) - ascii_bytes
+    for window in (1024, 2048, 4096, 8192, 16384):
+        if window >= max(needed, minimum):
+            return window
+    raise ValueError()  # Never shorten the evidence to fit.
+
+
+def answer(model, question, evidence, style, instructions=None, *, consent=None):
     # Keep operator text in the user message and outside measured evidence.
     guidance = '\nOperator instructions:\n' + instructions.strip() if instructions else ''
     prompt = ('Explain this video report in two or three short sentences. ' + STYLES[style] +
@@ -176,17 +206,31 @@ def answer(model, question, evidence, style, instructions=None):
     field = {'type': 'string'}
     if lead:
         field['pattern'] = r'^(Check|Inspect|Verify|Compare) [^0-9<>]+$'
-    response = ollama('chat', {
-        'model': model, 'stream': False, 'keep_alive': '2m',
-        'options': {'temperature': 0, 'num_predict': 200, 'num_ctx': 4096},
-        **({'think': False} if 'thinking' in capabilities else {}),
-        'messages': [
-            {'role': 'system', 'content': prompt},
-            {'role': 'user', 'content': 'Question: ' + (question.strip() or 'Summarize the results.') +
-                guidance + '\nMeasured evidence:\n' + facts}],
-        'format': {'type': 'object', 'properties': {'answer': field},
-                   'required': ['answer'], 'additionalProperties': False}
-    })
+    messages = [
+        {'role': 'system', 'content': prompt},
+        {'role': 'user', 'content': 'Question: ' + (question.strip() or 'Summarize the results.') +
+            guidance + '\nMeasured evidence:\n' + facts}]
+    window = answer_context(messages)
+    for attempt in range(2):
+        if consent and not consent():
+            raise ValueError()
+        capabilities = check_model(model)
+        if consent and not consent():
+            raise ValueError()
+        try:
+            response = ollama('chat', {
+                'model': model, 'stream': False, 'keep_alive': '2m',
+                'options': {'temperature': 0, 'num_predict': ANSWER_LIMIT, 'num_ctx': window},
+                **({'think': False} if 'thinking' in capabilities else {}),
+                'messages': messages,
+                'format': {'type': 'object', 'properties': {'answer': field},
+                           'required': ['answer'], 'additionalProperties': False}
+            })
+            break
+        except ContextSize as error:
+            if attempt:
+                raise
+            window = answer_context(messages, max(window + 1, error.args[0] + ANSWER_LIMIT))
     message = response.get('message')
     if (response.get('done') is not True or response.get('done_reason') == 'length'
             or not isinstance(message, dict) or message.get('tool_calls')
@@ -270,10 +314,17 @@ class Pairing:
                 return 429, {}
             self.recent.append(now)
             self.busy = True
+
+        def consent():
+            with self.lock:
+                return self.allow_answers and self.valid(peer, auth)
+
         try:
-            result = ({'answer': answer(self.model, **data)} if path == ANSWER
+            result = ({'answer': answer(self.model, consent=consent, **data)} if path == ANSWER
                       else {'index': rank(self.model, keys)})
         except (OSError, HTTPException, ValueError, RecursionError):
+            if path == ANSWER and not consent():
+                return 401, {}
             return 503, {}
         finally:
             with self.lock:

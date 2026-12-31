@@ -133,6 +133,53 @@ await self.onmessage({data:{action:'answer',manual:true,model:'qwen2.5:0.5b',que
     instructions:'Suggest a practical check.'}});
 assert.equal(reply,ts+' '+check);
 
+// Local context sizing uses the composed messages. Reject unrelated failures
+// and preserve explicit window choices even on an oversized request.
+{
+    const answer='Check the affected PIDs.';
+    const tooBig=n=>'request ('+n+' tokens) exceeds the available context size (1024 tokens), try increasing it';
+    async function trial({settings,errors=[],instructions='',evidence=counterFacts,remote=false}={}) {
+        const calls=[];
+        let shows=0;
+        globalThis.fetch=async(url,options)=>{
+            if(url==='http://127.0.0.1:11434/api/show'){
+                ++shows;
+                return Response.json({details:{format:'gguf'},capabilities:['completion'],
+                    ...(remote && shows>1?{remote_host:'remote.invalid'}:{})});
+            }
+            assert.equal(url,'http://127.0.0.1:11434/api/chat');
+            calls.push(JSON.parse(options.body));
+            const error=errors.shift();
+            if(error) return Response.json({error},{status:400});
+            return Response.json({done:true,message:{content:JSON.stringify({answer})}});
+        };
+        reply=undefined;
+        await self.onmessage({data:{action:'answer',model:'qwen3:4b-instruct',question:'What should I check?',
+            settings,instructions,evidence}});
+        for(const call of calls){
+            assert(call.messages[1].content.endsWith(evidence));
+            assert(call.messages[0].content.includes(instructions));
+            assert.deepEqual(call.messages,calls[0].messages);
+            assert.equal(call.options.num_predict,settings?.num_predict??200);
+        }
+        return [calls.map(c=>c.options.num_ctx),reply];
+    }
+    assert.deepEqual(await trial(),[[1024],answer]);
+    assert.deepEqual(await trial({settings:{num_predict:1024}}),[[2048],answer]);
+    assert.deepEqual(await trial({evidence:'界'.repeat(3200)}),[[16384],answer]);
+    assert.deepEqual(await trial({instructions:'界'.repeat(1000)}),[[4096],answer]);
+    for(const [need,tier] of [[1586,2048],[1900,4096],[4100,8192],[16184,16384]])
+        assert.deepEqual(await trial({errors:[tooBig(need)]}),[[1024,tier],answer]);
+    assert.deepEqual(await trial({errors:[tooBig(16185)]}),[[1024],{issue:'context'}]);
+    assert.deepEqual(await trial({errors:[tooBig(1586),tooBig(5000)]}),[[1024,2048],{issue:'context'}]);
+    assert.deepEqual(await trial({errors:[tooBig(1586)],remote:true}),[[1024],null]);
+    assert.deepEqual(await trial({settings:{num_ctx:8192}}),[[8192],answer]);
+    assert.deepEqual(await trial({settings:{num_ctx:1024},errors:[tooBig(1586)]}),[[1024],{issue:'context'}]);
+    for(const [error,issue] of [['out of memory','memory'],['context size','service'],[tooBig(1),'service']])
+        assert.deepEqual(await trial({errors:[error]}),[[1024],{issue}]);
+    console.log('PASS automatic context tiers, output budget, one explicit resize, unchanged prompt and manual choice');
+}
+
 // Hosted pairing starts a second instance of this module as a worker.
 // Reimport for each simulated worker URL. All responses stay in memory.
 const labs='https://ensomnia.net/lab/videobench/';

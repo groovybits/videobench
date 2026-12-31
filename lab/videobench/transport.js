@@ -2897,7 +2897,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     function publishScan(side,job) {
         const {data:d,selectedCopy}=job;
         arrivals.sync();
-        onReading(side,d ? {packets:d.packets,programs:d.programs.length,pids:d.pids.length,cc:d.cc,
+        onReading(side,d ? {packets:d.packets,scanBytes:job.sourceBytes-(job.head??0),programs:d.programs.length,pids:d.pids.length,cc:d.cc,
             // A single PID may belong to multiple programs. Only count it once
             // per service. These are elementary stream totals, not the whole TS.
             services:d.programs.map(p=>({program:p.program,streams:[...new Map(p.streams.map(t=>{

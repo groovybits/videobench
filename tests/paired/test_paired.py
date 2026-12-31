@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import threading
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 spec = spec_from_file_location('paired', Path(__file__).resolve().parents[2] / 'tools/paired-notes.py')
 paired = module_from_spec(spec)
@@ -35,6 +35,94 @@ def certificate(root):
 
 
 class TestPrivate(unittest.TestCase):
+    def test_answer_context(self):
+        def size(*texts):
+            return paired.answer_context([{'content': text} for text in texts])
+
+        # One message has 80 + 200 + 8 overhead. Round ASCII per message.
+        for limit in (1024, 2048, 4096, 8192, 16384):
+            exact = 'a' * ((limit - 288) * 3)
+            self.assertEqual(size(exact), limit)
+            if limit < 16384:
+                self.assertEqual(size(exact + 'a'), limit * 2)
+        with self.assertRaises(ValueError):
+            size(exact + 'a')
+        self.assertEqual(size('a' * (727 * 3), 'x'), 1024)
+        self.assertEqual(size('a' * (727 * 3 + 1), 'x'), 2048)
+        self.assertEqual(size('a' * (730 * 3) + 'é🌐'), 1024)
+        self.assertEqual(size('a' * (730 * 3 + 1) + 'é🌐'), 2048)
+
+    @patch.object(paired, 'HTTPConnection')
+    def test_answer_context_retry(self, connection):
+        def http(body, status=200):
+            response = Mock(status=status)
+            response.headers.get_content_type.return_value = 'application/json'
+            response.read.return_value = json.dumps(body).encode()
+            return response
+
+        def context(count=1586):
+            return {'error': f'request ({count} tokens) exceeds the available context size (1024 tokens), try increasing it'}
+
+        def attempt(responses, data=QUESTION):
+            connection.reset_mock()
+            conn = connection.return_value
+            conn.getresponse.side_effect = responses
+            session = paired.Pairing(MODEL, allow_answers=True)
+            _, result = session.dispatch(LOCAL, paired.PAIR, '', {'code': session.code})
+            reply = session.dispatch(LOCAL, paired.ANSWER, 'Bearer ' + result['token'], data)
+            calls = [(c.args[1], json.loads(c.args[2])) for c in conn.request.call_args_list]
+            self.assertEqual(len(session.recent), 1)
+            return reply, calls
+
+        for tokens, target in [(1586, 2048), (1900, 4096), (16184, 16384)]:
+            reply, calls = attempt([http(SHOW), http(context(tokens), 400), http(SHOW), http(TEXT)])
+            self.assertEqual(reply, (200, REPLY))
+            self.assertEqual([op for op, _ in calls], ['/api/show', '/api/chat'] * 2)
+            first, retry = calls[1][1], calls[3][1]
+            self.assertEqual(first['options'], {'temperature': 0, 'num_ctx': 1024, 'num_predict': 200})
+            self.assertEqual(retry, {**first, 'options': {**first['options'], 'num_ctx': target}})
+        for status, body in [(500, context()), (200, context()), (400, context(16185)),
+                             (400, context(32)), (400, {'error': 'out of memory at /private/example'}),
+                             (400, {'error': 'service stopped'}), (400, {'error': 'bad context size'}),
+                             (400, {'error': 'x' * 1025})]:
+            reply, calls = attempt([http(SHOW), http(body, status)])
+            self.assertEqual(reply, (503, {}))
+            self.assertEqual(len(calls), 2)
+        connection.reset_mock()
+        connection.return_value.getresponse.side_effect = [http(SHOW), http(context(), 400)]
+        with self.assertRaises(ValueError):
+            paired.rank(MODEL, KEYS['keys'])
+        self.assertEqual(connection.return_value.request.call_count, 2)
+        options = json.loads(connection.return_value.request.call_args.args[2])['options']
+        self.assertEqual(options, {'temperature': 0, 'num_predict': 32, 'num_ctx': 1024})
+        for last in [[http({**SHOW, 'remote_model': 'blocked'})], [http(SHOW), http(context(4096), 400)]]:
+            reply, calls = attempt([http(SHOW), http(context(), 400), *last])
+            self.assertEqual(reply, (503, {}))
+            self.assertEqual(len(calls), 2 + len(last))
+        long = QUESTION['evidence'] + '界' * 3000
+        reply, calls = attempt([http(SHOW), http(TEXT)], {**QUESTION, 'evidence': long})
+        self.assertEqual(reply, (200, REPLY))
+        self.assertEqual(calls[-1][1]['options']['num_ctx'], 16384)
+        self.assertTrue(calls[-1][1]['messages'][1]['content'].endswith(long))
+        reply, calls = attempt([], {**QUESTION, 'evidence': '🌐' * 3200, 'instructions': '🌐' * 1000})
+        self.assertEqual((reply, calls), ((503, {}), []))
+
+    @patch.object(paired, 'ollama')
+    def test_retry_requires_current_consent(self, api):
+        session = paired.Pairing(MODEL, allow_answers=True)
+        _, result = session.dispatch(LOCAL, paired.PAIR, '', {'code': session.code})
+        auth = 'Bearer ' + result['token']
+
+        def expire(op, data):
+            if op == 'show':
+                return SHOW
+            self.assertEqual(session.dispatch(LOCAL, paired.UNPAIR, auth, {}), (200, {}))
+            raise paired.ContextSize(1586)
+
+        api.side_effect = expire
+        self.assertEqual(session.dispatch(LOCAL, paired.ANSWER, auth, QUESTION), (401, {}))
+        self.assertEqual(api.call_count, 2)
+
     @patch.object(paired, 'ollama')
     def test_answers_are_optional(self, api):
         session = paired.Pairing(MODEL)

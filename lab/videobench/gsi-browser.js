@@ -434,13 +434,7 @@ export function reportSources({result:r,quality:q,mux,timing}={}) {
     return sources;
 }
 
-// Answer from this deck's packet scan. Aggregate error bins cannot tell
-// continuity gaps apart from transport error indicators.
-export function transportErrorReading(question,mux,focus='',bothCounters=false) {
-    const tei=bothCounters || /\b(?:teis?|transport[ -]errors?(?:[ -]indicators?)?)\b/i.test(question);
-    const cc=bothCounters || /\b(?:continuity(?:[ -]counter)?|cc)[ -](?:errors?|gaps?|faults?|counts?|discontinuities)\b/i.test(question) ||
-        (tei && /\b(?:continuity|cc)\b/i.test(question));
-    if (!cc && !tei) return null;
+function packetTape(question,mux,focus) {
     const guidance=text=>({text,field:null});
     if (/\b(?:pids?|programs?|services?|streams?|sections?|intervals?)\s*(?:#|0x)?\s*\d|\b(?:per|which)\s+(?:pid|program|service)\b/i.test(question))
         return guidance('These counts cover the whole tape. Inspect the selected program or PID in MPEG-TS.');
@@ -464,6 +458,20 @@ export function transportErrorReading(question,mux,focus='',bothCounters=false) 
     const d=mux?.[side], label='Tape '+side.toUpperCase();
     if (!Number.isSafeInteger(d?.packets) || d.packets<=0 || d.pending || d.failed)
         return guidance(label+' packet scan unavailable. Finish scanning this tape in MPEG-TS.');
+    return {d,side,label};
+}
+
+// Answer from this deck's packet scan. Aggregate error bins cannot tell
+// continuity gaps apart from transport error indicators.
+export function transportErrorReading(question,mux,focus='',bothCounters=false) {
+    const tei=bothCounters || /\b(?:teis?|transport[ -]errors?(?:[ -]indicators?)?)\b/i.test(question);
+    const cc=bothCounters || /\b(?:continuity(?:[ -]counter)?|cc)[ -](?:errors?|gaps?|faults?|counts?|discontinuities)\b/i.test(question) ||
+        (tei && /\b(?:continuity|cc)\b/i.test(question));
+    if (!cc && !tei) return null;
+    const scan=packetTape(question,mux,focus);
+    if (!scan.d) return scan;
+    const {d,side,label}=scan;
+    const guidance=text=>({text,field:null});
     const measured=n=>Number.isSafeInteger(n) && n>=0 && n<=d.packets;
     const count=(n,kind)=>measured(n)
         ? n+' '+kind+(n===1?'':'s') : kind+' count unavailable';
@@ -483,8 +491,28 @@ export function transportErrorAnswer(question,mux,focus) {
 // checks as a direct question about the two transport counters.
 export function directReportAnswer(question,mux,focus='') {
     const q=question.trim().replace(/\s+/g,' ');
-    if (/^(?:what does VMAF stand for|what is VMAF short for|expand VMAF)[?.!]*$/i.test(q))
-        return {text:'VMAF stands for Video Multi-Method Assessment Fusion.',label:'Video terminology'};
+    if (/^(?:in video quality testing,? )?(?:what does VMAF stand for|what is VMAF short for|expand VMAF)(?:,? and what does it compare)?[?.!]*$/i.test(q))
+        return {text:'VMAF stands for Video Multi-Method Assessment Fusion. It estimates perceived quality by comparing corresponding pictures in a reference and a processed video.',label:'Video terminology'};
+    // A tail is the number of bytes present, never the number lost.
+    if (/\bbytes?\b/i.test(q) && (/\b(?:partial|incomplete|truncated|final|last)\s+(?:(?:partial|incomplete|truncated)\s+)?(?:(?:mpeg[- ]?)?ts\s+)?packet\b/i.test(q) ||
+        (/\b(?:ts|packets?)\b/i.test(q) && /\btail\b/i.test(q))) &&
+        /\b(?:missing|short|needed|present|remain(?:ing)?|complete|finish)\b/i.test(q) &&
+        !/\b(?:audio|video|pes|payload|header|padding|adaptation|ip|udp|rtp)\b/i.test(q)) {
+        const answer=text=>({text,label:'MPEG-TS measurements'});
+        // In “in a partial packet”, the lower-case article is not Deck A.
+        const scan=packetTape(q.replace(/\ba (?=(?:partial|incomplete|truncated|final|last) )/g,'the '),mux,focus);
+        if (!scan.d) return answer(scan.text);
+        const {d,label}=scan, n=d.tail;
+        // Only the packet meter checks alignment and the sync byte of a short tail.
+        if (!Number.isSafeInteger(n) || n<0 || n>=188 || !Number.isSafeInteger(d.scanBytes) ||
+            d.scanBytes!==d.packets*188+n || (d.packetBytes!==undefined && d.packetBytes!==188) || d.selectedCopy)
+            return answer(label+' · Final packet length unavailable. Scan the original MPEG-TS recording.');
+        const total=d.packets+(d.packets===1?' complete packet.':' complete packets.');
+        if (!n) return answer(label+' · No partial final packet. '+total);
+        const bytes=value=>value+(value===1?' byte':' bytes');
+        return answer(label+' · '+bytes(n)+' present in the final 188-byte packet. '+
+            bytes(188-n)+' needed to complete it. '+total+' This does not establish network loss.');
+    }
     if (!/\b(?:packets?|datagrams?|network|packetloss)\b/i.test(q) ||
         !/\b(?:packetloss|loss(?:es)?|lost|lose|losing|missing|missed|drop(?:ped|s|ping)?)\b/i.test(q)) return null;
     const scan=transportErrorReading(q,mux,focus,true);

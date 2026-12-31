@@ -3713,6 +3713,9 @@ function refreshWriterButton() {
         : !['local','ollama'].includes($('gi-model').value)) ||
         $('prompt-task').value===draftPost || hasLiveInput();
     const apple=nativeWriter && $('gi-model').value==='local';
+    // Device availability can finish after an operator selects another
+    // writer. Only show the Apple notice for the corresponding choice.
+    if (nativeWriter || appleWeb) $('apple-idle').hidden=!['standard','local'].includes($('gi-model').value);
     const status=$('report-apple-status');
     status.hidden=!nativeWriter || appleReady || $('gi-overview').hidden || hasLiveInput() ||
         !['standard','local'].includes($('gi-model').value);
