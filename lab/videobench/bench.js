@@ -1,6 +1,7 @@
 import {webBridge,webChoice} from './candle-web.js';
 import {candleAnswers} from './candle-answers.js';
-import {macRoute} from './candle-mac.js';
+import {macRoute,mountNativeModels} from './candle-mac.js';
+import {mountCandleStorage} from './candle-store.js';
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio170';
 import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer, transportErrorAnswer } from './gsi-browser.js?v=studio170';
@@ -3506,7 +3507,12 @@ function recordingForCandle(active) {
     if (active===candleRecording) return;
     candleRecording=active;
     // Invalidate the in-flight suggestion. Releasing the hold never submits a question.
-    if (active) candleFocus.refresh();
+    if (active) {
+        candleStorage?.cancel();
+        candleBridge?.interruptSelection();
+        if(nativeModels)nativeModels.refresh();
+        if(!candleMac)candleFocus.refresh();
+    }
 }
 const localModal=()=>['encoder-view','camera-picker','copy-review'].some(id=>$(id).open);
 const candlePriority=()=>candleRecording || hasLiveInput() || $('camera-picker').open?'capture':
@@ -3519,20 +3525,24 @@ const candleMac=macRoute({
     })
 });
 let candleFocus;
+const candleBusy=()=>candleRecording || !!task || hasLiveInput() || (candleBrowser && localModal());
+const candleBridge=candleBrowser?webBridge($,modelChanged,candleBusy,appleMobile):null;
 candleFocus=candleMac || candleAnswers({
     current:()=>({
         report:readings(),revision:reportRevision,field:focusChoice.value,
         selection:$('gi-model').value==='candle'?webChoice.id:null,
-        busy:candleRecording || !!task || hasLiveInput() || (candleBrowser && localModal())
+        busy:candleBusy()
     }),
-    bridge:!candleBrowser?null:webBridge($,modelChanged)
+    bridge:candleBridge
 });
+const candleStorage=candleBrowser?mountCandleStorage($,candleBridge,candleBusy):null;
 function modelChanged(){
         candleFocus?.cancel();
         if ($('gi-model').value==='candle') {
+            // Selecting a pair or returning from standby never resends a draft
+            // or assigns the prior selection's summary request to new files.
+            if (candleBrowser) $('gi-auto-write').checked=false;
             stopWriting();
-            if(candleBrowser && $('gi-auto-write').checked && $('candle-weights').files.length && $('candle-tokens').files.length)
-                queueMicrotask(updateOverview);
         }
         // A completed suggestion belongs to the selected model files.
         // Leave the packet evidence, question and prior exchanges intact.
@@ -3542,42 +3552,25 @@ function modelChanged(){
         $('gi-from').textContent='Measurements';
         $('gi-status').textContent='Model files changed. Send again for a new interpretation.';
 }
-if(candleBrowser || candleMac){
-    const priority=new MutationObserver(()=>candleFocus.refresh());
+const nativeModels=mountNativeModels($,candleMac,
+    !desktop && nativeNotes && globalThis.webkit?.messageHandlers?.videoBenchCandleStorage,
+    candlePriority,modelChanged);
+if(nativeModels){
+    refreshMacAnswer=nativeModels.refresh;
+    window.addEventListener('pagehide',nativeModels.close);
+}
+if(candleBrowser || nativeModels){
+    const priority=new MutationObserver(()=>{
+        if (localModal()) {
+            candleStorage?.cancel();
+            candleBridge?.interruptSelection();
+        }
+        if(nativeModels)nativeModels.refresh();
+        if(!candleMac)candleFocus.refresh();
+    });
     for(const id of ['encoder-view','camera-picker','copy-review'])
         priority.observe($(id),{attributeFilter:['open']});
-    $('gi-model').add(new Option(candleMac?'Candle · local Mac':webChoice.label,'candle'));
-}
-if(candleMac){
-    refreshMacAnswer=()=>candleMac.refresh();
-    const choose=$('candle-mac-choose'),clear=$('candle-mac-clear'),note=$('candle-mac-note');
-    $('candle-mac').hidden=false;
-    const status={
-        'qwen-15':'Qwen2.5 1.5B selected. Choose Candle in LLM AI and ask about a reading or the whole report.',
-        'qwen-05':'Qwen2.5 0.5B selected. Choose Candle in LLM AI and ask about a reading or the whole report.',
-        busy:'Recording or encoding has priority. Choose the files when it finishes.',
-        cancelled:'Selection canceled. You can still read the measurements.',
-        unavailable:'Could not verify this pair. Choose both local files outside iCloud.'
-    };
-    choose.onclick=async()=>{
-        modelChanged();
-        choose.disabled=true;
-        clear.disabled=false;
-        note.textContent='Choose the model and its tokenizer on this Mac…';
-        const state=await candleMac.choose();
-        if (state==='stale') return;
-        choose.disabled=false;
-        clear.disabled=!candleMac.ready();
-        note.textContent=status[state];
-    };
-    clear.onclick=()=>{
-        modelChanged();
-        candleMac.clear();
-        choose.disabled=false;
-        clear.disabled=true;
-        note.textContent='Selection cleared. Your files are unchanged.';
-    };
-    window.addEventListener('pagehide',()=>candleMac.clear());
+    if (candleMac || (candleBrowser && !candleBridge?.storageOnly && (!appleMobile || candleStorage))) $('gi-model').add(new Option(candleMac?'Candle · local Mac':webChoice.label,'candle'));
 }
 // Showing the analyzer reading does not complete a local suggestion.
 let candleDraftPending=false;
@@ -3689,7 +3682,7 @@ function refreshWriterButton() {
     const key=$('report-writer');
     const candle=candleBrowser && $('gi-model').value==='candle';
     key.hidden=$('gi-overview').hidden || appleBlocked() || (candle
-        ? !$('candle-weights').files.length || !$('candle-tokens').files.length
+        ? !candleBridge.hasPair()
         : !['local','ollama'].includes($('gi-model').value)) ||
         $('prompt-task').value===draftPost || hasLiveInput();
     const apple=nativeWriter && $('gi-model').value==='local';
@@ -3801,7 +3794,7 @@ function updateOverview() {
     refreshWriterButton();
     if (candleBrowser && $('gi-model').value==='candle') {
         if (!text || !$('gi-auto-write').checked || hasLiveInput() || extraRun ||
-            !$('candle-weights').files.length || !$('candle-tokens').files.length) return stopWriting();
+            !candleBridge.hasPair()) return stopWriting();
         if(guideJob)return;
         const signature=JSON.stringify([reportRevision,measurementRows(data).map(r=>[r.id,r.value,r.coverage]),reportFacts(data)]);
         if(autoWrite?.signature===signature && autoWrite.result===result)return;
@@ -4683,6 +4676,10 @@ mountModelSetup($,ready=>{
     guideMode();
     refreshWriterButton();
 });
+if(nativeModels){
+    const summary=$('model-setup').querySelector('summary');
+    summary.textContent='Candle · '+summary.textContent;
+}
 // iOS can expose even hidden <option>s as grey rows. Each provider keeps
 // its own option and adds it back when it becomes available.
 for (const option of $('gi-model').querySelectorAll('option:disabled')) option.remove();

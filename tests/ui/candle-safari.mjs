@@ -1,0 +1,326 @@
+// Real storage and hash modules on generated streams. The directory, quota,
+// pointer, activation, worker transport and controls are software substitutes.
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import vm from 'node:vm';
+import {webReceipt} from '../../lab/videobench/candle-web.js';
+
+const text=name=>readFileSync(new URL('../../lab/videobench/'+name,import.meta.url),'utf8');
+const mount=text('bench.js'),base='https://ensomnia.net/lab/videobench/';
+const code=text('candle-web.js').replace('weights:491400032,tokens:7031645','weights:8,tokens:3')
+    .replace(webReceipt.weightsSha256,hash('12345678')).replace(webReceipt.tokenizerSha256,hash('ABC'));
+// The answer module and bridge must verify the same tiny test pins.
+const inline=body=>'data:text/javascript;base64,'+Buffer.from(body).toString('base64');
+const readings=new URL('../../lab/videobench/gsi-browser.js?v=studio170',import.meta.url);
+const {candleAnswers}=await import(inline(text('candle-answers.js')
+    .replace('./candle-web.js',inline(code)).replace('./gsi-browser.js?v=studio170',readings.href)));
+const store=text('candle-store.js').replace(/^import .*$/m,'');
+const check=text('candle-check.js');
+const turn=()=>new Promise(resolve=>setImmediate(resolve));
+function hash(s){return createHash('sha256').update(s).digest('hex');}
+function setup(phone,disk=new Map(),options={}){
+    const controls={},workers=[],reads=[],events={};
+    function listen(name,callback){(events[name]??=[]).push(callback);}
+    function emit(name,data={}){for(const cb of events[name]||[])cb(data);}
+    const $=key=>controls[key]??={files:[],hidden:true,value:key==='gi-model'?'standard':'',
+        addEventListener(){},dispatchEvent(){},removeAttribute(){},prepend(...children){
+            for(const child of children) if(child.id)controls[child.id]=child;
+        }};
+    const env={quota:1000,options};
+    const navigator={platform:phone?'iPhone':'MacIntel',maxTouchPoints:options.desktop?0:5,
+        userAgent:phone?'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Version/18.5 Mobile/15E148 Safari/605.1.15':
+            'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Version/18.5 Safari/605.1.15',
+        locks:{request:async(name,options,fn)=>fn(env.contended?null:{})},
+        storage:{estimate:async()=>({quota:env.quota,usage:0}),getDirectory:async()=>root}};
+    class Handle {
+        constructor(key){this.key=key;}
+        async getFile(){return disk.get(this.key);}
+        async createWritable(){
+            const parts=[];
+            return new WritableStream({
+                write(chunk){
+                    if(env.full)throw new DOMException('Full','QuotaExceededError');
+                    parts.push(chunk);
+                },
+                close:()=>disk.set(this.key,new Blob(parts))
+            });
+        }
+    }
+    const dir={
+        async getFileHandle(name,{create}){
+            if(!disk.has(name) && !create)throw new DOMException('Missing','NotFoundError');
+            return new Handle(name);
+        },
+        async removeEntry(key){disk.delete(key);}
+    };
+    const root={getDirectoryHandle:async()=>dir};
+    class Worker {
+        constructor(url){
+            this.name=url.pathname.split('/').at(-1);
+            workers.push(this.name);
+            const postMessage=data=>queueMicrotask(()=>{if(!this.closed)this.onmessage({data});});
+            this.post=postMessage;
+            if(this.name==='candle-check.js'){
+                this.self={};
+                vm.runInNewContext(check,{self:this.self,postMessage,Blob,atob});
+            }else if(this.name==='candle-worker.js'){
+                assert(options.runtime);
+                env.latest=this;
+                this.post({step:'ready'});
+            }else assert.equal(this.name,'candle-download.js');
+        }
+        postMessage(message){
+            if(this.self)return void this.self.onmessage({data:message});
+            if(this.name==='candle-worker.js'){
+                if(message.weights) {
+                    env.weights=message.weights;
+                    return this.post({step:'verified',receipt:env.receipt});
+                }
+                assert.equal(message.op,'explain');
+                env.question=message;
+                if(env.crash)return this.onerror();
+                if(env.hold)return;
+                const {request,field}=message;
+                return this.post({step:'answer',reply:{request,field,recordSha256:webReceipt.recordSha256,
+                    text:'Tape B contains 2 continuity errors and 3 TEI flags.',used:1}});
+            }
+            assert.equal(message,'qwen-05');
+            if(env.hold)return;
+            this.post([{chunk:new TextEncoder().encode('ABC')},{done:true},
+                {chunk:new TextEncoder().encode('12345678')},{done:true}][reads.push(message)-1]);
+        }
+        terminate(){this.closed=true;}
+    }
+    const ctx=vm.createContext({$,Worker,Blob,URL,navigator,DOMException,AbortController,TransformStream,ReadableStream,
+        Uint8Array,crypto,clearTimeout,setTimeout,isSecureContext:true,location:new URL(base),
+        FileSystemFileHandle:options.noWrite?undefined:Handle,window:{addEventListener:listen},
+        WebAssembly:options.runtime?WebAssembly:{validate:()=>false},Event,
+        localStorage:{getItem:key=>disk.get(key)??null,setItem(key,value){
+            if(env.failMarker)throw new DOMException('Full','QuotaExceededError');
+            disk.set(key,value);
+        },removeItem:key=>disk.delete(key)},
+        document:{createElement:()=>({}),addEventListener:listen},candleBusy:()=>!!env.busy,
+        modelChanged:()=>{assert(options.runtime);env.ui?.cancel();}});
+    const guard=mount.slice(mount.indexOf('const appleMobile='),mount.indexOf('const appleWeb='));
+    const get=name=>mount.match(new RegExp('const '+name+'=.*;'))[0];
+    const calls=guard+'\nconst candleBrowser=true;\n'+get('candleBridge')+'\n'+get('candleStorage')+
+        '\n;({candleBridge,candleStorage,webChoice})';
+    const {candleBridge,candleStorage,webChoice}=vm.runInContext((code+'\n'+store)
+        .replaceAll('import.meta.url',JSON.stringify(base+'candle-store.js')).replaceAll('export ','')+'\n'+calls,ctx);
+    env.receipt=vm.runInContext('webReceipt',ctx);
+    function hide(){ctx.document.hidden=true;emit('visibilitychange');}
+    function files(w='12345678',t='ABC'){
+        $('candle-weights').files=[new Blob([w])];$('candle-tokens').files=[new Blob([t])];
+        $('candle-tokens').onchange();
+    }
+    const click=async id=>{await $('candle-'+id).onclick();return $('candle-storage-note').textContent;};
+    assert.equal(candleBridge.storageOnly,!options.runtime);
+    assert.equal($('gi-model').value,'standard');
+    if(!options.runtime) assert.equal($('candle-guide').hidden,true);
+    if(!options.desktop) assert.match($('candle-intro').textContent,options.runtime?/memory/:/unavailable/);
+    assert.deepEqual(workers,[]);
+    return {disk,env,$,emit,hide,workers,reads,files,click,candleBridge,candleStorage,webChoice};
+}
+for(const phone of [true,false]){
+    const label=phone?'phone':'touch tablet with desktop UA';
+    test(label+' saves and rechecks both files without selecting or running a model',async()=>{
+        const first=setup(phone);first.files();
+        assert.match(await first.click('save'),/Saved and verified/);
+        assert.deepEqual(first.workers,['candle-check.js']);
+        assert.equal(first.disk.size,3);
+        const r=setup(phone,first.disk);
+        assert.equal(r.$('candle-reopen').hidden,false);
+        assert.match(await r.click('reopen'),/Reopened and verified/);
+        assert.equal(r.$('gi-model').value,'standard');
+        assert(!r.candleBridge.hasPair());
+        r.files();
+        const answer=await r.candleBridge.inspect({model:r.webChoice.id,recordSha256:r.webChoice.recordSha256},new AbortController().signal);
+        assert.equal(answer.state,'incompatible');
+        assert.deepEqual(r.workers,['candle-check.js']);
+        r.disk.set('a-tokens',new Blob(['ABD']));
+        assert.match(await r.click('reopen'),/verification failed/);
+        r.disk.delete('a-weights');
+        assert.match(await r.click('reopen'),/incomplete/);
+        assert.match(await r.click('remove'),/removed/);
+        assert.equal(r.disk.size,0);
+    });
+    test(label+' refuses changed bytes, quota, lock contention and failed activation without losing old files',async()=>{
+        const r=setup(phone);
+        r.files();await r.click('save');
+        for(const [field,value,re] of [['bad',true,/verification failed/],['quota',10,/Not enough/],
+            ['quota',undefined,/could not be checked/],['contended',true,/another tab/],['full',true,/Not enough/],
+            ['failMarker',true,/Not enough/],['busy',true,/Finish/]]){
+            r.files(field==='bad'?'abcdefgh':'12345678');
+            r.env[field]=value;
+            assert.match(await r.click('save'),re);
+            r.env[field]=field==='quota'?1000:false;
+            assert.equal(r.disk.size,3);
+            assert.match(await r.click('reopen'),/Reopened and verified/);
+        }
+        r.files();assert.match(await r.click('save'),/Saved and verified/);
+        assert.equal(r.disk.size,3);
+        assert.ok(r.disk.has('b-weights')&&!r.disk.has('a-weights'));
+        const blocked=setup(phone,r.disk,{noWrite:true});
+        assert.equal(blocked.candleStorage,null);
+        assert.equal(blocked.$('candle-save').disabled,true);
+        assert.match(blocked.$('candle-storage-note').textContent,/lacks/);
+    });
+    test(label+' hosted flow needs explicit activation and cancels a pending transfer',async()=>{
+        const r=setup(phone);
+        const button=r.$('candle-download');
+        assert.match(button.textContent,/Download & verify/);
+        button.onclick({isTrusted:false});assert.deepEqual(r.workers,[]);
+        const wait=async()=>{for(let i=0;i<200 && r.$('candle-save').disabled;i++)await turn();
+            assert.equal(r.$('candle-save').disabled,false);};
+        button.onclick({isTrusted:true});await wait();
+        assert.deepEqual(r.workers,['candle-download.js','candle-check.js']);
+        assert.equal(r.reads.length,4);
+        assert.match(r.$('candle-storage-note').textContent,/Saved and verified/);
+        r.env.hold=true;
+        button.onclick({isTrusted:true});await turn();r.candleStorage.cancel();await wait();
+        assert.match(r.$('candle-storage-note').textContent,/Stopped/);
+        assert.equal(r.disk.size,3);
+        assert.match(await r.click('reopen'),/Reopened and verified/);
+    });
+}
+
+// The inference worker here is a strict software substitute. Only the
+// storage verifier runs Wasm. No model files or network are needed.
+for (const phone of [true,false]){
+    const label=phone?'iPhone context':'touch iPad desktop-UA context';
+    const fixture=disk=>setup(phone,disk,{runtime:true});
+    const question='How many continuity errors and TEI flags are in Tape B?';
+    const state={report:{mux:{b:{packets:297,cc:2,tei:3,errors:[5],programs:1,pids:5}}},
+        revision:1,field:'transport.b',selection:webReceipt.model,busy:false};
+    const wait=async r=>{
+        for(let i=0;i<200 && r.$('candle-save').disabled;i++)await turn();
+        assert.equal(r.$('candle-save').disabled,false);
+    };
+    test(label+' explicit install, separate reopen, then measured Ask and simulated runtime failure',async()=>{
+        const r=fixture();
+        const download=r.$('candle-download');
+        assert.match(download.textContent,/Download & use/);
+        download.onclick({isTrusted:false});assert.deepEqual(r.workers,[]);
+        download.onclick({isTrusted:true});await wait(r);
+        assert.deepEqual(r.workers,['candle-download.js','candle-check.js']);
+        assert.equal(r.$('gi-model').value,'candle');
+        assert(r.candleBridge.hasPair());
+        const next=fixture(r.disk);
+        assert(!next.candleBridge.hasPair());
+        assert.match(await next.click('reopen'),/Reopened and verified/);
+        assert.equal(next.$('gi-model').value,'candle');
+        assert.deepEqual(next.workers,['candle-check.js']);
+        const ui=next.env.ui=candleAnswers({current:()=>state,bridge:next.candleBridge});
+        const ask=ui.ask(question);
+        assert.match(ask.initial.text,/2 continuity errors.*3 transport error indicators.*297 packets/);
+        assert.equal((await ask.settled).state,'ready');
+        assert.equal(next.env.weights,r.disk.get('a-weights'));
+        assert.equal(next.env.question.question,question);
+        assert.equal(next.reads.length,0);
+        next.env.crash=true;
+        const failed=await ui.ask(question).settled;
+        assert.equal(failed.state,'unavailable');
+        assert.equal(failed.text,ask.initial.text);
+        assert(!failed.generated);
+        assert.match(failed.message,/measurements/);
+        assert(next.env.latest.closed);
+        await next.click('remove');
+        assert.equal(next.disk.size,0);
+        assert(!next.candleBridge.hasPair());
+        assert.equal((await ui.ask(question).settled).state,'absent');
+    });
+    test(label+' activation failure preserves previous selection, cancellation rejects late answers',async()=>{
+        const r=fixture();
+        r.files();
+        assert(!r.candleBridge.hasPair());
+        await r.click('save');
+        const first=r.disk.get('a-weights');
+        assert(r.candleBridge.hasPair());
+        r.env.failMarker=true;
+        r.$('candle-download').onclick({isTrusted:true});await wait(r);
+        assert.match(r.$('candle-storage-note').textContent,/Not enough/);
+        assert.equal(r.disk.get('a-weights'),first);
+        assert(!r.disk.has('b-weights'));
+        assert(r.candleBridge.hasPair());
+        r.env.hold=true;
+        const view={...state};
+        const ui=r.env.ui=candleAnswers({current:()=>view,bridge:r.candleBridge});
+        for(const kind of ['canceled','busy','stale','hidden']){
+            const job=ui.ask(question);
+            await turn();
+            const worker=r.env.latest;
+            assert.equal(r.env.weights,first);
+            assert(worker&&!worker.closed);
+            if(kind==='hidden')r.hide();
+            if(kind==='canceled')ui.cancel();
+            if(kind==='busy'){view.busy=true;ui.refresh();}
+            if(kind==='stale'){view.revision++;ui.refresh();}
+            assert(worker.closed);
+            worker.onmessage({data:{step:'answer',reply:{...r.env.question,text:'late',used:1}}});
+            const reply=await job.settled;
+            assert.equal(reply.state,kind==='hidden'?'canceled':kind);
+            assert.equal(reply.text,kind==='stale'?'':job.initial.text);
+            assert(!reply.generated);
+            view.busy=false;
+        }
+        r.emit('pagehide');
+        assert(!r.candleBridge.hasPair());
+        assert.equal(r.disk.get('a-weights'),first);
+    });
+}
+
+for(const phone of [true,false]){
+    const label=phone?'iPhone context':'touch iPad desktop-UA context';
+    test(label+' hidden setup abort and cross-tab removal discard only the active handles',async()=>{
+        const options={runtime:true},r=setup(phone,new Map(),options);
+        r.files();
+        assert.match(await r.click('save'),/Saved and verified/);
+        const previous=new Map(r.disk);
+        r.env.hold=true;
+        r.$('candle-download').onclick({isTrusted:true});
+        await turn();
+        r.hide();
+        for(let i=0;i<200 && r.$('candle-save').disabled;i++)await turn();
+        assert.match(r.$('candle-storage-note').textContent,/Stopped/);
+        assert.deepEqual(r.disk,previous);
+        assert(r.candleBridge.hasPair());
+        r.emit('pagehide');
+        assert(!r.candleBridge.hasPair());
+        const b=setup(phone,r.disk,options);
+        await b.click('reopen');
+        b.emit('storage',{key:'unrelated'});
+        assert(b.candleBridge.hasPair());
+        await setup(phone,b.disk,options).click('remove');
+        b.emit('storage',{key:'videobench-candle-05-files'});
+        assert(!b.candleBridge.hasPair());
+        assert.equal(b.$('candle-reopen').hidden,true);
+        assert.match(b.$('candle-storage-note').textContent,/another tab/);
+    });
+}
+
+test('desktop streams to private files and retains the verified slot if replacement fails',async()=>{
+    const disk=new Map();
+    const profile=()=>setup(false,disk,{runtime:true,desktop:true});
+    const r=profile();
+    assert(!r.candleBridge.mobile);
+    r.files();
+    assert.match(await r.click('save'),/Verified and selected/);
+    const original=disk.get('a-weights');
+    assert(original && r.candleBridge.hasPair());
+    const reopened=profile();
+    assert(!reopened.candleBridge.hasPair());
+    assert.match(await reopened.click('reopen'),/Verified and selected/);
+    assert(reopened.candleBridge.hasPair());
+    reopened.env.failMarker=true;
+    reopened.files();
+    assert.match(await reopened.click('save'),/Not enough/);
+    assert.equal(disk.get('a-weights'),original);
+    assert(!disk.has('b-weights'));
+    const next=profile();
+    assert.match(await next.click('reopen'),/Verified and selected/);
+    assert.match(await next.click('remove'),/removed/);
+    assert(!next.candleBridge.hasPair());
+    assert(!disk.has('a-weights'));
+});
