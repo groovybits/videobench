@@ -859,6 +859,9 @@
         <button type="button" role="tab" id="ts-tab-timing" aria-controls="ts-panel-timing" aria-selected="false" tabindex="-1" title="PCR spacing and transport errors">Timing</button>
         <button type="button" role="tab" id="ts-tab-captions" aria-controls="ts-panel-captions" aria-selected="false" tabindex="-1" title="Closed captions and teletext">Captions</button>
         <button type="button" role="tab" id="ts-tab-iat" aria-controls="ts-panel-iat" aria-selected="false" tabindex="-1" title="Network arrivals · Inter-arrival time">IAT</button>
+        <button type="button" role="tab" id="ts-tab-tr290" aria-controls="ts-panel-tr290" aria-selected="false" tabindex="-1" title="Inspect continuity, transport and table errors">TR 101 290</button>
+        <button type="button" role="tab" id="ts-tab-scte35" aria-controls="ts-panel-scte35" aria-selected="false" tabindex="-1" title="Inspect cue PIDs and recorded splice commands">SCTE-35</button>
+        <button type="button" role="tab" id="ts-tab-sei" aria-controls="ts-panel-sei" aria-selected="false" tabindex="-1" title="Inspect picture metadata and marker positions">SEI</button>
       </div>
       <div id="ts-meter" data-side="a">
         <div class="ts-deck-switch" hidden>
@@ -942,6 +945,23 @@
             <p class="ts-foot" id="ts-errors"></p>
             <p class="ts-foot">PCR measures the program clock. Open IAT for network arrivals.</p>
           </div>
+        </div>
+        <div id="ts-panel-tr290" role="tabpanel" aria-labelledby="ts-tab-tr290" tabindex="0" hidden>
+          <div id="ts-scan-tr290" class="ts-observations" hidden></div>
+          <p class="ts-empty">Choose a local transport stream. <button type="button" class="console-key" data-go-scan>Scan a tape</button></p>
+          <p class="ts-foot">Selected TR 101 290 checks only. File scan up to 256 MiB. Counts use complete 188-byte packets across all PIDs. Packet positions start at 0. No wall clock. No arrival clock, sync-loss test, table deadlines, PCR or PTS tests, or P3 checks. These counts cannot establish compliance or packet loss.</p>
+        </div>
+        <div id="ts-panel-scte35" role="tabpanel" aria-labelledby="ts-tab-scte35" tabindex="0" hidden>
+          <div id="ts-scan-scte35" class="ts-observations" hidden></div>
+          <p class="ts-empty">Choose a local transport stream. <button type="button" class="console-key" data-go-scan>Scan a tape</button></p>
+          <div id="ts-report-scte35" class="ts-observations" hidden></div>
+          <button type="button" id="ts-open-scte35" class="console-key" aria-haspopup="dialog" aria-controls="ts-view">Open transport report…</button>
+        </div>
+        <div id="ts-panel-sei" role="tabpanel" aria-labelledby="ts-tab-sei" tabindex="0" hidden>
+          <div id="ts-scan-sei" class="ts-observations" hidden></div>
+          <p class="ts-empty">Choose a local transport stream. <button type="button" class="console-key" data-go-scan>Scan a tape</button></p>
+          <div id="ts-report-sei" class="ts-observations" hidden></div>
+          <button type="button" id="ts-open-sei" class="console-key" aria-haspopup="dialog" aria-controls="ts-view">Open transport report…</button>
         </div>
         <div id="ts-panel-captions" role="tabpanel" aria-labelledby="ts-tab-captions" tabindex="0" hidden>
           <details id="tape-text" hidden>

@@ -192,7 +192,7 @@ function configuration(sps) {
     return {codec,codedWidth,codedHeight};
 }
 
-function accessUnit(data) {
+function accessUnit(data,onSei) {
     const starts=[];
     for (let i=2;i<data.length;i++) {
         if (data[i]===1 && !data[i-1] && !data[i-2]) {
@@ -214,7 +214,7 @@ function accessUnit(data) {
             key=type===5;
         } else if (type===7) { check(!sps); sps=nal; }
         else if (type===8) { check(sps && !pps); pps=true; }
-        else check(type===6); // SEI
+        else { check(type===6); onSei?.(nal); }
     }
     check(key===!!sps && key===pps,'An IDR needs its own AVC parameter sets.');
     return key ? configuration(sps) : null;
@@ -443,6 +443,128 @@ function feedTable(state,a,start,pusi,accept,invalid) {
     state.n=0;
     start=boundary;
     while (start<packet && a[start]!==255) read(packet);
+}
+
+// Small local, single-program recordings only. Reuse the original scan
+// buffer, PSI and AVC checks. Never persist payloads or alter packet totals.
+export function scanMetadata(bytes,scan) {
+    if (!bytes || bytes.length>8*mib || bytes.length!==scan.packets*packet ||
+        scan.programs.length!==1 || scan.cc || scan.tei || scan.invalid || scan.crc ||
+        scan.duplicates || scan.discontinuities) return;
+    const service=scan.programs[0], pat={pid:0,n:0}, pmt={pid:service.pmt,n:0};
+    const single=f=>{const list=service.streams.filter(f);return list.length===1?list[0].pid:null;};
+    const video=single(t=>t.codec==='H.264'), cue=single(t=>t.kind==='cue');
+    const sections={pid:cue,n:0}, cues=[], rows=[];
+    const invalid=()=>{throw Error('Incomplete metadata');};
+    function table(pid,data) {
+        const state=pid===0?pat:pmt;
+        check(!data[6] && !data[7] && data[5]&1);
+        if (!state.first) state.first=data.slice();
+        else check(state.first.length===data.length && state.first.every((v,i)=>v===data[i]));
+    }
+    let picture=true, splice=true;
+    for (let i=0;i<bytes.length;i+=packet) {
+        const a=bytes.subarray(i,i+packet),pid=word(a,1)&8191;
+        if (!(a[3]&16) || ![0,service.pmt,video,cue].includes(pid)) continue;
+        if (a[3]&192) return;
+        const start=a[3]&32?5+a[4]:4, pusi=a[1]&64;
+        if (pid===0 || pid===service.pmt) {
+            const state=pid===0?pat:pmt;
+            if (!pusi && !state.n) return;
+            if (pid && !pat.first || pusi && !state.n && a[start]!==0) return;
+            feedTable(state,a,start,pusi,table,invalid);
+        } else if (!pmt.first) return;
+        else if (pid===cue && splice) {
+            try {
+                if (!sections.n && (!pusi || a[start]!==0)) invalid();
+                feedTable(sections,a,start,pusi,(_,data)=>{
+                    check(cues.length<128 && data[0]===0xfc);
+                    cues.push({packet:i/packet,...spliceInsert(data)});
+                },invalid);
+            } catch { splice=false; }
+        } else if (pid===video && picture) {
+            if (!pusi) { if (!rows.length) picture=false; continue; }
+            try {
+                check(rows.length<4096 && start+14<=packet);
+                const dts=a[start+7]===192;
+                rows.push({i,raw:timestamp(a,start+9,dts?3:2),dts:dts?timestamp(a,start+14,1):null});
+            } catch { picture=false; }
+        }
+    }
+    if (!pmt.first || pat.n || pmt.n) return;
+    const result={};
+    if (cue && splice && !sections.n && cues.length) result.cues=cues;
+    if (picture && rows.length) {
+        try { result.sei=avcMarkers(bytes,video,rows); } catch { /* Keep cue evidence independent. */ }
+    }
+    return result;
+}
+
+// A failed CRC is a section observation only. Never trust its event ID.
+// Restrict interpretation to timed program splice_insert, no descriptors.
+function spliceInsert(a) {
+    if (sectionCRC(a)) return {error:'CRC mismatch'};
+    const n=word(a,11)&4095;
+    if (a.length!==n+20 || (n!==15 && n!==20) || (a[1]&192) || a[3] || a[4]&254 ||
+        a[13]!==5 || a[18]&128 || (a[19]&112)!==(n===20?96:64) ||
+        !(a[20]&128) || word(a,14+n)) return {error:'Other or unsupported command'};
+    const u32=i=>word(a,i)*65536+word(a,i+2);
+    const time=i=>(a[i]&1)*2**32+u32(i+1);
+    return {id:u32(14),kind:a[19]&128?'Out':'In',pts:(time(4)+time(20))%wrap};
+}
+
+function avcMarkers(bytes,pid,rows) {
+    let messages=0, last;
+    for (const [i,row] of rows.entries()) {
+        const clock=row.dts??row.raw;
+        check(!i || clock>last);
+        last=clock;
+        const {data}=unpack(bytes.subarray(row.i,rows[i+1]?.i),pid,row);
+        const config=accessUnit(data,nal=>{
+            // Parse only the metadata RBSP. Reject a broken NAL rather than
+            // reporting zero. Mirror transport/sei.rs carriage classification.
+            check(nal[0]===6 && nal.length<=65536 && nal.at(-1)===128);
+            const b=new Uint8Array(nal.length);
+            let n=0, zeros=0, cursor=0, count=0;
+            for (let j=1;j<nal.length-1;j++) {
+                const c=nal[j];
+                if (zeros===2 && c<=3) {
+                    check(c===3 && nal[j+1]<=3);
+                    zeros=0;
+                    continue;
+                }
+                b[n++]=c;
+                zeros=c?0:zeros+1;
+            }
+            function number() {
+                let value=0;
+                do { check(cursor<n); value+=b[cursor++]; } while (b[cursor-1]===255);
+                return value;
+            }
+            check(n>0);
+            while (cursor<n) {
+                const type=number(),size=number();
+                check(++count<=256 && cursor+size<=n);
+                messages++;
+                const a=b.subarray(cursor,cursor+size);
+                cursor+=size;
+                if (type!==4 || a[0]!==181 || word(a,1)!==49 || word(a,3)!==0x4741 ||
+                    word(a,5)!==0x3934 || a[7]!==3 || !(a[8]&64)) continue;
+                const end=10+3*(a[8]&31);
+                check(a[end]===255);
+                for (let j=10;j<end;j+=3) {
+                    check((a[j]&248)===248);
+                    if (a[j]&4) row.marked=true;
+                }
+            }
+        });
+        if (!i) check(config);
+    }
+    rows.sort((a,b)=>a.raw-b.raw);
+    check(rows.at(-1).raw-rows[0].raw<wrap/2 && rows.every((r,i)=>!i || r.raw!==rows[i-1].raw));
+    const first=rows.findIndex(row=>row.marked);
+    return {messages,pictures:rows.length,marked:rows.filter(r=>r.marked).length,first,
+        packet:first<0?null:rows[first].i/packet,pts:rows[first]?.raw??null};
 }
 
 export const summaryMaxBytes=8192*mib;

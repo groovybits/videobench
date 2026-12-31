@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture, packetCount, createPacketMeter, selectTransportVideo } from './transport-picture.js?v=studio1815';
+import { drawTransportPicture, packetCount, createPacketMeter, scanMetadata, selectTransportVideo } from './transport-picture.js?v=studio1815';
 import { packetFinding } from './packet-finding.js?v=studio023';
 import { validPacketSnapshot } from './result-store.js?v=studio110';
 export { selectTransportVideo, validPacketSnapshot };
@@ -1437,6 +1437,57 @@ function mountCues(panel,data) {
         'Clocks use 90 kHz ticks. A signal alone cannot confirm a break.');
 }
 
+// Report A/B are the report's own files, independent of the active scan.
+// Never attach them to a playing deck by filename, PID or program number.
+function observation(panel,text,tag='p',alert=false) {
+    const node=document.createElement(tag);
+    node.textContent=text;
+    if (alert) node.className='ts-alert';
+    panel.append(node);
+}
+function reportObservations(el,data,verified) {
+    for (const kind of ['scte35','sei']) {
+        const panel=el('report-'+kind), cue=kind==='scte35';
+        panel.replaceChildren();
+        panel.hidden=!data;
+        el('open-'+kind).textContent=data?'Review separate report':'Open transport report…';
+        if (!data) continue;
+        observation(panel,'Separate report · '+(verified?'Files verified':'Files unverified'),'h3');
+        data.decks.forEach((deck,i)=>{
+            const add=text=>observation(panel,text);
+            add('Report '+'AB'[i]+' · Program '+deck.program+' · Video PID '+deck.pid);
+            if (cue) {
+                const {cues,cue_errors:errors}=deck.transport||{};
+                add('Cues '+(cues?.length??'unreported')+' · Section errors '+(errors?.length??'unreported'));
+                for (const [packet,,pid,command,id,,,pts] of cues?.slice(0,3)||[])
+                    add('Packet '+packet+' · PID '+pid+' · '+cueKinds.get(command)+(id===null?'':' · Event '+id)+
+                        (pts===null?'':' · Adjusted PTS '+pts+' (90 kHz)'));
+                if (cues?.length>3) add('First three shown. Review the report for all records.');
+                if (errors?.length) {
+                    const [packet,,pid,reason]=errors[0];
+                    add('First section error · Packet '+packet+' · PID '+pid+' · '+cueErrors.get(reason));
+                }
+            } else if (deck.sei) {
+                const pictures=new Set(), counts=new Map();
+                let first=null, unlinked=0;
+                for (const row of deck.sei) {
+                    const [id,,,,,,,,type]=row;
+                    counts.set(type,(counts.get(type)??0)+1);
+                    if (!['Cea608','Cea708','CeaMixed'].includes(type)) continue;
+                    if (id===null) { unlinked++; continue; }
+                    pictures.add(id);
+                    if (!first || id<first[0]) first=row;
+                }
+                add(deck.sei.length+' SEI messages · '+pictures.size+' pictures with caption markers');
+                if (counts.size) add([...counts].map(([type,n])=>seiKinds.get(type)[0]+' × '+n).join(' · '));
+                if (unlinked) add(unlinked+' marker messages without a verified picture position.');
+                if (first) add((unlinked?'First linked picture ':'First marked picture ')+first[0]+' · Packet '+first[1]+' · PTS '+first[4]+' (90 kHz)');
+            } else add('SEI unreported');
+        });
+        observation(panel,cue?'A splice command does not confirm a switch.':'Picture numbers start at 0. Markers do not verify caption text.');
+    }
+}
+
 export function mountTransport(pause) {
     const el=id=>document.getElementById('ts-'+id);
     const view=el('view'), file=el('file'), knobs=el('selector'), slider=el('position');
@@ -1449,6 +1500,15 @@ export function mountTransport(pause) {
     const cues=document.createElement('details');
     cues.id='ts-cues';
     el('counters').before(cues,sei,captions);
+    for (const [kind,panel] of [['scte35',cues],['sei',sei]]) {
+        el('open-'+kind).onclick=()=>{
+            el('open').click();
+            if (!view.open || knobs.hidden || panel.hidden) return;
+            panel.open=true;
+            panel.querySelector('summary').focus();
+            panel.scrollIntoView({block:'center'});
+        };
+    }
     let data=null, ticket=0, range=null, verified=false, sample=false, counters=[];
     const note=text=>state.textContent=text;
     function draw() {
@@ -1507,6 +1567,7 @@ export function mountTransport(pause) {
         el('carriage-note').hidden=!data.decks.some(d=>d.transport?.carriage?.length);
         mountCues(cues,data);
         showSei=mountSei(sei,data,jump);
+        reportObservations(el,data,verified);
         showCaptions=mountCaptions(captions,data,jump,files,service);
         counters=available?data.decks.map((deck,s)=>mountCounters(el('stats-'+s),data,s,jump)):[];
         showAudio=mountAudio(data,el('audio'),el('audio-note'));
@@ -1539,6 +1600,7 @@ export function mountTransport(pause) {
         for (const s of [0,1]) el('stats-'+s).replaceChildren();
         verified=false;
         verify.hidden=knobs.hidden=true;
+        reportObservations(el,null);
         mode.replaceChildren();
         for (const id of ['a','b','file']) el(id).value='';
         note('Open the JSON report from the native transport reader.');
@@ -1607,6 +1669,7 @@ export function mountTransport(pause) {
         ++ticket;
         verified=false;
         knobs.hidden=true;
+        reportObservations(el,null);
         if (el('a').files.length && el('b').files.length) checkInputs();
         else note('Choose both original recordings in A and B order.');
     };
@@ -2172,6 +2235,68 @@ function mountMuxRates(panel,jobs) {
     };
 }
 
+// File positions and PID totals are observations over the scanned mux.
+// The last PMT only identifies carriers. It does not establish their contents.
+function scanObservations(el,side,job,service) {
+    const d=job?.data, deck='Deck '+side.toUpperCase();
+    for (const kind of ['tr290','scte35','sei']) {
+        const panel=el('scan-'+kind);
+        panel.replaceChildren();
+        panel.hidden=!job;
+        if (!job) continue;
+        if (!d) { observation(panel,deck+' · '+job.note); continue; }
+        if (kind==='tr290') {
+            observation(panel,deck+' · '+(job.selectedCopy?'Selected copy':'Whole scan'),'h3');
+            observation(panel,d.packets+' packets · 0–'+(d.packets-1)+' · 188 bytes each'+
+                (job.head?' · '+job.head+' leading bytes excluded':'')+
+                (d.tail_bytes?' · '+d.tail_bytes+' trailing bytes excluded':''));
+            for (const [name,count] of [['P1 · Continuity errors',d.cc],['P2 · TEI flags',d.tei],
+                ['P2 · PAT/PMT CRC errors',d.crc],['Other · Malformed data',d.invalid]])
+                observation(panel,name+' · '+count,'p',count>0);
+            const events=d.firstFaults.filter(Boolean);
+            if (events.length) {
+                observation(panel,'First detection in each affected packet bin · Up to five shown');
+                for (const event of events.slice(0,5)) {
+                    const what=event.kind==='cc'?'CC expected '+event.expected+', saw '+event.observed:
+                        event.kind==='tei'?'TEI':event.kind==='crc'?'Table CRC':'Malformed';
+                    observation(panel,'Packet '+event.packet+' · PID '+event.pid+' · '+what);
+                }
+            }
+            continue;
+        }
+        const cue=kind==='scte35';
+        observation(panel,deck+' · '+(service?'Program '+service.program:'No program map'),'h3');
+        const carriers=service?.streams.filter(t=>cue?t.kind==='cue':['H.264','HEVC'].includes(t.codec))||[];
+        if (!carriers.length) observation(panel,service?'No '+(cue?'registered SCTE-35':'AVC or HEVC')+
+            ' PID in the latest map.':'Carrier unknown.');
+        for (const track of carriers) {
+            const row=job.byPID.get(track.pid);
+            observation(panel,track.codec+' · PID '+track.pid+' · '+(row?row.packets+' packets across the scan':'No packets observed'));
+        }
+        if (cue && job.details?.cues) {
+            const rows=job.details.cues;
+            observation(panel,'SCTE-35 sections · '+rows.length+' · CRC mismatches · '+rows.filter(r=>r.error==='CRC mismatch').length);
+            for (const row of rows.slice(0,5)) {
+                const info=row.error || 'splice_insert · '+row.kind+' · Event '+row.id+
+                    ' · Adjusted PTS '+row.pts+' (90 kHz) · CRC valid';
+                observation(panel,'Packet '+row.packet+' · '+info,'p',!!row.error);
+            }
+            if (rows.length>5) observation(panel,'First five sections shown.');
+            observation(panel,'Packet numbers start at 0 and mark section completion. Failed CRCs have no trusted event ID. A cue alone cannot confirm a switch.');
+        } else if (!cue && job.details?.sei) {
+            const {messages,pictures,marked,first,packet,pts}=job.details.sei;
+            observation(panel,messages+' SEI messages · '+marked+' pictures with caption markers · '+pictures+' AVC pictures inspected');
+            if (first>=0) observation(panel,'First marked picture '+first+' · PES packet '+packet+' · PTS '+pts+' (90 kHz)');
+            observation(panel,'Pictures start at 0 in presentation order. Packets start at 0 in file order. Markers do not verify caption text.');
+        } else {
+            observation(panel,(cue?'Cue events and section CRC':'Picture metadata')+' unavailable for this scan. '+
+                'Direct details require a complete, stable single program up to 8 MiB with '+
+                (cue?'one registered cue PID and supported sections.':'one supported H.264 picture per PES.')+
+                ' Open a separate report for more coverage.');
+        }
+    }
+}
+
 export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onReading=()=>{}, onTiming=()=>{}}={}) {
     const el=id=>document.getElementById('ts-'+id);
     const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
@@ -2530,6 +2655,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     function chooseStream(job) {
         const p=job.data.programs.find(p=>p.program===job.program);
         job.rate=muxReading(job).rate;
+        scanObservations(el,active,job,p);
         compareRates();
         const listed=new Map((p?.streams||[]).map(t=>[t.pid,t]));
         const order=[...new Set([...listed.keys(),p?.pcr,...job.data.pids.map(r=>r.pid)])].filter(i=>job.byPID.has(i));
@@ -2554,6 +2680,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         el('meter-note').textContent=j?active.toUpperCase()+' · '+j.note:'';
         if(!j?.data) {
             compareRates();
+            scanObservations(el,active,j);
             section.oninput=mixer.onclick=null;
             el('strips').replaceChildren();
             pidMap.replaceChildren();
@@ -2730,6 +2857,11 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 const digest=await crypto.subtle.digest('SHA-256',captured).catch(()=>null);
                 if(!current())return;
                 if(digest)job.hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
+            }
+            // Optional metadata must never fail the packet scan. Use only
+            // the exact captured bytes while they are still available.
+            if (!delivery && !selectedCopy && captured) {
+                try { job.details=scanMetadata(captured,data); } catch { /* Unsupported tables. */ }
             }
             // Keep the live language descriptors out of saved packet reports.
             job.audioByProgram=new Map(data.programs.map(p=>[p.program,meter.audioTracks(p.program)]));

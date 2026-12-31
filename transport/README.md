@@ -10,6 +10,14 @@ In **MPEG-TS**, choose **Scan A** or **Scan B** to inspect a local .ts recording
 
 This lightweight JavaScript scanner parses 188-byte packets and shows the last complete program map it has seen. It keeps a bounded set of counters while reading in chunks. Use the native comparison for detailed table changes, cues, captions and exact picture-to-packet links.
 
+## Check a recording
+
+* **TR 101 290** counts continuity errors, transport error indicators and PAT/PMT checksum failures across the scanned multiplex. Packet positions start at zero. The list shows up to five examples, one per affected graph section. The checks use packet order. They cannot establish timing compliance, packet loss or the condition of an entire service.
+* **SCTE-35** shows registered cue PIDs. For supported files, compare timed program `splice_insert` events and section CRCs. A damaged section can fail even when the PAT and PMT have no errors. Its event ID cannot be trusted. Packet numbers identify the end of each section.
+* **SEI** shows metadata carriers. For supported AVC, compare how many pictures carry caption markers and the first such picture in presentation order, starting at zero. A PES packet index points to the start of that picture's packetized stream. A marker alone says nothing about caption text.
+
+Direct cue and SEI details require a complete, stable single program up to 8 MiB. The cue check reads up to 128 sections on one registered PID and shows the first five. The SEI check requires one progressive H.264 picture per PES, distinct presentation times and up to 4,096 pictures on one AVC PID. For other layouts, open a [native transport report](BUILD.md). Its A and B observations are separate from the scanned decks. Verify the report against its original files before relying on packet locations.
+
 ## Monitor several PIDs
 
 **All PIDs** stacks packet share across the recording. **Overlay** compares traces on a common scale. Select a small graph to inspect one PID. Each page breaks out up to 16 PIDs. Other traffic still counts in the total. The cursor reports packet positions in the same window for every trace. The packet axis does not assume a constant bitrate.

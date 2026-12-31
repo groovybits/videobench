@@ -2,7 +2,7 @@
 // Run with node tests/packet-meter.mjs. No media or external dependencies.
 import assert from 'node:assert/strict';
 import {saveProgram,verifyPrograms,tapeProgram} from '../lab/videobench/result-store.js';
-import {createPacketMeter} from '../lab/videobench/transport-picture.js';
+import {createPacketMeter,scanMetadata} from '../lab/videobench/transport-picture.js';
 
 function section(table,program,body,version=0xc1,n=0,last=0) {
     const length=9+body.length;
@@ -174,3 +174,69 @@ assert.throws(()=>shortInput.finish(),/incomplete/);
 assert.throws(()=>shortInput.push(p),/size/);
 assert.throws(()=>shortInput.push('abc'),/Unexpected/);
 console.log('PASS incomplete final packets, alignment checks and length bounds.');
+
+// Generated sections and abbreviated slices test the metadata reader, not
+// picture decode. Keep the PSI CRC and cue CRC observations independent.
+{
+    const start=[psi(0,0,section(0,1,[0,101,0xf0,0])),a];
+    function inspect(packets) {
+        const bytes=Buffer.concat(packets),scan=meter(packets,97);
+        const before=Buffer.from(bytes);
+        const details=scanMetadata(bytes,scan);
+        assert.deepEqual(bytes,before);
+        return {scan,details};
+    }
+    // Two generated, timed splice_insert sections with a 90 kHz clock.
+    const hex=s=>Buffer.from(s,'hex');
+    const first=hex('fc302500000000000000fff0140500001f417feffe00061260fe00015f90000101010000a20f7058');
+    const second=hex('fc302500000000000000fff0140500001f427feffe000cf030fe00015f900001010100004c0eab03');
+    const cues=()=>inspect([...start,psi(258,0,first),psi(258,1,second)]);
+    assert.deepEqual(cues().details.cues,[
+        {packet:2,id:8001,kind:'Out',pts:397920},
+        {packet:3,id:8002,kind:'Out',pts:847920}]);
+    second[second.length-1]^=1;
+    const damaged=cues();
+    assert.equal(damaged.scan.crc,0);
+    assert.deepEqual(damaged.details.cues[1],{packet:3,error:'CRC mismatch'});
+    const partial=pkt(258,0,[0,...first.subarray(0,16)],true);
+    partial[3]|=32;
+    partial[4]=166;
+    partial[5]=0;
+    partial.set([0,...first.subarray(0,16)],171);
+    assert.equal(inspect([...start,partial]).details.cues,undefined);
+    assert.equal(inspect(mux).details,undefined);
+
+    function picture(n,pts,marker) {
+        const clock=(prefix,t)=>[prefix+1,0,(t>>14)|1,t>>7,t*2+1];
+        const pes=Buffer.concat([hex('000001e0000080c00a'),Buffer.from([...clock(48,pts),...clock(16,n*3000)]),
+            hex('0000000109f0'),hex(n?'':'000000016764000bacd9430fb0110000030001000003003c0f14299600000168ebe3cb22c0'),
+            hex(marker?'00000106040eb50031474139340341fffc94aeff80':''),
+            hex(n?'000001419aa9':'000001658884')]);
+        const b=Buffer.alloc(188,255);
+        b.set([0x47,0x41,0,0x30|(n&15),183-pes.length,0]);
+        b.set(pes,188-pes.length);
+        return b;
+    }
+    // Presentation order differs from PES order. The number of marked
+    // pictures can stay fixed even when the first marker moves.
+    const pictures=first=>Array.from({length:120},(_,n)=>{
+        const i=!n || n===119?n:n%2?n+1:n-1;
+        return picture(n,6000+i*3000,i>=first && i<first+46);
+    });
+    for (const first of [46,61]) {
+        const frames=pictures(first);
+        const {sei}=inspect([...start,...frames]).details;
+        assert.equal(sei.marked,46);
+        assert.equal(sei.first,first);
+        assert.equal(sei.pts,6000+first*3000);
+        assert.equal(sei.packet,first+(first%2?1:-1)+start.length);
+        frames[3]=picture(3,6000,true); // conflicting PTS
+        assert.equal(inspect([...start,...frames]).details.sei,undefined);
+    }
+    const empty=inspect([...start,picture(0,6000,false)]).details.sei;
+    assert.equal(empty.marked,0);
+    assert.equal(empty.packet,null);
+    assert.equal(scanMetadata({length:8*1024*1024+1},result),undefined);
+    assert.throws(()=>createPacketMeter(256*1024*1024+1),/256 MiB/);
+    console.log('PASS cue CRC independent of PSI, unavailable sections, SEI presentation order 46 / 61, duplicate PTS, scan limits.');
+}
