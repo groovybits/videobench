@@ -43,6 +43,13 @@ originals=$(shasum -a 256 "$tmp"/ac3-*.mov)
 # English ends at 2.5 s, Spanish at 3 s and video at 4 s.
 ffmpeg -nostdin -n -v error -i "$tmp/ac3-forward.mov" -map 0:v -map 0:a -c:v copy -c:a aac \
     -filter:a:0 atrim=end_sample=120000 -filter:a:1 atrim=end_sample=144000 "$tmp/selected-aac.mp4"
+# Whole AAC packets. Spanish ends at 3.2 s while English continues through 3.84 s.
+ffmpeg -nostdin -n -v error -i "$tmp/ac3-forward.mov" -map 0:v -map 0:a -c:v copy -c:a aac \
+    -filter:a:0 atrim=end_sample=184320 -filter:a:1 atrim=end_sample=153600 "$tmp/exhausted-48000.mp4"
+# A millisecond between samples can already be past the selected track.
+ffmpeg -nostdin -n -v error -i "$tmp/ac3-forward.mov" -map 0:v -map 0:a -c:v copy -c:a aac \
+    -filter:a:0 aresample=44100,atrim=end_sample=143325 -filter:a:1 aresample=44100,atrim=end_sample=132300 \
+    "$tmp/exhausted-44100.mp4"
 # Repeat the generated three-second clip so stopping can precede EOF.
 ffmpeg -nostdin -n -v error -stream_loop 19 -i "$tmp/Selected deck A's master.mp4" \
     -map 0:v:0 -map 0:a:0 -map 0:a:1 -c copy "$tmp/long.mp4"
