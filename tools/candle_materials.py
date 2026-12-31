@@ -16,10 +16,11 @@ SOURCE = {
     "tools/candle-native/check.py": "668b7040cb279cce26bc88739eaa0bfc6e729ea483f30c60af01ad09a0fe816e",
     "tools/candle-native/src/main.rs": "a09f32fd1303a79b9a4adc6bedb119e93d3e413bde78b43886c82187f34bc86b",
     "tools/candle-native/src/report.rs": "532d9a2472dc9fd09dfe39d3dafae5cb9d8bd7fc028639fbf76428208aab7b6f",
-    "desktop/macos/Sources/CandleBridge.swift": "241289660b323e1168f3470ed0fc0a9f4063656719aed0774d2441116bf5d47e",
+    "desktop/macos/Sources/CandleBridge.swift": "f037dcd92eae3ce735615b5f8880d6c3ea0cc736f5fb24c1d9e30c0c0804f3ce",
     "desktop/macos/Sources/CandleFiles.swift": "325fca78ab5391bac94d9b9c1a42de1afad9c6260be9ca74bda8d4be79273faa",
+    "desktop/macos/Sources/CandleInstall.swift": "a78ee1ca2b37e8def26c0b6254ed507567cac9b7dcf52418994e1d2a4d068ae4",
     "desktop/macos/Sources/CandleHost.swift": "a432e94f213aee3e723e54f48b5a1288dfa858cb31fc24e58da51b78bd0751b5",
-    "desktop/macos/Sources/CandleSession.swift": "9b07c68c135cbca20834ed155051344ff7f0fd3ab3625283e6a972dfe4ebe80e"
+    "desktop/macos/Sources/CandleSession.swift": "e3b740a7b10df7209f4486b564d191432c8bd7634d5500519576be24725fc129"
 }
 NOTICES = {
     "CANDLE-NATIVE-NOTICE.txt": "afc8bd352daad288ab5ef64cf3ced5990f93f0e81861edb0807668e623f612f7",

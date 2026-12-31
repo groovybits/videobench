@@ -4,6 +4,27 @@ import Foundation
 /// One window's native selection. No URL is accepted from or returned to script.
 @MainActor final class CandleSession {
     private let host: CandleHost
+    private var setup: Task<CandleInstall.Candidate,Error>?
+
+    // A new pair replaces the old selection only on successful commit.
+    func activate(install:Bool, trusted:@MainActor () -> Bool) async -> String? {
+        guard !busy, setup == nil, verification == nil, trusted(), !Task.isCancelled else {return nil}
+        stop()
+        let ticket=selection
+        let job=Task.detached(priority:.utility){ try await CandleInstall.prepare(install:install) }
+        setup=job
+        defer { if selection == ticket { setup=nil } }
+        let candidate=await withTaskCancellationHandler(operation:{
+            try? await job.value
+        },onCancel:{job.cancel()})
+        guard let candidate, ticket == selection, !busy, !Task.isCancelled, trusted(),
+              let verified=try? candidate.commit() else {return nil}
+        pair=verified
+        return verified.id
+    }
+    #if CANDLE_INSTALL_TEST && CANDLE_HOST_TEST
+    var testSelection:URL? {pair?.model}
+    #endif
     private var pair: (model: URL, tokenizer: URL, id: String)?
     private var verification: Task<String?, Never>?
     private var selection = UUID()
@@ -12,9 +33,9 @@ import Foundation
 
     init(host: CandleHost) { self.host = host }
 
-    func select(model: URL, tokenizer: URL) async -> String? {
-        clear()
-        guard !busy else { return nil }
+    func select(model: URL, tokenizer: URL, trusted: @MainActor () -> Bool = { true }) async -> String? {
+        guard !busy, trusted(), !Task.isCancelled else { return nil }
+        stop()
         let ticket = selection
         let check = Task.detached(priority: .utility) {
             try? CandleFiles.verify(model: model, tokenizer: tokenizer)
@@ -23,7 +44,7 @@ import Foundation
         let id = await check.value
         guard ticket == selection else { return nil }
         verification = nil
-        guard !busy, !Task.isCancelled, let id else { return nil }
+        guard !busy, !Task.isCancelled, trusted(), let id else { return nil }
         pair = (model, tokenizer, id)
         return id
     }
@@ -39,6 +60,8 @@ import Foundation
     }
 
     private func stop(encoding: Bool = false, capture: Bool = false) {
+        setup?.cancel()
+        setup=nil
         selection = UUID()
         verification?.cancel()
         verification = nil
