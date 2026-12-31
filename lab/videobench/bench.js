@@ -1,5 +1,5 @@
 import {webBridge,webChoice} from './candle-web.js';
-import {candleAnswers} from './candle-answers.js';
+import {candleAnswers,candleContext} from './candle-answers.js';
 import {macRoute,mountNativeModels} from './candle-mac.js';
 import {mountCandleStorage} from './candle-store.js';
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
@@ -3586,7 +3586,15 @@ let candleDraftPending=false;
 let packetAnswerFocus=null;
 async function askCandle(revision,signal,question) {
     if(autoWrite && !autoWrite.done)stopWriting();
-    const {initial,settled}=candleFocus.ask(question);
+    const selected=focusChoice.value, source=reportRevision;
+    // Never replay the previous draft or its readings after a tape change.
+    function fallback(reason) {
+        if(revision!==guideRevision)return;
+        const same=source===reportRevision && selected===focusChoice.value;
+        const text=same?candleContext(readings(),selected,question)?.text:'';
+        showAnswer({state:same?'unavailable':'stale',text:text || '',
+            message:same?reason:'The report or selection changed. Ask again.'});
+    }
     function showAnswer(answer) {
         if(revision!==guideRevision)return;
         candleDraftPending=!['ready','scan','measured'].includes(answer.state);
@@ -3609,8 +3617,16 @@ async function askCandle(revision,signal,question) {
     }
     const stop=()=>candleFocus.cancel();
     signal.addEventListener('abort',stop,{once:true});
-    showAnswer(initial);
-    try {showAnswer(await withModelActivity(signal,()=>settled))} finally {signal.removeEventListener('abort',stop)}
+    try {
+        const {initial,settled}=candleFocus.ask(question);
+        showAnswer(initial);
+        const answer=await withModelActivity(signal,()=>settled);
+        if(signal.aborted)return fallback('Local answer canceled.');
+        if(!answer)throw new Error('No Candle response');
+        showAnswer(answer);
+    } catch {
+        fallback(signal.aborted?'Local answer canceled.':'Candle could not finish on this device. Try again or choose Measurements.');
+    } finally {signal.removeEventListener('abort',stop)}
 }
 
 function focusedReading(question) {
@@ -3805,7 +3821,8 @@ function updateOverview() {
         if (!text || !$('gi-auto-write').checked || hasLiveInput() || extraRun ||
             !candleBridge.hasPair()) return stopWriting();
         if(guideJob)return;
-        const signature=JSON.stringify([reportRevision,measurementRows(data).map(r=>[r.id,r.value,r.coverage]),reportFacts(data)]);
+        const evidence=reportOverview(data,{packetBreakdown:true});
+        const signature=JSON.stringify([reportRevision,measurementRows(data).map(r=>[r.id,r.value,r.coverage]),reportFacts(data),evidence]);
         if(autoWrite?.signature===signature && autoWrite.result===result)return;
         stopWriting();
         const job=autoWrite={controller:new AbortController(),facts:reportFacts(data),result,sections:[],attempted:new Set(),signature};
@@ -3817,7 +3834,8 @@ function updateOverview() {
             }
             const note=$('gi-written');
             note.hidden=false;
-            note.textContent='Candle is summarizing the report locally…';
+            const measured=reason=>'Measurements · '+evidence+' '+reason;
+            note.textContent=measured('Candle is summarizing the report locally…');
             const cancel=()=>candleFocus.cancel();
             const signal=job.controller.signal;
             signal.addEventListener('abort',cancel,{once:true});
@@ -3826,10 +3844,11 @@ function updateOverview() {
                 if(autoWrite!==job || signal.aborted || job.result!==result)return;
                 job.done=true;
                 if(answer.generated)job.summary='Candle · Local interpretation · '+answer.suggestion;
-                note.textContent=job.summary || (answer.state==='rejected'
-                    ? 'Measurements · '+answer.text+' '+answer.message : answer.message);
+                note.textContent=job.summary || (answer.state==='stale'?answer.message:measured(answer.message));
             }catch{
-                if(autoWrite===job){job.done=true;note.textContent='Candle stopped. The measurements are still available.';}
+                if(autoWrite!==job || signal.aborted || job.result!==result)return;
+                job.done=true;
+                note.textContent=measured('Candle could not finish the summary. Try again or choose Measurements.');
             }finally{signal.removeEventListener('abort',cancel);refreshWriterButton();}
         },550);
         return;

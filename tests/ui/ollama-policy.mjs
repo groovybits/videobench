@@ -117,3 +117,53 @@ offered=check;
 await self.onmessage({data:{action:'answer',manual:true,model:'qwen2.5:0.5b',question:'',evidence:ts,
     instructions:'Suggest a practical check.'}});
 assert.equal(reply,ts+' '+check);
+
+// Hosted pairing starts a second instance of this module as a worker.
+// Reimport for each simulated worker URL. All responses stay in memory.
+const labs='https://ensomnia.net/lab/videobench/';
+let imports=0;
+async function hostedWorker(url) {
+    globalThis.location=new URL(url);
+    globalThis.self=new DedicatedWorkerGlobalScope();
+    await import('../../lab/videobench/report-model.js?hosted-worker='+(++imports));
+    return self.onmessage;
+}
+let posts=[];
+globalThis.fetch=async (url,options)=>{
+    posts.push({url,options});
+    return Response.json({model:'fixture'},{headers:{'Content-Length':'19'}});
+};
+const helper='https://127.0.0.1:8443';
+const pair={host:helper,path:'pair',data:{code:'12345678'}};
+for(const name of ['report-model.js?v=studio0613','report-model-pd42594ebd4.js']) {
+    const onmessage=await hostedWorker(labs+name);
+    assert.equal(typeof onmessage,'function',name);
+    let result;
+    self.postMessage=value=>{result=value;};
+    assert.equal(posts.length,0);
+    for(const refused of [{...pair,host:'https://example.invalid'}, {...pair,host:'https://127.0.0.1:11434'},
+        {...pair,data:{code:'short'}}, {...pair,path:'answer'}]) {
+        result=undefined;
+        await onmessage({data:refused});
+        assert.equal(result,null);
+    }
+    assert.equal(posts.length,0);
+    await onmessage({data:pair});
+    assert.deepEqual(result,{model:'fixture'});
+    assert.equal(posts.length,1);
+    const {url,options}=posts.pop();
+    assert.equal(url,helper+'/videobench/_pair/');
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    assert.deepEqual(JSON.parse(options.body),pair.data);
+}
+for(const url of ['https://example.invalid/lab/videobench/report-model-pd42594ebd4.js',
+    'http://ensomnia.net/lab/videobench/report-model-pd42594ebd4.js',
+    'https://ensomnia.net/videobench/report-model-pd42594ebd4.js',
+    ...['','index.html','nested/report-model.js','report-model-pd42594ebd.js','report-model-pd42594ebd40.js',
+        'report-model-pD42594EBD4.js','report-model-pd42594ebdg.js','report-model-pd42594ebd4.js.map',
+        'report-model-d42594ebd4.js'].map(name=>labs+name)]) {
+    assert.equal(await hostedWorker(url),undefined,url);
+}
+assert.equal(posts.length,0);
+console.log('PASS hosted pair worker, exact published filename, origin, path and consent checks');
