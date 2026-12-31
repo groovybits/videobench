@@ -9,7 +9,7 @@
 The [1.9.0 source](RELEASE-NOTES.md) supports verified picture order for [AV1 Main MP4](PLAYER.md#browser-av1) conversions from A to B on compatible browsers. Standalone Mac builds can save a complete transport stream and use an eligible AV1 MP4 original for folder delivery from B. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
 
 - **[Web player 1.9.0](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
-- **Direct Mac download 1.8.30 (35.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
+- **Direct Mac download 1.9.0 (37.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
 - The **[latest published suite](https://github.com/groovybits/videobench/releases/latest)** includes the player and Linux container. See [release notes](RELEASE-NOTES.md), the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
 - **Internal TestFlight 1.9.0 (70)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). Build 70 does not include Candle. [See the Apple app guide](desktop/ios/README.md#test-190-70).
 

@@ -17,7 +17,7 @@ In standalone Mac builds from the [1.8.34 source](RELEASE-NOTES.md), use **Encod
 
 ### Which files can I make?
 
-The columns describe output files. Check playback and analysis separately. The Mac column applies to the standalone Mac download with the required local FFmpeg encoders. [Download and beta versions](ROADMAP.md#available-now) differ. The TestFlight column records earlier checks on build 66. See [build 70 installation instructions](desktop/ios/README.md#test-190-70) for the current internal beta.
+The columns describe output files. Check playback and analysis separately. The Mac column applies to the standalone Mac download with the required local FFmpeg encoders. [Download and beta versions](ROADMAP.md#available-now) differ. The TestFlight and Mac columns record earlier checks on builds 66 and 35.0 respectively. See [build 70 installation instructions](desktop/ios/README.md#test-190-70) for the current internal beta.
 
 | Output | [Hosted web](https://ensomnia.net/lab/videobench/) | TestFlight 1.8.27 (66) | Standalone Mac 1.8.30 (35.0) |
 | --- | --- | --- | --- |

@@ -4,7 +4,7 @@
 
 [Official downloads](https://ensomnia.net/lab/downloads/) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
 
-**Which version will I get?** Check the [release channels](ROADMAP.md#available-now) for the latest recorded versions. The [web player](#install-the-web-app) shows **1.9.0** beside VideoBench. The [direct Mac installer](#install-videobench-on-a-mac) is **1.8.30 (35.0)**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.9.0**. Internal TestFlight offers **1.9.0 (70)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight).
+**Which version will I get?** Check the [release channels](ROADMAP.md#available-now) for the latest recorded versions. The [web player](#install-the-web-app) shows **1.9.0** beside VideoBench. The [direct Mac installer](#install-videobench-on-a-mac) is **1.9.0 (37.0)**. The [source release](#run-from-source) and [container](#run-the-player-in-a-container) use **1.9.0**. Internal TestFlight offers **1.9.0 (70)** on [iPhone and iPad](#get-the-iphone-or-ipad-app) and [Mac Catalyst](#test-the-mac-app-with-testflight).
 
 TestFlight build 70 does not include Candle. Apple Intelligence [summarizes eligible file reports](PLAYER.md#read-the-report-and-ask-a-question) automatically when ready and selected. Turn off **Auto-summary** in **Report** for the session. Request live summaries manually. In the browser, summaries start off. To enable them, select a local writer in **LLM AI 🧠** and turn on **Auto-summary**. In your iPhone browser, you can also use **Writing Tools** manually on selected report text.
 
@@ -35,17 +35,19 @@ Try a short MOV or MP4 with mono or stereo AAC-LC audio. Open **ENC**, encode A 
 
 ## Install VideoBench on a Mac
 
-1. Download the [VideoBench 1.8.30 disk image · 56.4 MB](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed.dmg.sha256). The signed and notarized DMG contains build **35.0**, player **dd2852ed**, for Intel and Apple silicon Macs running macOS 14 or later.
+1. Download the [VideoBench 1.9.0 disk image · 62.9 MB](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58.dmg.sha256). The signed and notarized DMG contains build **37.0**, player **b8f56a58**, for Intel and Apple silicon Macs running macOS 14 or later.
 2. To verify the download, keep both files together with their original names. In Terminal, run the following command from that folder. Look for `OK`. If verification fails, download both files again before installing.
 
    ```sh
-   shasum -a 256 -c VideoBench-macOS-1.8.30-dd2852ed.dmg.sha256
+   shasum -a 256 -c VideoBench-macOS-1.9.0-b8f56a58.dmg.sha256
    ```
+
+   The disk image is 62,875,287 bytes. Its SHA-256 is `3622f7a9106703f8772b12273edad4eed90b5a54646da58ce3a655aca13b53d8`.
 
 3. Quit any earlier version. Keep a backup of the old app and [your tape folders](#upgrade-the-player-and-reopen-an-experiment). Open the DMG and drag **VideoBench** to the **Applications** folder in the window. When copying finishes, eject the disk and open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 4. Run the test card above. You can compare supported local clips without installing command-line tools. For [quick encoding](desktop/macos/README.md#make-a-quick-copy), install Homebrew FFmpeg, FFprobe and Python 3. [Native VMAF](desktop/macos/README.md#matched-vmaf) needs additional tools and a model.
 
-[Record a camera take](desktop/macos/README.md#record-a-camera-take) or [compare two feeds](desktop/macos/README.md#compare-two-captures).
+[Choose local Candle files](desktop/macos/README.md#local-candle-answers), [record a camera take](desktop/macos/README.md#record-a-camera-take) or [compare two feeds](desktop/macos/README.md#compare-two-captures).
 
 If Chrome says **Blocked by your organization**, ask your administrator to review the download policy for ensomnia.net. You can also use [VideoBench in your browser](https://ensomnia.net/lab/videobench/) if permitted. The installer requires no separate certificate or security exception.
 
@@ -267,11 +269,11 @@ node tests/ui/upgrade.cjs /path/to/VideoBench-0.8.0.zip
 
 ## Build the Mac app
 
-For the exact **1.8.30 (35.0)** source, get the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip) and [its checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip.sha256). Run `shasum -a 256 -c VideoBench-macOS-1.8.30-dd2852ed-source.zip.sha256` in the download folder. After verification, extract the ZIP and work in the `videobench` directory. Use the Mac build instructions in that archive. The Mac archive includes the standalone build number and notice checks. Its release-day notes refer to earlier downloads.
+For the exact **1.9.0 (37.0)** source, get the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip) and [its checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip.sha256). Run `shasum -a 256 -c VideoBench-macOS-1.9.0-b8f56a58-source.zip.sha256` in the download folder. After verification, extract the ZIP and work in the `videobench` directory. Use the Mac build instructions in that archive. The Mac archive includes the standalone build number and notice checks. Its release-day notes refer to earlier downloads.
 
 These steps produce a local development build. To install the notarized release, use the [Mac download](#install-videobench-on-a-mac).
 
-On macOS 14 or later, install Apple Command Line Tools with Swift, Python 3.12+, CMake, pkg-config and Rust 1.74+. Download the two pinned source archives in the [Mac build instructions](desktop/macos/README.md#build-from-a-checkout-or-source-archive) before building. For the Mac 1.8.30 archive only, run `export VIDEOBENCH_REVISION=dd2852ed56205794f04480a5637dbd9773622a67` in the same Terminal window before building. For a different checkout, use its own revision.
+On macOS 14 or later, install Apple Command Line Tools with Swift, Python 3.12+, CMake, pkg-config and Rust 1.74+. Download the two pinned source archives in the [Mac build instructions](desktop/macos/README.md#build-from-a-checkout-or-source-archive) before building. For the Mac 1.9.0 archive only, run `export VIDEOBENCH_REVISION=b8f56a585c5e5c778a0323e640b97a67e1dc915a` in the same Terminal window before building. For a different checkout, use its own revision.
 
 ```sh
 rustup target add aarch64-apple-darwin x86_64-apple-darwin

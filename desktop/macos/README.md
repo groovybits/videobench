@@ -1,16 +1,24 @@
 # Perception Studio for macOS
 
-**[Download VideoBench 1.8.30 for Mac · DMG](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed.dmg)** · [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed.dmg.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
+**[Download VideoBench 1.9.0 for Mac · DMG](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58.dmg)** · [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58.dmg.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
 
-The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 35.0** with player revision `dd2852ed`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
+The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 37.0** with player revision `b8f56a58`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 
 Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.9.0 (70)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
 
-[Source for build 35.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip) · [Source checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip.sha256) · [Build instructions](../../INSTALL.md#build-the-mac-app). The standalone release uses local FFmpeg for encoding. The optional web full-file writer is separate.
+[Source for build 37.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip) · [Source checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip.sha256) · [Build instructions](../../INSTALL.md#build-the-mac-app). The standalone release uses local FFmpeg for encoding. The optional web full-file writer is separate.
 
-In 1.8.30, choose **ENC** on A or B. Check **From** and **To**, then use **Frame rate (fps)** under **Codec, color, timing and variants** to re-encode H.264 with local FFmpeg. Select an AAC bitrate to encode sound. The [browser editor](../../PLAYER.md#re-encode-h264-at-a-different-frame-rate) uses **Output fps**.
+Choose **ENC** on A or B. Check **From** and **To**, then use **Frame rate (fps)** under **Codec, color, timing and variants** to re-encode H.264 with local FFmpeg. Select an AAC bitrate to encode sound. The [browser editor](../../PLAYER.md#re-encode-h264-at-a-different-frame-rate) uses **Output fps**.
 
 [Current browser layout](../../docs/monitor-decks.png) · [Which build do I have?](../../ROADMAP.md#available-now) · [Delivery settings](../../ENCODER-PLAN.md#delivery-editor) · [Encoding roadmap](../../ROADMAP.md#encoding-and-delivery)
+
+## Local Candle answers
+
+The standalone Mac download includes the Candle helper. Model files are separate. TestFlight build 70 does not include Candle.
+
+1. Keep a supported Qwen2.5 Instruct Q4_K_M model (0.5B or 1.5B) and its matching `tokenizer.json` on your Mac outside iCloud.
+2. Open **LLM AI → Models**. Under **Candle · local Mac answers**, click **Choose model and tokenizer…**. Choose the GGUF file and its tokenizer. Wait for the app to verify both files.
+3. Select **Candle** and ask about a reading or the whole report. Check the answer against the measurements. Use **Clear selection** in Models to stop using the files.
 
 ## Record a camera take
 
@@ -318,7 +326,7 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 
 ## Build from a checkout or source archive
 
-**Local build defaults** · VideoBench 1.9.0 · Mac build 37.0 (from `build.py`). These values identify this unsigned development checkout. For the signed 1.8.30 release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.8.30-dd2852ed-source.zip). The 1.8.34 source used build 36.0. Store builds are numbered separately.
+**Local build defaults** · VideoBench 1.9.0 · Mac build 37.0 (from `build.py`). These values identify this unsigned development checkout. Build 37.0 ships the player at `b8f56a58`. Later source changes require a new build. For the signed release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip). The 1.8.34 source used build 36.0. Store builds are numbered separately.
 
 For local answers with the optional native runner, follow the [universal Candle build and paired source checks](../../tools/DEVELOPER-ID.md#optional-native-candle-helper). The helper runs only with the same verified signing team as the app. The build does not include model files. In a signed build, open Models, choose the model and tokenizer, then ask about a measured reading or the whole report. The numbers remain available without loading a model.
 
