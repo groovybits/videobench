@@ -65,6 +65,21 @@ require('./local-player.cjs')(async page=>{
         // Exercise the fallback in browsers without writable private files.
         Object.defineProperty(navigator.storage,'getDirectory',{value:undefined});
         window.starts=[];window.explanations=[];
+        // Force the report timer to win the race with the pending solo preview.
+        // The packet scan is real. Only the ordering of the two timers is controlled.
+        const later=window.setTimeout;
+        window.setTimeout=(fn,ms,...args)=>{
+            if (window.holdPreview && ms===900) {
+                const timer=later(fn,60000,...args);
+                window.runPreview=()=>{clearTimeout(timer);window.holdPreview=false;fn(...args);};
+                return timer;
+            }
+            if (window.watchSummary && ms===550) return later(()=>{
+                fn(...args);
+                window.summaryTimerRan=true;
+            },ms);
+            return later(fn,ms,...args);
+        };
         const send=Worker.prototype.postMessage;
         Worker.prototype.postMessage=function(data,...args){
             if(data?.op==='explain')window.explanations.push(data.question);
@@ -164,6 +179,7 @@ require('./local-player.cjs')(async page=>{
         assert.deepEqual(await read(),saved);
         console.log('PASS provider absent after reload, explicit recheck and use');
         await click('options-close');
+        await page.evaluate(()=>{window.holdPreview=true;});
         await q('b').setInputFiles(join(__dirname,'../../lab/videobench/candle-example-297.ts'));
         await page.waitForFunction(()=>document.getElementById('report-mux-b').textContent.includes('297 packets'));
         await click('tab-gsi');
@@ -187,11 +203,16 @@ require('./local-player.cjs')(async page=>{
         assert.match(answer,/Tape B · 2 continuity errors · 3 transport error indicators/);
         assert.match(answer,/Candle · Review the selected packet scan/);
         console.log('PASS actual measurements, controlled suggestion',answer);
+        await page.waitForFunction(()=>typeof window.runPreview==='function');
+        await page.evaluate(()=>{window.watchSummary=true;});
         await q('gi-auto-write').check();
+        await page.waitForFunction(()=>window.summaryTimerRan);
+        assert.equal(await q('gi-written').textContent(),'','Do not start the model for a provisional report');
+        await page.evaluate(()=>{window.watchSummary=false;window.runPreview();});
         await page.waitForFunction(()=>document.getElementById('gi-written').textContent.includes('Review the selected packet scan.'));
         const first=['Explain this packet scan.',question,''];
         assert.deepEqual(await sent(),first);
-        console.log('PASS report summary via same stored pair');
+        console.log('PASS one report summary via same stored pair after automatic preview');
         await q('gsi-question').fill('Keep this unsent question.');
         await open();await click('candle-reopen');await note(/Verified and selected/);
         assert.equal(await q('gi-auto-write').isChecked(),false);

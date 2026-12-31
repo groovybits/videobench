@@ -4,7 +4,7 @@ import {macRoute,mountNativeModels} from './candle-mac.js';
 import {mountCandleStorage} from './candle-store.js';
 // VideoBench · client-side FrameAlign comparison. Saving a result in this browser is optional.
 import { validBrowserPair, reviewDraft, savedReview, nativeReview, mountTrial, mountFindingPlan, gapEvidence, drawGapSheet, askGapModel, mountModelSetup, nativeNoteKey, nativeNotes } from './experiment.js?v=studio170';
-import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer, transportErrorAnswer, transportErrorReading } from './gsi-browser.js?v=studio170';
+import { mountBrowserModel, packetScan, reportSections, measurementRows, describeReading, fieldQuestion, measuredSummary, reportOverview, reportFacts, reportSources, measuredAnswer, transportErrorAnswer, transportErrorReading, directReportAnswer } from './gsi-browser.js?v=studio170';
 import { jointReading, jointReply, reportRequest, missingReading, previewRequest, validGuidance, reviewConnection, mountModelActivity, mountLocalService, mountPairedService, browserAnswer, appleAnswer } from './report-model.js?v=studio0613';
 import { suggestedChecks } from './transport-ai.js?v=studio023';
 import { align, createSession, thumbnail, MAX_FRAMES } from './engine/framealign.js?v=studio110';
@@ -232,6 +232,7 @@ function cancelPreviewStart() {
     previewDeferred=false;
     clearTimeout(previewTimer);
     previewTimer=undefined;
+    resumeSummaryAfterPreview();
     status('Ready to play.');
 }
 function previewOnLoad() {
@@ -244,6 +245,7 @@ function previewOnLoad() {
     const solo=!files.a || !files.b;
     previewTimer=setTimeout(()=>{
         previewTimer=undefined;
+        resumeSummaryAfterPreview();
         if (task || result || movie || !$('auto-preview').checked) return;
         if (document.querySelector('dialog[open]')) { previewDeferred=true; return; }
         if (!desktop && document.hidden && (solo || !programFilePair())) {
@@ -3805,6 +3807,15 @@ function linkOverview(overview,data) {
     $('gi-overview').querySelector('.gi-sources')?.remove();
     if (refs.length) linkSources(overview,refs);
 }
+// The packet report can arrive before the automatic picture preview. Do
+// not start a second model run when that preview resets the same report.
+// Only the current job can resume, including when Play cancels the timer.
+function resumeSummaryAfterPreview() {
+    const resume=autoWrite?.afterPreview;
+    if (!resume) return;
+    autoWrite.afterPreview=null;
+    queueMicrotask(resume);
+}
 function updateOverview() {
     updatePromptPreview();
     const data=readings();
@@ -3827,11 +3838,13 @@ function updateOverview() {
         stopWriting();
         const job=autoWrite={controller:new AbortController(),facts:reportFacts(data),result,sections:[],attempted:new Set(),signature};
         refreshWriterButton();
-        job.timer=setTimeout(async()=>{
-            if(autoWrite!==job || guideJob || localModal() || task || candleRecording){
-                if(autoWrite===job)stopWriting();
+        const summarize=async()=>{
+            if (autoWrite!==job) return;
+            if (previewTimer!==undefined || (task?.automatic && task.analysis)) {
+                job.afterPreview=summarize;
                 return;
             }
+            if (guideJob || localModal() || task || candleRecording) return stopWriting();
             const note=$('gi-written');
             note.hidden=false;
             const measured=reason=>'Measurements · '+evidence+' '+reason;
@@ -3850,7 +3863,8 @@ function updateOverview() {
                 job.done=true;
                 note.textContent=measured('Candle could not finish the summary. Try again or choose Measurements.');
             }finally{signal.removeEventListener('abort',cancel);refreshWriterButton();}
-        },550);
+        };
+        job.timer=setTimeout(summarize,550);
         return;
     }
     if (!text || appleBlocked() || !['ollama','local'].includes($('gi-model').value) ||
@@ -4057,12 +4071,13 @@ async function explainField(scope,event,rev,signal,question) {
     const {row,facts,missing}=scope;
     const status=$('gi-status'),mode=$('gi-model').value,revision=reportRevision;
     const write=writerMode(mode) && !missing;
+    const source=write?writerName().replace(/^Write with (.+) · paired$/,'Paired Ollama · $1'):'';
     let interpretation=null, issue='';
     if (write) {
         showMeasurements(facts,row.label+' · Measurements');
         $('gi-cancel').hidden=false;
         $('gi-read').hidden=true;
-        status.textContent='Asking '+writerName()+' about '+row.label+'…';
+        status.textContent='Asking '+source+' about '+row.label+'…';
         interpretation=await withModelActivity(signal,()=>writeReport(question,facts,event,signal,false,message=>{issue=message;})).catch(()=>null);
     }
     if (rev!==guideRevision) return;
@@ -4078,11 +4093,11 @@ async function explainField(scope,event,rev,signal,question) {
     // The application owns the numbers. A writer may suggest a visual or
     // listening check, never replace or relabel a value in a focused answer.
     const usable=interpretation && !/[0-9]|https?:|(?:caused by|proves?|certainly|definitely|guarantees?)\b/i.test(interpretation);
-    $('gi-from').textContent=row.label+' · '+(usable?writerName():'Measurements');
+    $('gi-from').textContent=row.label+' · '+(usable?source:'Measurements');
     $('gi-advice').textContent=missing || facts+(usable?' '+interpretation:'');
     $('gi-advice').hidden=false;
     status.textContent=missing?'No model request was sent.':usable?'Check the suggestion against the measurement.':
-        write?(issue || 'Showing the measurement. No separate suggestion was verified.'):'Ask a follow-up or change Focus.';
+        write?(issue || 'Showing the measurement. No verified suggestion from '+source+'.'):'Ask a follow-up or change Focus.';
     const notes=$('gi-notes');
     const open=document.createElement('button'), li=document.createElement('li');
     open.type='button';open.textContent='Inspect '+row.label+' ↗';
@@ -4355,14 +4370,15 @@ function updateComposer() {
 async function askReport(event) {
     const button=$('gi-read'), field=$('gsi-question');
     if (!event.isTrusted || guideJob || button.disabled || $('gi-model').value==='writing-tools') return;
-    if (appleBlocked()) { $('model-open').click(); return; }
-    if(writerMode($('gi-model').value) && !promptPreferences()) {
+    const question=$('gsi-focus').hidden?'':field.value.trim();
+    const direct=directReportAnswer(question,muxReadings,focusChoice.value);
+    if (!direct && appleBlocked()) { $('model-open').click(); return; }
+    if(!direct && writerMode($('gi-model').value) && !promptPreferences()) {
         $('prompt-settings').open=true;
         updatePromptPreview();
         $('prompt-status').scrollIntoView({block:'center'});
         return;
     }
-    const question=$('gsi-focus').hidden?'':field.value.trim();
     const rev=++guideRevision, response=$('gi-response');
     pauseSections();
     const controller=guideJob=new AbortController();
@@ -4384,7 +4400,15 @@ async function askReport(event) {
     $('gi-status').hidden=false;
     $('gi-from').textContent='LLM AI 🧠';
     $('gi-status').textContent='Reviewing measurements…';
-    try { await explainReadings(event,rev,controller.signal,question); }
+    try {
+        if (direct) {
+            candleDraftPending=false;
+            packetAnswerFocus=focusChoice.value;
+            $('gi-notes').replaceChildren();
+            showMeasurements(direct.text,direct.label);
+            $('gi-status').textContent='No model request was sent.';
+        } else await explainReadings(event,rev,controller.signal,question);
+    }
     catch {
         if (rev===guideRevision) {
             $('gi-notes').replaceChildren();
@@ -7469,6 +7493,7 @@ async function run(demo, inspect = false, autoplay = null, automatic = false, mo
     } finally {
         const {next,scoreOnHide,retryVisible}=task;
         task = null;
+        resumeSummaryAfterPreview();
         compareLamps();
         if (next) for (const action of next) queueMicrotask(action);
         sync();

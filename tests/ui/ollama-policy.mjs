@@ -106,6 +106,21 @@ assert.equal(await askTS('qwen3:8b','There are 137 programs.'),null);
 assert.equal(await askTS('qwen3:8b','There are 3 programs.'),'There are 3 programs.');
 console.log('PASS TS program counts, unit checks and grounded small-model answers');
 
+// Observed packets are neither missing packets nor verified delivery.
+const counterFacts='MPEG-TS B · 297 packets, 5 mux errors, 2 continuity errors, 3 transport error indicators.';
+for (const model of ['qwen2.5:0.5b','qwen3:8b']) {
+    for (const answer of ['297 network losses.', 'The network lost 297 packets.', '297 packets were missing.',
+        'The tape dropped 297 packets.', 'Network packet loss was 297.', 'All 297 packets arrived intact.']) {
+        offered=answer;
+        await self.onmessage({data:{action:'answer',model,question:'What is wrong with this tape?',evidence:counterFacts}});
+        assert.equal(reply,null,model+' '+answer);
+    }
+}
+offered='Inspect the affected PIDs.';
+await self.onmessage({data:{action:'answer',model:'qwen3:8b',question:'What is wrong with this tape?',evidence:counterFacts}});
+assert.equal(reply,offered);
+console.log('PASS observed packets cannot be interpreted as verified losses or delivery');
+
 offered='The PCR interval is 137 packets.';
 await self.onmessage({data:{action:'answer',model:'qwen2.5:0.5b',question:'',evidence:ts,
     instructions:'Describe transport health and suggest a check.'}});

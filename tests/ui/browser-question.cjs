@@ -76,6 +76,24 @@ async function run(wk) {
  if (!await q('gi-review').evaluate(e=>e.open)) await p.locator('#gi-review>summary').click();
  const question='How many continuity errors and TEI flags are in Tape B?';
  const measurement='Tape B · 2 continuity errors · 3 transport error indicators · 297 packets scanned.';
+ for (const mode of ['standard','local',...wk?[]:['candle']]) {
+  await q('gi-model').selectOption(mode);
+  for (const [prompt,expected] of [
+   ['How many packets were lost on the network on Tape B?',measurement+' Network loss cannot be determined'],
+   ['What does VMAF stand for?','VMAF stands for Video Multi-Method Assessment Fusion.']
+  ]) {
+   await p.evaluate(()=>{window.trace=[];window.lastPrompt=null;});
+   await q('gsi-question').fill(prompt);
+   await q('gi-read').click();
+   await p.waitForFunction(()=>!document.querySelector('#gsi-question').readOnly);
+   assert(await q('gi-advice').isVisible());
+   assert((await q('gi-advice').textContent()).startsWith(expected),mode);
+   assert.equal(await q('gi-status').textContent(),'No model request was sent.');
+   assert.deepEqual(await p.evaluate(()=>[window.trace,window.lastPrompt]),[[],null]);
+  }
+ }
+ await q('gi-model').selectOption('local');
+ console.log('PASS deterministic answers before model selection, both decks loaded');
  const good='Tape B has 2 continuity errors and 3 TEI flags in 297 packets.';
  for (const [id,field,reply] of [
   ['whole','',good],['focused','transport.b',good],

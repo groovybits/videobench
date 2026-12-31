@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // Generated MPEG-TS packet scan and deliberately incomplete readings.
 import assert from 'node:assert/strict';
-import {reportFacts,transportErrorAnswer as answer} from '../../lab/videobench/gsi-browser.js';
+import {directReportAnswer,reportFacts,transportErrorAnswer as answer} from '../../lab/videobench/gsi-browser.js';
 
 const a={packets:297,cc:1,tei:1,errors:[1,1]};
 const b={packets:100,cc:0,tei:4,errors:[4]};
@@ -49,3 +49,29 @@ for (const bad of [undefined,null,false,-1,0.5,298,NaN,Infinity,'0']) {
     assert.doesNotMatch(reportFacts({mux:{b:{...sample,tei:bad}}},opts),/transport error indicator/);
 }
 console.log('PASS opt-in report text keeps measured transport counts separate on both decks.');
+
+const loss='How many packets were lost on the network on Tape B?';
+const scans={a,b:sample};
+for(const q of [loss,'Did B drop packets?', 'Network packet loss in Tape B?', 'Missing packets on deck-b?']) {
+    const {text}=directReportAnswer(q,scans);
+    assert.match(text,/Tape B · 2 continuity errors · 3 transport error indicators · 297 packets scanned\./);
+    assert.match(text,/Network loss cannot be determined/);
+    assert.doesNotMatch(text,/Tape A|\d+ (?:lost|missing|dropped)/);
+}
+assert.match(directReportAnswer('Packet loss?',scans,'transport.a').text,/Tape A · 1 continuity error · 1 transport error indicator/);
+for (const [q,mux,focus,reason] of [
+    [loss,{a},'',/Tape B packet scan unavailable/],
+    [loss,{a,b:{...sample,failed:true}},'',/Tape B packet scan unavailable/],
+    [loss,scans,'transport.a',/requested deck/],
+    ['Packet loss?',scans,'',/Specify Tape/],
+    ['Packet loss on A and B?',scans,'',/Choose one/]
+]){
+    const {text}=directReportAnswer(q,mux,focus);
+    assert.match(text,reason);
+    assert.doesNotMatch(text,/297/);
+}
+assert.match(directReportAnswer('Packets lost?',{b:{packets:297,cc:0}}).text,/0 continuity errors · transport error indicator count unavailable/);
+assert.match(directReportAnswer('What does VMAF stand for?').text,/Video Multi-Method Assessment Fusion/);
+for(const q of ['Why is VMAF low?',question,'How many packets were scanned?', 'How many frames dropped?', ''])
+    assert.equal(directReportAnswer(q,scans),null);
+console.log('PASS direct packet loss limits, deck scope and VMAF expansion');

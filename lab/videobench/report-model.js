@@ -323,6 +323,16 @@ function checkedAnswer(answer,evidence,question) {
     if (typeof answer!=='string' || typeof evidence!=='string') return null;
     const text=answer.trim();
     if (!text || text.length>1200 || /[<>]/.test(text) || privateText.test(text)) return null;
+    // A saved packet scan alone cannot establish loss or complete delivery.
+    // The same measured token may otherwise pass both number and unit checks.
+    if (/\b(?:packets?|transport|mux|MPEG-TS|TEI|continuity)\b/i.test(evidence)) {
+        const plain=text.normalize('NFKC').replace(/[\p{Cf}*_]/gu,'').replace(/[\s‐‑–—-]+/g,' ');
+        for (const clause of plain.split(/[.!?;]/)) {
+            if (!/\b(?:packets?|packetloss|network|datagrams?)\b/i.test(clause)) continue;
+            if (/\b(?:packetloss|loss(?:es)?|lost|missing|missed|drop(?:s|ped|ping)?|discarded|delivered|arrived|intact)\b/i.test(clause))
+                return null;
+        }
+    }
     // Guard common misreadings even if the model copied every digit.
     // A writer can mistake a verified pairing for a pixel identity check.
     // Keep legitimate identity controls and negated statements intact.

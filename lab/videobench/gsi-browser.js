@@ -436,9 +436,9 @@ export function reportSources({result:r,quality:q,mux,timing}={}) {
 
 // Answer from this deck's packet scan. Aggregate error bins cannot tell
 // continuity gaps apart from transport error indicators.
-export function transportErrorReading(question,mux,focus='') {
-    const tei=/\b(?:teis?|transport[ -]errors?(?:[ -]indicators?)?)\b/i.test(question);
-    const cc=/\b(?:continuity(?:[ -]counter)?|cc)[ -](?:errors?|gaps?|faults?|counts?|discontinuities)\b/i.test(question) ||
+export function transportErrorReading(question,mux,focus='',bothCounters=false) {
+    const tei=bothCounters || /\b(?:teis?|transport[ -]errors?(?:[ -]indicators?)?)\b/i.test(question);
+    const cc=bothCounters || /\b(?:continuity(?:[ -]counter)?|cc)[ -](?:errors?|gaps?|faults?|counts?|discontinuities)\b/i.test(question) ||
         (tei && /\b(?:continuity|cc)\b/i.test(question));
     if (!cc && !tei) return null;
     const guidance=text=>({text,field:null});
@@ -462,7 +462,7 @@ export function transportErrorReading(question,mux,focus='') {
     const side=selected || requested || (scans.length===1?scans[0]:null);
     if (!side) return guidance(scans.length?'Specify Tape A or Tape B.':'Scan a tape in MPEG-TS first.');
     const d=mux?.[side], label='Tape '+side.toUpperCase();
-    if (!Number.isSafeInteger(d?.packets) || d.packets<=0 || d.pending)
+    if (!Number.isSafeInteger(d?.packets) || d.packets<=0 || d.pending || d.failed)
         return guidance(label+' packet scan unavailable. Finish scanning this tape in MPEG-TS.');
     const measured=n=>Number.isSafeInteger(n) && n>=0 && n<=d.packets;
     const count=(n,kind)=>measured(n)
@@ -477,6 +477,19 @@ export function transportErrorReading(question,mux,focus='') {
 
 export function transportErrorAnswer(question,mux,focus) {
     return transportErrorReading(question,mux,focus)?.text ?? null;
+}
+
+// These answers need no writer. Keep the same deck, focus and missing-count
+// checks as a direct question about the two transport counters.
+export function directReportAnswer(question,mux,focus='') {
+    const q=question.trim().replace(/\s+/g,' ');
+    if (/^(?:what does VMAF stand for|what is VMAF short for|expand VMAF)[?.!]*$/i.test(q))
+        return {text:'VMAF stands for Video Multi-Method Assessment Fusion.',label:'Video terminology'};
+    if (!/\b(?:packets?|datagrams?|network|packetloss)\b/i.test(q) ||
+        !/\b(?:packetloss|loss(?:es)?|lost|lose|losing|missing|missed|drop(?:ped|s|ping)?)\b/i.test(q)) return null;
+    const scan=transportErrorReading(q,mux,focus,true);
+    return {text:scan.text+' Network loss cannot be determined from a packet scan. Continuity errors and TEI flags do not count missing packets.',
+        label:'MPEG-TS measurements'};
 }
 
 export function measuredAnswer(question,data) {
