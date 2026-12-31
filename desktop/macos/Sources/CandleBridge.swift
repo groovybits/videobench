@@ -9,6 +9,19 @@ import UniformTypeIdentifiers
     weak var web: WKWebView?
     let session: CandleSession
     private let player: URL
+    private var approval:NSAlert?
+    private func confirmInstall(_ window:NSWindow) async -> Bool {
+        let alert=NSAlert()
+        alert.messageText="Download and use Qwen2.5 0.5B Instruct?"
+        alert.informativeText="498 MB from Hugging Face and its delivery network · Apache-2.0. Save the model and tokenizer in this Mac’s Application Support folder. Your network address is visible to the provider. No tapes, reports or questions are sent."
+        let button=alert.addButton(withTitle:"Download & use")
+        button.keyEquivalent=""
+        alert.addButton(withTitle:"Cancel").keyEquivalent="\u{1b}"
+        approval=alert
+        defer { if approval === alert { approval=nil } }
+        return await alert.beginSheetModal(for:window) == .alertFirstButtonReturn
+    }
+
     private var panel: NSOpenPanel?
     private var picking: Task<Void, Never>?
     private var generation = UUID()
@@ -36,6 +49,8 @@ import UniformTypeIdentifiers
         generation = UUID()
         picking?.cancel()
         picking = nil
+        if let sheet=approval?.window { sheet.sheetParent?.endSheet(sheet,returnCode:.cancel) }
+        approval=nil
         panel?.cancel(nil)
         panel = nil
     }
@@ -70,7 +85,39 @@ import UniformTypeIdentifiers
             reply(nil, "Unavailable"); return
         }
         let op = data["op"] as? String
+        // A browser-side Capture or encode can start before a host activity event.
+        // Stop the sheet or transfer without forgetting the verified selection.
+        if op == "cancelSetup", data.count == 1 {
+            stopPicker()
+            reply(["status":"cancelled"],nil)
+            return
+        }
         if op == "clear", data.count == 1 { stopPicker() }
+        if op == "install" || op == "useInstalled" {
+            guard data.count == 1,let window=web?.window else {reply(["status":"invalid"],nil);return}
+            guard picking == nil,!session.busy,window.attachedSheet == nil else {
+                reply(["status":"busy"],nil);return
+            }
+            let ticket=generation
+            let install=op == "install"
+            picking=Task {
+                defer {if generation == ticket {picking=nil}}
+                @MainActor func current()->Bool {
+                    !Task.isCancelled && generation == ticket && trusted(message) && web?.window === window
+                }
+                guard current() else {reply(["status":"cancelled"],nil);return}
+                if install {
+                    guard await confirmInstall(window), current() else {
+                        reply(["status":"cancelled"],nil);return
+                    }
+                }
+                let selected=await session.activate(install:install,trusted:current)
+                guard current() else {reply(["status":"cancelled"],nil);return}
+                guard let selected else {reply(["status":"unavailable"],nil);return}
+                reply(["status":"selected","model":selected],nil)
+            }
+            return
+        }
         if op != "select" {
             session.handle(data) { [weak self] response in
                 guard self?.trusted(message) == true else { reply(nil, "Unavailable"); return }
@@ -83,7 +130,6 @@ import UniformTypeIdentifiers
         guard picking == nil, !session.busy, window.attachedSheet == nil else {
             reply(["status": "busy"], nil); return
         }
-        session.clear()
         let ticket = generation
         picking = Task {
             defer { if generation == ticket { picking = nil } }
@@ -95,10 +141,11 @@ import UniformTypeIdentifiers
                   trusted(message), web?.window === window else {
                 reply(["status": "cancelled"], nil); return
             }
-            let id = await session.select(model: model, tokenizer: tokens)
+            let id = await session.select(model: model, tokenizer: tokens) {
+                generation == ticket && trusted(message) && web?.window === window
+            }
             guard generation == ticket else { reply(["status": "cancelled"], nil); return }
             guard trusted(message), web?.window === window, let id else {
-                session.clear()
                 reply(["status": "unavailable"], nil); return
             }
             reply(["status": "selected", "model": id], nil)
