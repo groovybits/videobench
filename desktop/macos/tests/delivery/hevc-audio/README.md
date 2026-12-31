@@ -8,19 +8,27 @@ python3 -IB desktop/macos/tests/delivery/hevc-audio/check.py
 ```
 
 The test builds a temporary Swift driver for the Mac folder writer. Each
-six-second MOV has two stereo tracks. The first carries 440 Hz on the left
-and 660 Hz on the right. The second carries 880 Hz and 1100 Hz. For each
-source, a second MOV reverses the streams without re-encoding them.
+generated MOV has two stereo tracks at 48 kHz. One carries 440 Hz on the left
+and 660 Hz on the right. The other carries 880 Hz and 1100 Hz. A second MOV
+reverses the streams without re-encoding them.
 
-- With two English tags, select each pair by its explicit index in both orders.
-- With English and Spanish tags, select Spanish at index 1 and then index 0.
+| Frame rate | Pictures | Track choices in each order | Expected HLS parts | Last AAC packet |
+| --- | ---: | --- | --- | ---: |
+| 24 | 144 | Both indices with two English tags, then Spanish with distinct tags | 6 × 1 s | 256 samples |
+| 30000/1001 | 180 | English and Spanish by index with distinct tags | 3 × 2.002 s | 544 samples |
 
-Each of the six exports must contain one AAC track with the expected label
-and channels. The test decodes each local fragment with the initialization
-file, then checks the rejoined movie against all 144 independently decoded
-pictures. It checks continuous timestamps, AAC placement at the cuts and
-both tones in 100 ms windows after priming. The packet counts assume the
-generated 48 kHz fixture and FFmpeg's native AAC encoder.
+Each of the ten saved packages must contain just the selected stereo pair
+and language. For the fractional rate, a two-second target and a 60-picture
+GOP give 6.006 seconds of video and 288,288 audio samples per channel.
+Both rates produce 283 AAC packets including priming, so packet count alone
+cannot verify the final duration.
+
+The test checks playlist durations against actual picture intervals and
+compares independently decoded parts with continuous video. It checks AAC
+continuity and placement at cuts, both tones through the final 100 ms
+window and the audio endpoint relative to the last picture. The timing
+checks allow up to 1 ms for edit-list rounding and assume FFmpeg's native
+AAC encoder.
 
 This covers the saved files. It leaves track selection in the app, program
 and PID selection, playback on B and device testing to separate checks.
