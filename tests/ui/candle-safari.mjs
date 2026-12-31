@@ -133,21 +133,34 @@ function setup(phone,disk=new Map(),options={}){
     assert.equal(candleBridge.storageOnly,!options.runtime);
     assert.equal($('gi-model').value,'standard');
     if(!options.runtime) assert.equal($('candle-guide').hidden,true);
-    if(!options.desktop && !options.runtime) assert.match($('candle-intro').textContent,/close the tab/);
+    if (!options.runtime) {
+        assert.match($('candle-intro').textContent,/temporarily off.*reloads.*without a download.*keep/i);
+        assert.equal($('candle-import').hidden,true);
+        assert.equal($('candle-weights').disabled,true);
+        assert.equal($('candle-tokens').disabled,true);
+        for(const name of ['save','reopen']){
+            const key=$('candle-'+name);
+            assert(key.hidden && key.disabled && !key.onclick);
+        }
+        assert(!controls['candle-download']);
+    }
     assert.deepEqual(workers,[]);
     return {disk,env,$,emit,hide,workers,reads,files,click,candleBridge,candleStorage,webChoice};
 }
 for(const phone of [true,false]){
     const label=phone?'phone':'touch tablet with desktop UA';
-    test(label+' shipped record blocks inference even with SIMD, restored or manual files',async()=>{
-        const disk=new Map();
-        const original=setup(phone,disk,{simd:true});
+    const marker='videobench-candle-05-files';
+    function previousPair(){
+        return new Map([[marker,'a'],['a-tokens',new Blob(['ABC'])],['a-weights',new Blob(['12345678'])]]);
+    }
+    test(label+' offers measured answers only on fresh, saved and manual paths',async()=>{
+        const original=setup(phone,new Map(),{simd:true});
         assert.equal(original.webChoice.mobileInference,false);
-        original.files();
-        await original.click('save');
-        const before=new Map(disk);
+        assert.equal(original.$('candle-storage').hidden,true);
+        const disk=previousPair(), before=new Map(disk);
         const reopened=setup(phone,disk,{simd:true});
-        assert.match(await reopened.click('reopen'),/Reopened and verified/);
+        assert.equal(reopened.$('candle-storage').hidden,false);
+        assert.equal(reopened.$('candle-remove').hidden,false);
         const state={report:{mux:{b:{packets:297,cc:2,tei:3,errors:[5],programs:1,pids:5}}},
             revision:1,field:'transport.b',selection:webReceipt.model,busy:false};
         for(const [tab,manual] of [[original,false],[reopened,false],[reopened,true]]){
@@ -161,34 +174,46 @@ for(const phone of [true,false]){
                 assert(!answer.generated);
             }
             assert.equal(tab.$('gi-model').value,'standard');
-            assert.deepEqual(tab.workers,['candle-check.js']);
+            assert.deepEqual(tab.workers,[]);
             assert.equal(tab.reads.length,0);
             assert.deepEqual(disk,before);
         }
     });
-    test(label+' saves and rechecks both files without selecting or running a model',async()=>{
-        const first=setup(phone);first.files();
-        assert.match(await first.click('save'),/Saved and verified/);
-        assert.deepEqual(first.workers,['candle-check.js']);
-        assert.equal(first.disk.size,3);
-        const r=setup(phone,first.disk);
-        assert.equal(r.$('candle-reopen').hidden,false);
-        assert.match(await r.click('reopen'),/Reopened and verified/);
-        assert.equal(r.$('gi-model').value,'standard');
-        assert(!r.candleBridge.hasPair());
-        r.files();
-        const answer=await r.candleBridge.inspect({model:r.webChoice.id,recordSha256:r.webChoice.recordSha256},new AbortController().signal);
-        assert.equal(answer.state,'incompatible');
-        assert.deepEqual(r.workers,['candle-check.js']);
-        r.disk.set('a-tokens',new Blob(['ABD']));
-        assert.match(await r.click('reopen'),/verification failed/);
-        r.disk.delete('a-weights');
-        assert.match(await r.click('reopen'),/incomplete/);
-        assert.match(await r.click('remove'),/removed/);
-        assert.equal(r.disk.size,0);
+    test(label+' leaves the saved copy alone until explicit removal',async()=>{
+        const disk=previousPair(), before=new Map(disk);
+        const r=setup(phone,disk);
+        const remove=r.$('candle-remove');
+        await remove.onclick({isTrusted:false});
+        assert.deepEqual(disk,before);
+        r.env.busy=true;
+        await remove.onclick({isTrusted:true});
+        assert.deepEqual(disk,before);
+        r.env.busy=false;
+        r.env.contended=true;
+        await remove.onclick({isTrusted:true});
+        assert.deepEqual(disk,before);
+        assert.equal(remove.disabled,false);
+        r.env.contended=false;
+        await remove.onclick({isTrusted:true});
+        assert.equal(disk.size,0);
+        assert(remove.hidden);
+        assert.match(r.$('candle-storage-note').textContent,/removed/);
+        assert.deepEqual(r.workers,[]);
     });
-    test(label+' refuses changed bytes, quota, lock contention and failed activation without losing old files',async()=>{
-        const r=setup(phone);
+    test(label+' never deletes a replacement based on a stale slot',async()=>{
+        const disk=previousPair(),r=setup(phone,disk);
+        disk.set(marker,'b');
+        const before=new Map(disk);
+        await r.$('candle-remove').onclick({isTrusted:true});
+        assert.deepEqual(disk,before);
+        disk.clear();r.emit('storage',{key:marker});
+        assert(r.$('candle-storage').hidden);
+        await r.$('candle-remove').onclick({isTrusted:true});
+        assert.deepEqual(r.workers,[]);
+    });
+    const trial=disk=>setup(phone,disk,{runtime:true});
+    test(label+' synthetic pair refuses changed bytes, quota, lock contention and failed activation without losing old files',async()=>{
+        const r=trial();
         r.files();await r.click('save');
         for(const [field,value,re] of [['bad',true,/verification failed/],['quota',10,/Not enough/],
             ['quota',undefined,/could not be checked/],['contended',true,/another tab/],['full',true,/Not enough/],
@@ -206,12 +231,12 @@ for(const phone of [true,false]){
         const blocked=setup(phone,r.disk,{noWrite:true});
         assert.equal(blocked.candleStorage,null);
         assert.equal(blocked.$('candle-save').disabled,true);
-        assert.match(blocked.$('candle-storage-note').textContent,/lacks/);
+        assert(blocked.$('candle-storage').hidden);
     });
-    test(label+' hosted flow needs explicit activation and cancels a pending transfer',async()=>{
-        const r=setup(phone);
+    test(label+' synthetic hosted flow needs explicit activation and cancels a pending transfer',async()=>{
+        const r=trial();
         const button=r.$('candle-download');
-        assert.match(button.textContent,/Download & verify/);
+        assert.match(button.textContent,/Download & use/);
         button.onclick({isTrusted:false});assert.deepEqual(r.workers,[]);
         const wait=async()=>{for(let i=0;i<200 && r.$('candle-save').disabled;i++)await turn();
             assert.equal(r.$('candle-save').disabled,false);};
