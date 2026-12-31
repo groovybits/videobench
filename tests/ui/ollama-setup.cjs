@@ -43,6 +43,8 @@ async function run() {
             const models=[local,{...local,name:'fake:cloud'},{...local,name:'alias:small',...remote}];
             if(many)models.push({...local,name:'other:1b'});
             const answer=state==='bad'?'There are 99999 packets.':
+                state==='numeric'?'Review the 297 packets.':
+                state==='loss'?'Inspect the stream for loss.':
                 state==='unsupported'?'Network loss is certain.':'Inspect the program map.';
             const json=op==='tags'?{models}:op==='show'?{capabilities:['completion'],details:local.details}:
                 {done:true,message:{role:'assistant',content:JSON.stringify({answer})}};
@@ -184,8 +186,35 @@ async function run() {
         await q('gi-status').filter({hasText:/Showing the measured counters|No usable answer from Ollama/}).waitFor();
         assert.equal(await q('gi-advice').innerText(),counters);
         assert.equal(asks().length,start+2);
+        const modelStatus=()=>q('ollama-status').textContent();
+        assert.match(await modelStatus(),/No usable answer/);
+        // The worker can accept true numbers or an ungrounded suggestion.
+        // The packet UI owns the displayed counts and may still withhold the text.
+        for (state of ['numeric','loss']) {
+            const before=asks().length;
+            await query('B');
+            await q('gi-status').filter({hasText:'Showing the measured counters only'}).waitFor();
+            assert.equal(asks().length,before+1);
+            assert.equal(await q('gi-advice').innerText(),counters);
+            assert.match(await modelStatus(),/other:1b · Withheld/);
+            assert.match(await q('ollama-model').locator('option:checked').textContent(),/Withheld$/);
+            assert.doesNotMatch(await modelStatus(),/Answered|usable answer/i);
+        }
+        await q('model-open').click();
+        await remember.waitFor();
+        assert.equal(await q('ollama-model').inputValue(),'other:1b');
+        assert(!await q('gi-auto-write').isChecked());
+        await q('options-close').click();
+        state='memory';
+        await query('B');
+        await q('gi-status').filter({hasText:/out of memory/}).waitFor();
+        assert.match(await modelStatus(),/No usable answer.*out of memory/);
+        assert.doesNotMatch(await modelStatus(),/private-data|Withheld/);
         state='ok';
-        console.log('PASS local Ollama manual packet question, single scan only, absent A, unsupported loss withheld');
+        await query('B');
+        await q('gi-advice').filter({hasText:'Inspect the program map.'}).waitFor();
+        assert.match(await modelStatus(),/other:1b · Answered/);
+        console.log('PASS measured counters, withheld text, tested model remembered independently, service error and displayed answer');
         // The loopback web player can remember a name in its own origin.
         await page.evaluate(()=>{window.name='browser';});
         await reopen();

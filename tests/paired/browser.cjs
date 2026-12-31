@@ -182,6 +182,13 @@ async function test() {
                 await q('gsi-question').fill(packetQuestion);
                 assert((await q('prompt-preview').textContent()).includes(counters));
                 await q('gi-read').click();
+                await q('gi-status').filter({hasText:'The paired computer could not produce an answer.'}).waitFor();
+                assert.equal(await q('gi-advice').innerText(),counters);
+                assert.equal(await q('gi-model').inputValue(),'paired-text');
+                assert.equal(posts.length,5);
+                // The original pairing remains usable for a deliberate retry.
+                await q('gsi-question').fill(packetQuestion);
+                await q('gi-read').click();
                 await q('gi-status').filter({hasText:/paired · Verify in Report/}).waitFor();
                 const answer=await q('gi-advice').innerText();
                 assert(answer.startsWith(counters));
@@ -208,7 +215,7 @@ async function test() {
         assert.equal(await writer.count(),0);
         const action=answers?'/videobench/_answer/':'/videobench/_rank/';
         assert.deepEqual(posts,['/videobench/_pair/','/videobench/_pair/',action,action,
-            ...(hosted && answers?[action]:[]),'/videobench/_unpair/']);
+            ...(hosted && answers?[action,action]:[]),'/videobench/_unpair/']);
         assert.deepEqual(issues,[]);
         console.log(engine,hosted?'hosted':'private',answers?'PASS opt-in private questions, manual summaries, writing styles and disconnect':
             'PASS static isolation, wrong code, pairing, cancel and retry, approved category ranking and disconnect');

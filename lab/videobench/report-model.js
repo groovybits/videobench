@@ -671,7 +671,7 @@ export function mountPairedService($,noteKey) {
         status.textContent=reply && !reply.failure?'Disconnected. Restart the private server for a new code.':
             'Disconnected here. Stop the private server to end the session there.';
     };
-    return {cancel,async answer(question,evidence,event,signal,style='plain',instructions=''){
+    return {cancel,async answer(question,evidence,event,signal,style='plain',instructions='',onIssue){
         if(!token || writer.disabled || mode.value!=='paired-text' || !event?.isTrusted || ranking ||
             !(event.type==='click'||(event.type==='keydown' && event.key==='Enter')) ||
             signal?.aborted || !validInput(question,evidence) || !validGuidance(instructions) || !Object.hasOwn(styles,style))return null;
@@ -682,9 +682,23 @@ export function mountPairedService($,noteKey) {
         signal?.removeEventListener('abort',stop);
         if(ranking!==controller)return null;
         ranking=null;
-        if(controller.signal.aborted || mode.value!=='paired-text')return null;
-        if(reply?.failure===401 || reply?.failure===410)reset('Pairing expired. Restart the private server for a new code.');
-        return checkedAnswer(reply?.answer,evidence,question);
+        if(signal?.aborted || mode.value!=='paired-text')return null;
+        if(reply?.failure===401 || reply?.failure===410) {
+            reset('Pairing expired. Restart the private server for a new code.');
+            return null;
+        }
+        // Pairing confirms consent and connectivity, never model readiness.
+        // Keep failures on this request. Never echo server text or send again.
+        if(!reply || reply.failure) {
+            const reason=controller.signal.aborted?'The paired computer took too long to answer.':
+                reply?.failure===503?'The paired computer could not produce an answer. Check the selected model in Ollama.':
+                reply?.failure===429?'The paired computer is busy. Try again shortly.':
+                reply?.failure===400?'The paired computer declined the request. Try a shorter question.':
+                'No answer arrived. Check the private helper and the connection to your paired computer.';
+            onIssue?.(reason+' Showing measurements.');
+            return null;
+        }
+        return checkedAnswer(reply.answer,evidence,question);
     },async rank(items,event) {
         if(!token || !event?.isTrusted || mode.value!=='paired' || ranking)return null;
         const keys=items.map(noteKey);
@@ -719,6 +733,12 @@ export function mountLocalService($,mac=false,choice=null) {
     // A tag in /api/tags proves installation only. Keep the last outcome for
     // each tag in this page, never the question, answer or server error.
     const outcomes=new Map();
+    // Remember depends on a past success, independently of the latest reply.
+    function canRemember(name) {
+        const result=outcomes.get(name);
+        return result?.passed || result?.label==='Answered';
+    }
+    let pending=null;
     function label(name) {
         return name+' · '+(outcomes.get(name)?.label || 'Installed · Untested');
     }
@@ -732,6 +752,7 @@ export function mountLocalService($,mac=false,choice=null) {
         for (const name of names) picker.add(new Option(label(name),name));
     }
     function request(data,ms,signal,progress) {
+        pending=null;
         cancel?.();
         return new Promise(resolve=>{
             let worker;
@@ -763,6 +784,7 @@ export function mountLocalService($,mac=false,choice=null) {
         });
     }
     function select() {
+        pending=null;
         cancel?.();
         issue='';
         testing?.abort();
@@ -780,6 +802,7 @@ export function mountLocalService($,mac=false,choice=null) {
         mode.dispatchEvent(new Event('change'));
     }
     mode.addEventListener('change',()=>{
+        pending=null;
         testing?.abort();
         test.hidden=idleTest.hidden=mode.value!=='ollama' || !picker.value;
         idle.textContent=test.hidden?'':selection();
@@ -875,7 +898,7 @@ export function mountLocalService($,mac=false,choice=null) {
         if ($('options-view').open) status.scrollIntoView({block:'nearest'});
     };
     const service={
-        cancel:()=>cancel?.(),
+        cancel:()=>{pending=null;cancel?.();},
         cancelTest:()=>testing?.abort(),
         issue:()=>issue,
         async answer(question,evidence,event,signal,style='plain',instructions='',settings) {
@@ -884,18 +907,32 @@ export function mountLocalService($,mac=false,choice=null) {
             const automatic=event===null && question==='' && $('gi-auto-write')?.checked;
             const model=picker.value;
             if ((!manual && !automatic) || !model || mode.value!=='ollama' || !validInput(question,evidence) || !validGuidance(instructions)) return null;
-            const reply=await request({action:'answer',model,question,evidence,style,instructions,settings,manual},90000,signal);
-            if (reply===undefined || signal?.aborted || mode.value!=='ollama' || model!==picker.value ||
+            const task=request({action:'answer',model,question,evidence,style,instructions,settings,manual},90000,signal);
+            const current=pending={model,signal,automatic};
+            const reply=await task;
+            if (pending!==current || reply===undefined || signal?.aborted || mode.value!=='ollama' || model!==picker.value ||
                 (automatic && !$('gi-auto-write')?.checked)) return null;
             const usable=typeof reply==='string' && reply.trim();
             if (!usable) issue=Object.hasOwn(issues,reply?.issue) ? issues[reply.issue] :
                 'The reply could not be verified against the measurements. Try a more focused prompt.';
-            outcomes.set(model,usable ? {label:'Answered',note:'A usable answer was received this session.'} :
-                {label:'No usable answer',note:issue});
+            current.issue=issue;
+            return usable ? reply : null;
+        },
+        // The player can withhold a worker reply after checking the selected
+        // reading. Only the current display decision can finish this request.
+        displayed(signal,used) {
+            if (!pending || pending.signal!==signal || pending.issue===undefined) return;
+            const {model,automatic,issue:failure}=pending;
+            pending=null;
+            if (signal?.aborted || mode.value!=='ollama' || model!==picker.value ||
+                (automatic && !$('gi-auto-write')?.checked)) return;
+            const passed=canRemember(model);
+            outcomes.set(model,failure ? {label:'No usable answer',note:failure,passed} :
+                used ? {label:'Answered',note:'The last reply passed the checks.'} :
+                {label:'Withheld',note:'The last reply failed the report checks. Only measurements were shown.',passed});
             const selected=picker.selectedOptions?.[0];
             if (selected) selected.textContent=label(model);
             status.textContent=idle.textContent=selection();
-            return usable ? reply : null;
         }
     };
     const sample={question:'What should I check in this transport stream?',
@@ -926,7 +963,7 @@ export function mountLocalService($,mac=false,choice=null) {
         let names=[], checking=null, preferred='', saving=false, revision=0;
         function showChoice() {
             const active=mode.value==='ollama' && picker.value;
-            const tested=active && outcomes.get(active)?.label==='Answered';
+            const tested=active && canRemember(active);
             remember.hidden=!tested || active===preferred;
             forget.hidden=!preferred;
             saved.textContent=(preferred?'Saved choice · '+preferred+'. ':'')+
@@ -959,7 +996,7 @@ export function mountLocalService($,mac=false,choice=null) {
             if (!event.isTrusted || saving || checking || !dialog.open || !panel.open) return;
             if (event.currentTarget===forget && preferred) return preference('');
             if (event.currentTarget===remember && mode.value==='ollama' &&
-                outcomes.get(picker.value)?.label==='Answered' && localName(picker.value)) preference(picker.value);
+                canRemember(picker.value) && localName(picker.value)) preference(picker.value);
         };
         function reset() {
             checking?.abort();
@@ -1053,6 +1090,7 @@ export function mountLocalService($,mac=false,choice=null) {
         testing=null;
         test.disabled=idleTest.disabled=false;
         if(picker.value!==model || mode.value!=='ollama')return;
+        service.displayed(controller.signal,!!reply);
         text(controller.signal.aborted?'Test canceled.':reply?'Test passed. The model answered a sample report on this computer.':
             issue || 'No usable reply. Try a different text model. Measured notes are available.');
     };

@@ -3119,7 +3119,7 @@ async function writeReport(question,evidence,event,signal,section=false,onIssue)
     if (event ? !event.isTrusted : !$('gi-auto-write').checked || question!=='') return null;
     const mode=$('gi-model').value, style=$('gi-style').value;
     // A paired computer must never receive an automatic summary request.
-    if (mode==='paired-text') return event ? pairedService?.answer(question,facts,event,signal,style,instructions) : null;
+    if (mode==='paired-text') return event ? pairedService?.answer(question,facts,event,signal,style,instructions,onIssue) : null;
     if (mode==='ollama') return localService?.answer(question,facts,event,signal,style,instructions,settings);
     if (mode!=='local' || appleBlocked()) return null;
     // Include the measured values in the native automatic summary.
@@ -3794,9 +3794,10 @@ function explainSections(job) {
             const answer=await writeReport('',item.evidence,null,controller.signal,true);
             if (!current()) return;
             job.attempted.add(item.id);
-            if (!answer || answer.length>420) continue;
             const row=Array.from($('reading-list').children).find(el=>el.dataset.reading===item.id);
             if (!row) continue;
+            localService?.displayed(controller.signal,!!answer && answer.length<=420);
+            if (!answer || answer.length>420) continue;
             const note=document.createElement('div');
             note.className='reading-note';
             const label=document.createElement('b');
@@ -3924,6 +3925,7 @@ function updateOverview() {
             ()=>writeReport('',brief,null,job.controller.signal,false,message=>{job.issue=message;})).catch(()=>null);
         if (autoWrite!==job || job.result!==result || job.controller.signal.aborted) return;
         job.done=true;
+        localService?.displayed(job.controller.signal,!!answer);
         refreshWriterButton();
         const lead=reportOverview(data);
         const mixed=lead && answer?.startsWith(lead+' ');
@@ -4128,6 +4130,7 @@ async function explainField(scope,event,rev,signal,question) {
     const usable=interpretation && !/[0-9]|https?:|(?:caused by|proves?|certainly|definitely|guarantees?)\b/i.test(interpretation);
     $('gi-from').textContent=row.label+' · '+(usable?source:'Measurements');
     $('gi-advice').textContent=missing || facts+(usable?' '+interpretation:'');
+    localService?.displayed(signal,!!usable);
     $('gi-advice').hidden=false;
     status.textContent=missing?'No model request was sent.':usable?'Check the suggestion against the measurement.':
         write?(issue || 'Showing the measurement. No verified suggestion from '+source+'.'):'Ask a follow-up or change Focus.';
@@ -4312,6 +4315,7 @@ async function explainReadings(event,rev,signal,question) {
         first!==null?'Suggested check':'Measured answer';
     $('gi-advice').textContent=answer;
     $('gi-advice').hidden=false;
+    localService?.displayed(signal,!!written);
     if ((browser || written || joint) && !signal.aborted) linkSources($('gi-reference-label'),reportSources(evidence));
     $('gi-evidence').hidden=!items.length && !$('gi-references').querySelector('.gi-sources');
     $('gi-references').open=portable || remote;
