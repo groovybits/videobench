@@ -87,8 +87,12 @@ func stereoFrames(_ pick: Pick) async throws -> [Int] {
     let asset = AVURLAsset(url: pick.url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
     let tracks = try await asset.loadTracks(withMediaType: .audio)
     precondition(tracks.count == 2)
-    return try tracks.map { track in
+    var counts = [Int]()
+    for track in tracks {
         let reader = try AVAssetReader(asset: asset)
+        // An unbounded reader can finish early with .completed when audio
+        // outlasts picture. The asset duration can also end before the track.
+        reader.timeRange = try await track.load(.timeRange)
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 16,
             AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
@@ -105,8 +109,9 @@ func stereoFrames(_ pick: Pick) async throws -> [Int] {
             count += sample.numSamples
         }
         precondition(reader.status == .completed && count > 0)
-        return count
+        counts.append(count)
     }
+    return counts
 }
 
 // Keep the grant alive until both the playback bytes and their binding are saved.
@@ -114,6 +119,16 @@ func checkAudioPair(_ name: String, converted: Bool) async throws {
     let input = Pick(folder.appendingPathComponent(name + ".mp4"))!
     let pick = try PlaybackCopy.prepare(input, task: VMAFJob())
     precondition(pick.current && pick.source.identity == input.identity)
+    if name == "split-aac" {
+        // Check absolute counts even on a Mac that plays the AV1 original.
+        let original = try await stereoFrames(input)
+        precondition(original == [42_720, 110_880], "Unexpected AAC track lengths")
+        if converted {
+            let copy = try await stereoFrames(pick)
+            precondition(copy == original, "Playback copy changed an AAC track length")
+        }
+        print("PASS split AAC stereo frames", original)
+    }
     if !converted {
         precondition(pick.identity == input.identity && pick.original == nil)
         return
