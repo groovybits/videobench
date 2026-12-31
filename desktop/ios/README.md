@@ -12,9 +12,13 @@ The pictures show the shared browser interface. Check [current builds](../../ROA
 
 <a id="test-1831-67"></a>
 <a id="test-1833-68"></a>
-## Install TestFlight 1.8.33 (68)
+<a id="install-testflight-1833-68"></a>
+<a id="test-190-70"></a>
+## Install TestFlight 1.9.0 (70)
 
-TestFlight lists **Perception Studio 1.8.33 (68)** as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md).
+TestFlight lists **Perception Studio 1.9.0 (70)** as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md).
+
+Build 70 does not include Candle. To try local Candle answers, use [VideoBench in a compatible desktop browser](https://ensomnia.net/lab/support/#candle-setup).
 
 The [earlier checks](#test-1827-66) below describe build 66. Check which controls are available in your installed build.
 

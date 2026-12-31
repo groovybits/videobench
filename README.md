@@ -4,15 +4,15 @@
 
 Compare a video with an encode or another recording. Find the same scene after a cut, see where quality changes and check whether the sound still lines up.
 
-**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [Downloads](https://ensomnia.net/lab/downloads/) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store) · [Manuals](https://ensomnia.net/lab/manuals/) · [Use cases](https://ensomnia.net/lab/features/#use-cases) · [Get help](SUPPORT.md)
+**[Open VideoBench](https://ensomnia.net/lab/videobench/)** · [Downloads](https://ensomnia.net/lab/downloads/) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store) · [Historical 1.1.0 guide](https://ensomnia.net/lab/manuals/) · [Use cases](https://ensomnia.net/lab/features/#use-cases) · [Get help](SUPPORT.md)
 
-[Encoding guide](ENCODER-PLAN.md#delivery-editor) · [Formats by device](https://ensomnia.net/lab/formats/) · [Road to 2.0](ROADMAP.md#encoding-and-delivery) · [Four workflows for 3.0](ROADMAP.md#four-workflows-for-30)
+[Encoding guide](ENCODER-PLAN.md#delivery-editor) · [Formats by device](https://ensomnia.net/lab/formats/) · [Roadmap for 2.0–3.0](https://ensomnia.net/lab/roadmap/#road-to-2)
 
 ## Choose a way to run it
 
 **VideoBench 1.9.0** · [Source and Linux packages](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Check the badge beside the player name for the version in your browser.
 
-The [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.8.30 (35.0)**. [Install or upgrade](INSTALL.md#install-videobench-on-a-mac). Existing internal testers can install [Perception Studio 1.8.33 (68)](desktop/ios/README.md#test-1833-68) in TestFlight on iPhone, iPad and Mac Catalyst.
+The [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.8.30 (35.0)**. [Install or upgrade](INSTALL.md#install-videobench-on-a-mac). Existing internal testers can install [Perception Studio 1.9.0 (70)](desktop/ios/README.md#test-190-70) in TestFlight on iPhone, iPad and Mac Catalyst.
 
 | Device | Start here |
 | --- | --- |

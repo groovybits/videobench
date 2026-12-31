@@ -18,7 +18,7 @@ VideoBench 1.9.0 · Ask about a recording and recover a browser capture
 
 **Picture coverage.** The scene strip covers the sampled preview. Quick edits can fall between samples. Use Picture → Scene cues to inspect individual cuts.
 
-**Apple availability.** TestFlight lists [Perception Studio 1.8.33 (68)](desktop/ios/README.md#test-1833-68) as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. The [signed and notarized Mac installer](https://ensomnia.net/lab/downloads/#mac-download) remains at 1.8.30 (35.0). It uses local FFmpeg for encoding.
+**Apple availability.** TestFlight lists [Perception Studio build 70](desktop/ios/README.md#test-190-70) as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. The [signed and notarized Mac installer](https://ensomnia.net/lab/downloads/#mac-download) remains at 1.8.30 (35.0). It uses local FFmpeg for encoding.
 
 [Open the web player](https://ensomnia.net/lab/videobench/) · [Downloads by platform](https://ensomnia.net/lab/downloads/)
 
