@@ -42,7 +42,8 @@ async function run() {
             if(state==='memory'&&op==='chat')return route.fulfill({status:500,headers,json:{error:'insufficient memory private-data'}});
             const models=[local,{...local,name:'fake:cloud'},{...local,name:'alias:small',...remote}];
             if(many)models.push({...local,name:'other:1b'});
-            const answer=state==='bad'?'There are 99999 packets.':'Inspect the program map.';
+            const answer=state==='bad'?'There are 99999 packets.':
+                state==='unsupported'?'Network loss is certain.':'Inspect the program map.';
             const json=op==='tags'?{models}:op==='show'?{capabilities:['completion'],details:local.details}:
                 {done:true,message:{role:'assistant',content:JSON.stringify({answer})}};
             return route.fulfill({headers,json});
@@ -159,6 +160,32 @@ async function run() {
         assert.equal(last.model,'other:1b');
         assert.match(last.messages[1].content,/297 packets/);
         assert.doesNotMatch(last.messages[1].content,/example-297/);
+        const asks=()=>calls.filter(x=>x.op==='chat');
+        const start=asks().length;
+        const counters='Tape B · 2 continuity errors · 3 transport error indicators · 297 packets scanned.';
+        const query=async side=>{
+            await q('gsi-question').fill('How many continuity errors and TEI flags are in Tape '+side+'?');
+            await q('gi-read').click();
+        };
+        await query('A');
+        await q('gi-advice').filter({hasText:'Tape A packet scan unavailable'}).waitFor();
+        assert.equal(asks().length,start);
+        await query('B');
+        await q('gi-status').filter({hasText:'Verify in Report'}).waitFor();
+        const split=await q('gi-advice').innerText();
+        assert(split.startsWith(counters));
+        assert.match(split,/Inspect the program map/);
+        assert.equal(asks().length,start+1);
+        const sent=JSON.parse(asks().at(-1).body);
+        assert(sent.messages[1].content.includes(counters));
+        assert.doesNotMatch(sent.messages[1].content,/example-297|5 mux errors/);
+        state='unsupported';
+        await query('B');
+        await q('gi-status').filter({hasText:/Showing the measured counters|No usable answer from Ollama/}).waitFor();
+        assert.equal(await q('gi-advice').innerText(),counters);
+        assert.equal(asks().length,start+2);
+        state='ok';
+        console.log('PASS local Ollama manual packet question, single scan only, absent A, unsupported loss withheld');
         // The loopback web player can remember a name in its own origin.
         await page.evaluate(()=>{window.name='browser';});
         await reopen();
