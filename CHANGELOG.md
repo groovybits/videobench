@@ -1,5 +1,12 @@
 # Perception Studio changes
 
+## VideoBench 1.9.1 · Set up local answers and inspect transport streams
+
+- **Set up AI on a Mac.** In the standalone desktop app, open **LLM AI → Models → Set up AI on this Mac**. VideoBench checks for Ollama and Qwen3 4B Instruct. If both are missing, the full download is about 2.74 GB. Review the offer before continuing. Cancel during setup or retry later. A sample check must pass before the app shows Ready. Remember saves the model name only when requested.
+- **Check what answered.** Ask about a section or the whole report. Measurements stay visible if a model fails its checks. On the hosted player you can explicitly pair with a trusted helper. A failed request explains how to retry. Phone browsers keep the large model off to avoid tab reloads.
+- **Choose a take.** Either ENC key starts with A when loaded. With only B loaded, the selected B take becomes the source. Check From before encoding. The player explains when the current device or recording cannot use a preset.
+- **Inspect MPEG-TS.** TR 101 290 shows selected checks. SCTE-35 shows cue information and SEI shows video metadata when available. Direct cue and AVC SEI details require a supported stable single-program stream up to 8 MiB. The packet scan accepts up to 256 MiB. The checks do not establish full compliance.
+
 ## VideoBench 1.9.0 · Ask about a recording and recover a browser capture
 
 - **Ask about a report.** In a compatible desktop browser, choose a reading or the whole report. Candle can explain the measurements locally with a model you select. You can read the measurements without a model.

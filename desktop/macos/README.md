@@ -4,6 +4,8 @@
 
 The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 37.0** with player revision `b8f56a58`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
 
+**From 1.9.1** · **Set up AI on a Mac.** In the standalone desktop app, open **LLM AI → Models → Set up AI on this Mac**. VideoBench checks for Ollama and Qwen3 4B Instruct. If both are missing, the full download is about 2.74 GB. Review the offer before continuing. Cancel during setup or retry later. A sample check must pass before the app shows Ready. Remember saves the model name only when requested. The earlier 1.9.0 installer uses manual model selection.
+
 Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.9.0 (70)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
 
 [Source for build 37.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip) · [Source checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip.sha256) · [Build instructions](../../INSTALL.md#build-the-mac-app). The standalone release uses local FFmpeg for encoding. The optional web full-file writer is separate.
@@ -332,7 +334,7 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 
 ## Build from a checkout or source archive
 
-**Local build defaults** · VideoBench 1.9.0 · Mac build 38.0 (from `build.py`). These values identify this unsigned development checkout. Build 37.0 ships the player at `b8f56a58`. Later source changes require a new build. For the signed release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip). The 1.8.34 source used build 36.0. Store builds are numbered separately.
+**Local build defaults** · VideoBench 1.9.1 · Mac build 38.0 (from `build.py`). These values identify this unsigned development checkout. Build 37.0 ships the player at `b8f56a58`. Later source changes require a new build. For the signed release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip). The 1.8.34 source used build 36.0. Store builds are numbered separately.
 
 For local answers with the optional native runner, follow the [universal Candle build and paired source checks](../../tools/DEVELOPER-ID.md#optional-native-candle-helper). The helper runs only with the same verified signing team as the app. The build does not include model files. In a signed build, open Models, choose the model and tokenizer, then ask about a measured reading or the whole report. The numbers remain available without loading a model.
 

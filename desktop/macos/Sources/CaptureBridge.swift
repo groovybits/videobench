@@ -928,6 +928,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         activity = nil
     }
     func reset() {
+        owner?.ollamaSetup.reset()
         tunerPair = nil
         loadingReel = nil
         deliveryCheck = nil
@@ -1019,6 +1020,19 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             guard origin.protocol == "http", origin.host == "127.0.0.1", origin.port == Int(owner.server.port)
             else { reply(nil, "Unavailable"); return }
             cameraMessage(data, op: op, owner: owner, reply: reply)
+            return
+        }
+        if ["ollamaSetupAvailable", "ollamaSetup", "ollamaSetupProgress", "ollamaSetupCancel"].contains(op) {
+            let origin = message.frameInfo.securityOrigin
+            guard data.count == 1, origin.protocol == "http", origin.host == "127.0.0.1",
+                  origin.port == Int(owner.server.port), let page = owner.web.url,
+                  owner.server.localPath(page) == "lab/videobench/index.html",
+                  let window = owner.window, owner.web.window === window
+            else { reply(nil, "Unavailable"); return }
+            owner.ollamaSetup.handle(op, window: window, current: { [weak self, weak owner, weak window] in
+                guard let self, let owner, let window else { return false }
+                return self.owner === owner && !owner.isLive && owner.web.window === window && owner.web.url == page
+            }, reply: reply)
             return
         }
         if op == "ollamaChoice" {

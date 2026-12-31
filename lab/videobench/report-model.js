@@ -949,6 +949,12 @@ export function mountLocalService($,mac=false,choice=null) {
             box.append(el);
             return el;
         }
+        const bootstrap=mac && globalThis.webkit?.messageHandlers?.videoBenchCapture;
+        const setup=control('button','install','Set up AI on this Mac');
+        const disclosure=control('p','install-info','Use Ollama and Qwen3 4B Instruct. If both are missing, setup needs about 2.74 GB of downloads. You’ll see the size and choose whether to continue.');
+        const stopSetup=control('button','install-stop','Cancel setup');
+        setup.hidden=disclosure.hidden=stopSetup.hidden=true;
+        setup.setAttribute('aria-describedby',disclosure.id);
         const start=control('button','setup',mac?'Set up AI on this Mac':'Set up AI on this computer');
         const note=control('p','note');
         note.setAttribute('role','status');
@@ -961,6 +967,72 @@ export function mountLocalService($,mac=false,choice=null) {
         remember.setAttribute('aria-describedby',saved.id);
         $('candle-mac').before(box);
         let names=[], checking=null, preferred='', saving=false, revision=0;
+        if (bootstrap) {
+            const send=op=>bootstrap.postMessage({op});
+            Promise.resolve().then(()=>send('ollamaSetupAvailable')).then(ok=>{
+                if (ok!==true) return;
+                setup.hidden=disclosure.hidden=false;
+                start.textContent='Check other installed models';
+                if (!checking && !installing && !testing && mode.value!=='ollama') reset();
+            }).catch(()=>{});
+            stopSetup.onclick=e=>{ if (e.isTrusted && !stopSetup.hidden) installing?.abort(); };
+            panel.addEventListener('toggle',()=>{ if (!panel.open && !stopSetup.hidden) installing?.abort(); });
+            mode.addEventListener('change',()=>{ if (!stopSetup.hidden) installing?.abort(); });
+            setup.onclick=async e=>{
+                if (!e.isTrusted || setup.hidden || !dialog.open || !panel.open ||
+                    testing || saving || installing || cancel || find.disabled) return;
+                reset();
+                const initial=mode.value;
+                const token=installing=new AbortController();
+                const controls=[setup,start,find,picker,download,test,idleTest,remember,forget];
+                const original=controls.map(x=>x.disabled);
+                for (const control of controls) control.disabled=true;
+                stopSetup.hidden=false;
+                note.textContent='Checking Ollama on this Mac…';
+                const current=()=>installing===token && !token.signal.aborted && mode.value===initial && dialog.open && panel.open;
+                token.signal.addEventListener('abort',()=>{
+                    send('ollamaSetupCancel').catch(()=>{});
+                },{once:true});
+                let pending=false;
+                const timer=setInterval(async()=>{
+                    if (!current() || pending) return;
+                    pending=true;
+                    try {
+                        const r=await send('ollamaSetupProgress');
+                        if (!current() || !r?.stage || typeof r.stage!=='string') return;
+                        const size=r.total>0 && Number.isSafeInteger(r.total) && Number.isSafeInteger(r.done) && r.done>=0 && r.done<=r.total;
+                        note.textContent=r.stage+(size?' · '+Math.floor(100*r.done/r.total)+'%':'');
+                    } catch { /* A progress event cannot complete setup. */ }
+                    finally { pending=false; }
+                },500);
+                let result, valid;
+                try { result=await send('ollamaSetup'); }
+                catch { /* Keep the previous writer selected. */ }
+                finally {
+                    clearInterval(timer);
+                    valid=current();
+                    installing=null;
+                    controls.forEach((x,i)=>x.disabled=original[i]);
+                    stopSetup.hidden=true;
+                }
+                if (!valid) {
+                    if (mode.value===initial && panel.open && dialog.open) note.textContent='Setup canceled. Your current writer is unchanged.';
+                    return;
+                }
+                if (result?.model!=='qwen3:4b-instruct') {
+                    note.textContent=typeof result?.issue==='string' && result.issue?result.issue:'Setup did not finish. Try again or use Measurements.';
+                    return;
+                }
+                const model=result.model;
+                outcomes.set(model,{label:'Answered',note:'Confirmed the test tape measurements.'});
+                list([...new Set([...picker.options].map(o=>o.value).filter(localName).concat(model))]);
+                picker.disabled=false;
+                picker.value=model;
+                select();
+                choose();
+                note.textContent='Ready · Ollama · '+model+'. Choose Done, then ask about your report.';
+            };
+        }
         function showChoice() {
             const active=mode.value==='ollama' && picker.value;
             const tested=active && canRemember(active);
@@ -968,7 +1040,9 @@ export function mountLocalService($,mac=false,choice=null) {
             forget.hidden=!preferred;
             saved.textContent=(preferred?'Saved choice · '+preferred+'. ':'')+
                 (tested && active!==preferred?'Remember saves just the model name. No question or report is saved. ':
-                    preferred?'Choose Set up AI to check it again. ':'');
+                    preferred?(setup.hidden || preferred==='qwen3:4b-instruct'
+                        ? 'Choose Set up AI to check it again. '
+                        : 'Choose Check other installed models to retest your saved choice. '):'');
         }
         async function preference(tag) {
             const version=++revision;
@@ -1004,7 +1078,8 @@ export function mountLocalService($,mac=false,choice=null) {
             candidate.hidden=run.hidden=true;
             showChoice();
             note.textContent=mode.value==='ollama' ? 'Active writer · Ollama · '+picker.value :
-                'Check installed Ollama models on this computer. No downloads.';
+                setup.hidden?'Check installed Ollama models on this computer. No downloads.':
+                'Setup reuses existing files. It asks before downloading anything.';
         }
         reset();
         mode.addEventListener('change',()=>{
