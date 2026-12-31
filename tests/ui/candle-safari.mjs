@@ -34,6 +34,7 @@ function setup(phone,disk=new Map(),options={}){
             'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Version/18.5 Safari/605.1.15',
         locks:{request:async(name,options,fn)=>fn(env.contended?null:{})},
         storage:{estimate:async()=>({quota:env.quota,usage:0}),getDirectory:async()=>root}};
+    if(options.noLocks) delete navigator.locks;
     class Handle {
         constructor(key){this.key=key;}
         async getFile(){return disk.get(this.key);}
@@ -97,7 +98,10 @@ function setup(phone,disk=new Map(),options={}){
         Uint8Array,crypto,clearTimeout,setTimeout,isSecureContext:true,location:new URL(base),
         FileSystemFileHandle:options.noWrite?undefined:Handle,window:{addEventListener:listen},
         WebAssembly:options.runtime?WebAssembly:{validate:()=>false},Event,
-        localStorage:{getItem:key=>disk.get(key)??null,setItem(key,value){
+        localStorage:{getItem(key){
+            if (options.denied) throw new DOMException('Blocked','SecurityError');
+            return disk.get(key)??null;
+        },setItem(key,value){
             if(env.failMarker)throw new DOMException('Full','QuotaExceededError');
             disk.set(key,value);
         },removeItem:key=>disk.delete(key)},
@@ -198,6 +202,31 @@ for (const phone of [true,false]){
         for(let i=0;i<200 && r.$('candle-save').disabled;i++)await turn();
         assert.equal(r.$('candle-save').disabled,false);
     };
+    for (const capability of ['denied','noLocks']) test(label+' verified manual pair with '+capability,async()=>{
+        const disk=new Map([['protected','untouched']]);
+        const r=setup(phone,disk,{runtime:true,[capability]:true});
+        assert.ok(r.candleStorage);
+        assert.equal(r.$('candle-download').onclick,undefined);
+        assert.ok(r.$('candle-remove').hidden && r.$('candle-reopen').hidden);
+        assert.match(r.$('candle-save').textContent,/this tab/);
+        r.files();
+        r.$('candle-save').onclick({isTrusted:false});
+        assert.deepEqual(r.workers,[]);
+        await r.$('candle-save').onclick({isTrusted:true});
+        assert.deepEqual(r.workers,['candle-check.js']);
+        assert.equal(r.$('gi-model').value,'candle');
+        assert.equal(r.reads.length,0);
+        assert.deepEqual([...r.disk],[['protected','untouched']]);
+        const ui=r.env.ui=candleAnswers({current:()=>state,bridge:r.candleBridge});
+        const ask=ui.ask(question);
+        assert.match(ask.initial.text,/2 continuity errors.*3 transport error indicators.*297 packets/);
+        assert.equal((await ask.settled).state,'ready');
+        r.emit('pagehide');
+        assert.equal(r.candleBridge.hasPair(),false);
+        const blocked=setup(phone,disk,{[capability]:true});
+        assert.equal(blocked.candleStorage,null);
+        assert.equal(blocked.$('candle-save').disabled,true);
+    });
     test(label+' verifies a local pair for this tab when the browser cannot write files',async()=>{
         const fresh=()=>setup(phone,new Map(),{runtime:true,noWrite:true});
         const r=fresh();

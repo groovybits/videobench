@@ -234,11 +234,10 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
     const cancelButton=$('candle-cancel'),progress=$('candle-progress');
     const mobile=bridge.mobile;
     const depot=fileDepot();
-    // A picker can supply File handles directly even without a private writer.
+    // Manual files still work when the browser blocks site storage or lacks locks.
     // Never collect a whole model in memory to emulate persistent storage.
     const tabOnly=mobile && !depot && !bridge.storageOnly && globalThis.isSecureContext &&
-        globalThis.Worker && globalThis.crypto?.subtle && crypto.randomUUID &&
-        !globalThis.FileSystemFileHandle?.prototype?.createWritable;
+        globalThis.Worker && globalThis.crypto?.subtle && typeof crypto.randomUUID==='function';
     if (mobile) {
         panel.hidden=false;
         $('candle-destination').textContent='Keep Qwen2.5 0.5B Instruct in this site’s private browser storage. Safari can evict it. Keep your originals.';
