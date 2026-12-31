@@ -193,9 +193,10 @@ fn main() -> Result<()> {
             }
             Outcome::Answer(result) => {
                 let suggestion = result.map_err(|_| anyhow!("Local inference failed"))?;
-                if let Some(scan) = check_packets {
-                    scan.check_summary(&suggestion)?;
-                }
+                let suggestion = match check_packets {
+                    Some(scan) => scan.confirm_summary(suggestion)?,
+                    None => suggestion,
+                };
                 let suggestion = match lookup {
                     Some(reading) => reading.confirm(&suggestion)?,
                     None => suggestion,
