@@ -3462,7 +3462,7 @@ function mountWritingTools() {
     select.onclick=event=>{
         if (!event.isTrusted || panel.hidden || $('gi-review').hidden) return;
         if (editor.hidden) {
-            text.value=reportFacts(readings());
+            text.value=reportFacts(readings(),{packetBreakdown:appleMobile});
             editor.hidden=false;
             select.setAttribute('aria-expanded','true');
             select.textContent='Select text';

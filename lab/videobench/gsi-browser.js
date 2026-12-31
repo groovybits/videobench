@@ -326,7 +326,7 @@ function fileRates(r) {
 
 // The report lead is computed from numeric readings only. A file's duration
 // and size include all tracks. Preview samples are a separate population.
-export function reportOverview({result:r,quality:q,mux,timing}={}, {packetLinks=true}={}) {
+export function reportOverview({result:r,quality:q,mux,timing}={}, {packetLinks=true,packetBreakdown=false}={}) {
     const count=n=>Number.isSafeInteger(n) && n>=0;
     const lines=[];
     const [a,b]=[0,1].map(i=>Array.isArray(r?.sequences?.[i]) ? r.sequences[i].length : 0);
@@ -372,8 +372,16 @@ export function reportOverview({result:r,quality:q,mux,timing}={}, {packetLinks=
         const stream=mux?.[side],scan=packetScan(stream);
         if (!scan) continue;
         const {tail}=scan;
+        // A manually selected mobile report should distinguish the two counters.
+        const details=[];
+        if (packetBreakdown && !stream.pending) {
+            for (const [value,kind] of [[stream.cc,'continuity error'],[stream.tei,'transport error indicator']]) {
+                if (count(value) && value<=stream.packets) details.push(value+' '+kind+(value===1?'':'s'));
+            }
+        }
         lines.push('MPEG-TS '+side.toUpperCase()+' · '+stream.packets+' packets'+
-            (scan.errors===null?'':', '+muxErrors(scan.errors))+transportCounts(stream)+
+            (scan.errors===null?'':', '+muxErrors(scan.errors))+
+            (details.length?', '+details.join(', '):'')+transportCounts(stream)+
             (tail?', '+trailingBytes(tail):'')+'.'+(packetLinks?scan.check:''));
     }
     return lines.join(' ');
