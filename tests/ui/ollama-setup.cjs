@@ -176,6 +176,59 @@ async function run() {
         await forget.click();
         assert.equal(await stored(),null);
         assert.equal(writes.length,2);
+        if (process.argv.includes('--encode')) {
+            // An actual encode owns the device from Run. Opening settings or
+            // running preflight alone must leave an outstanding answer alone.
+            await test.click();await wait(/Ready · Ollama · tiny:latest/);
+            await q('options-close').click();
+            await q('options-open').click();
+            for (const id of ['auto-preview','auto-audio','auto-ai','auto-mux','auto-vmaf']) await q(id).uncheck();
+            await q('options-close').click();
+            const {mkdtempSync,unlinkSync,rmdirSync}=require('node:fs');
+            const dir=mkdtempSync(join(require('node:os').tmpdir(),'setup-'));
+            const movie=join(dir,'sample.mp4');
+            try {
+                require('node:child_process').execFileSync('ffmpeg',[
+                    '-nostdin','-loglevel','error','-n','-f','lavfi','-i','testsrc2=s=640x360:r=24:d=2',
+                    '-f','lavfi','-i','aevalsrc=0.1*sin(2*PI*530*t)|0.1*sin(2*PI*880*t):s=48000:d=2',
+                    '-c:v','libx264','-preset','veryfast','-threads','2','-g','24','-bf','0','-pix_fmt','yuv420p',
+                    '-color_range','tv','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709',
+                    '-c:a','aac','-movflags','+faststart+write_colr',movie],{timeout:12000});
+                await q('a').setInputFiles(movie);
+                await q('name-a').filter({hasText:'sample.mp4'}).waitFor({state:'attached'});
+                await q('ts-scan-b').setInputFiles(join(__dirname,'../../lab/videobench/candle-example-297.ts'));
+                await q('report-mux-b').filter({hasText:'2 CC · 3 TEI'}).waitFor({state:'attached'});
+                await q('tab-gsi').click();
+                if(!await q('gi-review').evaluate(e=>e.open))await page.locator('#gi-review>summary').click();
+                const prior=await q('name-b').textContent(),question='What should I check on Tape B?';
+                release=null;
+                state='waiting';
+                await q('gsi-question').fill(question);
+                await q('gi-read').click();
+                for(let i=0;i<100&&!release;i++)await page.waitForTimeout(25);
+                assert(release);
+                await q('encoder-open').click();
+                await require('./encoder-panels.cjs').quick(page);
+                await page.locator('#encoder-preflight[data-state=ready]').waitFor();
+                assert(!await q('gi-cancel').evaluate(e=>e.hidden));
+                await q('encoder-run').click();
+                await q('encoder-stop').click();
+                await q('encoder-status').filter({hasText:/cancelled/i}).waitFor();
+                await q('gi-status').filter({hasText:/Encoding took priority/}).waitFor({state:'attached'});
+                release();
+                await q('encoder-close').click();
+                await q('tab-gsi').click();
+                assert.equal(await q('name-b').textContent(),prior);
+                assert.equal(await q('gsi-question').inputValue(),question);
+                assert.match(await q('gi-advice').textContent(),/297 packets/);
+                assert.doesNotMatch(await q('gi-advice').textContent(),/Inspect the program map/);
+                assert.equal(await q('gi-model').inputValue(),'ollama');
+                console.log('PASS pending writer through preflight, cancellation on Run, retained question and tape after Stop');
+            } finally {
+                try { unlinkSync(movie); } catch(e) { if(e.code!=='ENOENT')throw e; }
+                rmdirSync(dir);
+            }
+        }
         assert.deepEqual(issues,[]);
         console.log('PASS explicit Mac setup, unavailable, memory, rejected reply, usable sample, writer status, two tags, no auto opt-in, canceled replacement, explicit remember, unavailable saved model, Tape B, forget and loopback reload');
     } finally {
