@@ -112,7 +112,8 @@ from pathlib import Path
 
 root = Path(sys.argv[1])
 
-def check_saved(kind, codec, size=(320, 180), frames=72, language="spa", rate=44100, tones=(880,), seconds=None):
+def check_saved(kind, codec, size=(320, 180), frames=72, language="spa", rate=44100, tones=(880,),
+                seconds=None, tone_window=None):
     movie, = (root / kind).glob("VideoBench Delivery */output.mp4")
     data = subprocess.check_output([
         "ffprobe", "-v", "error", "-protocol_whitelist", "file", "-count_frames",
@@ -133,10 +134,11 @@ def check_saved(kind, codec, size=(320, 180), frames=72, language="spa", rate=44
         "ffmpeg", "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
         "-i", movie, "-map", "0:a:0", "-f", "s16le", "-"])
     samples = array.array("h", pcm)
+    start, count = tone_window or (rate, rate)
     for channel, hz in enumerate(tones):
-        window = samples[channel::len(tones)][rate:2 * rate]
+        window = samples[channel::len(tones)][start:start + count]
         crossings = sum(x <= 0 < y for x, y in zip(window, window[1:]))
-        assert len(window) == rate and abs(crossings - hz) <= 1, (kind, channel, hz, crossings)
+        assert len(window) == count and abs(crossings - hz * count / rate) <= 1, (kind, channel, hz, crossings)
     # A full AAC decode can contain padding beyond the last presented sample.
     # Compare both the packet timeline and the MP4 track duration to the saved B original.
     timing = json.loads(subprocess.check_output([
@@ -157,6 +159,12 @@ print("PASS selected Spanish AAC ends at 3 s and all 4 s of video remain")
 end = check_saved("selected-aac-start", "h264", frames=108, rate=48000, tones=(880, 1100), seconds=3.6)
 assert end == 3 * 48000 - 19200, end
 print("PASS start-only trim keeps 2.6 s of Spanish AAC and 3.6 s of video")
+
+# Exactly three 1024-sample blocks remain. Check the middle 50 ms of both channels.
+end = check_saved("selected-aac-short", "h264", frames=31, rate=48000, tones=(880, 1100),
+                  tone_window=(336, 2400))
+assert end == 3 * 1024, end
+print("PASS start-only trim keeps the last 64 ms of Spanish AAC and 31 pictures")
 
 if not (root / "av1-aac").is_dir():
     sys.exit(0)
