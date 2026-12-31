@@ -99,6 +99,21 @@ enum CandleInstall {
         }
     }
 
+    // Decide whether this explicit setup needs a download prompt. Presence
+    // never grants access. A saved pair must still pass full verification.
+    static func needsDownload() throws -> Bool {
+        _ = try Identity(support,directory:true)
+        for directory in [base,destination] {
+            var st = stat()
+            if lstat(directory.path,&st) != 0 {
+                if errno == ENOENT { return true }
+                throw Failure.unavailable
+            }
+            _ = try Identity(directory,directory:true)
+        }
+        return false
+    }
+
     static func prepare(install: Bool) async throws -> Candidate {
         try Task.checkCancellation()
         _ = try Identity(support,directory:true)

@@ -9,7 +9,7 @@ const messages={
     ready:'Local model answer. Check it against the measurements.',
     unknown:'This value is missing from the selected measurements. No local answer requested.',
     missing:'No measured rows here. Choose a report or another reading.',
-    absent:'Open Models. After restarting, choose Use installed model. For first setup, choose Download & use or select your local files.',
+    absent:'Open Models and choose Use Candle. If no model is saved, confirm Download & use or choose files on this Mac.',
     setup:'Model setup is in progress. Ask again after setup.',
     busy:'Recording or encoding has priority. Ask again when it finishes.',
     unavailable:'The local model could not return a usable answer. Try another question or check the selected files.',
@@ -168,6 +168,7 @@ function macAsk({current,host,deadline=90000}){
         try {
             const reply=await host.postMessage({op});
             if(seq!==generation)return 'stale';
+            if(op==='install' && exact(reply,['status']) && reply.status==='savedUnavailable')return reply.status;
             if(['cancelled','busy'].includes(reply?.status))return reply.status;
             if(!exact(reply,['status','model']) || reply.status!=='selected' ||
                 !(reply.model==='qwen-05' || (op==='select' && reply.model==='qwen-15')))return 'unavailable';
@@ -262,7 +263,11 @@ export function mountNativeModels($,mac,storage,priority,modelChanged){
     const install=$('candle-mac-install'),open=$('candle-mac-open'),cancel=$('candle-mac-cancel');
     const choose=$('candle-mac-choose'),clear=$('candle-mac-clear'),note=$('candle-mac-note');
     $('candle-mac').hidden=false;
-    if(!mac){
+    if(mac){
+        install.textContent='Use Candle';
+        open.hidden=true;
+        $('candle-mac-info').textContent='Use the saved Qwen2.5 0.5B model on this Mac. If it’s missing, confirm Download & use. You can also choose a 0.5B or 1.5B Q4_K_M pair outside iCloud. Candle uses your question and up to 24 readings.';
+    }else{
         $('candle-mac-title').textContent='Candle · local model storage';
         $('candle-mac-info').textContent='Download and verify Qwen2.5 0.5B Instruct on this device. Candle answers are unavailable in this build. Measurements still work without a model.';
         install.textContent='Download and verify';
@@ -291,7 +296,9 @@ export function mountNativeModels($,mac,storage,priority,modelChanged){
         const ticket=pending={writer:mac && $('gi-model').value};
         reflect();
         note.textContent=op==='select'?'Choose the model and its tokenizer…':
-            op==='install'?'Waiting for approval or checking the download…':'Checking the saved model and tokenizer…';
+            op==='useInstalled'?'Checking the saved model and tokenizer…':
+            mac?'Checking for saved files. If you approve a download, keep this window open until verification finishes.':
+            'Waiting for approval or checking the download…';
         let state='unavailable';
         try {
             if(mac)state=await mac.choose(op);
@@ -321,14 +328,15 @@ export function mountNativeModels($,mac,storage,priority,modelChanged){
                 ' selected. Ask about a reading or the whole report in LLM AI.':
                 ' ready. Choose Candle in LLM AI when you want to use it.');
         }else{
-            const failed=op==='select'?'Could not verify this pair. Choose both local files outside iCloud.':
+            const failed=state==='savedUnavailable'?'Could not verify the saved files. No download started. Choose a local model and tokenizer instead.':
+                op==='select'?'Could not verify this pair. Choose both local files outside iCloud.':
                 op==='useInstalled'?'No verified saved pair found. Check the files or try the download.':
                 'Setup could not finish. Check the connection and available storage.';
             note.textContent=(state==='busy'?busy:state==='cancelled'?'Setup canceled.':failed)+retained();
         }
     }
     for(const [button,op] of [[install,'install'],[open,'useInstalled'],[choose,'select']]){
-        if(mac || op!=='select')button.onclick=event=>{if(event.isTrusted)return start(op);};
+        if(mac ? op!=='useInstalled' : op!=='select')button.onclick=event=>{if(event.isTrusted)return start(op);};
     }
     cancel.onclick=()=>stop();
     if(mac)clear.onclick=()=>{

@@ -37,7 +37,9 @@ require('./local-player.cjs')(async p=>{
     await q('gsi-question').fill(draft);
     await models();
     assert.deepEqual(await calls(),[]);
-    for(const [button,op] of [['install','install'],['open','useInstalled'],['choose','select']]){
+    assert.equal(await q('candle-mac-open').isVisible(),false);
+    assert.equal(await q('candle-mac-install').innerText(),'Use Candle');
+    for(const [button,op] of [['install','install'],['choose','select']]){
         if(button!=='install'){
             await click('options-close');
             await q('gi-model').selectOption('standard');
@@ -62,7 +64,7 @@ require('./local-player.cjs')(async p=>{
     await q('gi-model').selectOption('standard');
     await models();
     await p.evaluate(()=>window.deferSetup=true);
-    await click('candle-mac-open');
+    await click('candle-mac-install');
     await click('candle-mac-cancel');
     await p.evaluate(()=>window.finishSetup({status:'selected',model:'qwen-05'}));
     assert.equal(await q('gi-model').inputValue(),'standard');

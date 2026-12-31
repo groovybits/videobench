@@ -27,7 +27,7 @@ test('Mac caller needs both native handlers and an explicit choice',async()=>{
     assert.equal(macRoute({...options,webkit:{}}),null);
     const unconfigured=await ui.ask(q).settled;
     assert.equal(unconfigured.state,'absent');
-    assert.match(unconfigured.message,/Use installed model.*Download & use/);
+    assert.match(unconfigured.message,/Use Candle.*Download & use/);
     assert.equal(unconfigured.text,measured);
     assert.deepEqual(sent,[]);
     assert.equal(await ui.choose(),'qwen-15');
@@ -324,6 +324,9 @@ test('Models setup uses explicit buttons and a pinned 0.5B approval receipt only
     const {ui,sent,button,press,bridge,changes}=modelPanel();
     assert.deepEqual(sent,[]);
     assert.equal(button('clear').disabled,true);
+    assert.equal(button('open').hidden,true);
+    assert.equal(button('open').onclick,undefined);
+    assert.equal(button('install').textContent,'Use Candle');
     await press('install',false);
     assert.deepEqual(sent,[]);
     bridge.postMessage=m=>{sent.push(m);return {status:'selected',model:'qwen-05'};};
@@ -333,9 +336,9 @@ test('Models setup uses explicit buttons and a pinned 0.5B approval receipt only
     await press('clear');
     assert.equal(ui.ready(),false);
     assert.equal(button('clear').disabled,true);
-    await press('open');
+    await press('install');
     assert.equal(ui.ready(),true);
-    assert.deepEqual(sent,[{op:'install'},{op:'clear'},{op:'useInstalled'}]);
+    assert.deepEqual(sent,[{op:'install'},{op:'clear'},{op:'install'}]);
     assert.equal(changes(),3);
 });
 
@@ -343,7 +346,7 @@ test('Setup respects a writer change while the Mac checks the pair',async()=>{
     const {bridge,press,writer,button}=modelPanel();
     let release;
     bridge.postMessage=()=>new Promise(resolve=>{release=resolve;});
-    const pending=press('open');
+    const pending=press('install');
     writer.value='local';
     release({status:'selected',model:'qwen-05'});
     await pending;
@@ -359,7 +362,7 @@ test('Cancelled, failed, unverified and mismatched replacements preserve the wor
     for(const reply of [{status:'cancelled'},{status:'busy'},{status:'unavailable'},null,
         {status:'selected',model:'qwen-15'},{status:'selected',model:'qwen-05',inference:false}]){
         bridge.postMessage=()=>reply;
-        await press('open');
+        await press('install');
         assert.match(button('note').textContent,/previous model is still selected/);
         assert.equal(button('clear').disabled,false);
     }
@@ -384,11 +387,11 @@ test('Immediate setup cancellation for Capture, ENC and Cancel ignores a late su
             return {status:'cancelled'};
         };
         const pending=press('install');
-        assert.equal(button('open').disabled,true);
+        assert.equal(button('install').disabled,true);
         assert.equal((await ui.ask(q).settled).state,'setup');
         view.priority=reason;
         if(reason)panel.refresh();else await press('cancel');
-        assert.equal(button('open').disabled,false);
+        assert.equal(button('install').disabled,false);
         assert.equal(button('cancel').hidden,true);
         if(reason)await press('install');
         view.priority=null;
@@ -406,15 +409,26 @@ test('Clear while opening saved files cannot reactivate a late selection',async(
     let finish;
     bridge.postMessage=m=>{
         sent.push(m);
-        if(m.op==='useInstalled')return new Promise(resolve=>finish=resolve);
+        if(m.op==='install')return new Promise(resolve=>finish=resolve);
     };
-    const pending=press('open');
+    const pending=press('install');
     await press('clear');
     finish({status:'selected',model:'qwen-05'});
     await pending;
     assert.equal(ui.ready(),false);
     assert.match(button('note').textContent,/Selection cleared/);
-    assert.deepEqual(sent,[{op:'useInstalled'},{op:'clear'}]);
+    assert.deepEqual(sent,[{op:'install'},{op:'clear'}]);
+});
+
+test('A failed Mac saved-pair check offers manual import without asking for a download',async()=>{
+    const {ui,button,press,sent,bridge}=modelPanel();
+    await press('choose');
+    bridge.postMessage=m=>{sent.push(m);return {status:'savedUnavailable'};};
+    await press('install');
+    assert.equal(ui.ready(),true);
+    assert.match(button('note').textContent,/No download started.*previous model is still selected/);
+    assert.deepEqual(sent.map(m=>m.op),['select','install']);
+    assert.equal(button('choose').disabled,false);
 });
 
 test('Apple storage cannot activate answers or send report content',async()=>{
