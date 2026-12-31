@@ -1217,7 +1217,7 @@ struct DeliveryEncode {
 
     // A short last packet can decode into a whole AAC frame. Require a
     // continuous selected track and charge both probes to one time budget.
-    private func aacEnd(_ movie: URL, index: Int, sourceMovieScale: CMTimeScale?,
+    private func aacEnd(_ movie: URL, index: Int, sourceMovieScale: CMTimeScale?, shortOutput: Bool = false,
                         tool: URL, stage: Staged, task: VMAFJob, budget: inout Int) throws -> Int? {
         struct Report: Decodable {
             struct Stream: Decodable {
@@ -1264,7 +1264,9 @@ struct DeliveryEncode {
               let hz = Int(audio.sample_rate), [44100, 48000].contains(hz), option("-ar") == audio.sample_rate,
               audio.time_base == "1/\(hz)", [1, 2].contains(audio.channels), option("-ac") == String(audio.channels),
               audio.channel_layout == (audio.channels == 1 ? "mono" : "stereo"),
-              (5...5626).contains(report.packets.count), Int(audio.nb_frames) == report.packets.count,
+              // Keep the input minimum. A verified short cut may leave just
+              // the priming packet and one packet of presented audio.
+              ((shortOutput ? 2 : 5)...5626).contains(report.packets.count), Int(audio.nb_frames) == report.packets.count,
               (1...hz * 120).contains(audio.duration_ts),
               let side = report.packets.first?.side_data_list, side.count == 1,
               side[0].side_data_type == "Skip Samples", side[0].skip_samples == 1024,
@@ -1301,8 +1303,7 @@ struct DeliveryEncode {
         let ms = Int((seconds * 1000).rounded())
         guard Double(ms) / 1000 == seconds, ms * hz % 1000 == 0 else { return nil }
         let remaining = end - ms * hz / 1000
-        // The probe requires priming and at least four presentation packets.
-        return remaining > 3 * 1024 ? remaining : nil
+        return remaining > 0 ? remaining : nil
     }
 
     // Read sample metadata in display order. The last *coded* packet can be
@@ -1567,7 +1568,8 @@ struct DeliveryEncode {
         }
         if let expectedEnd {
             let actual = try aacEnd(stage.stagedFile, index: 0, sourceMovieScale: sourceMovieScale,
-                                    tool: tool, stage: stage, task: task, budget: &probeBudget)
+                                    shortOutput: expectedEnd <= 3 * 1024, tool: tool, stage: stage,
+                                    task: task, budget: &probeBudget)
             guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
             guard actual == expectedEnd else { throw Failure.aacTiming }
             guard master.current else { throw Failure.master }

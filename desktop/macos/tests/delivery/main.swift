@@ -54,7 +54,8 @@ do {
 // The selected AAC track ends between full packets, before the last picture.
 do {
     let source = Pick(temp.appendingPathComponent("selected-aac.mp4"))!
-    for (name, start) in [("selected-aac", "0"), ("selected-aac-start", "0.4")] {
+    for (name, start) in [("selected-aac", "0"), ("selected-aac-start", "0.4"),
+                          ("selected-aac-short", "2.936")] {
         let folder = temp.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         let plan = try recipe(["container":"mp4", "codec":"h264", "fps":"source", "audio":"aac",
