@@ -310,12 +310,14 @@ function modelPanel(storageOnly=false) {
     const html=readFileSync(new URL('../../lab/videobench/index.html',import.meta.url),'utf8');
     const elements=new Map([...html.matchAll(/id="(candle-mac[^"]*)"/g)].map(([,id])=>[id,{}]));
     const {ui,bridge,sent,view}=fixture();
+    const writer={value:'standard',events:[],dispatchEvent(event){this.events.push(event.type);}};
+    elements.set('gi-model',writer);
     const get=id=>{assert.ok(elements.has(id),id);return elements.get(id);};
     const button=name=>get('candle-mac-'+name);
     const press=(name,isTrusted=true)=>button(name).onclick({isTrusted});
     let changes=0;
     const panel=mountNativeModels(get,storageOnly?null:ui,storageOnly?bridge:null,()=>view.priority,()=>changes++);
-    return {ui,bridge,sent,view,panel,button,press,changes:()=>changes};
+    return {ui,bridge,sent,view,panel,button,press,writer,changes:()=>changes};
 }
 
 test('Models setup uses explicit buttons and a pinned 0.5B approval receipt only',async()=>{
@@ -335,6 +337,19 @@ test('Models setup uses explicit buttons and a pinned 0.5B approval receipt only
     assert.equal(ui.ready(),true);
     assert.deepEqual(sent,[{op:'install'},{op:'clear'},{op:'useInstalled'}]);
     assert.equal(changes(),3);
+});
+
+test('Setup respects a writer change while the Mac checks the pair',async()=>{
+    const {bridge,press,writer,button}=modelPanel();
+    let release;
+    bridge.postMessage=()=>new Promise(resolve=>{release=resolve;});
+    const pending=press('open');
+    writer.value='local';
+    release({status:'selected',model:'qwen-05'});
+    await pending;
+    assert.equal(writer.value,'local');
+    assert.deepEqual(writer.events,[]);
+    assert.match(button('note').textContent,/Choose Candle/);
 });
 
 test('Cancelled, failed, unverified and mismatched replacements preserve the working pair',async()=>{

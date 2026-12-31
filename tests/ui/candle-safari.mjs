@@ -33,7 +33,7 @@ function setup(phone,disk=new Map(),options={}){
         userAgent:phone?'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) Version/18.5 Mobile/15E148 Safari/605.1.15':
             'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15) Version/18.5 Safari/605.1.15',
         locks:{request:async(name,options,fn)=>fn(env.contended?null:{})},
-        storage:{estimate:async()=>({quota:env.quota,usage:0}),getDirectory:async()=>root}};
+        storage:{estimate:async()=>env.estimate?env.estimate():({quota:env.quota,usage:0}),getDirectory:async()=>root}};
     if(options.noLocks) delete navigator.locks;
     if(options.storageBlocked) Object.defineProperty(navigator,'storage',{get(){
         throw new DOMException('No site storage','SecurityError');
@@ -205,6 +205,33 @@ for (const phone of [true,false]){
         for(let i=0;i<200 && r.$('candle-save').disabled;i++)await turn();
         assert.equal(r.$('candle-save').disabled,false);
     };
+    for(const action of ['hide','cancel']) test(label+' '+action+' during a pending space check keeps the old pair usable',async()=>{
+        const r=fixture();
+        r.files();
+        assert.match(await r.click('save'),/Saved and verified/);
+        const previous=new Map(r.disk);
+        let release;
+        r.env.estimate=()=>new Promise(resolve=>{release=resolve;});
+        r.$('candle-download').onclick({isTrusted:true});
+        await turn();
+        assert.equal(typeof release,'function');
+        assert.equal(r.$('candle-save').disabled,true);
+        r.env.estimate=null;
+        if(action==='hide')r.hide();
+        else r.$('candle-cancel').onclick();
+        await wait(r);
+        assert.match(r.$('candle-storage-note').textContent,/Stopped/);
+        assert(r.candleBridge.hasPair());
+        assert.deepEqual(r.disk,previous);
+        const space=r.$('candle-space').textContent;
+        release({quota:9000000,usage:0});
+        await turn();
+        assert.equal(r.$('candle-space').textContent,space);
+        assert.deepEqual(r.workers,['candle-check.js']);
+        assert.deepEqual(r.disk,previous);
+        assert.equal(r.reads.length,0);
+        assert.match(await setup(phone,r.disk,{runtime:true}).click('reopen'),/Reopened and verified/);
+    });
     for (const capability of ['denied','noLocks','storageBlocked']) test(label+' verified manual pair with '+capability,async()=>{
         const disk=new Map([['protected','untouched']]);
         const r=setup(phone,disk,{runtime:true,[capability]:true});

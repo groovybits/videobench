@@ -293,25 +293,32 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
             cancel();
             note.textContent=stored?'A saved copy is available in this browser.':'';
         });
-    async function capacity() {
+    async function capacity(signal) {
         if (tabOnly) return;
         let space;
-        try {space=await navigator.storage?.estimate?.();} catch { /* Quota estimate unavailable. */ }
+        try {
+            const estimate=()=>navigator.storage?.estimate?.();
+            space=signal?await interruptible(signal,estimate):await estimate();
+        } catch { /* Quota estimate unavailable. */ }
+        signal?.throwIfAborted();
         const free=space?.quota-space?.usage;
         $('candle-space').textContent=mb(total)+' for both files. '+
             (Number.isFinite(free)?mb(Math.max(0,free))+' estimated site quota remaining.':'Site quota unavailable.');
         return free;
     }
-    // An unresponsive provider must not hold the controls after Cancel.
-    async function receive(signal) {
+    // Give up waiting for quota or the provider on Cancel. Never race a file
+    // write or commit against cancellation while releasing the storage lock.
+    async function interruptible(signal,start) {
+        signal.throwIfAborted();
         let abort;
         const stopped=new Promise((_,reject)=>{
             abort=()=>reject(signal.reason);
             signal.addEventListener('abort',abort,{once:true});
         });
-        try {return await Promise.race([provider.open(identity.model,signal),stopped]);}
+        try {return await Promise.race([start(),stopped]);}
         finally {signal.removeEventListener('abort',abort);}
     }
+    const receive=signal=>interruptible(signal,()=>provider.open(identity.model,signal));
     async function run(action) {
         if (active || (mobile && document.hidden)) return;
         if (busy()){note.textContent='Finish the current recording or encode before setting up a model.';return;}
@@ -344,7 +351,7 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
                     if (action!=='get') {
                         const weights=$('candle-weights').files[0],tokens=$('candle-tokens').files[0];
                         if (action==='save' && !whole({...identity,weights,tokens})) fail('choose');
-                        const free=await capacity();
+                        const free=await capacity(signal);
                         if (!Number.isFinite(free)) fail('unknown');
                         if (free<total) fail('quota');
                         check();
@@ -400,7 +407,7 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
                 const weights=$('candle-weights').files[0],tokens=$('candle-tokens').files[0];
                 if (action==='save' && !whole({...identity,weights,tokens})) fail('choose');
                 note.textContent='Checking space…';
-                if (await capacity()<total) fail('quota');
+                if (await capacity(signal)<total) fail('quota');
                 check();
                 progress.value=0;
                 note.textContent=action==='save'?'Reading selected files…':'Receiving both model files…';

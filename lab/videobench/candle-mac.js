@@ -288,7 +288,7 @@ export function mountNativeModels($,mac,storage,priority,modelChanged){
     async function start(op){
         if(pending)return;
         if(priority()){note.textContent=busy+retained();return;}
-        const ticket=pending={};
+        const ticket=pending={writer:mac && $('gi-model').value};
         reflect();
         note.textContent=op==='select'?'Choose the model and its tokenizer…':
             op==='install'?'Waiting for approval or checking the download…':'Checking the saved model and tokenizer…';
@@ -309,7 +309,17 @@ export function mountNativeModels($,mac,storage,priority,modelChanged){
             note.textContent='Saved Qwen2.5 files verified. Candle answers are unavailable in this build.';
         }else if(state==='qwen-05' || state==='qwen-15'){
             modelChanged();
-            note.textContent='Qwen2.5 '+(state==='qwen-05'?'0.5B':'1.5B')+' selected. Choose Candle in LLM AI and ask about a reading or the whole report.';
+            // Honor the explicit setup action, unless another writer was
+            // chosen while we waited. Changing the writer never sends a draft.
+            const writer=$('gi-model');
+            if(writer.value===ticket.writer && writer.value!=='candle'){
+                writer.value='candle';
+                writer.dispatchEvent(new Event('change'));
+            }
+            const name='Qwen2.5 '+(state==='qwen-05'?'0.5B':'1.5B');
+            note.textContent=name+(writer.value==='candle'?
+                ' selected. Ask about a reading or the whole report in LLM AI.':
+                ' ready. Choose Candle in LLM AI when you want to use it.');
         }else{
             const failed=op==='select'?'Could not verify this pair. Choose both local files outside iCloud.':
                 op==='useInstalled'?'No verified saved pair found. Check the files or try the download.':
