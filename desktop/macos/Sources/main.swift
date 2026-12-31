@@ -17,6 +17,7 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     let server: StaticServer
     let web: WKWebView
     let capture = CaptureBridge()
+    let ollamaSetup = OllamaSetupBridge()
     private let externalReview = ExternalReview()
     fileprivate var candle: CandleBridge?
     private var tunerActivity: AnyCancellable?
@@ -71,8 +72,11 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
             candle = bridge
             web.configuration.userContentController.addScriptMessageHandler(
                 bridge, contentWorld: .page, name: CandleBridge.name)
-            capture.onMediaChange = { [weak bridge] encoding, capture, changed in
-                bridge?.mediaChanged(encoding: encoding, capture: capture, changed: changed)
+        }
+        if !tools {
+            capture.onMediaChange = { [weak self] encoding, capture, changed in
+                self?.candle?.mediaChanged(encoding: encoding, capture: capture, changed: changed)
+                self?.ollamaSetup.mediaChanged(encoding: encoding, capture: capture, changed: changed)
             }
             tunerActivity = live.$running.combineLatest(liveB.$running).sink { [weak self] a, b in
                 self?.capture.tunerChanged(a || b)
