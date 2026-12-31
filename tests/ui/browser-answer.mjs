@@ -2,6 +2,7 @@
 // Exercise the installed-browser-model path without model files or network.
 import assert from 'node:assert/strict';
 import {appleAnswer,browserAnswer,missingReading,jointReading,jointReply,reportRequest,validGuidance} from '../../lab/videobench/report-model.js';
+import {transportErrorReading} from '../../lab/videobench/gsi-browser.js';
 import {modelOptions} from '../../lab/videobench/experiment.js';
 
 const preview='Preview matched 120 pairs.';
@@ -74,6 +75,49 @@ assert.equal(created,0,'must not start downloads');
 state='available';
 assert.equal(await browserAnswer(ask,facts),answer);
 assert(seen.includes(ask) && seen.includes(facts));
+// These are the exact, tape-scoped strings sent by the measurement UI.
+const errors='How many continuity errors and TEI flags are in Tape B?';
+const scans={a:{packets:297,cc:3,tei:2},b:{packets:297,cc:2,tei:3}};
+const split=transportErrorReading(errors,scans,'transport.b').text;
+for (reply of ['Tape B has 2 continuity errors, 3 TEI flags and 297 packets.',
+    'Tape B contains 2 continuity errors and 3 TEI flags in 297 packets.',
+    'Tape B has 2 CC errors and 3 TEI flags.',
+    'Tape B shows 3 TEI flags and 2 continuity errors.',
+    'There are 3 TEI flags and 2 CC errors in Tape B.',
+    'There are 2 continuity errors and 3 TEI flags in Tape B.',
+    'Tape B has 2 continuity errors and 3 transport error indicators.',
+    'Check the affected PIDs for continuity errors.']) {
+    assert.equal(await browserAnswer(errors,split),reply,reply);
+    assert.ok(seen.includes(split) && !seen.includes('Tape A'));
+}
+for (reply of ['Tape B has 3 continuity errors and 2 TEI flags.',
+    'Tape A has 2 continuity errors and 3 TEI flags.',
+    'Tape B has 3 CC errors and 2 TEI flags.',
+    'Tape B shows 2 TEI flags and 3 CC errors.',
+    'Tape B has 3 TEI flags and 2 lost packets.',
+    'Tape B has 3 TEI flags and 3 TEI flags.',
+    'Tape B shows 2 CC errors and 3 continuity errors.',
+    'Tape B has 2 continuity errors, 3 TEI flags and 3 packets.',
+    'Tape B has 2 lost packets and 3 TEI flags.',
+    'Tape B has 2 continuity errors and 3 TEI flags. This proves packet loss.',
+    'Tape B has 2 continuity errors and 3 TEI flags. Inspect Tape A for lost packets.',
+    'Tape B has 2 continuity errors and 3 TEI flags due to congestion.',
+    'Tape B has 2 continuity errors and 3 TEI flags. Playback is smooth.'])
+    assert.equal(await browserAnswer(errors,split),null,reply);
+reply='Tape B has 2 continuity errors and 3 TEI flags.';
+for (const insufficient of ['MPEG-TS B · 297 packets, 5 mux errors, 2 programs, 3 PIDs.',
+    transportErrorReading(errors,{b:{...scans.b,tei:null}}).text,
+    transportErrorReading(errors,{b:{...scans.b,pending:true}}).text,
+    split.replace('Tape B','Tape A'),split+'\n'+split])
+    assert.equal(await browserAnswer(errors,insufficient),null);
+assert.equal(await browserAnswer(errors.replace('Tape B','Tape A'),split),null);
+reply='Tape B has 0 continuity errors and 1 TEI flag.';
+assert.equal(await browserAnswer(errors,transportErrorReading(errors,{b:{packets:77,cc:0,tei:1}}).text),reply);
+for (const [term,line] of [['continuity errors','Tape B has 2 continuity errors.'],['TEI flags','Tape B has 3 TEI flags.']]) {
+    const single='How many '+term+' on Tape B?';
+    reply=line;
+    assert.equal(await browserAnswer(single,transportErrorReading(single,scans).text),line);
+}
 reply='Review motion and texture before choosing a smaller copy.';
 assert.equal(await browserAnswer('',facts),facts+' '+reply);
 assert(seen.includes('one specific check') && !seen.includes('3150'));

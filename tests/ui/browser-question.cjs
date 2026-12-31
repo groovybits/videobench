@@ -25,7 +25,7 @@ async function run(wk) {
  Object.defineProperty(globalThis,'LanguageModel',{configurable:true,value:{
  async availability(){trace.push('check');return ['downloadable','unavailable','downloading'].includes(kind)?kind:'available'},
  async create(){trace.push('create');if(kind==='denied')throw new DOMException('fake-private-name.mov','NotAllowedError');
- return {async prompt(){trace.push('prompt');if(kind==='failed')throw Error('fake-private-name.mov');if(kind==='timeout')return new Promise(()=>{});return window.testReply;},destroy(){trace.push('destroy')}}}}});
+ return {async prompt(message){window.lastPrompt=message;trace.push('prompt');if(kind==='failed')throw Error('fake-private-name.mov');if(kind==='timeout')return new Promise(()=>{});return window.testReply;},destroy(){trace.push('destroy')}}}}});
  });
  console.log(wk?'WebKit':'Chrome',browser.version());
  const q=id=>p.locator('#'+id);
@@ -62,6 +62,47 @@ async function run(wk) {
  if(id==='privacy')assert.deepEqual(trace,[]);
  if(id==='list')assert.match(advice,/• Inspect the packet map\.\n• Check continuity counters\./);
  if(id==='timeout')assert.deepEqual(trace,['check','create','prompt','destroy']);
+ }
+ // The player reads the bundled two-counter fixture itself. Only the
+ // installed writer and its replies are controlled. A remains loaded.
+ await q('tab-ts').click();
+ const tape=resolve(base,'lab/videobench/candle-example-297.ts');
+ await q('ts-scan-b').setInputFiles(tape);
+ await q('report-mux-b').filter({hasText:'2 CC · 3 TEI'}).waitFor({state:'attached'});
+ const report=await q('report-mux-b').textContent();
+ assert.match(report,/297 packets/);
+ console.log('Scan',report);
+ await q('tab-gsi').click();
+ if (!await q('gi-review').evaluate(e=>e.open)) await p.locator('#gi-review>summary').click();
+ const question='How many continuity errors and TEI flags are in Tape B?';
+ const measurement='Tape B · 2 continuity errors · 3 transport error indicators · 297 packets scanned.';
+ const good='Tape B has 2 continuity errors and 3 TEI flags in 297 packets.';
+ for (const [id,field,reply] of [
+  ['whole','',good],['focused','transport.b',good],
+  ['abbreviated','transport.b','Tape B has 2 CC errors and 3 TEI flags.'],
+  ['teiFirst','transport.b','Tape B shows 3 TEI flags and 2 continuity errors.'],
+  ['wrongOrder','transport.b','Tape B shows 2 TEI flags and 3 CC errors.'],
+  ['repeated','transport.b','Tape B has 2 CC errors and 2 CC errors.'],
+  ['swapped','transport.b','Tape B has 3 continuity errors and 2 TEI flags in 297 packets.'],
+  ['loss','transport.b',good+' This proves packets were lost.'],
+  ['other','transport.b',good.replace('Tape B','Tape A')],
+  ['unavailable','transport.b','']
+ ]) {
+  await q('reading-choice').selectOption(field);
+  await p.evaluate(({id,reply})=>{window.kind=id;window.testReply=reply;window.trace=[];window.lastPrompt=null},{id,reply});
+  await q('gsi-question').fill(question);
+  await q('gi-read').click();
+  await p.waitForFunction(()=>!document.querySelector('#gsi-question').readOnly);
+  const [status,advice,trace,prompt]=await p.evaluate(()=>[document.querySelector('#gi-status').textContent,
+   document.querySelector('#gi-advice').textContent,window.trace,window.lastPrompt]);
+  const accepted=['whole','focused','abbreviated','teiFirst'].includes(id);
+  console.log('Controlled',id,status,trace.join('/'),advice);
+  assert.equal(advice,measurement+(accepted?'\n\nBrowser suggestion · '+reply:''),id);
+  assert.match(status,accepted?/Verify/:id==='unavailable'?/unavailable here/:/not be verified/,id);
+  assert.deepEqual(trace,id==='unavailable'?['check']:['check','create','prompt','destroy'],id);
+  assert.equal(prompt,id==='unavailable'?null:'Measured evidence:\n'+measurement+'\nQuestion: '+question,id);
+  assert.equal(await q('report-mux-b').textContent(),report);
+  assert.match(await q('report-mux-a').textContent(),/137 packets/);
  }
  assert.deepEqual(external,[]);
  assert.deepEqual(errors,[]);
