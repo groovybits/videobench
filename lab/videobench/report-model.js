@@ -47,6 +47,10 @@ async function api(path,body) {
         // Map them here, without returning the raw text to the UI.
         if (/insufficient memory|out of memory|requires more (?:system )?memory|failed to allocate|unable to allocate/i.test(data?.error))
             throw Error('memory');
+        // Only this explicit size response warrants a larger allocation.
+        const overflow=path==='chat' && response.status===400 && typeof data.error==='string' &&
+            /^request \(([1-9]\d{0,7}) tokens?\) exceeds the available context size \(([1-9]\d{0,7}) tokens?\)(?:, try increasing it)?\.?$/i.exec(data.error);
+        if (overflow && Number(overflow[1])>Number(overflow[2])) throw Object.assign(Error('context'),{required:Number(overflow[1])});
         throw Error(response.status===404?'missing':'service');
     }
     return data;
@@ -71,15 +75,31 @@ export const validGuidance=value=>typeof value==='string' && value.length<=1000 
 function guidance(instructions) {
     return instructions.trim()?'\nOperator instructions:\n'+instructions.trim():'';
 }
-function inferenceOptions(settings={}) {
-    const limits={temperature:[0,1.5],top_p:[0.01,1],num_predict:[64,1024],num_ctx:[4096,16384],seed:[0,2147483647]};
-    const options={temperature:0,num_predict:200,num_ctx:4096};
+const windows=[1024,2048,4096,8192,16384];
+function windowFor(tokens) {
+    const size=windows.find(value=>value>=tokens);
+    if (!size) throw Error('context');
+    return size;
+}
+// Estimate the entire composed conversation, including guidance, template
+// overhead and the requested reply. This is not a model-specific tokenizer.
+function promptBudget(messages) {
+    const utf8=new TextEncoder();
+    return messages.reduce((total,{content})=>{
+        const ascii=content.replace(/[^\x00-\x7f]/g,'').length;
+        return total+8+Math.ceil(ascii/3)+utf8.encode(content).length-ascii;
+    },80);
+}
+function inferenceOptions(settings={},messages) {
+    const limits={temperature:[0,1.5],top_p:[0.01,1],num_predict:[64,1024],num_ctx:[1024,16384],seed:[0,2147483647]};
+    const options={temperature:0,num_predict:200};
     for(const [key,value] of Object.entries(settings)){
         if (!Object.hasOwn(limits,key) || !Number.isFinite(value) ||
             value<limits[key][0] || value>limits[key][1] ||
             (!['temperature','top_p'].includes(key) && !Number.isInteger(value))) throw Error('settings');
         options[key]=value;
     }
+    options.num_ctx??=windowFor(promptBudget(messages)+options.num_predict);
     return options;
 }
 async function explain({model,question,evidence,style='plain',instructions='',settings,manual=false}) {
@@ -88,12 +108,25 @@ async function explain({model,question,evidence,style='plain',instructions='',se
     const info=await api('show',{model});
     if (!weights(info) || !Array.isArray(info.capabilities) || !info.capabilities.includes('completion')) return null;
     const {messages,grounded,transport,lead}=ollamaPrompt({model,question,evidence,style,instructions},info.details.parameter_size);
-    const reply=await api('chat',{
-        model,stream:false,keep_alive:'2m',options:inferenceOptions(settings),
+    const options=inferenceOptions(settings,messages);
+    const request={
+        model,stream:false,keep_alive:'2m',options,
         ...(info.capabilities.includes('thinking')?{think:false}:{}),
         messages,
         format:{type:'object',properties:{answer:{type:'string'}},required:['answer'],additionalProperties:false}
-    });
+    };
+    let reply;
+    for (let attempt=0;attempt<2;attempt++) {
+        try { reply=await api('chat',request);break; }
+        catch(error) {
+            if (attempt || error.message!=='context' || settings?.num_ctx!==undefined || !error.required) throw error;
+            // The server counted the actual input. Keep every message and
+            // the reply budget. Resize once, only to a larger window.
+            options.num_ctx=windowFor(Math.max(options.num_ctx+1,error.required+options.num_predict));
+            const current=await api('show',{model});
+            if (!weights(current) || !Array.isArray(current.capabilities) || !current.capabilities.includes('completion')) return null;
+        }
+    }
     if (reply.done!==true || reply.done_reason==='length' || reply.message?.tool_calls ||
         typeof reply.message?.content!=='string') return null;
     const response=JSON.parse(reply.message.content);
@@ -200,7 +233,7 @@ function localReply(text,request) {
 export function previewRequest(mode,model,question,evidence,style,instructions,settings) {
     if (mode==='ollama') {
         const {messages}=ollamaPrompt({model,question,evidence,style,instructions});
-        return messages.map(m=>m.role+'\n'+m.content).join('\n\n')+'\n\nOptions\n'+JSON.stringify(inferenceOptions(settings))+
+        return messages.map(m=>m.role+'\n'+m.content).join('\n\n')+'\n\nOptions\n'+JSON.stringify(inferenceOptions(settings,messages))+
             '\nSmall models may receive a simplified check when no custom instructions are set.';
     }
     if (mode==='local') ({question,evidence}=localPrompt(question,evidence,instructions));
@@ -412,7 +445,7 @@ if (typeof DedicatedWorkerGlobalScope!=='undefined' && self instanceof Dedicated
     self.onmessage=async ({data})=>{
         try {self.postMessage(data.action==='list'?await available():data.action==='install'?await installModel(data.model):data.action==='answer'?await explain(data):null);}
         catch (e) {
-            const code=['memory','service','missing'].includes(e?.message)?e.message:'connection';
+            const code=['memory','service','missing','context'].includes(e?.message)?e.message:'connection';
             self.postMessage(data.action==='answer'?{issue:code}:null);
         }
     };
@@ -645,14 +678,31 @@ export function mountLocalService($) {
     const option=mode.querySelector('[value="ollama"]');
     const test=$('ollama-test'), idleTest=$('gi-idle-test'), idle=$('gi-idle-source');
     const issues={
+        context:'The question and report need more room. Choose Auto or a larger context window, or narrow the report.',
         memory:'Ollama ran out of memory loading this model. Choose a smaller installed model or free memory and retry.',
-        service:'The Ollama runner stopped. Try a smaller model or restart Ollama.',
+        service:'Ollama could not run this request. Try a smaller model or restart Ollama.',
+        worker:'The local worker could not run. Reload the player and test again.',
         connection:'Could not reach the local model. Check that Ollama is running and use Find models.',
         missing:'This model is unavailable. Use Find models and choose an installed model.',
         timeout:'No answer within 90 seconds. Try a smaller installed model.'
     };
     $('ollama-setup').hidden=false;
     let cancel=null, issue='', testing=null;
+    // A tag in /api/tags proves installation only. Keep the last outcome for
+    // each tag in this page, never the question, answer or server error.
+    const outcomes=new Map();
+    function label(name) {
+        return name+' · '+(outcomes.get(name)?.label || 'Installed · Untested');
+    }
+    function selection() {
+        return label(picker.value)+'. '+(outcomes.get(picker.value)?.note ||
+            'Test with sample data to check that it can answer on this computer.');
+    }
+    function list(names) {
+        for (const name of outcomes.keys()) if (!names.includes(name)) outcomes.delete(name);
+        picker.replaceChildren(new Option('Choose a model…',''));
+        for (const name of names) picker.add(new Option(label(name),name));
+    }
     function request(data,ms,signal,progress) {
         cancel?.();
         return new Promise(resolve=>{
@@ -665,7 +715,8 @@ export function mountLocalService($) {
                 clearTimeout(timer);
                 resolve(value);
             };
-            const stop=()=>finish(null);
+            const stop=()=>finish(undefined); // Cancellation has no test result.
+            const failed=()=>finish({issue:'worker'});
             const timer=setTimeout(()=>finish(data.action==='answer'?{issue:'timeout'}:null),ms);
             cancel=stop;
             if (signal?.aborted) return stop();
@@ -677,9 +728,10 @@ export function mountLocalService($) {
                     if(progress && Number.isInteger(event.data?.progress))progress(event.data);
                     else finish(event.data);
                 };
-                worker.onerror=event=>{event.preventDefault();stop();};
+                worker.onerror=event=>{event.preventDefault();failed();};
+                worker.onmessageerror=failed;
                 worker.postMessage(data);
-            } catch {stop();}
+            } catch {failed();}
         });
     }
     function select() {
@@ -691,7 +743,7 @@ export function mountLocalService($) {
             option.textContent='Ollama · '+picker.value;
             if (!option.isConnected) mode.add(option);
             mode.value='ollama';
-            status.textContent='Selected for this session. Test with sample data or choose Done, then LLM AI 🧠.';
+            status.textContent=selection();
         } else {
             if (mode.value==='ollama') mode.value='standard';
             option.remove();
@@ -702,7 +754,7 @@ export function mountLocalService($) {
     mode.addEventListener('change',()=>{
         testing?.abort();
         test.hidden=idleTest.hidden=mode.value!=='ollama' || !picker.value;
-        idle.textContent=test.hidden?'':'Selected · '+picker.value+'. Test it here without loading a video.';
+        idle.textContent=test.hidden?'':selection();
         if (mode.value==='ollama' || !picker.value) return;
         cancel?.();
         picker.value='';
@@ -751,18 +803,19 @@ export function mountLocalService($) {
         meter.hidden=stopPull.hidden=true;
         if(controller.signal.aborted || !$('options-view').open){
             update.textContent='Stopped waiting. Ollama may retain partial files. Use Find models to check.';
+        }else if(result?.issue==='worker'){
+            update.textContent=issues.worker;
         }else if(result?.unsupported){
             update.textContent='This model cannot write local text answers. Choose a text generation model.';
         }else if(!result?.models?.includes(model)){
             update.textContent='Could not load this model. Check the local Ollama service, tag, network and free space. Your existing choice is unchanged.';
         }else{
-            picker.replaceChildren(new Option('Choose a model…',''));
-            for(const name of result.models)picker.add(new Option(name,name));
+            list(result.models);
             picker.disabled=false;
             picker.value=model;
             select();
             choose();
-            update.textContent=model+' is ready. Choose Done to use it.';
+            update.textContent=model+' is installed. See the selected model above for its last result.';
         }
     };
     find.onclick=async event=>{
@@ -775,20 +828,21 @@ export function mountLocalService($) {
         find.disabled=false;
         find.textContent='Check models again';
         if (Array.isArray(models)) {
-            picker.replaceChildren(new Option('Choose a model…',''));
-            for (const name of models) picker.add(new Option(name,name));
+            list(models);
             if (previous && models.includes(previous)) picker.value=previous;
             else if (previous) select();
         }
         picker.disabled=picker.options.length<2;
-        if (!Array.isArray(models)) {
+        if (models?.issue==='worker') {
+            status.textContent=issues.worker;
+        } else if (!Array.isArray(models)) {
             status.textContent='Could not reach Ollama. Start it on this computer and try again. Measured notes still work.';
         } else if (!models.length) {
             status.textContent='No local GGUF models found. Install a text model in Ollama, then check again.';
         } else {
             choose();
-            status.textContent='Found '+models.length+(models.length===1?' model.':' models.')+
-                (picker.value?' Still using '+picker.value+'.':' Choose one for this session.');
+            status.textContent='Found '+models.length+(models.length===1?' installed model.':' installed models.')+
+                (picker.value?' Selected '+selection():' Choose one and test it with sample data.');
         }
         if ($('options-view').open) status.scrollIntoView({block:'nearest'});
     };
@@ -803,11 +857,17 @@ export function mountLocalService($) {
             const model=picker.value;
             if ((!manual && !automatic) || !model || mode.value!=='ollama' || !validInput(question,evidence) || !validGuidance(instructions)) return null;
             const reply=await request({action:'answer',model,question,evidence,style,instructions,settings,manual},90000,signal);
-            if (reply===null && !signal?.aborted)issue='The reply could not be verified against the measurements. Try a more focused prompt.';
-            if (!signal?.aborted && mode.value==='ollama' && model===picker.value && Object.hasOwn(issues,reply?.issue))
-                issue=issues[reply.issue];
-            return !signal?.aborted && mode.value==='ollama' && model===picker.value &&
-                (!automatic || $('gi-auto-write')?.checked) && typeof reply==='string' ? reply : null;
+            if (reply===undefined || signal?.aborted || mode.value!=='ollama' || model!==picker.value ||
+                (automatic && !$('gi-auto-write')?.checked)) return null;
+            const usable=typeof reply==='string' && reply.trim();
+            if (!usable) issue=Object.hasOwn(issues,reply?.issue) ? issues[reply.issue] :
+                'The reply could not be verified against the measurements. Try a more focused prompt.';
+            outcomes.set(model,usable ? {label:'Answered',note:'A usable answer was received this session.'} :
+                {label:'No usable answer',note:issue});
+            const selected=picker.selectedOptions?.[0];
+            if (selected) selected.textContent=label(model);
+            status.textContent=idle.textContent=selection();
+            return usable ? reply : null;
         }
     };
     test.onclick=idleTest.onclick=async event=>{

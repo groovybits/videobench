@@ -66,6 +66,8 @@ async function run() {
             window.modelWorkers=0;
             window.Worker=class extends Worker {
                 constructor(url,options) {
+                    if (window.failModelWorker && new URL(url,location.href).pathname.endsWith('/report-model.js'))
+                        throw Error('synthetic worker failure');
                     super(url,options);
                     if(new URL(url,location.href).pathname.endsWith('/report-model.js')) ++window.modelWorkers;
                 }
@@ -103,9 +105,12 @@ async function run() {
         await find.click();
         await select.locator('option[value="tiny:latest"]').waitFor({state:'attached'});
         assert.deepEqual(await select.locator('option').evaluateAll(os=>os.map(o=>o.value)),['',local.name]);
+        const label=name=>select.locator('option[value="'+name+'"]').textContent();
+        assert.match(await label(local.name),/Installed · Untested/);
         assert.equal(await select.inputValue(),'');
         await select.selectOption(local.name);
         assert.equal(await q('gi-model').inputValue(),'ollama');
+        assert.match(await q('ollama-status').innerText(),/Untested.*sample data/);
         await q('options-close').click();
         assert(await q('gsi-question').isVisible(),'selecting Ollama should reveal the question');
         assert(!await q('gi-auto-write').isChecked(),'background questions require explicit opt-in');
@@ -120,6 +125,7 @@ async function run() {
         assert.deepEqual(await explain(),measured);
         assert.equal(await q('gi-advice').innerText(),answer);
         assert.equal(await q('gi-prompt').textContent(),question);
+        assert.match(await label(local.name),/Answered$/);
         assert.deepEqual(await sources('gi-references').allTextContents(),['TS A · 137 packets','TS A · 37 trailing bytes']);
         await q('gi-reference-label').click();
         await sources('gi-references').nth(1).press('Enter');
@@ -155,6 +161,7 @@ async function run() {
             assert.deepEqual(await explain(),measured);
             assert.equal(await sources('gi-references').count(),0);
             assert(!/bad|xxx|9876|137 packets\. Check/.test(await q('gi-advice').innerText()));
+            assert.match(await label(local.name),/No usable answer$/);
             if(mode==='units') assert.doesNotMatch(await q('gi-advice').innerText(),/137 programs/);
             if(mode==='memory'){
                 assert.match(await q('gi-status').innerText(),/out of memory/);
@@ -206,6 +213,8 @@ async function run() {
         await q('prompt-temp').fill('0.35');
         await q('prompt-top').fill('0.85');
         await q('prompt-tokens').fill('384');
+        assert.equal(await q('prompt-context').inputValue(),'');
+        assert.equal(JSON.parse(calls.filter(c=>c.op==='chat').at(-1).body).options.num_ctx,1024);
         await q('prompt-context').selectOption('8192');
         await q('prompt-seed').fill('42');
         const beforeTuning=calls.length;
@@ -263,34 +272,59 @@ async function run() {
         await download.evaluate(b=>b.click());
         assert.equal(calls.length,before,'synthetic clicks and malformed tags must not reach the registry');
         await download.click();
-        await q('ollama-update').filter({hasText:/qwen3:4b is ready/}).waitFor();
+        await q('ollama-update').filter({hasText:/qwen3:4b is installed/}).waitFor();
         assert.equal(await select.inputValue(),'qwen3:4b');
+        assert.match(await label('qwen3:4b'),/Installed · Untested/);
+        assert.match(await q('ollama-status').innerText(),/Untested/);
         assert.deepEqual(ops().slice(before),['GET tags','POST pull','POST show','GET tags']);
         await download.click();
-        await q('ollama-update').filter({hasText:/is ready/}).waitFor();
+        await q('ollama-update').filter({hasText:/is installed/}).waitFor();
         assert.equal(calls.filter(c=>c.op==='pull').length,1,'reuse installed tag without a download');
+        // A Mac may also offer Apple Intelligence. Its availability is
+        // independent of the selected writer and the local test outcome.
+        await page.addInitScript(()=>{
+            Object.defineProperty(window,'webkit',{value:{messageHandlers:{videoBenchCapture:{
+                postMessage:async body=>body.op==='modelAvailability'?'available':false
+            }}}});
+        });
         // No report yet. Check model readiness without sharing any media.
         await page.reload();
         await q('tab-gsi').click();
+        await q('apple-idle').filter({hasText:/ready.*Apple Intelligence/i}).waitFor();
         await q('gi-idle-action').filter({hasText:/Choose reference/i}).waitFor();
         await q('gi-idle-models').click();
         await find.click();
         await select.selectOption(local.name);
         await find.click();
-        await q('ollama-status').filter({hasText:/Still using/}).waitFor();
+        await q('ollama-status').filter({hasText:/Selected tiny:latest.*Untested/}).waitFor();
         assert.equal(await select.inputValue(),local.name);
         const ready=calls.length;
         await q('ollama-test').evaluate(el=>el.click());
         assert.equal(calls.length,ready,'a synthetic click cannot start a test');
+        await page.evaluate(()=>{window.failModelWorker=true;});
+        await q('ollama-test').click();
+        await q('ollama-status').filter({hasText:/worker could not run.*Reload/}).waitFor();
+        assert.equal(calls.length,ready,'worker failure cannot send a question');
+        await page.evaluate(()=>{window.failModelWorker=false;});
         mode='memory';
         await q('ollama-test').click();
         await q('ollama-status').filter({hasText:/out of memory/}).waitFor();
+        assert.doesNotMatch(await q('ollama-status').innerText(),/private-model|Test passed/);
+        assert.match(await label(local.name),/No usable answer$/);
+        await select.selectOption('qwen3:4b');
+        assert.match(await q('ollama-status').innerText(),/Untested/);
+        await select.selectOption(local.name);
+        assert.match(await q('ollama-status').innerText(),/out of memory.*smaller installed model/);
         await q('ollama-auto').check();
         assert(await q('gi-auto-write').isChecked());
         await q('options-close').click();
         mode='valid';
         await q('gi-idle-test').click();
         await q('gi-idle-source').filter({hasText:/Test passed/}).waitFor();
+        assert(await q('apple-idle').isHidden());
+        assert.equal(await q('gi-model').inputValue(),'ollama');
+        assert.match(await label(local.name),/Answered$/);
+        assert.match(await label('qwen3:4b'),/Untested$/);
         assert.deepEqual(ops().slice(ready),['POST show','POST chat','POST show','POST chat']);
         assert.match(calls.at(-1).body,/3 programs, 14 PIDs/);
         await q('ts-scan-a').setInputFiles({name:'new.ts',mimeType:'video/mp2t',buffer});
