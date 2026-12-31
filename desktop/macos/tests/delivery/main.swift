@@ -65,6 +65,23 @@ do {
     }
 }
 
+// FFprobe 9 reports the last 204 presented frames and the same 820 discarded frames.
+do {
+    typealias Packet = DeliveryEncode.AACPacket
+    let padding = Packet.Side(side_data_type: "Skip Samples", skip_samples: 0, discard_padding: 820)
+    func accepts(_ side: [Packet.Side]?, duration: Int = 204, last: Bool = true) -> Bool {
+        Packet(pts: 132096, dts: 132096, duration: duration, flags: "K__", side_data_list: side)
+            .matches(start: 132096, first: false, last: last)
+    }
+    precondition(accepts(nil) && accepts([padding]))
+    precondition(!accepts([]) && !accepts([padding, padding]))
+    precondition(!accepts([padding], duration: 1024) && !accepts([padding], last: false))
+    for (skip, discard) in [(0, 819), (0, 821), (1, 820)] {
+        precondition(!accepts([.init(side_data_type: "Skip Samples", skip_samples: skip, discard_padding: discard)]))
+    }
+    print("PASS AAC terminal padding must agree with the short packet duration")
+}
+
 // Track 1 has ended, but track 0 is still available if explicitly chosen.
 for (hz, starts) in [("48000", ["3.2", "3.201"]), ("44100", ["3", "3.001", "3.018"])] {
     let source = Pick(temp.appendingPathComponent("exhausted-\(hz).mp4"))!
