@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {macRoute} from '../../lab/videobench/candle-mac.js';
+import {readFileSync} from 'node:fs';
+import {macRoute,mountNativeModels} from '../../lab/videobench/candle-mac.js';
 
 const q='How many continuity errors and TEI flags are in Tape B?';
 const measured='Tape B · 2 continuity errors · 3 transport error indicators · 297 packets scanned.';
@@ -26,6 +27,7 @@ test('Mac caller needs both native handlers and an explicit choice',async()=>{
     assert.equal(macRoute({...options,webkit:{}}),null);
     const unconfigured=await ui.ask(q).settled;
     assert.equal(unconfigured.state,'absent');
+    assert.match(unconfigured.message,/Use installed model.*Download & use/);
     assert.equal(unconfigured.text,measured);
     assert.deepEqual(sent,[]);
     assert.equal(await ui.choose(),'qwen-15');
@@ -302,4 +304,116 @@ test('comparison reply keeps the measured program and rejects a different one on
         bridge.reply(text);
         assert.equal((await pending.settled).state,state,text);
     }
+});
+
+function modelPanel(storageOnly=false) {
+    const html=readFileSync(new URL('../../lab/videobench/index.html',import.meta.url),'utf8');
+    const elements=new Map([...html.matchAll(/id="(candle-mac[^"]*)"/g)].map(([,id])=>[id,{}]));
+    const {ui,bridge,sent,view}=fixture();
+    const get=id=>{assert.ok(elements.has(id),id);return elements.get(id);};
+    const button=name=>get('candle-mac-'+name);
+    const press=(name,isTrusted=true)=>button(name).onclick({isTrusted});
+    let changes=0;
+    const panel=mountNativeModels(get,storageOnly?null:ui,storageOnly?bridge:null,()=>view.priority,()=>changes++);
+    return {ui,bridge,sent,view,panel,button,press,changes:()=>changes};
+}
+
+test('Models setup uses explicit buttons and a pinned 0.5B approval receipt only',async()=>{
+    const {ui,sent,button,press,bridge,changes}=modelPanel();
+    assert.deepEqual(sent,[]);
+    assert.equal(button('clear').disabled,true);
+    await press('install',false);
+    assert.deepEqual(sent,[]);
+    bridge.postMessage=m=>{sent.push(m);return {status:'selected',model:'qwen-05'};};
+    await press('install');
+    assert.equal(ui.ready(),true);
+    assert.match(button('note').textContent,/0.5B selected/);
+    await press('clear');
+    assert.equal(ui.ready(),false);
+    assert.equal(button('clear').disabled,true);
+    await press('open');
+    assert.equal(ui.ready(),true);
+    assert.deepEqual(sent,[{op:'install'},{op:'clear'},{op:'useInstalled'}]);
+    assert.equal(changes(),3);
+});
+
+test('Cancelled, failed, unverified and mismatched replacements preserve the working pair',async()=>{
+    const {ui,button,press,bridge,changes}=modelPanel();
+    await press('choose');
+    const original=bridge.postMessage.bind(bridge);
+    for(const reply of [{status:'cancelled'},{status:'busy'},{status:'unavailable'},null,
+        {status:'selected',model:'qwen-15'},{status:'selected',model:'qwen-05',inference:false}]){
+        bridge.postMessage=()=>reply;
+        await press('open');
+        assert.match(button('note').textContent,/previous model is still selected/);
+        assert.equal(button('clear').disabled,false);
+    }
+    bridge.postMessage=()=>{throw new Error('closed');};
+    await press('choose');
+    assert.equal(changes(),1);
+    bridge.postMessage=original;
+    const answer=ui.ask(q);
+    await tick();
+    bridge.reply('2 continuity errors');
+    assert.equal((await answer.settled).state,'ready');
+});
+
+test('Immediate setup cancellation for Capture, ENC and Cancel ignores a late success',async()=>{
+    for(const reason of ['capture','encoding',null]){
+        const {ui,sent,view,panel,button,press,bridge,changes}=modelPanel();
+        await press('choose');
+        let finish;
+        bridge.postMessage=m=>{
+            sent.push(m);
+            if(m.op==='install')return new Promise(resolve=>finish=resolve);
+            return {status:'cancelled'};
+        };
+        const pending=press('install');
+        assert.equal(button('open').disabled,true);
+        assert.equal((await ui.ask(q).settled).state,'setup');
+        view.priority=reason;
+        if(reason)panel.refresh();else await press('cancel');
+        assert.equal(button('open').disabled,false);
+        assert.equal(button('cancel').hidden,true);
+        if(reason)await press('install');
+        view.priority=null;
+        finish({status:'selected',model:'qwen-05'});
+        await pending;
+        assert.deepEqual(sent,[{op:'select'},{op:'install'},{op:'cancelSetup'}]);
+        assert.equal(changes(),1);
+        assert.equal(ui.ready(),true);
+        assert.match(button('note').textContent,/previous model is still selected/);
+    }
+});
+
+test('Clear while opening saved files cannot reactivate a late selection',async()=>{
+    const {ui,sent,button,press,bridge}=modelPanel();
+    let finish;
+    bridge.postMessage=m=>{
+        sent.push(m);
+        if(m.op==='useInstalled')return new Promise(resolve=>finish=resolve);
+    };
+    const pending=press('open');
+    await press('clear');
+    finish({status:'selected',model:'qwen-05'});
+    await pending;
+    assert.equal(ui.ready(),false);
+    assert.match(button('note').textContent,/Selection cleared/);
+    assert.deepEqual(sent,[{op:'useInstalled'},{op:'clear'}]);
+});
+
+test('Apple storage cannot activate answers or send report content',async()=>{
+    assert.equal(mountNativeModels(null,null,null),null);
+    const {bridge,button,press,sent,changes}=modelPanel(true);
+    assert.equal(button('choose').hidden,true);
+    assert.equal(button('clear').hidden,true);
+    bridge.postMessage=m=>{sent.push(m);return {status:'selected',model:'qwen-05',inference:false};};
+    await press('install');
+    assert.match(button('note').textContent,/verified.+unavailable/);
+    await press('open');
+    assert.deepEqual(sent,[{op:'install'},{op:'useInstalled'}]);
+    assert.equal(changes(),0);
+    bridge.postMessage=()=>({status:'selected',model:'qwen-05'});
+    await press('open');
+    assert.match(button('note').textContent,/No verified saved pair/);
 });

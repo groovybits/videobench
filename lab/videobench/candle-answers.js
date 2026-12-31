@@ -245,6 +245,10 @@ function localExplanation({current,bridge,active,setActive,question,whole,timeou
         const request=crypto.randomUUID();
         const response=await bridge.explain({request,field,question,facts:evidence.facts},signal);
         if(signal.aborted)return;
+        // A worker may fail after verifying the files, during allocation
+        // or generation. Keep the measurement and report the observed state.
+        if (['unavailable','incompatible','untrusted','unreadable'].includes(response?.state) &&
+            exact(response,{state:response.state})) return answer(response.state,messages[response.state]);
         const {text,used}=response||{};
         const lines=evidence.facts.split('\n');
         if(!exact(response,{request,recordSha256,field,text,used}) || typeof text!=='string' ||
@@ -287,7 +291,7 @@ const messages={
     pending:'Checking the selected local model…',
     ready:'Suggested check selected locally. The report supplies the measurements.',
     missing:'Choose a scanned MPEG-TS tape under Ask about, then ask again.',
-    unavailable:'The local Candle worker is unavailable. Check this device.',
+    unavailable:'Candle could not finish on this device. The measurements are still available.',
     absent:'Choose both local files in Models before asking for a suggestion.',
     unreadable:'A local file is empty or unavailable. Choose both files again in Models.',
     incompatible:'This model or runtime is unsupported on this device.',

@@ -9,7 +9,8 @@ const messages={
     ready:'Local model answer. Check it against the measurements.',
     unknown:'This value is missing from the selected measurements. No local answer requested.',
     missing:'No measured rows here. Choose a report or another reading.',
-    absent:'Choose a local model and tokenizer in Models for a local answer.',
+    absent:'Open Models. After restarting, choose Use installed model. For first setup, choose Download & use or select your local files.',
+    setup:'Model setup is in progress. Ask again after setup.',
     busy:'Recording or encoding has priority. Ask again when it finishes.',
     unavailable:'The local model could not return a usable answer. Try another question or check the selected files.',
     invalid:'Use a short English question without links, filenames or commands.',
@@ -152,24 +153,32 @@ function macAsk({current,host,deadline=90000}){
         const reason=active?.changed();
         if(reason)cancel(reason);
     }
-    async function choose(){
+    let setup=null;
+    function cancelSetup(){
+        if(setup===null)return;
+        setup=null;
+        ++generation;
+        notify({op:'cancelSetup'});
+    }
+    async function choose(op='select'){
+        if(!['select','install','useInstalled'].includes(op))return 'unavailable';
+        if(setup!==null || current().priority)return 'busy';
         cancel('cancel');
-        model=null;
-        const seq=++generation;
-        if (!host || current().priority) return 'unavailable';
+        const seq=setup=++generation;
         try {
-            const reply=await host.postMessage({op:'select'});
-            if (seq!==generation) return 'stale';
-            if (['cancelled','busy'].includes(reply?.status)) return reply.status;
-            if (!exact(reply,['status','model']) || reply.status!=='selected' ||
-                !['qwen-15','qwen-05'].includes(reply.model)) return 'unavailable';
+            const reply=await host.postMessage({op});
+            if(seq!==generation)return 'stale';
+            if(['cancelled','busy'].includes(reply?.status))return reply.status;
+            if(!exact(reply,['status','model']) || reply.status!=='selected' ||
+                !(reply.model==='qwen-05' || (op==='select' && reply.model==='qwen-15')))return 'unavailable';
             model=reply.model;
             return model;
-        } catch {return 'unavailable'}
+        }catch{return 'unavailable'}
+        finally{if(setup===seq)setup=null;}
     }
     function clear(){
         cancel('cancel');
-        ++generation;model=null;
+        ++generation;setup=null;model=null;
         if (host) notify({op:'clear'});
     }
     function ask(question='',whole=false){
@@ -187,6 +196,7 @@ function macAsk({current,host,deadline=90000}){
         if(evidence.guidance)return immediate('missing');
         if(evidence.measured)return immediate('measured');
         if(view.selection!=='mac')return immediate('measured');
+        if(setup!==null)return immediate('setup');
         if(!model)return immediate('absent');
         if(view.priority)return immediate('busy');
         const prompt=question.trim()||'Summarize the measurements in one sentence';
@@ -242,5 +252,85 @@ function macAsk({current,host,deadline=90000}){
         });
         return {initial:result('pending'),settled};
     }
-    return {ask,choose,clear,cancel,refresh,ready:()=>!!model};
+    return {ask,choose,cancelSetup,clear,cancel,refresh,ready:()=>!!model};
+}
+
+// Standalone Mac can answer questions. The separate Apple storage bridge can
+// only download and check the pair, and must not enable an answer route.
+export function mountNativeModels($,mac,storage,priority,modelChanged){
+    if(!mac && typeof storage?.postMessage!=='function')return null;
+    const install=$('candle-mac-install'),open=$('candle-mac-open'),cancel=$('candle-mac-cancel');
+    const choose=$('candle-mac-choose'),clear=$('candle-mac-clear'),note=$('candle-mac-note');
+    $('candle-mac').hidden=false;
+    if(!mac){
+        $('candle-mac-title').textContent='Candle · local model storage';
+        $('candle-mac-info').textContent='Download and verify Qwen2.5 0.5B Instruct on this device. Candle answers are unavailable in this build. Measurements still work without a model.';
+        install.textContent='Download and verify';
+        open.textContent='Check saved files';
+        choose.hidden=clear.hidden=true;
+    }
+    let pending=null;
+    const busy='Recording or encoding has priority. Try again when it finishes.';
+    const retained=()=>mac?.ready()?' Your previous model is still selected.':'';
+    function reflect(){
+        install.disabled=open.disabled=choose.disabled=!!pending;
+        cancel.hidden=!pending;
+        clear.disabled=!mac?.ready() && !pending;
+    }
+    function stop(message='Setup canceled.'){
+        if(!pending)return;
+        pending=null;
+        if(mac)mac.cancelSetup();
+        else try{Promise.resolve(storage.postMessage({op:'cancelSetup'})).catch(()=>{});}catch{}
+        reflect();
+        note.textContent=message+retained();
+    }
+    async function start(op){
+        if(pending)return;
+        if(priority()){note.textContent=busy+retained();return;}
+        const ticket=pending={};
+        reflect();
+        note.textContent=op==='select'?'Choose the model and its tokenizer…':
+            op==='install'?'Waiting for approval or checking the download…':'Checking the saved model and tokenizer…';
+        let state='unavailable';
+        try {
+            if(mac)state=await mac.choose(op);
+            else {
+                const r=await storage.postMessage({op});
+                if(exact(r,['status','model','inference']) && r.status==='selected' &&
+                    r.model==='qwen-05' && r.inference===false)state='verified';
+                else if(['cancelled','busy'].includes(r?.status))state=r.status;
+            }
+        }catch{}
+        if(ticket!==pending)return;
+        pending=null;
+        reflect();
+        if(state==='verified'){
+            note.textContent='Saved Qwen2.5 files verified. Candle answers are unavailable in this build.';
+        }else if(state==='qwen-05' || state==='qwen-15'){
+            modelChanged();
+            note.textContent='Qwen2.5 '+(state==='qwen-05'?'0.5B':'1.5B')+' selected. Choose Candle in LLM AI and ask about a reading or the whole report.';
+        }else{
+            const failed=op==='select'?'Could not verify this pair. Choose both local files outside iCloud.':
+                op==='useInstalled'?'No verified saved pair found. Check the files or try the download.':
+                'Setup could not finish. Check the connection and available storage.';
+            note.textContent=(state==='busy'?busy:state==='cancelled'?'Setup canceled.':failed)+retained();
+        }
+    }
+    for(const [button,op] of [[install,'install'],[open,'useInstalled'],[choose,'select']]){
+        if(mac || op!=='select')button.onclick=event=>{if(event.isTrusted)return start(op);};
+    }
+    cancel.onclick=()=>stop();
+    if(mac)clear.onclick=()=>{
+        pending=null;
+        mac.clear();
+        modelChanged();
+        reflect();
+        note.textContent='Selection cleared. Saved files remain on this Mac.';
+    };
+    reflect();
+    return {
+        refresh(){if(pending && priority())stop(busy);mac?.refresh();},
+        close(){stop();mac?.clear();reflect();note.textContent='Choose a model when you need it.';}
+    };
 }

@@ -1,0 +1,17 @@
+[package]
+name = "candle-check"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+sha2 = { version = "=0.10.9", default-features = false }
+
+[profile.release]
+lto = true
+panic = "abort"
+strip = true
+codegen-units = 1

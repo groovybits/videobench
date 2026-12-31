@@ -10,6 +10,11 @@ Cargo manifests, dependency inventory, build instructions, checksums, Rust
 standard library notices and this notice. Terms below are third-party notices
 for the named components. This notice makes no additional grants.
 
+This build adapts Hugging Face Candle, candle-transformers 0.11.1,
+src/models/quantized_qwen2.rs (MIT OR Apache-2.0). It reads only requested
+input token rows, uses the separate output matrix and limits rotary tables
+to 1,024 positions for this pinned model. The source is in src/quantized_qwen2.rs.
+
 Dependency inventory
 --------------------
 Includes target dependencies as well as tools used for this build. Inclusion

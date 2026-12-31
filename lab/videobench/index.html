@@ -123,26 +123,38 @@
       <summary>Writing models · Check this device</summary>
       <section id="candle-mac" hidden aria-labelledby="candle-mac-title">
         <h3 id="candle-mac-title">Candle · local Mac answers</h3>
-        <p>Choose a Qwen2.5 Instruct Q4_K_M model (1.5B or 0.5B) and its tokenizer.json.
-          Use files stored outside iCloud. Your Mac checks both files.
-          Choose Candle and ask about a reading or the whole report.
-          The local model receives your question and up to 24 readings. You can clear the selection at any time.</p>
+        <p id="candle-mac-info">Download Qwen2.5 0.5B Instruct or choose verified 0.5B or 1.5B Q4_K_M files outside iCloud.
+          Candle uses your question and up to 24 readings on this Mac. Clear selection keeps the files.</p>
+        <p id="candle-mac-source">Optional 498 MB download from Hugging Face after confirmation. The provider sees your network address. Tapes, questions and reports stay local.</p>
+        <button id="candle-mac-install" type="button" class="console-key" aria-describedby="candle-mac-source">Download &amp; use</button>
+        <button id="candle-mac-open" type="button" class="console-key">Use installed model</button>
+        <button id="candle-mac-cancel" type="button" class="console-key" hidden>Cancel setup</button>
         <button id="candle-mac-choose" type="button" class="console-key">Choose model and tokenizer…</button>
         <button id="candle-mac-clear" type="button" class="console-key" disabled>Clear selection</button>
         <p id="candle-mac-note" role="status">Optional. You can read the measurements without a model.</p>
       </section>
       <section id="candle-local" hidden aria-labelledby="candle-title">
         <h3 id="candle-title">Candle · ask about your report</h3>
-        <p>Optional desktop browser preview. Allow 1.45 GiB of WebAssembly memory plus browser overhead.
+        <p id="candle-intro">Optional desktop preview. Leave room for the model and browser in memory.
           Choose a reading or Whole report. Candle uses your question and a compact set of measurements locally. Check its interpretation against the measured values.</p>
-        <p>Open the Qwen2.5 0.5B Instruct files on Hugging Face and download them there.
+        <div id="candle-storage" hidden>
+          <p id="candle-destination">Keep Qwen2.5 0.5B Instruct in this browser’s site storage. The browser may evict saved files. Keep your originals.</p>
+          <p id="candle-space"></p>
+          <button id="candle-save" type="button" class="console-key">Save and use selected files</button>
+          <button id="candle-reopen" type="button" class="console-key" hidden>Use saved model</button>
+          <button id="candle-remove" type="button" class="console-key" hidden>Remove saved model</button>
+          <button id="candle-cancel" type="button" class="console-key" hidden>Cancel</button>
+          <progress id="candle-progress" aria-label="Model files" hidden></progress>
+          <p id="candle-storage-note" role="status"></p>
+        </div>
+        <p>To import the files yourself, use the matching Qwen2.5 0.5B Instruct pair from Hugging Face.
           <a href="https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/blob/9217f5db79a29953eb74d5343926648285ec7e67/qwen2.5-0.5b-instruct-q4_k_m.gguf" target="_blank" rel="noopener noreferrer">Q4_K_M weights (491.4 MB)</a> ·
           <a href="https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct/blob/7ae557604adf67be50417f59c2c2f167def9a775/tokenizer.json" target="_blank" rel="noopener noreferrer">tokenizer.json (7.03 MB)</a></p>
         <label>Weights (.gguf) <input id="candle-weights" type="file" accept=".gguf"></label>
         <label>Tokenizer (.json) <input id="candle-tokens" type="file" accept=".json"></label>
-        <button id="candle-clear" class="console-key" type="button">Clear model files</button>
+        <button id="candle-clear" class="console-key" type="button">Clear selection</button>
         <p id="candle-note" role="status"></p>
-        <p><a href="./candle-example-297.ts" download>Download the 297-packet example</a>.
+        <p id="candle-guide"><a href="./candle-example-297.ts" download>Download the 297-packet example</a>.
           Open it in MPEG-TS → Scan B. In LLM AI 🧠 select Candle. Leave Whole report selected or choose MPEG-TS B.
           Ask “How many continuity errors and TEI flags are in Tape B?” The packet scan finds 2 continuity errors and 3 TEI flags.</p>
         <p><a href="./CANDLE-NOTICE.txt" target="_blank" rel="noopener">Notices</a> ·

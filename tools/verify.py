@@ -55,13 +55,16 @@ APP = [
 ]
 # Optional browser checks. Ship the engine and matching source without model files.
 CANDLE_FILES = {
-    'CANDLE-NOTICE.txt': 'dbcac4dc375729aab73a659c0457891e9ccb2c87a70947850a13dbfb33f25ffe',
-    'candle-answers.js': '3d2796d80b31c2954280853af7512992b4efdcc310467fe4fb0ba37f29bb731d',
+    'CANDLE-NOTICE.txt': '9364f33a02b23cbc7c2d919420f60b8526cacf933200507772fa82869a9b27b7',
+    'candle-check.js': 'b1dea462046427bcf8246f7043667b0365eb51e503456169cb3d01255194cd84',
+    'candle-answers.js': 'e49dd8bc9e813cd1d32513f1c43537ae6d2dfc9d896613cd882857625267c9b7',
     'candle-example-297.ts': '147bcfad86ee12d610a2ec13972616c90f1f419e5987251865cbb71a8342e791',
-    'candle-mac.js': '7ab99ea0c3d775935a257310b851606a9fab264daab53526868fbf9ab407bf4f',
-    'candle-source.zip': '93ad32a9a48002b939e3c8f65343ea230a1eee6897c9ce0e28cbd0a216dc5b71',
-    'candle-web.js': '70e51d9290315b988d040c27dbefe50180eaac32198d1159ae119e35cc10891e',
-    'candle-worker.js': '1aa17b45036fb881d00b92602142ea175223e52fd6f2bed41fccc8a43688fcb8',
+    'candle-mac.js': '8b80f52861dbfa9c94070cfbac1da02c933246a694be47a5ff4623b8a8b77121',
+    'candle-source.zip': '7f70a8867cd719addf6e20d70260cca297a708bc1955a421fba04b8054175f33',
+    'candle-download.js': 'a1dd6f64e920d9646b9b67e7cc103e070e373b78585ea841ccb170c50ea7dc68',
+    'candle-store.js': '6b0cf60d2f6f1b51a63fba7a75601262f38ed3fd9ed9f9fd8add58539c796240',
+    'candle-web.js': '600af8f826a175750e16bde084c6510058a10ad4efaf77ffe1b0d31e9eb53efd',
+    'candle-worker.js': '1025ddaf130839327072ca9f830a22513bbb702c44b10ffb0064b35d1d15b710',
 }
 APP.extend(CANDLE_FILES)
 FILES = ASSETS + ['videobench/' + f for f in APP]
