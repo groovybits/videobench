@@ -4427,7 +4427,8 @@ function guideMode() {
         else if (mode==='ollama') route.textContent='Local Ollama receives your question and readings. Choose Measurements to skip the AI writer.';
         else if (writing) route.textContent='Your question and readings stay on this device. Choose Measurements to skip the AI writer.';
         else if (mode==='standard' && candleBridge?.storageOnly)
-            route.textContent='Ask uses Measurements. Candle is off in this mobile browser because loading the model can close the tab.';
+            route.textContent='Ask shows measurements without an AI writer or download. Candle is temporarily off to prevent tab reloads.'+
+                (appleWeb?' For a written summary, choose Writing Tools → Select report text → Summarize if available.':'');
         else route.textContent='Answers use readings on this device without an AI writer. '+
             (appleReady?'Choose Apple Intelligence in the Model menu for a written summary.':
              appleWeb?'For a written summary, choose Writing Tools in the Model menu, tap Select report text, then choose Writing Tools → Summarize if available.':

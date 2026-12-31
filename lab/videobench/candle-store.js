@@ -95,11 +95,12 @@ function fileDepot(){
         const pointer=globalThis.localStorage;
         const current=()=>pointer.getItem(folder);
         current();
-        return {current,run(action,signal,transfer){
+        return {current,run(action,signal,transfer,expectedSlot){
             return navigator.locks.request(folder,{ifAvailable:true},async lock=>{
                 if (!lock) fail('inuse');
                 signal.throwIfAborted();
                 const previous=current();
+                if (expectedSlot!==undefined && previous!==expectedSlot) fail('inuse');
                 const writing=action==='save'||action==='download';
                 let root;
                 try { root=await navigator.storage.getDirectory(); }
@@ -238,9 +239,46 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
     const cancelButton=$('candle-cancel'),progress=$('candle-progress');
     const mobile=bridge.mobile;
     const depot=fileDepot();
+    // An earlier mobile build could save this pair. Read only its small
+    // pointer. Do not fetch, open or verify a model that cannot answer.
+    if (bridge.storageOnly) {
+        save.hidden=save.disabled=open.hidden=open.disabled=true;
+        $('candle-destination').hidden=$('candle-space').hidden=true;
+        if (!depot) return null;
+        let slot;
+        function refresh(){
+            try { slot=depot.current(); } catch { slot=null; }
+            panel.hidden=remove.hidden=slot!=='a' && slot!=='b';
+        }
+        refresh();
+        window.addEventListener('storage',event=>{
+            if (event.key===folder || event.key===null) {
+                note.textContent='';
+                refresh();
+            }
+        });
+        remove.textContent='Remove saved Candle files';
+        remove.onclick=async event=>{
+            if (!event?.isTrusted || remove.hidden || remove.disabled || document.hidden) return;
+            if (busy()) {
+                note.textContent='Finish recording or encoding before removing the saved files.';
+                return;
+            }
+            remove.disabled=true;
+            try {
+                await depot.run('remove',new AbortController().signal,null,slot);
+                remove.hidden=true;
+                note.textContent='Saved model removed. Original files are unchanged.';
+            } catch {
+                refresh();
+                note.textContent='Could not remove the saved files. Check site storage and try again.';
+            } finally {remove.disabled=false;}
+        };
+        return null;
+    }
     // Manual files still work when the browser blocks site storage or lacks locks.
     // Never collect a whole model in memory to emulate persistent storage.
-    const canUseTab=mobile && !bridge.storageOnly && globalThis.isSecureContext &&
+    const canUseTab=mobile && globalThis.isSecureContext &&
         globalThis.Worker && globalThis.crypto?.subtle && typeof crypto.randomUUID==='function';
     let tabOnly=false;
     function offerTab() {
@@ -252,10 +290,6 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
     if (mobile) {
         panel.hidden=false;
         $('candle-destination').textContent='Keep Qwen2.5 0.5B Instruct in this site’s private browser storage. Safari can evict it. Keep your originals.';
-        if (bridge.storageOnly) {
-            save.textContent='Save and verify files';
-            open.textContent='Reopen and verify files';
-        }
         if (!depot && canUseTab) {
             offerTab();
         } else if (!depot) {
@@ -380,11 +414,11 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
                         commit();
                         job.done=true;
                     });
-                    if (receipt.state!==(bridge.storageOnly?'checked':'ready')) fail(receipt.state);
+                    if (receipt.state!=='ready') fail(receipt.state);
                 });
                 stored=action!=='remove';
                 if (!stored) bridge.forgetLocal();
-                if (stored && !bridge.storageOnly) {
+                if (stored) {
                     if (!bridge.hasPair()) return;
                     note.textContent=!mobile?'Verified and selected the saved files. Ask checks them again before loading Candle.':
                         action==='get'?'Reopened and verified both files. Send a question to try Candle.':
@@ -392,9 +426,7 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
                     select();
                     return;
                 }
-                note.textContent=!stored?'Saved model removed. Original files are unchanged.':
-                    action==='get'?'Reopened and verified both files. Candle answers remain unavailable here.':
-                    'Saved and verified both files. Candle answers remain unavailable here.';
+                note.textContent='Saved model removed. Original files are unchanged.';
                 return;
             }
             if (action==='remove') {
@@ -487,7 +519,7 @@ export function mountCandleStorage($,bridge,busy,provider=hostedPair()) {
         download.type='button';
         download.className='console-key';
         download.id='candle-download';
-        download.textContent=(bridge.storageOnly?'Download & verify · ':'Download & use · ')+mb(total);
+        download.textContent='Download & use · '+mb(total);
         download.onclick=event=>{if(event.isTrusted) void run('download');};
         panel.prepend(label,download);
     }

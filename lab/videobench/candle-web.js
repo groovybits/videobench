@@ -21,9 +21,11 @@ export function webBridge($,cancel,busy=()=>false,mobile=false) {
     const status=$('candle-note');
     panel.hidden=false;
     if (storageOnly) {
-        $('candle-title').textContent='Candle · model files';
-        $('candle-intro').textContent='Candle answers are unavailable in this mobile browser. Loading the model can close the tab. You can still save and verify model files. Ask uses Measurements without loading Candle.';
+        $('candle-title').textContent='Candle';
+        $('candle-intro').textContent='Candle is temporarily off to prevent tab reloads. Ask shows measurements without a download. You can keep your saved files.';
+        $('candle-import').hidden=true;
         $('candle-guide').hidden=true;
+        model.disabled=tokenizer.disabled=true;
     }
     let active,selected;
     const files=()=>selected ?? [model.files[0],tokenizer.files[0]];
@@ -35,14 +37,14 @@ export function webBridge($,cancel,busy=()=>false,mobile=false) {
     // Selected means eligible to try. Every question still verifies both digests.
     const hasPair=()=>!storageOnly && (!mobile || !!selected) && !problem(files());
     function update(){
+        if (storageOnly) return;
         const issue=problem(files());
         status.textContent=issue==='absent'?'Choose both local files. The analyzer works without a model.':
             issue?'The local file sizes do not match this model. Check both files.':
-            storageOnly?'Files selected for verification.':
             mobile && !selected?'Verify both files before asking.':
             selected?'Local model files verified and selected for this session.':
             'Files selected. Candle checks both files when you ask.';
-        if (!storageOnly) cancel(hasPair());
+        cancel(hasPair());
     }
     function changed(){
         stop(active);
@@ -87,7 +89,7 @@ export function webBridge($,cancel,busy=()=>false,mobile=false) {
         return prepare({model,recordSha256},signal,[weights,tokens],persist,commit);
     }
     function prepare({model:id,recordSha256},signal,staged,persist,commit) {
-        if (storageOnly && !staged) return {state:'incompatible'};
+        if (storageOnly) return {state:'incompatible'};
         stop(active);
         if (signal.aborted || id!==webChoice.id || recordSha256!==webChoice.recordSha256)
             return {state:'unavailable'};
@@ -137,9 +139,9 @@ export function webBridge($,cancel,busy=()=>false,mobile=false) {
                         }
                     }
                     run.staged=null;
-                    if (!storageOnly) selected=staged;
+                    selected=staged;
                     model.value=tokenizer.value='';
-                    stop(run,storageOnly?'checked':'ready');
+                    stop(run,'ready');
                     update();
                     return;
                 }else if (!staged && data.step==='verified' && run.sent && !run.ok){
