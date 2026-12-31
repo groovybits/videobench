@@ -3,6 +3,7 @@
 import argparse
 from array import array
 import csv
+import json
 import math
 from pathlib import Path
 import subprocess
@@ -11,7 +12,8 @@ import wave
 
 RATE = 48000
 SECONDS = 6
-NAMES = ('Linear.mov', 'Pulse.mp4', 'Quiet.mp4')
+SHORT = {'Short64.mp4': 3072, 'Short65.mp4': 3120}
+NAMES = ('Linear.mov', 'Pulse.mp4', 'Quiet.mp4', *SHORT)
 FIELDS = ['channel', 'bin_start_s', 'bin_end_s', 'min', 'max', 'rms_linear']
 # Half-open intervals in milliseconds. The last marks continue to the end.
 MARKS = (
@@ -46,6 +48,15 @@ def generate(folder):
     for name, audio in [('Pulse.mp4', []), ('Quiet.mp4', ['-af', 'volume=0'])]:
         encode('-i', 'Linear.mov', '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'copy', *audio,
                '-c:a', 'aac', '-threads:a', '1', '-b:a', '192k', '-metadata:s:a:0', 'language=eng', name)
+    # The audio ends before picture three. One extra millisecond starts a new AAC packet.
+    encode('-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=24:d=0.75', '-an',
+           '-c:v', 'libx264', '-threads:v', '2', '-crf', '21', '-preset', 'veryfast', 'video.mp4')
+    for name, frames in SHORT.items():
+        tone = ('aevalsrc=0.29*sin(2*PI*880*t)|0.29*sin(2*PI*1100*t):s=48000:d=1,'
+                f'atrim=end_sample={frames}')
+        encode('-i', 'video.mp4', '-f', 'lavfi', '-i', tone, '-map', '0:v', '-map', '1:a',
+               '-c:v', 'copy', '-c:a', 'aac', '-threads:a', '1', '-b:a', '192k',
+               '-metadata:s:a:0', 'language=spa', '-movie_timescale', str(RATE), name)
     for name in NAMES:
         decode(folder / name)
         print('Verified marker source', name)
@@ -58,13 +69,32 @@ def rms(data):
 def decode(movie):
     if movie.name not in NAMES or not movie.is_file():
         raise ValueError('Choose one of the generated movies')
+    frames = SHORT.get(movie.name, SECONDS * RATE)
+    if movie.name in SHORT:
+        # A full AAC decoder block can extend past the actual presentation end.
+        probe = json.loads(subprocess.check_output([
+            'ffprobe', '-v', 'error', '-protocol_whitelist', 'file', '-f', 'mov',
+            '-select_streams', 'a', '-show_entries', 'stream=time_base,start_pts,duration_ts,channels',
+            '-of', 'json', str(movie.resolve())], timeout=30))
+        track, = probe.get('streams', [])
+        if (track.get('time_base'), track.get('start_pts'), track.get('duration_ts'),
+                track.get('channels')) != (f'1/{RATE}', 0, frames, 2):
+            raise ValueError(f'Expected {frames} presented stereo frames starting at zero')
     raw = subprocess.check_output([
         'ffmpeg', '-nostdin', '-v', 'error', '-threads', '1', '-protocol_whitelist', 'file',
-        '-f', 'mov', '-i', str(movie.resolve()), '-map', '0:a:0', '-t', str(SECONDS),
+        '-f', 'mov', '-i', str(movie.resolve()), '-map', '0:a:0', '-t', str(frames / RATE),
         '-ar', str(RATE), '-ac', '2', '-f', 'f32le', '-'], timeout=30)
     data = array('f', raw)
-    if len(data) != SECONDS * RATE * 2 or not all(map(math.isfinite, data)):
-        raise ValueError('Expected six seconds of stereo samples')
+    if len(data) != frames * 2 or not all(map(math.isfinite, data)):
+        raise ValueError(f'Expected {frames} stereo frames')
+    if movie.name in SHORT:
+        # Check each millisecond, then pad the picture's silent remainder.
+        block = 2 * RATE // 1000
+        for side in (0, 1):
+            if any(rms(data[i + side:i + block:2]) < 0.08 for i in range(0, len(data), block)):
+                raise ValueError('Expected a continuous stereo burst at the start')
+        data.extend(array('f', [0]) * (2 * (RATE * 3 // 4 - frames)))
+        return data[::2], data[1::2]
     channels = data[::2], data[1::2]
     for side, signal in enumerate(channels):
         gates = [] if movie.name == 'Quiet.mp4' else MARKS[side]
@@ -87,8 +117,10 @@ def check(channels, path, quiet):
     if len(rows) != 320:
         raise ValueError('Expected 160 bins per channel')
 
+    duration = len(channels[0]) / RATE
     errors = []
     step = None
+    min_width, max_width = (0.003, 0.005) if duration < 1 else (0.033, 0.039)
     grid = []
     for side, signal in enumerate(channels):
         previous = 0
@@ -98,8 +130,8 @@ def check(channels, path, quiet):
                 raise ValueError('Invalid level or time')
             if step is None:
                 step = b - a
-            if (channel != side + 1 or a != previous or not 0.033 <= b - a <= 0.039
-                    or b > SECONDS or (b < SECONDS and abs(b - a - step) > 1.1e-6)):
+            if (channel != side + 1 or a != previous or not min_width <= b - a <= max_width
+                    or b > duration or (b < duration and abs(b - a - step) > 1.1e-6)):
                 raise ValueError('Unexpected channel or noncontiguous time bins')
             if side == 0:
                 grid.append((a, b))
@@ -113,8 +145,8 @@ def check(channels, path, quiet):
             if abs(level - expected) > 0.01 or (quiet and (low != 0 or high != 0 or level != 0)):
                 errors.append(f'channel {side + 1} [{a:.6f}, {b:.6f}) s '
                               f'CSV RMS {level:.6f}, decoded {expected:.6f}')
-        if previous != SECONDS:
-            raise ValueError('Expected the final bin to end at six seconds')
+        if previous != duration:
+            raise ValueError(f'Expected the final bin to end at {duration:g} seconds')
     return errors
 
 
