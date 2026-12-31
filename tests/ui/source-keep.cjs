@@ -87,6 +87,8 @@ require('./local-player.cjs')(async p=>{
     assert.equal(await take('b').inputValue(),'5');
     assert.equal(events.filter(s=>s==='release').length,2);
     await q('encoder-open-b').click();
+    assert.equal(await q('encoder-from').inputValue(),'a');
+    await q('encoder-from').selectOption('b');
     assert.equal(await q('encoder-from').inputValue(),'b');
     assert.equal(await q('encoder-to').inputValue(),'b');
     await q('encoder-close').click();

@@ -1,6 +1,6 @@
 # Perception Studio · Encoding controls
 
-Choose **ENC** on the tape you want to use. A starts with A → B and B starts with B → B. Save the current comparison before replacing B. [Check your device and format](https://ensomnia.net/lab/formats/) before choosing a preset.
+Choose either **ENC** button. Both start with **A → B** when A is loaded or **B → B** for the selected take when only B is loaded. Check the filename and choose **From B** to use B when both decks are loaded. With empty decks, choose a source video first. Save the current comparison before replacing B. [Check your device and format](https://ensomnia.net/lab/formats/) before choosing a preset.
 
 [Current builds](ROADMAP.md#available-now) · [Planned format coverage](ROADMAP.md#encoding-and-delivery) · [Desktop](docs/monitor-decks.png) · [Phone](docs/monitor-phone.png)
 

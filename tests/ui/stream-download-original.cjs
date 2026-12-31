@@ -173,6 +173,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await q('format-close').click();
     // Re-export only from the checked original, even after a prior recall.
     await q('encoder-open-b').click();
+    await q('encoder-from').selectOption('b');
     await advanced(p);
     await q('delivery-preset').selectOption('0');
     await q('out-fps').selectOption('25');
@@ -226,6 +227,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.equal(writes,3);
     await q('format-close').click();
     await q('encoder-open-b').click();
+    await q('encoder-from').selectOption('b');
     assert(await q('delivery-mode').isHidden());
     assert(await q('delivery-render').isHidden());
     await q('delivery-render').evaluate(el=>el.onclick());
@@ -239,6 +241,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await feedback.filter({hasText:'Ready in B'}).waitFor({timeout:12000});
     await q('encoder-close').click();
     await q('encoder-open-b').click();
+    await q('encoder-from').selectOption('b');
     assert(await q('delivery-mode').isHidden());
     assert(await q('delivery-render').isHidden());
     await q('delivery-render').evaluate(el=>el.onclick());
@@ -251,6 +254,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     await feedback.filter({hasText:'Ready in B'}).waitFor({timeout:12000});
     await q('encoder-close').click();
     await q('encoder-open-b').click();
+    await q('encoder-from').selectOption('b');
     assert(await q('delivery-mode').isHidden());
     await q('delivery-render').evaluate(el=>el.onclick());
     assert.deepEqual(await p.evaluate(()=>window.fromB||[]),[]);

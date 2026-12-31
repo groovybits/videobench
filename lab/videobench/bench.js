@@ -151,6 +151,19 @@ let scoreOnlyB=null;
 let savedPictureCheck=null;
 // The saved delivery occupies B even when WebKit has no playable File.
 const deckOccupied=side=>!!files[side] || !!packetOnly[side] || (side==='b' && !!savedB);
+// Only a fresh ENC open picks a default. Occupancy, not codec support,
+// decides the deck. Leave an unsupported source in place for inspection.
+const encoderDefault=key=>deckOccupied('a')?'a':deckOccupied('b')?'b':key.dataset.enc;
+function encoderTake(side) {
+    const file=localFiles[side];
+    if (!file || fromURL[side]) return deckOccupied(side)?'Choose a local video':'Choose source video';
+    const item=tapeSet.find(tapeSet.forSide(side));
+    const slot=side==='b' && variants.length>1 && variants[activeVariant]?.file===file ?
+        'B'+(activeVariant+1)+' of '+variants.length :
+        side==='b' && currentTake && currentTake.info===savedB ? 'B'+currentTake.number : '';
+    const take=item?(item.role==='encode'?'Encode ':'Source ')+item.id:'';
+    return [slot,take,file.name].filter(Boolean).join(' · ');
+}
 let task = null, result = null, movie = null;
 const panel = $('image').getContext('2d', {alpha:false});
 const display = (id, text) => { const node=$(id); if (node.textContent!==String(text)) node.textContent=text; };
@@ -714,15 +727,14 @@ function sync() {
     $('options-open').title=live?'Appearance and analyzers · Offline passes unavailable for HLS samples':'Appearance and analyzers · Choose a console finish or recording checks';
     // ENC can offer to stop a manual analysis. Other jobs retain their locks.
     for (const key of document.querySelectorAll('.deck-encode')) {
-        const side=key.dataset.enc;
+        const side=encoderDefault(key);
         const unavailable=deckOccupied(side) && (!localFiles[side] || fromURL[side]);
-        key.disabled=opening || (locked && !task.analysis) || unavailable;
-        if (unavailable) {
-            key.title=side==='b' && savedB ? 'Open the saved picture before encoding from B.' :
-                'Choose a local video on '+side.toUpperCase()+' before encoding.';
-        } else {
-            key.title='Encode from '+side.toUpperCase()+' to B or choose a destination';
-        }
+        const alternate=side==='a' && localFiles.b && !fromURL.b;
+        key.disabled=opening || (locked && !task.analysis) || (unavailable && !alternate);
+        key.title='Encode from '+side.toUpperCase()+' to B · '+
+            (unavailable && side==='b' && savedB ? 'Open the saved picture first' : encoderTake(side))+
+            (unavailable && alternate?' or select From B':'');
+        key.setAttribute('aria-label','ENC on deck '+key.dataset.enc.toUpperCase()+' · '+key.title);
     }
     $('compare-programs').hidden=desktop || !(recordings.a?.options?.length>1 && recordings.a.video);
     $('compare-programs').disabled=locked || opening;
@@ -2509,18 +2521,26 @@ const tapeSet=(()=>{
             };
         }
     }
-    function room(input,count) {
-        const needsSource=!savedVideoOnly(recordings[input]) && !find(forSide(input));
-        return desktop || items.length+count+(needsSource?1:0)<=64;
+    // Replacing the B queue clears its selector. Keep its local originals
+    // on the working tape only after a successful encode, never on Cancel.
+    function queued(output) {
+        return output==='b' ? variants.map(v=>({file:v.file})).filter(v=>!find(v)) : [];
+    }
+    function room(input,count,output) {
+        if (desktop) return true;
+        const source=forSide(input), pending=queued(output);
+        const needsSource=!savedVideoOnly(recordings[input]) && !find(source) && !find(source,pending);
+        return items.length+pending.length+count+(needsSource?1:0)<=64;
     }
     function roomForSources(count) {
         // Saving the tape also includes the active B if it hasn't been kept.
         const b=forSide('b');
         return items.length+count+(b && !find(b)?1:0)<=64;
     }
-    function commit(input,outputs,program) {
+    function commit(input,outputs,output,program) {
         if (desktop) return;
         const source=add(forSide(input));
+        for (const entry of queued(output)) add(entry);
         if (source || savedVideoOnly(recordings[input]))
             for (const file of outputs) add({file,...program},'encode',source?.id ?? null);
     }
@@ -12355,7 +12375,7 @@ function mountEncoderEditor(selectDeckFiles) {
             const checkRoom=()=>{
                 if (browser && input===dest && !tapeSet.forSide(input))
                     throw Error('This source cannot stay in the tape picker. Choose the other deck for the copy.');
-                if (!tapeSet.room(input,1)) throw Error('Tape full. Save the set or remove an unused entry in TapeDeck.');
+                if (!tapeSet.room(input,1,dest)) throw Error('Tape full. Save the set or remove an unused entry in TapeDeck.');
             };
             const setCues=()=>{
                 if (!browser) return setDeliveryCues(settings);
@@ -12566,7 +12586,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     // receiver have checked this one immutable File.
                     stop.disabled=true;
                     rememberRecording(ts,ids[input],dest);
-                    tapeSet.commit(input,[ts],{program:101,pid:256});
+                    tapeSet.commit(input,[ts],dest,{program:101,pid:256});
                     setCues();
                     scanRecording(dest,ts,{manual:true,install});
                     bindSchedule(tsOrder,input,dest,ids[input]);
@@ -12677,7 +12697,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 }
                 checkRoom();
                 if (!file) rememberRecording(movie,ids[input],dest);
-                tapeSet.commit(input,[movie]);
+                tapeSet.commit(input,[movie],dest);
                 if (keepReview) appendAV1Review(movie);
                 else selectDeckFiles(dest,[movie]);
                 if (input===dest) quickSource=null;
@@ -13112,8 +13132,10 @@ function mountEncoderEditor(selectDeckFiles) {
         const side=from.value, file=localFiles[side], origin=side.toUpperCase(), target=destination();
         const normal=standard(), replacing=deckOccupied(to.value);
         source.firstChild.textContent=origin;
-        source.lastChild.textContent=local() ? file.name : 'Choose source video';
-        source.title=local() ? 'Replace '+file.name : 'Load deck '+origin;
+        const take=encoderTake(side);
+        source.lastChild.textContent=take;
+        source.title=(local()?'Replace source on ':'Load deck ')+origin+' · '+take;
+        source.setAttribute('aria-label',source.title);
         const canEdit=!desktop || normal || deliveryEditor?.folderB();
         const pro=!proposal && canEdit && (!!planLabel || options.open);
         const soundPlan=pro?{}:chooseProgramAudio(!!proposal || (!appleSettings() && !plan.checked && !workerRecipe()));
@@ -13161,7 +13183,9 @@ function mountEncoderEditor(selectDeckFiles) {
         }
         limits.hidden=pro;
         if (deliveryEditor) deliveryEditor.sync();
-        $('encoder-title').textContent=replay?'Review saved settings':proposal?'Review two encodes':'Encode from '+origin;
+        const heading=$('encoder-title');
+        heading.textContent=replay?'Review saved settings':proposal?'Review two encodes':'Encode '+origin+' → '+target;
+        heading.setAttribute('aria-label',replay || proposal?heading.textContent:'Encode from '+origin+' to '+target+' · '+take);
         demoMaster.hidden=side!=='a' || deckOccupied('a') || !!job;
         source.disabled=!!proposal;
         advanced.hidden=!!proposal || pro;
@@ -13558,7 +13582,7 @@ function mountEncoderEditor(selectDeckFiles) {
         const config=proposal || recipe();
         if(!config || (!standard() && (proposal || config.variants.length!==1))) return;
         if (apple && checkPlan(config.variants).stop) return;
-        if (!tapeSet.room(input,config.variants.length)) {
+        if (!tapeSet.room(input,config.variants.length,output)) {
             preflight.hidden=false; preflight.textContent='Tape full. Save the set or remove an unused entry in TapeDeck.';
             return;
         }
@@ -13706,7 +13730,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 if (!currentRun() || !unchanged() || task) return;
                 acceptedRecordings.add(first);
             }
-            tapeSet.commit(input,outputs);
+            tapeSet.commit(input,outputs,output);
             for (const file of outputs) rememberRecording(file,previous[input],output);
             selectDeckFiles(output,outputs);
             if (input===output) quickSource=null;
@@ -13824,9 +13848,8 @@ function mountEncoderEditor(selectDeckFiles) {
         advanced.open=false;
         done.hidden=true;
         simpleSettings();
-        // Preserve the operator's deck even when analysis had to stop first.
-        from.value=open.dataset.enc;
-        // Both ENC keys start with B as the destination. From and To stay editable.
+        // Re-evaluate the loaded decks after any pending analysis has stopped.
+        from.value=encoderDefault(open);
         to.value='b';
         // A new master starts with one H.264 copy. A saved broadcast draft
         // is available under Advanced settings. Never inherit a recipe-only size.
