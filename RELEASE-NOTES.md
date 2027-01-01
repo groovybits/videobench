@@ -2,7 +2,7 @@
 
 VideoBench 2.0.0 · Encode to B, verify the output and compare Test Tapes
 
-The [web player](https://ensomnia.net/lab/videobench/), source archive and Linux container are available for 2.0.0. Apple builds ship separately. Check [Downloads](https://ensomnia.net/lab/downloads/) for each channel’s current version and availability.
+The [web player](https://ensomnia.net/lab/videobench/), source archive and Linux container are available now. Apple builds ship separately. Check [Downloads](https://ensomnia.net/lab/downloads/) for each channel’s current version and availability.
 
 ## Encode and compare
 
@@ -14,7 +14,7 @@ The [web player](https://ensomnia.net/lab/videobench/), source archive and Linux
 
 See the [player guide](https://github.com/groovybits/videobench/blob/suite-v2.0.0/PLAYER.md#full-file) for instructions.
 
-On web build `2.0.0+b1b9da70`, all eight output choices reached B and returned VMAF scores for a 10-second, 24 fps **Test Tapes** master in desktop Chrome and WebKit. In separate Chrome download checks, each file or assembled HLS package decoded to 240 pictures with AAC audio.
+On web build `b1b9da70`, all eight output choices reached B and returned VMAF scores for a 10-second, 24 fps **Test Tapes** master in desktop Chrome and WebKit. In separate Chrome download checks, each file or assembled HLS package decoded to 240 pictures with AAC audio.
 
 - **AV1 MP4 and MPEG-2 TS** scored 240 of 240 pictures in both browsers. B can play a labeled copy. Keep the original output for delivery.
 - **Check coverage alongside the score.** Eleven of the sixteen comparisons scored every picture. Five AVC results scored 234 to 239 pairs. We checked the timestamps against the media identified in the reports and found all 240 pictures in those outputs. An unmatched picture alone does not show frame loss.
