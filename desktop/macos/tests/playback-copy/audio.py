@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(sys.argv[1])
 PAIRS = {
     'english-first': ('eng', 'spa'),
+    'split-aac': ('eng', 'spa'),
     'spanish-first': ('spa', 'eng'),
     'same': ('eng', 'eng'),
     'missing': ('und', 'spa'),
@@ -22,6 +23,7 @@ PAIRS = {
     'fine-clock': ('fra', 'ita'),
 }
 CODECS = {
+    'split-aac': ('aac', 'aac'),
     'ac3-first': ('ac3', 'eac3'),
     'eac3-first': ('eac3', 'ac3'),
     'aac-first': ('aac', 'eac3'),
@@ -132,15 +134,17 @@ for name, labels in PAIRS.items():
     codecs = CODECS.get(name, ('aac', 'aac'))
     tones = (1000, 500) if name in ('spanish-first', 'eac3-first') else (500, 1000)
     rates = [44100 if codec == 'ac3' else 48000 for codec in codecs]
+    # End on opposite sides of the one-second picture, both within an AAC packet.
+    lengths = (0.89, 2.31) if name == 'split-aac' else (1, 1)
     delayed = name in ('delayed', 'fine-clock')
     fine_clock = name == 'fine-clock'
     if delayed:
         rates = [44100, 44100]
     ffmpeg('-i', ROOT / 'delivery.mp4',
            *(['-itsoffset', '0.244' if fine_clock else '0.25'] if delayed else []),
-           '-f', 'lavfi', '-i', f'sine=f={tones[0]}:r={rates[0]}:d=1',
+           '-f', 'lavfi', '-i', f'sine=f={tones[0]}:r={rates[0]}:d={lengths[0]}',
            *(['-itsoffset', '0.040001'] if delayed else []),
-           '-f', 'lavfi', '-i', f'sine=f={tones[1]}:r={rates[1]}:d=1',
+           '-f', 'lavfi', '-i', f'sine=f={tones[1]}:r={rates[1]}:d={lengths[1]}',
            '-map', '0:v:0', '-map', '1:a', '-map', '2:a', '-c:v', 'copy',
            '-c:a:0', codecs[0], '-c:a:1', codecs[1], *(['-ac:a', '2'] if name in CODECS else []),
            '-movie_timescale', '48000' if fine_clock else '1000',
