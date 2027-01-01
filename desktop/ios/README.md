@@ -4,7 +4,7 @@
 
 Anyone can use the [public web player](https://ensomnia.net/lab/videobench/). Check the [installation guide](../../INSTALL.md) for current versions. See [Downloads](https://ensomnia.net/lab/downloads/) for public availability. [Internal TestFlight](../../INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later.
 
-The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.9.4](../macos/README.md).
+The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 2.0.0](../macos/README.md).
 
 [Side-by-side decks at phone width](../../docs/monitor-phone.png) · [Desktop layout](../../docs/monitor-decks.png) · [Encoding roadmap](../../ROADMAP.md#encoding-and-delivery)
 
@@ -17,9 +17,11 @@ The pictures show the shared browser interface. Check [current builds](../../ROA
 <a id="install-testflight-190-70"></a>
 
 <a id="install-testflight-191-71"></a>
-## Install TestFlight 1.9.4 (72)
+<a id="install-testflight-194-72"></a>
 
-The last recorded internal TestFlight build is **Perception Studio 1.9.4 (72)** for iPhone, iPad and Mac Catalyst. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md). The 2.0.0 candidate targets build 73; its availability has not been verified.
+## Install TestFlight 2.0.0 (73)
+
+The current internal TestFlight build is **Perception Studio 2.0.0 (73)** for iPhone, iPad and Mac Catalyst. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md).
 
 The hosted player and TestFlight have separate versions. Choose an available output under **ENC** and check which source and destination appear before starting. To try the latest web changes, open [VideoBench](https://ensomnia.net/lab/videobench/).
 
