@@ -368,3 +368,165 @@ fn timeline_counts_rtp_steps_and_limits_idle_tail() {
     assert_eq!(json.matches("\"datagrams\":").count(), row_count);
     assert_eq!(f.stats.iat.window().datagrams, 3);
 }
+
+#[test]
+fn whole_take_needs_monitor_and_distinct_destinations() {
+    let base = "--mode rtp --listen 127.0.0.1:5000 --progress yes";
+    for bad in [
+        "--record a.ts",
+        "--monitor yes --record a.txt",
+        "--monitor yes --record same.ts --sample ./same.ts",
+        "--monitor yes --record a.ts --record b.ts",
+    ] {
+        assert!(config(&format!("{base} {bad}")).is_err());
+    }
+    let cmd = config(&format!("{base} --monitor yes --record whole-new.ts --sample short-new.ts")).unwrap();
+    assert_eq!(cmd.record.as_deref(), Some(Path::new("whole-new.ts")));
+    assert!(cmd.sample.is_some());
+}
+
+#[test]
+fn record_keeps_prefix_and_refuses_replacement() {
+    let root = std::env::temp_dir().join(format!("iat-take-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let target = root.join("take.ts");
+    let partial = target.with_extension("ts.partial");
+    let mut f = Flow::new(&config("--mode rtp --listen 127.0.0.1:5000 --monitor yes --progress yes").unwrap());
+    let mut sink = take::Sink::begin(&target).unwrap();
+    sink.fail_after = Some(TS as u64 + 31);
+    f.recording = Some(sink);
+    for i in 0..3 {
+        assert!(f.receive(peer(1), &rtp(i), u64::from(i)));
+    }
+    assert!(!f.recording.as_mut().unwrap().stop());
+    assert!(f.report("stopped", Duration::from_secs(1)).contains(
+        r#""recording":{"state":"partial","complete_bytes":188,"datagrams":1}"#));
+    assert_eq!(f.stats.packets, 3);
+    assert!(!target.exists());
+    assert!(take::Sink::begin(&target).is_err());
+    let prefix = std::fs::read(&partial).unwrap();
+    assert_eq!(prefix,[&packet(0)[..],&packet(1)[..31]].concat());
+    let late = root.join("late.ts");
+    let mut sink = take::Sink::begin(&late).unwrap();
+    sink.append(&packet(1));
+    std::fs::write(&late, b"untouched").unwrap();
+    assert!(!sink.stop());
+    assert_eq!(std::fs::read(&late).unwrap(), b"untouched");
+    assert_eq!(std::fs::read(late.with_extension("ts.partial")).unwrap(), packet(1));
+    assert!(take::Sink::begin(&late).is_err());
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn low_space_commits_whole_datagrams_and_keeps_monitor_running() {
+    let root = std::env::temp_dir().join(format!("iat-space-monitor-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let target = root.join("record.ts");
+    let mut receiver = Flow::new(
+        &config("--mode rtp --listen 127.0.0.1:5000 --monitor yes --progress yes --sample latest-for-reserve.ts").unwrap(),
+    );
+    let mut sink = take::Sink::begin(&target).unwrap();
+    sink.simulate_available(take::RESERVE + (2 * TS) as u64);
+    receiver.recording = Some(sink);
+    for i in 0..5 {
+        assert!(receiver.receive(peer(1), &rtp(i), u64::from(i)));
+        if i == 1 {
+            assert!(target.exists() && !target.with_extension("ts.partial").exists());
+        }
+    }
+    assert!(receiver.recording.as_mut().unwrap().stop());
+    assert!(receiver.report("stopped", Duration::from_secs(1)).contains(
+        r#""recording":{"state":"saved","complete_bytes":376,"datagrams":2,"early_finish":"reserve"}"#));
+    assert_eq!(std::fs::read(&target).unwrap(), [packet(0), packet(1)].concat());
+    assert_eq!(receiver.stats.packets, 5);
+    assert_eq!(receiver.bytes.unwrap().len(), 5 * TS);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn monitor_wrap_preserves_whole_take_and_live_counts_until_stop() {
+    const SIZE: usize = 7 * TS;
+    const FIT: usize = 32 * 1024 * 1024 / SIZE;
+    const TOTAL: usize = FIT + 40;
+    fn datagram(i: usize) -> [u8; SIZE] {
+        let mut data = [0; SIZE];
+        for (j, p) in data.chunks_exact_mut(TS).enumerate() {
+            let n = i * 7 + j;
+            p.copy_from_slice(&packet((n % 16) as u8));
+            p[4..8].copy_from_slice(&(n as u32).to_be_bytes());
+        }
+        // One transport error in the evicted prefix and another after wrap.
+        if i == 0 || i == FIT + 10 {
+            data[1] |= 0x80;
+        }
+        data
+    }
+
+    let root = std::env::temp_dir().join(format!("iat-wrap-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let target = root.join("whole.ts");
+    let mut f = Flow::new(&config("--mode udp --listen 127.0.0.1:5000 --monitor yes --progress yes --sample tail.ts --record whole.ts").unwrap());
+    f.recording = Some(take::Sink::begin(&target).unwrap());
+    for i in 0..TOTAL {
+        assert!(f.receive(peer(1), &datagram(i), i as u64 * 1_000_000));
+        let count = i + 1;
+        if count == FIT || count == TOTAL {
+            let row = f.report("progress", Duration::from_millis(count as u64));
+            let errors = if count == FIT { 1 } else { 2 };
+            assert!(row.contains(&format!(r#""accepted":{count},"#)));
+            assert!(row.contains(&format!(
+                r#""ts_packets":{},"transport_errors":{errors},"continuity_errors":0,"#, count * 7
+            )));
+            assert!(row.contains(&format!(r#""sample_bytes":{},"#, FIT * SIZE)));
+            assert!(row.contains(&format!(r#""state":"writing","complete_bytes":{},"#, count * SIZE)));
+        }
+    }
+    assert!(f.recording.as_mut().unwrap().stop());
+    let summary = f.report("stopped", Duration::from_millis(TOTAL as u64));
+    assert!(summary.contains(&format!(
+        r#""state":"saved","complete_bytes":{},"datagrams":{TOTAL}}}"#, TOTAL * SIZE
+    )));
+    assert!(!target.with_extension("ts.partial").exists());
+    let mut file = std::io::BufReader::new(std::fs::File::open(&target).unwrap());
+    let tail = f.bytes.as_mut().unwrap().make_contiguous();
+    assert_eq!(tail.len(), FIT * SIZE);
+    let mut block = [0; SIZE];
+    for i in 0..TOTAL {
+        file.read_exact(&mut block).unwrap();
+        assert_eq!(block, datagram(i), "take datagram {i}");
+        if i >= TOTAL - FIT {
+            let offset = (i - (TOTAL - FIT)) * SIZE;
+            assert_eq!(&tail[offset..offset + SIZE], &block, "tail datagram {i}");
+        }
+    }
+    assert_eq!(file.read(&mut block).unwrap(), 0);
+    drop(file);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn progress_after_free_space_drop_shows_saved_take_and_growing_sample() {
+    let root = std::env::temp_dir().join(format!("iat-progress-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let cfg = config("--mode udp --listen 127.0.0.1:5000 --monitor yes --progress yes --record take.ts --sample latest.ts").unwrap();
+    let target = root.join(cfg.record.as_ref().unwrap());
+    let mut monitor = Flow::new(&cfg);
+    monitor.recording = Some(take::Sink::begin(&target).unwrap());
+    assert!(monitor.receive(peer(1), &packet(0), 0));
+    assert!(monitor.report("progress", Duration::from_millis(100))
+        .contains(r#""recording":{"state":"writing""#));
+
+    // Another writer consumes the remaining headroom between datagrams.
+    monitor.recording.as_mut().unwrap().simulate_available(take::RESERVE);
+    for i in 1..=2 {
+        let ms = u64::from(i) * 250;
+        assert!(monitor.receive(peer(1), &packet(i), ms * 1_000_000));
+        let row = monitor.report("progress", Duration::from_millis(ms));
+        assert!(row.contains(r#""stop":"progress""#));
+        assert!(row.contains(r#""recording":{"state":"saved","complete_bytes":188,"datagrams":1,"early_finish":"reserve"}"#));
+        assert!(row.contains(&format!(r#""accepted":{},"#, i + 1)));
+        assert!(row.contains(&format!(r#""sample_bytes":{},"#, (usize::from(i) + 1) * TS)));
+    }
+    assert_eq!(std::fs::read(&target).unwrap(), packet(0));
+    std::fs::remove_dir_all(root).unwrap();
+}

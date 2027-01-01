@@ -1,14 +1,16 @@
 # Perception Studio for macOS
 
-**[Download VideoBench 1.9.0 for Mac · DMG](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58.dmg)** · [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58.dmg.sha256) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
+[Downloads by platform](https://ensomnia.net/lab/downloads/) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
 
-The signed and notarized desktop app runs on Intel and Apple silicon Macs with macOS 14 or later. The disk image contains **build 37.0** with player revision `b8f56a58`. Open it, drag **VideoBench** to **Applications**, wait for the copy to finish and eject the disk. Open **VideoBench** from Applications. The menu bar says **Perception Studio**.
+**Latest direct Mac download · 1.9.1 (38.0)** · Get the [VideoBench 1.9.1 disk image](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.1-8ec056e3.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.1-8ec056e3.dmg.sha256). Follow the [installation steps](../../INSTALL.md#install-videobench-on-a-mac) to verify it before opening it.
 
-**From 1.9.1** · **Set up AI on a Mac.** In the standalone desktop app, open **LLM AI → Models → Set up AI on this Mac**. VideoBench checks for Ollama and Qwen3 4B Instruct. If both are missing, the full download is about 2.74 GB. Review the offer before continuing. Cancel during setup or retry later. A sample check must pass before the app shows Ready. Remember saves the model name only when requested. The earlier 1.9.0 installer uses manual model selection.
+**Source candidate · VideoBench 1.9.4 · Mac build 39.0** · No signed 1.9.4 app is available yet. The [hosted player](https://ensomnia.net/lab/videobench/) is live at **1.9.4+0ed52da2**. Internal TestFlight offers **1.9.1 (71)** on Mac Catalyst and on iPhone and iPad.
 
-Choose this desktop build for **Camera**, live network tuners, local tape folders and native encoding tools. Check the [installation guide](../../INSTALL.md) for the current [web player](https://ensomnia.net/lab/videobench/) version. Invited testers can install **1.9.0 (70)** through internal TestFlight on [iPhone, iPad](../../INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](../../INSTALL.md#test-the-mac-app-with-testflight). The Catalyst app has its own tape library.
+Use the standalone app for **Camera**, live network tuners, local tape folders and native encoding. Install external Homebrew FFmpeg, FFprobe and Python 3 for native encoding. Available codecs depend on your FFmpeg build.
 
-[Source for build 37.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip) · [Source checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip.sha256) · [Build instructions](../../INSTALL.md#build-the-mac-app). The standalone release uses local FFmpeg for encoding. The optional web full-file writer is separate.
+For longer RTP captures, [record to disk](#monitor-a-live-transport-stream). For file-backed output and version recall, [save to disk and inspect B](#save-a-large-file-and-inspect-it-on-b).
+
+[Build instructions](../../INSTALL.md#build-the-mac-app) · [Web player](https://ensomnia.net/lab/videobench/)
 
 Choose **ENC** on A or B. Check **From** and **To**, then use **Frame rate (fps)** under **Codec, color, timing and variants** to re-encode H.264 with local FFmpeg. Select an AAC bitrate to encode sound. The [browser editor](../../PLAYER.md#re-encode-h264-at-a-different-frame-rate) uses **Output fps**.
 
@@ -16,7 +18,7 @@ Choose **ENC** on A or B. Check **From** and **To**, then use **Frame rate (fps)
 
 ## Local Candle answers
 
-The standalone Mac download includes the Candle helper. Model files are separate. TestFlight build 70 does not include Candle.
+The standalone Mac download includes the Candle helper. Model files are separate.
 
 In development builds that show **Use Candle** under **LLM AI → Models**, choose it to verify and select the saved 0.5B model. If no copy is present, the app asks before downloading the model and tokenizer. If a saved copy fails verification, the app leaves it in place and offers manual selection. An existing selection stays available if setup fails.
 
@@ -57,7 +59,7 @@ The app selects Apple Intelligence when available. Open **LLM AI 🧠 → Models
 
 In a standalone Mac build from this source, open **Models → Set up AI on this Mac** to [test an installed Ollama model](../../ANALYZERS.md#use-ollama). The active engine changes only on a usable sample answer. Remembering the model name is optional. It never enables automatic summaries or starts Ollama.
 
-In the Mac Catalyst beta **1.8.27 (66)** and the standalone **1.8.30** app, Apple Intelligence automatically summarizes eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. With [local Ollama](../../ANALYZERS.md#use-ollama), use **Models → Download and use** to install a preset or custom model. No model or Apple account is required for measurement.
+In the earlier Mac Catalyst beta **1.8.27 (66)** and the standalone **1.8.30** app, Apple Intelligence automatically summarized eligible file reports when ready and selected. Turn off **Auto-summary** in **Report** or **LLM AI** to stop for this session. Automatic requests omit your draft question and media. Live inputs require a manual request. With [local Ollama](../../ANALYZERS.md#use-ollama), use **Models → Download and use** to install a preset or custom model. No model or Apple account is required for measurement.
 
 To [compare two saved reviews](../../tools/QUEUE-TAPE.md#compare-two-saved-reviews), open a saved A/B folder and choose **Compare with tape…** in Report. The second folder is checked without replacing the active recordings. New transport reviews include the audio PID and packet share when the Mac remux retains audio.
 
@@ -80,6 +82,8 @@ Use **TapeDeck → Save review** to [resume this worker batch](../../tools/QUEUE
 Choose **Tuner** beside deck A or B, or **File → Live Tuner…** (⌘L). The sheet pauses playback. Choose a bundled test below or listen to an MPEG-TS feed you have permission to receive.
 
 **Continuous** is the default. Each deck has its own receiver. Start A, select B in the sheet, and start a second feed on a different address or port. Both rates stay visible while you inspect either feed. **Back to decks** keeps active receivers running. The deck buttons show **Live** and their tooltips show TS bitrate and packet count. Reopen either tuner to see its graphs. **Stop & keep sample** finishes the selected monitor. **Discard** stops it without saving. Closing the window discards unsaved samples and stops both tuners.
+
+**Longer RTP recordings.** Record the transport stream to disk and allow enough free space for the full capture. Analysis follows a rolling window as recording continues. The 32 MiB limit applies to the retained monitor sample. The disk recording can grow beyond that window. For VMAF, finish recording first and check [scoring requirements](#matched-vmaf).
 
 **Load deck A** or **Load deck B** replaces only that deck and leaves the other tuner running. **Duplicate to both** loads one recording on both decks. **Compare captures** uses each tuner's own finished recording and starts picture analysis.
 
@@ -140,7 +144,7 @@ If this Mac cannot decode that copy, you can choose a temporary H.264 preview. T
 
 The **MPEG-TS** tab now graphs the original recording automatically after selection. **Scan A** or **Scan B** reads packets alone and also works with video the Mac cannot play. Select a program or PID to inspect its traffic without changing playback. The graphs use complete packets and mark a partial final packet separately.
 
-In the web player use a playable MP4 for A/B playback or open a TS to graph the packets directly. **Streams → Open transport report** on both platforms still reads a report from the [recorded transport reader](../../transport/README.md). Use the original TS files to verify that report. A program copy does not include the source packet counters or cue data.
+In the hosted web player, the MPEG-2 TS VMAF check used a Test Tapes master. For packet analysis, open the TS directly. **Streams → Open transport report** on both platforms still reads a report from the [recorded transport reader](../../transport/README.md). Use the original TS files to verify that report. A program copy does not include the source packet counters or cue data.
 
 ## Open an AV1 MP4
 
@@ -156,17 +160,17 @@ Quick encoding requires Homebrew Python 3, FFmpeg and FFprobe. Start with 336 Mi
 
 ## Save a large file and inspect it on B
 
-**Save from B without replacing it.** In this development build, pick an original local MP4 or MOV on B. Open **ENC** on B and leave **From** and **To** on B. Choose **Advanced settings**, check the preset and choose **Encode B to folder…**. Confirm the source name in the folder sheet. This uses the same local encoders as A. It creates a new delivery folder even with A empty. Playback copies, dropped files and selected TS programs are excluded. If the file changes, select it again. Use **Return to Mac settings** for a quick replacement on B.
+**Save from B without replacing it.** Pick an original local MP4 or MOV on B. Open **ENC** on B and leave **From** and **To** on B. Choose **Advanced settings**, check the preset and choose **Encode B to folder…**. Confirm the source name in the folder sheet. This uses the same local encoders as A. It creates a new delivery folder even with A empty. Playback copies, dropped files and selected TS programs are excluded. If the file changes, select it again. Use **Return to Mac settings** for a quick replacement on B.
 
-**Save from A and load B.** In the standalone 1.8.30 app, choose a local MP4 or MOV on A. Open **ENC → Advanced settings** and pick a supported single-file MP4, MOV, MPEG-TS, MXF or WebM preset. Use **Save to file & load B…** and choose the parent folder. The app writes the result into a new delivery folder, checks it and puts file details on B. Use **Encode to folder…** if you want to keep B unchanged or deliver an HLS package.
+**Save from A and load B.** Choose a local MP4 or MOV on A. Open **ENC → Advanced settings** and pick a supported single-file MP4, MOV, MPEG-TS, MXF or WebM preset. Use **Save to file & load B…** and choose the parent folder. The app writes the result into a new delivery folder, checks it and puts file details on B. Use **Encode to folder…** if you want to keep B unchanged or deliver an HLS package.
 
-**Compare saved versions · Development builds.** Keep A in place and use **Save to file & load B…** twice. The picker on B shows the last six successful saves in this window, newest selected. B1 and B2 refer to the order you saved them, even if both files are named `output.mp4`. Selecting one checks it again and shows its file details. For playback, choose **Open picture** and pick the file from that delivery folder. For VMAF, a checked AV1 review MP4 or complete AV1 WebM can use its saved original directly.
+**Compare saved versions.** Keep A in place and use **Save to file & load B…** twice. The picker on B shows up to eight successful saves in this window, newest selected. B1 and B2 refer to the order you saved them, even if both files are named `output.mp4`. Selecting one checks it again and shows its file details. For playback, choose **Open picture** and pick the file from that delivery folder. For VMAF, a checked AV1 review MP4 or complete AV1 WebM can use its saved original directly.
 
-**Check a saved transport stream · Development builds.** For a progressive H.264, HEVC or MPEG-2 TS up to 256 MiB, look for the program number, video PID and the message that VMAF uses the saved TS. You can score the original without opening the picture. With **Analyze on load** and **VMAF after analysis** enabled, closing the encoder or selecting a verified version requests a comparison. If B says **Stats only**, keep the file and inspect its program in **MPEG-TS**. [What the Mac checks](../../NATIVE-VMAF.md#saved-transport-streams-on-mac).
+**Check a saved transport stream.** For MPEG-2, the labeled review copy is for playback. Preview measurements describe that copy. For a progressive H.264, HEVC or MPEG-2 TS up to 256 MiB, look for the program number, video PID and the message that VMAF uses the saved TS. You can score the original without opening the picture. With **Analyze on load** and **VMAF after analysis** enabled, closing the encoder or selecting a verified version requests a comparison. If B says **Stats only**, keep the file and inspect its program in **MPEG-TS**. [What the Mac checks](../../NATIVE-VMAF.md#saved-transport-streams-on-mac).
 
 If the file has changed or moved, B keeps its current selection. Replacing or ejecting either deck outside this workflow, reloading the player or closing the window clears the list. The files stay on disk, including older saves that leave the list.
 
-The saved file is outside the temporary deck’s 48 MiB allowance. This route needs Homebrew FFmpeg and FFprobe, enough free disk space and a job that finishes within six hours.
+The saved file is outside the temporary deck’s 48 MiB allowance. This route needs Homebrew FFmpeg, FFprobe and Python 3, enough free disk space and a job that finishes within six hours.
 
 ### Keep part of a recording
 
@@ -187,7 +191,7 @@ B shows the reported frame dimensions, video and audio codecs, duration, file si
 
 In development builds, if **Open picture** cannot show the first frame, the Mac can still offer **VMAF** for a verified, complete MP4, MOV, WebM or MXF delivery on B. Keep a local reference in A. Open **VMAF → VMAF options → Run VMAF** to request a check of the two original files. Each file must fit the native 256 MiB limit and pass the usual codec, picture and color checks. A preview, still or successful file selection alone cannot establish a score.
 
-This fallback leaves B in statistics mode. Playback, encoding from B and saving B to a tape still need a playable picture. For files that require a picker, trying **Open picture** again clears the previous picker selection for scoring. Partial recordings and TS deliveries are outside this fallback.
+This fallback leaves B in statistics mode. Playback, encoding from B and saving B to a tape still need a playable picture. For files that require a picker, trying **Open picture** again clears the previous picker selection for scoring. This fallback excludes partial recordings. Saved TS files use the separate program and video PID checks described above.
 
 To archive a local tape, first open a compatible movie on B or eject B to archive A alone. Ejecting a disk-backed file leaves it in its delivery folder.
 
@@ -283,6 +287,10 @@ xcrun swiftc -target "$(uname -m)-apple-macos14.0" Sources/VMAFJob.swift tests/v
 
 ## Earlier builds
 
+**Standalone Mac 1.9.0 · build 37.0 · player `b8f56a58`**
+
+**[Download VideoBench 1.9.0 for Mac · DMG](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58.dmg)** · [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58.dmg.sha256) · [Source for build 37.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip) · [Source checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip.sha256)
+
 The following notes describe historical builds. For this checkout, go to [Build from a checkout or source archive](#build-from-a-checkout-or-source-archive).
 
 ## Beta 8.1 · Mac build 8.1
@@ -334,7 +342,7 @@ The native path handles supported single-video-track MP4 and QuickTime files up 
 
 ## Build from a checkout or source archive
 
-**Local build defaults** · VideoBench 1.9.1 · Mac build 38.0 (from `build.py`). These values identify this unsigned development checkout. Build 37.0 ships the player at `b8f56a58`. Later source changes require a new build. For the signed release, use the [Mac source ZIP](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.0-b8f56a58-source.zip). The 1.8.34 source used build 36.0. Store builds are numbered separately.
+**Local build defaults** · Check `build.py` for the default app version and build number. Check the embedded player revision in the [release manifest](#one-player). Store builds are numbered separately.
 
 For local answers with the optional native runner, follow the [universal Candle build and paired source checks](../../tools/DEVELOPER-ID.md#optional-native-candle-helper). The helper runs only with the same verified signing team as the app. The build does not include model files. In a signed build, open Models, choose the model and tokenizer, then ask about a measured reading or the whole report. The numbers remain available without loading a model.
 

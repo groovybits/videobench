@@ -151,7 +151,89 @@ import Foundation
         print("PASS whole and fractional movie clocks, exact holds, partial frames and audio limits")
     }
 
+    // --hevc-b takes a generated BT.709 MP4. Keep this independent of the AAC tests.
+    static func checkHEVCB(_ source: URL, refusalOnly: Bool) async throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: root) }
+        let transfer = RecordTransfer(root: root)
+        func deliver(_ input: URL, to destination: URL) async throws {
+            let data = try Data(contentsOf: input)
+            let start = try await transfer.receive([
+                "op": "start", "size": data.count, "codec": "hevc", "container": "mp4",
+                "bitrateKbps": 4000, "keepAudio": false
+            ]) as! [String: Any]
+            let id = start["id"] as! String
+            let chunk = RecordTransfer.chunk
+            for offset in stride(from: 0, to: data.count, by: chunk) {
+                let packet = data[offset..<min(offset + chunk, data.count)]
+                _ = try await transfer.receive(["op": "append", "id": id, "offset": offset,
+                                                "base64": packet.base64EncodedString()])
+            }
+            let receipt = try await transfer.receive(["op": "encode", "id": id]) as! [String: Any]
+            let size = receipt["bytes"] as! Int
+            var output = Data()
+            while output.count < size {
+                let packet = try await transfer.receive(["op": "read", "id": id, "offset": output.count]) as! String
+                let bytes = Data(base64Encoded: packet)!
+                precondition(bytes.count == min(chunk, size - output.count))
+                output.append(bytes)
+            }
+            _ = try await transfer.receive(["op": "close", "id": id])
+            precondition(output.count >= 12 && output[4..<8].elementsEqual("ftyp".utf8))
+            try output.write(to: destination, options: .withoutOverwriting)
+            try await verifyHEVC(destination)
+        }
+        func verifyHEVC(_ destination: URL) async throws {
+            let tracks = try await AVURLAsset(url: destination).loadTracks(withMediaType: .video)
+            precondition(tracks.count == 1)
+            let formats = try await tracks[0].load(.formatDescriptions)
+            precondition(!formats.isEmpty && formats.allSatisfy {
+                CMFormatDescriptionGetMediaSubType($0) == kCMVideoCodecType_HEVC
+            })
+        }
+        let b = root.appendingPathComponent("B.mp4")
+        let next = root.appendingPathComponent("next.mp4")
+        if refusalOnly {
+            // Seed B with an independently generated HEVC fixture on hosts without decoding.
+            try fm.copyItem(at: source, to: b)
+            try await verifyHEVC(b)
+        } else {
+            try await deliver(source, to: b)
+        }
+        let original = try Data(contentsOf: b)
+        do {
+            _ = try await AppleInput.transcode(source, to: b, codec: .hevc, container: .mp4,
+                                               bitrateKbps: 4000, keepAudio: false)
+            fatalError("overwrote existing B")
+        } catch is AppleMovie.Failure {}
+        let preserved = try Data(contentsOf: b)
+        precondition(preserved == original)
+        if refusalOnly {
+            let invalid = root.appendingPathComponent("invalid.mp4")
+            try Data(repeating: 0, count: 128).write(to: invalid)
+            do {
+                try await deliver(invalid, to: b)
+                fatalError("accepted corrupt input")
+            } catch is AppleMovie.Failure {}
+            let unchanged = try Data(contentsOf: b)
+            precondition(unchanged == original)
+            print("PASS HEVC fixture, overwrite refusal and corrupt-input refusal only")
+            return
+        }
+        try await deliver(b, to: next)
+        let afterRead = try Data(contentsOf: b)
+        precondition(afterRead == original)
+        print("PASS native HEVC MP4 transfer, overwrite refusal and HEVC B as input")
+    }
+
     static func main() async throws {
+        if CommandLine.arguments.count == 3, ["--hevc-b", "--hevc-refusal"].contains(CommandLine.arguments[1]) {
+            try await checkHEVCB(URL(fileURLWithPath: CommandLine.arguments[2]),
+                                 refusalOnly: CommandLine.arguments[1] == "--hevc-refusal")
+            return
+        }
         try checkCameraRotations()
         try checkPictureTimes()
         try checkEditedTimes()

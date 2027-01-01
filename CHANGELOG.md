@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 1.9.4 · Inspect the file on B
+
+- On the hosted player, try the Test Tapes master in AV1 MP4 or MPEG-2 TS. Check the original on B, the label on any H.264 playback copy and the number of pictures in the VMAF report.
+- The standalone Mac source includes longer file output, earlier take recall and RTP recording to disk while the rolling monitor advances. Check [Downloads](https://ensomnia.net/lab/downloads/) for the current signed version.
+- Versions 1.9.2 and 1.9.3 were web updates. The previous suite tag is 1.9.1.
+
 ## VideoBench 1.9.1 · Set up local answers and inspect transport streams
 
 - **Set up AI on a Mac.** In the standalone desktop app, open **LLM AI → Models → Set up AI on this Mac**. VideoBench checks for Ollama and Qwen3 4B Instruct. If both are missing, the full download is about 2.74 GB. Review the offer before continuing. Cancel during setup or retry later. A sample check must pass before the app shows Ready. Remember saves the model name only when requested.

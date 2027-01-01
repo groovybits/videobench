@@ -2,8 +2,10 @@
 """Check the shared scheme and inspect a Release archive, without signing or exporting."""
 import argparse
 import json
+import os
 from pathlib import Path
 import plistlib
+import runpy
 import struct
 import subprocess
 import tempfile
@@ -63,6 +65,10 @@ def project(scheme_name=SCHEME):
 
 
 def inspect(archive, config, privacy, mac=False):
+    if os.environ.get("VIDEOBENCH_APPLE_CODECS_TESTFLIGHT"):
+        stage = runpy.run_path(str(IOS / "stage.py"))
+        config = dict(config, MARKETING_VERSION=stage["VERSION"],
+                      CURRENT_PROJECT_VERSION=stage["BUILD"])
     props = plistlib.loads((archive / "Info.plist").read_bytes())["ApplicationProperties"]
     product = "Perception Studio" if mac else "PerceptionStudio"
     require(props["ApplicationPath"] == "Applications/" + product + ".app", "Unexpected app archive")

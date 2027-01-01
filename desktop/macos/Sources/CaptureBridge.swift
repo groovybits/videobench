@@ -101,32 +101,106 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         onMediaChange?(encoding != nil, take != nil || writingTake || tunerRunning, changed)
     }
     private var variants = [Pick?]()
+    private var quickBRecall: QuickEncodes.Recall?
     // The web picker can reject a list before it ever requests slot zero.
     // Keep the previously selected group available until the new one commits.
     private var pendingVariants = [Pick?]()
-    private var pendingSavedB: DeliveryEncode.SavedB?
+    private var pendingStopped: StoppedProgram?
+    private var pendingSavedB: DeliveryEncode.SavedB? {
+        didSet { pendingStopped = nil }
+    }
     private var selectedSavedB: DeliveryEncode.SavedB?
     // In creation order, including the active entry. A normal selection on
     // either side ends the run. Only a successful disk commit restores it.
     private var savedHistory = [DeliveryEncode.SavedB]()
     private var deckGeneration = UUID()
+    // Rebind only after a verified B switch. Any other deck change revokes the round trip.
+    private var originalBRecall: (saved: DeliveryEncode.SavedB, generation: UUID)?
+    // Only prepare(recorded:) establishes provenance. Retain both the stopped
+    // recording and its lossless program copy across the saved-B round trip.
+    private struct StoppedProgram {
+        let take: Pick
+        let copy: Pick
+        let movie: Pick
+        let revision: DeliveryEncode.Revision
+
+        init?(_ take: Pick, _ program: Pick) {
+            guard take.current, program.current, program.recording != nil,
+                  !program.isPreviewProxy, !program.isGeneratedTransportReview,
+                  program.original == nil, let movie = Pick(program.url),
+                  let revision = DeliveryEncode.Revision(program.url) else { return nil }
+            self.take = take
+            self.copy = program
+            self.movie = movie
+            self.revision = revision
+        }
+
+        func matches(_ pick: Pick?) -> Bool {
+            guard let pick else { return false }
+            return pick.identity == copy.identity && pick.url == copy.url &&
+                pick.recording === copy.recording && pick.playbackGrant == copy.playbackGrant &&
+                take.current && pick.current && movie.current && DeliveryEncode.Revision(movie.url) == revision
+        }
+    }
+    private var pendingPrograms = [StoppedProgram]()
+    private var programs = [StoppedProgram]()
+    private var stoppedB: (program: StoppedProgram, token: String)?
+    private var stoppedRecall: (program: StoppedProgram, choices: [Pick?], programs: [StoppedProgram])?
+
+    private func programReply(_ pick: Pick, ticket: Pick.Download?) -> Any {
+        let response: Any = ticket.map { $0.reply as Any } ?? pick.selectionReply
+        guard let program = programs.first(where: { $0.matches(pick) }) else { return response }
+        let token = UUID().uuidString
+        stoppedB = (program, token)
+        var result = response as? [String: Any] ?? [:]
+        result["selected"] = true
+        result["transportProgram"] = true
+        result["stoppedProgram"] = token
+        return result
+    }
+
+    // FolderB accepts ordinary movie picks. Project only the verified MP4,
+    // leaving the actual deck and its transport/download grants untouched.
+    private func deliveryDecks(_ program: StoppedProgram?) -> [String: Pick] {
+        var result = decks
+        if let program { result["b"] = program.movie }
+        return result
+    }
+
+    private var originalBRevision: DeliveryEncode.Revision?
     private var decks = [String: Pick]() {
         didSet {
             pendingVariants.removeAll()
             deckGeneration = UUID()
+            originalBRecall = nil
+            stoppedRecall = nil
+            if oldValue["b"]?.recording !== decks["b"]?.recording || oldValue["b"]?.url != decks["b"]?.url ||
+                oldValue["b"]?.playbackGrant != decks["b"]?.playbackGrant {
+                stoppedB = nil
+                programs.removeAll()
+            }
             notifyMedia(changed: true)
             savingTransport?.cancel()
-            for side in ["a", "b"] where oldValue[side]?.recording !== decks[side]?.recording {
+            for side in ["a", "b"] where oldValue[side]?.recording !== decks[side]?.recording ||
+                oldValue[side]?.playbackGrant != decks[side]?.playbackGrant {
                 originalTickets[side] = nil
             }
             pendingSavedB = nil
             savedHistory.removeAll()
+            if oldValue["b"]?.identity != decks["b"]?.identity || oldValue["b"]?.url != decks["b"]?.url {
+                quickBRecall = nil
+                originalBRevision = decks["b"].flatMap { DeliveryEncode.Revision($0.url) }
+            }
             if oldValue["b"]?.identity != decks["b"]?.identity { selectedSavedB = nil }
         }
     }
 
     func savedPlayback(_ marker: String) -> URL? {
-        selectedSavedB?.playback(marker, deck: decks["b"])
+        if marker.hasPrefix("saved-b-review-") {
+            return pendingSavedB?.reviewURL(marker, decks: deliveryDecks(pendingStopped), generation: deliveryGeneration(pendingStopped))
+                ?? selectedSavedB?.reviewURL(marker, decks: decks)
+        }
+        return selectedSavedB?.playback(marker, deck: decks["b"])
     }
     private var transportReads = [String: (grant: String, next: Int)]()
     private var job: DecodeJob?
@@ -142,7 +216,58 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         didSet { progress = nil; stopAndSave = nil; notifyMedia() }
     }
     private var pendingEncode: (batch: QuickEncodes.Replacement, pair: Tape.PairGrant?)?
-    private var pendingDelivery: DeliveryEncode.Replacement?
+    private var pendingDelivery: (grant: DeliveryEncode.Replacement, generation: UUID, revisionsCurrent: () -> Bool)?
+    #if VB_LIBAV_CHECK
+    private var deliveryHandoff: (marker: String, url: () -> URL?)?
+
+    func takeDeliveryHandoff(_ marker: String) -> URL? {
+        guard let handoff = deliveryHandoff, handoff.marker == marker else { return nil }
+        deliveryHandoff = nil
+        return handoff.url()
+    }
+
+    private func openDeliveryHandoff(_ data: [String: Any], in owner: BenchWindow,
+                                     reply: @escaping (Any?, String?) -> Void) {
+        guard data.count == 4, let token = data["token"] as? String, let part = data["part"] as? String,
+              let id = data["id"] as? String, UUID(uuidString: id)?.uuidString == id,
+              let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html",
+              deliveryHandoff == nil else { reply(false, nil); return }
+        let generation = deckGeneration
+        let marker = "delivery-handoff-" + id
+        let current = { [weak self, weak owner] () -> URL? in
+            guard let self, let owner, self.deckGeneration == generation, owner.web.url == page,
+                  !owner.isLive, self.canSwitchToLive else { return nil }
+            if part == "review" { return self.savedPlayback("saved-b-review-" + token) }
+            guard let delivery = self.pendingDelivery, delivery.grant.token == token,
+                  delivery.generation == generation, delivery.revisionsCurrent() else { return nil }
+            if let source = self.pendingDeliverySource, !source.current(self.decks, generation: generation) {
+                return nil
+            }
+            let source = self.pendingDeliverySource?.master ?? self.decks["a"]?.source
+            return delivery.grant.handoffURL(part: part, source: source)
+        }
+        guard current() != nil else { reply(false, nil); return }
+        deliveryHandoff = (marker, current)
+        // Use the same native-initiated input click as TapeDeck. The panel
+        // delegate supplies only this one current URL and presents no UI.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            if self?.deliveryHandoff?.marker == marker { self?.deliveryHandoff = nil }
+        }
+        owner.web.evaluateJavaScript("""
+            (() => {
+                const input = document.getElementById('native-delivery-handoff');
+                if (input?.dataset.deliveryHandoff !== '\(id)') return false;
+                input.click();
+                return true;
+            })()
+            """) { [weak self] value, error in
+                let clicked = error == nil && value as? Bool == true
+                if !clicked, self?.deliveryHandoff?.marker == marker { self?.deliveryHandoff = nil }
+                reply(clicked, nil)
+            }
+    }
+    #endif
+    private var pendingDeliverySource: DeliveryEncode.FolderB?
     private var reviewGeneration: UUID?
     private var tapePair: Tape.PairGrant?
     private var reviewGrant: Tape.ReviewGrant?
@@ -151,12 +276,6 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     private var originalTickets = [String: Pick.Download]()
     private var savingTransport: Progress?
-
-    private func pickerReply(_ pick: Pick, side: String) -> Any {
-        guard let ticket = Pick.Download(pick) else { return pick.selectionReply }
-        originalTickets[side] = ticket
-        return ticket.reply
-    }
 
     private func saveTransport(_ data: [String: Any], side: String,
                                reply: @escaping (Any?, String?) -> Void) {
@@ -192,7 +311,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             let access = folder.startAccessingSecurityScopedResource()
             // Keep long copies off the picture decoder’s serial queue.
             DispatchQueue.global(qos: .utility).async {
-                let copy = Result { try ticket.recording.copyOriginal(into: folder) { progress.isCancelled } }
+                let copy = Result { try ticket.stage(into: folder) { progress.isCancelled } }
                 DispatchQueue.main.async {
                     defer {
                         // Ensure the partial disappears before relinquishing the folder grant.
@@ -202,7 +321,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     }
                     guard valid() else { reply("changed", nil); return }
                     do {
-                        try copy.get().publish(for: self.decks[side]?.recording)
+                        try ticket.publish(copy.get(), selected: self.decks[side], canceled: progress.isCancelled)
                         reply(true, nil)
                     } catch CocoaError.fileWriteFileExists {
                         reply("exists", nil)
@@ -261,6 +380,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private func clearPendingReplacements() {
         pendingEncode = nil
         pendingDelivery = nil
+        #if VB_LIBAV_CHECK
+        deliveryHandoff = nil
+        #endif
+        pendingDeliverySource = nil
         reviewGeneration = nil
         pendingSavedB = nil
     }
@@ -273,18 +396,38 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         deliveryPanel = nil
     }
 
+    private var originalBSelectionGeneration: UUID? {
+        deliveryGeneration(nil)
+    }
+
+    private func deliveryGeneration(_ program: StoppedProgram?) -> UUID? {
+        if let program {
+            guard program.matches(decks["b"]), stoppedB?.program.movie.identity == program.movie.identity,
+                  variants.isEmpty || variants.contains(where: { program.matches($0) }) else { return nil }
+        } else if !variants.isEmpty { return nil }
+        guard pending.isEmpty, pendingVariants.isEmpty,
+              pendingEncode == nil, pendingDelivery == nil else { return nil }
+        return deckGeneration
+    }
+
     private func encodeDelivery(_ settings: Any?, toB: Bool, saveB: Bool, av1Review: Bool, requestID: Int?, owner: BenchWindow,
-                                fromB: DeliveryEncode.FolderB? = nil,
+                                fromB: DeliveryEncode.FolderB? = nil, stopped: StoppedProgram? = nil, mpeg2Review: Bool = false, transportB: Bool = false,
                                 reply: @escaping (Any?, String?) -> Void) {
         guard canSwitchToLive, loadingReel == nil, let window = owner.window, owner.web.window === window,
               window.attachedSheet == nil, let page = owner.web.url,
               owner.server.localPath(page) == "lab/videobench/index.html"
         else { reply(nil, "Finish the current job or close the dialog first."); return }
+        #if VB_LIBAV_CHECK
+        let directAV1FromB = fromB != nil && av1Review && toB && !saveB && !transportB
+        #else
+        let directAV1FromB = false
+        #endif
         let master: Pick
         if let fromB {
-            guard !toB, !saveB, !av1Review, requestID == nil,
-                  pending.isEmpty, pendingEncode == nil, pendingDelivery == nil, pendingSavedB == nil,
-                  fromB.current(decks, generation: deckGeneration)
+            guard pending.isEmpty, pendingEncode == nil, pendingDelivery == nil, pendingSavedB == nil,
+                  fromB.current(deliveryDecks(stopped), generation: deckGeneration),
+                  saveB ? (!toB && !transportB && requestID != nil && deliveryGeneration(stopped) != nil) :
+                    ((!transportB || toB) && (!av1Review || directAV1FromB) && requestID == nil)
             else { reply(nil, DeliveryEncode.FolderB.unavailable); return }
             master = fromB.master
         } else {
@@ -295,11 +438,49 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard let player = owner.server.deliveryPlayer,
               let recipe = try? DeliveryEncode(settings: settings, player: player)
         else { reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.settings)); return }
+        let review = toB ? recipe.reviewKind : nil
+        #if VB_LIBAV_CHECK
+        let movieFromB = toB && !transportB && !directAV1FromB && review != "hls" ? fromB : nil
+        if let movieFromB {
+            guard recipe.supportsMovieReviewFromB else {
+                reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.deckFormat))
+                return
+            }
+            guard selectedSavedB == nil, pendingVariants.isEmpty, movieFromB.revision == originalBRevision else {
+                reply(nil, DeliveryEncode.FolderB.unavailable)
+                return
+            }
+        }
+        #else
+        if fromB != nil, toB, !transportB, !directAV1FromB, review != "hls" {
+            reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.deckFormat))
+            return
+        }
+        #endif
 
         let verifier = av1Review && saveB ? AV1ReviewFile(server: owner.server) : nil
-        guard !av1Review || (saveB ? verifier != nil && recipe.supportsSavedAV1Review :
-                                toB && recipe.supportsAV1Review && recipe.supportsDeckB) else {
+        #if VB_LIBAV_CHECK
+        let directVerifier = av1Review && toB ? AV1ReviewFile(server: owner.server) : nil
+        let resolveAV1Rate = (directVerifier != nil || verifier != nil) && !transportB && recipe.supportsAV1SourceRate
+        #else
+        let directVerifier: AV1ReviewFile? = nil
+        let resolveAV1Rate = false
+        #endif
+        guard !directAV1FromB || (directVerifier != nil && (recipe.supportsSavedAV1Review || resolveAV1Rate)) else {
             reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.av1Review))
+            return
+        }
+        guard !av1Review || (saveB ? verifier != nil && (recipe.supportsSavedAV1Review || resolveAV1Rate) :
+                                toB && (recipe.supportsAV1Review || resolveAV1Rate) && recipe.supportsDeckB) else {
+            reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.av1Review))
+            return
+        }
+        guard !mpeg2Review || (saveB && recipe.supportsMPEG2Review) else {
+            reply(nil, "Choose a progressive MPEG-2 TS delivery for review.")
+            return
+        }
+        if saveB, fromB != nil, !av1Review, !mpeg2Review, !recipe.supportsOriginalBDeliveryMP4 {
+            reply(nil, "Choose an H.264 or HEVC MP4 delivery for B.")
             return
         }
         if fromB == nil { clearPendingReplacements() }
@@ -308,11 +489,40 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             reply(nil, "Select a single-file delivery for B.")
             return
         }
-        let previous = decks["b"]
-        let review = toB ? recipe.reviewKind : nil
-        if toB && review == nil {
-            let priorGeneration = deckGeneration
-            guard recipe.supportsDeckB else {
+        let previous = stopped?.movie ?? decks["b"]
+        #if VB_LIBAV_CHECK
+        let retainPriorMovie = mpeg2Review && fromB == nil && selectedSavedB == nil && previous != nil
+        if retainPriorMovie && (originalBSelectionGeneration == nil || previous?.recording != nil ||
+                                previous?.isPreviewProxy == true || previous?.isGeneratedTransportReview == true) {
+            reply(nil, "Save the current B takes before starting an MPEG-2 review.")
+            return
+        }
+        #else
+        let retainPriorMovie = false
+        #endif
+        let priorGeneration = deckGeneration
+        guard let masterRevision = DeliveryEncode.Revision(master.url) else {
+            reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.master))
+            return
+        }
+        let previousRevision = previous.flatMap { DeliveryEncode.Revision($0.url) }
+        func revisionsCurrent() -> Bool {
+            DeliveryEncode.Revision(master.url) == masterRevision &&
+                previous.flatMap { DeliveryEncode.Revision($0.url) } == previousRevision
+        }
+        func savedSourceCurrent() -> Bool {
+            guard self.deckGeneration == priorGeneration, revisionsCurrent() else { return false }
+            if let fromB {
+                guard let generation = self.deliveryGeneration(stopped) else { return false }
+                return fromB.current(self.deliveryDecks(stopped), generation: generation)
+            }
+            return self.decks["a"]?.source.identity == master.identity && master.current &&
+                self.decks["b"]?.identity == previous?.identity &&
+                (verifier == nil || previous?.current != false)
+        }
+        if toB && (review == nil || transportB) {
+            let requestedCodec = (settings as? [String: String])?["codec"]
+            guard transportB ? (requestedCodec != nil && recipe.transportCodec?.rawValue == requestedCodec) : recipe.supportsDeckB else {
                 reply(nil, DeliveryEncode.Failure.message(DeliveryEncode.Failure.deckFormat))
                 return
             }
@@ -321,18 +531,56 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 let activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiatedAllowingIdleSystemSleep],
                     reason: "Prepare a delivery copy for VideoBench deck B")
                 defer { ProcessInfo.processInfo.endActivity(activity) }
-                let result = Result { try recipe.prepareDeckB(master: master, task: task, av1Review: av1Review) }
+                let result = Result { () throws -> (DeliveryEncode.Replacement, [String: Any]) in
+                    if transportB {
+                        #if VB_LIBAV_CHECK
+                        var failure = DeliveryEncode.Failure.deckFormat
+                        let result = try recipe.prepareTransportB(master: master, task: task) { _, error in
+                            if case DeliveryEncode.Failure.transportReviewSpace = error {
+                                failure = .transportReviewSpace
+                            }
+                        }
+                        guard let review = result.review else { throw failure }
+                        return review
+                        #else
+                        guard let review = try recipe.prepareTransportB(master: master, task: task).review
+                        else { throw DeliveryEncode.Failure.deckFormat }
+                        return review
+                        #endif
+                    }
+                    #if VB_LIBAV_CHECK
+                    if let movieFromB { return try movieFromB.prepareMovieReview(recipe, task: task) }
+                    if resolveAV1Rate {
+                        let (resolved, rate) = try recipe.resolveAV1SourceRate(player: player,
+                            master: master, revision: masterRevision, task: task)
+                        let (grant, payload) = try resolved.prepareDeckB(master: master, task: task, av1Review: true,
+                                                                          verifier: directVerifier)
+                        return (grant, payload.merging(["av1SourceRate":rate]) { _, rate in rate })
+                    }
+                    #endif
+                    return try recipe.prepareDeckB(master: master, task: task, av1Review: av1Review,
+                                                   verifier: directVerifier)
+                }
                 DispatchQueue.main.async {
                     guard self.encoding === task else { reply(nil, "Delivery cancelled."); return }
                     self.encoding = nil
                     do {
                         let (grant, payload) = try result.get()
-                        guard owner.web.url == page, !owner.isLive, self.decks["a"]?.source.identity == master.identity,
-                              master.current, grant.file.current else { throw DeliveryEncode.Failure.master }
+                        let current = fromB?.current(self.decks, generation: self.deckGeneration)
+                            ?? (self.decks["a"]?.source.identity == master.identity)
+                        guard owner.web.url == page, !owner.isLive, current,
+                              master.current, grant.file.current,
+                              revisionsCurrent(),
+                              !task.isCancelled, self.deckGeneration == priorGeneration else { throw DeliveryEncode.Failure.master }
                         // The page may still fail its own playback check.
                         // Preserve all current deck, variant and tape grants.
-                        self.reviewGeneration = av1Review ? priorGeneration : nil
-                        self.pendingDelivery = grant
+                        self.pendingDeliverySource = fromB
+                        #if VB_LIBAV_CHECK
+                        self.reviewGeneration = priorGeneration
+                        #else
+                        self.reviewGeneration = av1Review || (transportB && fromB != nil) ? priorGeneration : nil
+                        #endif
+                        self.pendingDelivery = (grant, priorGeneration, revisionsCurrent)
                         reply(payload, nil)
                     } catch { reply(nil, DeliveryEncode.Failure.message(error)) }
                 }
@@ -361,14 +609,19 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         if saveB {
             panel.prompt = "Save and inspect on B"
+            let side = fromB == nil ? "A" : "B"
             panel.message = av1Review
-                ? "Save a verified AV1 review MP4 from deck A. B shows the file details even if playback is unavailable."
-                : "Save a new delivery folder from deck A. Replace B with file details if verified. Playback is optional."
+                ? "Save a verified AV1 review MP4 from deck \(side). B shows the file details even if playback is unavailable."
+                : "Save a new delivery folder from deck \(side). Replace B with file details if verified. Playback is optional."
+        }
+        if mpeg2Review {
+            panel.message = "Save the original MPEG-2 TS and prepare a temporary H.264 review for B. Scoring uses the saved TS."
         }
         if let review {
             let format = review == "ts" ? "MPEG-TS" : "HLS"
+            let side = fromB == nil ? "A" : "B"
             panel.prompt = "Save \(format) and Review"
-            panel.message = "Save a new \(format) folder from deck A. VideoBench will also try to open a local MP4 copy on B. The delivery stays saved if playback is unavailable."
+            panel.message = "Save a new \(format) folder from deck \(side). VideoBench will also try to open a local MP4 copy on B. The delivery stays saved if playback is unavailable."
         }
         panel.beginSheetModal(for: window) { response in
             if self.deliveryPanel === panel { self.deliveryPanel = nil }
@@ -378,7 +631,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 reply(nil, "Delivery cancelled.")
                 return
             }
-            if let fromB, !fromB.current(self.decks, generation: self.deckGeneration) {
+            if let fromB, !(saveB ? savedSourceCurrent() : fromB.current(self.decks, generation: self.deckGeneration)) {
                 self.encoding = nil
                 reply(nil, DeliveryEncode.FolderB.unavailable)
                 return
@@ -391,29 +644,47 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     // Hold the same local worker slot through publication and probing.
                     // After publication even a failed probe must return the save receipt.
                     do {
-                        let stage = try recipe.run(master: master, parent: parent, task: task, stop: stop,
-                                                   savedReview: verifier)
+                        let resolved: DeliveryEncode
+                        let sourceRate: String?
+                        #if VB_LIBAV_CHECK
+                        if resolveAV1Rate {
+                            (resolved, sourceRate) = try recipe.resolveAV1SourceRate(player: player,
+                                master: master, revision: masterRevision, task: task)
+                        } else {
+                            (resolved, sourceRate) = (recipe, nil)
+                        }
+                        #else
+                        (resolved, sourceRate) = (recipe, nil)
+                        #endif
+                        let stage: DeliveryEncode.Staged
+                        if let fromB {
+                            stage = try fromB.runSaved(resolved, parent: parent, task: task, stop: stop, savedReview: verifier)
+                        } else {
+                            stage = try resolved.run(master: master, parent: parent, task: task, stop: stop, savedReview: verifier)
+                        }
                         let receipt = try DispatchQueue.main.sync { () throws -> [String:Any] in
                             guard self.encoding === task, owner.web.url == page, !owner.isLive,
-                                  self.decks["a"]?.source.identity == master.identity, master.current,
-                                  self.decks["b"]?.identity == previous?.identity,
-                                  verifier == nil || previous?.current != false else { throw VMAFJob.Failure.cancelled }
+                                  savedSourceCurrent(), (fromB == nil && sourceRate == nil) || !task.isCancelled
+                            else { throw VMAFJob.Failure.cancelled }
                             return try stage.publish()
                         }
-                        let saved = try? stage.savedB(master: master, previous: previous, task: task, av1Review: av1Review)
+                        let saved = try? stage.savedB(master: master, previous: previous, task: task,
+                                                      av1Review: av1Review, mpeg2Review: mpeg2Review, originalB: fromB,
+                                                      retainPriorMovie: retainPriorMovie)
                         DispatchQueue.main.async {
                             var response = receipt
                             if av1Review { response["av1Review"] = true }
+                            if let sourceRate { response["av1SourceRate"] = sourceRate }
                             response["savedB"] = NSNull()
                             if self.encoding === task {
                                 self.encoding = nil
                                 if let saved, owner.web.url == page, !owner.isLive,
-                                   self.decks["a"]?.source.identity == master.identity, master.current,
-                                   self.decks["b"]?.identity == previous?.identity,
-                                   verifier == nil || previous?.current != false {
+                                   savedSourceCurrent(), (fromB == nil && sourceRate == nil) || !task.isCancelled {
                                     self.pendingSavedB = saved
+                                    self.pendingStopped = stopped
                                     response["savedB"] = saved.payload
                                     response["recallSavedB"] = true
+                                    if retainPriorMovie, saved.hasOriginalB { response["recallPriorMovie"] = true }
                                 }
                             }
                             reply(response, nil)
@@ -427,8 +698,11 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     return
                 }
                 let result = Result { () -> (DeliveryEncode.Staged, DeliveryEncode.Replacement?, [String:Any]?) in
+                    if let fromB {
+                        if review != nil { return try fromB.prepareHLSReview(recipe, parent: parent, task: task) }
+                        return (try fromB.run(recipe, parent: parent, task: task), nil, nil)
+                    }
                     if review != nil { return try recipe.prepareReview(master: master, parent: parent, task: task) }
-                    if let fromB { return (try fromB.run(recipe, parent: parent, task: task), nil, nil) }
                     return (try recipe.run(master: master, parent: parent, task: task), nil, nil)
                 }
                 DispatchQueue.main.async {
@@ -437,21 +711,30 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     do {
                         let (staged, grant, movie) = try result.get()
                         guard owner.web.url == page, !owner.isLive else { throw VMAFJob.Failure.cancelled }
+                        let receipt: [String:Any]
                         if let fromB {
-                            let receipt = try fromB.publish(staged, decks: self.decks, generation: self.deckGeneration)
-                            reply(receipt, nil)
-                            return
+                            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+                            receipt = try fromB.publish(staged, decks: self.decks, generation: self.deckGeneration)
+                        } else {
+                            guard self.decks["a"]?.source.identity == master.identity, master.current
+                            else { throw DeliveryEncode.Failure.master }
+                            receipt = try staged.publish()
                         }
-                        guard self.decks["a"]?.source.identity == master.identity, master.current
-                        else { throw DeliveryEncode.Failure.master }
-                        let receipt = try staged.publish()
                         guard let review else { reply(receipt, nil); return }
-                        guard let grant, grant.file.current, var payload = movie else {
+                        guard let grant, grant.file.current, var payload = movie,
+                              !task.isCancelled, self.deckGeneration == priorGeneration, revisionsCurrent() else {
                             reply([review: receipt, "reviewUnavailable": true], nil)
                             return
                         }
                         payload[review] = receipt
-                        self.pendingDelivery = grant
+                        // Validate the complete B list at commit before appending this review.
+                        #if VB_LIBAV_CHECK
+                        self.reviewGeneration = priorGeneration
+                        #else
+                        if fromB != nil && review == "hls" { self.reviewGeneration = priorGeneration }
+                        #endif
+                        self.pendingDeliverySource = fromB
+                        self.pendingDelivery = (grant, priorGeneration, revisionsCurrent)
                         reply(payload, nil)
                     } catch DeliveryEncode.Failure.master where fromB != nil {
                         reply(nil, DeliveryEncode.FolderB.unavailable)
@@ -747,7 +1030,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
 
     // Local open panel or a bundled broadcast test. Keep the existing deck intact
     // until the complete selection has been remuxed and checked.
-    func importTransport(_ urls: [URL], in window: NSWindow, demo: Pick? = nil, both: Bool = false, pair: [Pick]? = nil,
+    func importTransport(_ urls: [URL], in window: NSWindow, demo: Pick? = nil, both: Bool = false, pair: [Pick]? = nil, recorded: Pick? = nil,
                          completion: @escaping ([URL]?) -> Void) {
         take = nil
         let hasTS = urls.contains { $0.pathExtension.lowercased() == "ts" }
@@ -780,7 +1063,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         let started = task.start {
             let result = Result {
-                let picks = try TransportMovie.prepare(urls, task: task, demo: demo, pair: pair, allowPreview: { number, program in
+                let picks = try TransportMovie.prepare(urls, task: task, demo: demo, pair: pair, recorded: recorded, allowPreview: { number, program in
                     DispatchQueue.main.sync {
                         guard self.transport === task else { return false }
                         if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
@@ -831,6 +1114,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     }
                     self.clearPendingReplacements()
                     self.pending = picks.count == 1 || pair != nil ? picks : []
+                    self.pendingPrograms = []
+                    #if VB_LIBAV_CHECK
+                    if let recorded, urls == [recorded.url], demo == nil, pair == nil, !both {
+                        self.pendingPrograms = picks.compactMap { StoppedProgram(recorded, $0) }
+                    }
+                    #endif
                     self.tunerPair = both ? self.pending.first?.identity : nil
                     self.pendingVariants = []
                     if picks.count > 1 && pair == nil {
@@ -954,7 +1243,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         pending.removeAll()
         tunerPair = nil
         transportReads[side] = nil
-        if side == "b" { variants.removeAll() }
+        if side == "b" {
+            variants.removeAll()
+            quickBRecall = nil
+        }
         tapePair = nil
         reviewGrant = nil
         decks[side] = pick
@@ -1051,7 +1343,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         }
         switch op {
         case "select", "begin", "openLiveInput", "demoReel", "demoSource", "openLocalTape", "saveLocalTape",
-             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDeliveryFromB", "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "encodeAV1ReviewFileB", "selectSavedB",
+             "saveLocalPair", "compareTape", "deliveryCapabilities", "encodeDeliveryFromB", "encodeDelivery", "encodeDeliveryToB", "encodeTransportToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "encodeMPEG2ReviewFileB", "encodeAV1ReviewFileB", "selectSavedB",
              "encode", "cancelEncode", "playbackChecks", "vmaf", "cancelVmaf":
             take = nil
         default: break
@@ -1226,10 +1518,35 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                     switch result {
                     case .success(let report):
                         var payload = report.payload
+                        payload["mpeg2ReviewFileB"] = report.encoders.contains("mpeg2video") &&
+                            report.encoders.contains("libx264") && report.encoders.contains("aac") &&
+                            report.muxers.contains("mpegts") && report.muxers.contains("mp4")
+                        if report.encoders.contains("libx264") && report.pixelFormats["libx264"]?.contains("yuv420p") == true &&
+                            report.muxers.contains("mpegts") && report.muxers.contains("mp4") {
+                            payload["h264TransportToBVersion"] = 1
+                        }
+                        if report.encoders.contains("libx265"),
+                           report.pixelFormats["libx265"]?.contains(where: { ["yuv420p", "yuv420p10le"].contains($0) }) == true,
+                           report.muxers.contains("mpegts"), report.muxers.contains("mp4") {
+                            payload["hevcTransportToBVersion"] = 1
+                        }
+                        payload["originalFileBVersion"] = 1
+                        payload["transportFromBVersion"] = 1
+                        payload["transportRecallVersion"] = 1
+                        payload["hlsFromBVersion"] = 1
+                        #if VB_LIBAV_CHECK
+                        payload["movieReviewFromBVersion"] = 1
+                        #endif
                         payload["deliveryFromB"] = true
                         payload["deliveryFromAV1Original"] = true
                         payload["deliveryFromPickedAV1"] = true
                         payload["av1ReviewFileB"] = report.av1ReviewFileB && AV1ReviewFile(server: owner.server) != nil
+                        #if VB_LIBAV_CHECK
+                        if payload["av1ReviewFileB"] as? Bool == true {
+                            payload["av1ReviewFromBVersion"] = 1
+                            payload["av1ReviewSourceRateVersion"] = 1
+                        }
+                        #endif
                         reply(payload, nil)
                     case .failure(let error): reply(nil, DeliveryEncode.Failure.message(error))
                     }
@@ -1237,25 +1554,87 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             }) else { reply(nil, "Another local job is running. Try again after it finishes."); return }
             deliveryCheck = id
             return
+        #if VB_LIBAV_CHECK
+        case "openDeliveryHandoff":
+            openDeliveryHandoff(data, in: owner, reply: reply)
+            return
+        #endif
         case "selectSavedB":
             guard data.count == 2, let key = data["token"] as? String, canSwitchToLive,
                   loadingReel == nil, let saved = pendingSavedB,
-                  let pick = saved.select(key, decks: decks) else { reply(false, nil); return }
+                  pendingStopped == nil || deliveryGeneration(pendingStopped) != nil,
+                  let pick = saved.select(key, decks: deliveryDecks(pendingStopped), generation: deliveryGeneration(pendingStopped)) else { reply(false, nil); return }
             let recent = Array(savedHistory.suffix(5))
+            let fromOriginal = selectedSavedB == nil && saved.hasOriginalB
+            let context = pendingStopped.map { (program: $0, choices: variants, programs: programs) }
+            guard context == nil || fromOriginal else { reply(false, nil); return }
             selectPrivate(pick, side: "b")
             selectedSavedB = saved
             savedHistory = recent + [saved]
+            if fromOriginal {
+                originalBRecall = (saved, deckGeneration)
+                stoppedRecall = context
+            }
             reply(true, nil)
             return
-        case "recallSavedB":
-            guard data.count == 3, let current = data["current"] as? String,
-                  let token = data["token"] as? String, token != current,
+        case "recallOriginalB", "recallSavedB":
+            guard let current = data["current"] as? String,
                   canSwitchToLive, loadingReel == nil, deliveryCheck == nil, deliveryPanel == nil,
-                  !reviewing, !writingTake, take == nil, pending.isEmpty, variants.isEmpty,
+                  !reviewing, !writingTake, take == nil, pending.isEmpty,
+                  variants.isEmpty || (op == "recallSavedB" && stoppedRecall != nil && selectedSavedB == nil),
                   pendingSavedB == nil, pendingEncode == nil, pendingDelivery == nil,
                   let window = owner.window, owner.web.window === window, window.attachedSheet == nil,
-                  let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html",
-                  let active = selectedSavedB, active.token == current,
+                  let page = owner.web.url, owner.server.localPath(page) == "lab/videobench/index.html"
+            else { reply(false, nil); return }
+            if op == "recallOriginalB" {
+                guard data.count == 2, let recall = originalBRecall,
+                      recall.generation == originalBSelectionGeneration, recall.saved.token == current,
+                      selectedSavedB === recall.saved, savedHistory.contains(where: { $0 === recall.saved }),
+                      let original = recall.saved.originalForRecall(from: decks["b"])
+                else { reply(false, nil); return }
+                let recent = savedHistory
+                let context = stoppedRecall
+                if let context {
+                    guard original.identity == context.program.movie.identity,
+                          context.program.matches(context.program.copy) else { reply(false, nil); return }
+                }
+                selectPrivate(context?.program.copy ?? original, side: "b")
+                selectedSavedB = nil
+                savedHistory = recent
+                originalBRecall = (recall.saved, deckGeneration)
+                if let context {
+                    stoppedRecall = context
+                    variants = context.choices
+                    programs = context.programs
+                    let pick = context.program.copy
+                    let stamp: [String: Any] = ["name": pick.url.lastPathComponent, "size": pick.size,
+                                                "modified": floor(pick.modified.timeIntervalSince1970 * 1000)]
+                    let ticket = Pick.restored([pick], at: 0, for: stamp)?.ticket
+                    originalTickets["b"] = ticket
+                    reply(programReply(pick, ticket: ticket), nil)
+                } else { reply(true, nil) }
+                return
+            }
+            guard data.count == 3, let token = data["token"] as? String
+            else { reply(false, nil); return }
+            if token == current {
+                let context = stoppedRecall
+                guard selectedSavedB == nil, let recall = originalBRecall,
+                      recall.generation == deliveryGeneration(context?.program), recall.saved.token == token,
+                      let slot = savedHistory.firstIndex(where: { $0 === recall.saved }),
+                      let (pick, renewed) = recall.saved.recallFromOriginal(decks: deliveryDecks(context?.program))
+                else { reply(false, nil); return }
+                var recent = savedHistory
+                recent[slot] = renewed
+                selectPrivate(pick, side: "b")
+                selectedSavedB = renewed
+                savedHistory = recent
+                originalBRecall = (renewed, deckGeneration)
+                stoppedRecall = context
+                reply(renewed.payload, nil)
+                return
+            }
+            guard let active = selectedSavedB, active.token == current,
                   savedHistory.contains(where: { $0 === active }),
                   let slot = savedHistory.firstIndex(where: { $0.token == token }),
                   let (pick, renewed) = savedHistory[slot].recall(from: active, decks: decks)
@@ -1316,16 +1695,58 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             encodeDelivery(data["settings"], toB: false, saveB: false, av1Review: false,
                            requestID: nil, owner: owner, fromB: source, reply: finish)
             return
-        case "encodeDelivery", "encodeDeliveryToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "encodeAV1ReviewFileB":
+        case "encodeDelivery", "encodeDeliveryToB", "encodeTransportToB", "encodeAV1ReviewToB", "encodeDeliveryFileB", "encodeMPEG2ReviewFileB", "encodeAV1ReviewFileB":
+            #if VB_LIBAV_CHECK
+            if op == "encodeAV1ReviewToB", data["source"] != nil {
+                guard selectedSavedB == nil, pendingVariants.isEmpty,
+                      let source = DeliveryEncode.FolderB(data, decks: decks, generation: deckGeneration),
+                      source.revision == originalBRevision
+                else { reply(nil, DeliveryEncode.FolderB.unavailable); return }
+                encodeDelivery(data["settings"], toB: true, saveB: false, av1Review: true,
+                               requestID: nil, owner: owner, fromB: source, reply: reply)
+                return
+            }
+            #endif
+            if (op == "encodeTransportToB" || op == "encodeDeliveryToB"), data["source"] != nil {
+                guard selectedSavedB == nil,
+                      let source = DeliveryEncode.FolderB(data, decks: decks, generation: deckGeneration)
+                else { reply(nil, DeliveryEncode.FolderB.unavailable); return }
+                encodeDelivery(data["settings"], toB: true, saveB: false, av1Review: false,
+                               requestID: nil, owner: owner, fromB: source, transportB: op == "encodeTransportToB", reply: reply)
+                return
+            }
             let requestID = EncodeProgress.integer(data["requestId"])
+            let mpeg2Review = op == "encodeMPEG2ReviewFileB"
             let savedReview = op == "encodeAV1ReviewFileB"
-            guard let settings = data["settings"], (data.count == 2 && !savedReview) ||
-                  (data.count == 3 && (op == "encodeDeliveryFileB" || savedReview) && requestID != nil)
+            let saveB = DeliveryEncode.FolderB.savedFileOperations.contains(op)
+            if saveB, data["source"] != nil {
+                var request = data
+                var program: StoppedProgram?
+                if decks["b"]?.recording != nil || data["stoppedProgram"] != nil {
+                    guard op == "encodeDeliveryFileB", selectedSavedB == nil,
+                          let settings = data["settings"] as? [String: Any],
+                          settings["codec"] as? String == "h264", settings["container"] as? String == "mp4",
+                          let grant = stoppedB, request.removeValue(forKey: "stoppedProgram") as? String == grant.token,
+                          let stamp = data["source"] as? [String: Any], grant.program.copy.matches(stamp)
+                    else { reply(nil, DeliveryEncode.FolderB.unavailable); return }
+                    program = grant.program
+                }
+                guard let generation = deliveryGeneration(program), let requestID,
+                      let source = DeliveryEncode.FolderB(request, decks: deliveryDecks(program), generation: generation, saved: selectedSavedB),
+                      source.revision == originalBRevision
+                else { reply(nil, DeliveryEncode.FolderB.unavailable); return }
+                encodeDelivery(data["settings"], toB: false, saveB: true, av1Review: savedReview,
+                               requestID: requestID, owner: owner, fromB: source, stopped: program, mpeg2Review: mpeg2Review, reply: reply)
+                return
+            }
+            guard let settings = data["settings"], (data.count == 2 && !savedReview && !mpeg2Review) ||
+                  (data.count == 3 && saveB && requestID != nil)
             else { reply(nil, "Unavailable"); return }
-            encodeDelivery(settings, toB: op == "encodeDeliveryToB" || op == "encodeAV1ReviewToB",
-                           saveB: op == "encodeDeliveryFileB" || savedReview,
+            encodeDelivery(settings, toB: op == "encodeTransportToB" || op == "encodeDeliveryToB" || op == "encodeAV1ReviewToB",
+                           saveB: saveB,
                            av1Review: op == "encodeAV1ReviewToB" || savedReview,
-                           requestID: requestID, owner: owner, reply: reply)
+                           requestID: requestID, owner: owner, mpeg2Review: mpeg2Review,
+                           transportB: op == "encodeTransportToB", reply: reply)
             return
         case "encode":
             guard data.count == 5, data["settings"] != nil, let id = EncodeProgress.integer(data["requestId"]),
@@ -1361,6 +1782,17 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             if data["source"] as? String == "encode" {
                 guard canSwitchToLive, let prepared = pendingEncode,
                       let first = prepared.batch.selected(data, decks: decks) else { reply(false,nil); return }
+                if data["keepB"] as? Bool == true {
+                    guard let current = decks["b"],
+                          quickBRecall != nil || variants.isEmpty,
+                          let recall = QuickEncodes.Recall.keeping(current, with: quickBRecall, adding: first)
+                    else { reply(false,nil); return }
+                    selectPrivate(first, side: side)
+                    quickBRecall = recall
+                    variants = recall.files.map(Optional.some)
+                    reply(["recall":recall.token],nil)
+                    return
+                }
                 selectPrivate(first, side: side)
                 if prepared.batch.files.count > 1 {
                     variants = prepared.batch.files
@@ -1369,14 +1801,26 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 reply(true,nil)
                 return
             }
+            if data["source"] as? String == "quickRecall" {
+                guard side == "b", let recall = quickBRecall, let current = decks[side],
+                      let restored = recall.restored(data, current: current) else { reply(false,nil); return }
+                cancelVMAF()
+                cancelEncode()
+                transportReads[side] = nil
+                decks[side] = restored.pick
+                quickBRecall = recall
+                originalTickets[side] = restored.ticket
+                if let ticket = restored.ticket { reply(ticket.reply,nil) }
+                else { reply(true,nil) }
+                return
+            }
             // A delayed delivery reply cannot consume a picker grant or
             // clear a more recent selection, even for an identical filename.
             if data["source"] != nil {
                 var request = data
                 var prior = [Pick?]()
                 if let generation = reviewGeneration {
-                    // A checked AV1 movie can have a separate H.264 view.
-                    // Keep each complete Pick, including the underlying original.
+                    // Keep each complete Pick, including any underlying original.
                     guard generation == deckGeneration else { reply(false,nil); return }
                     if let current = decks["b"] {
                         prior = variants.isEmpty ? [current] : variants
@@ -1384,32 +1828,49 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                               prior.count == records.count, prior.count < 6,
                               prior.contains(where: { $0?.identity == current.identity }),
                               prior.indices.allSatisfy({ i in
-                                  guard let old = Pick.restored(prior, at:i, for:records[i])?.pick else { return false }
-                                  return old.recording == nil && !old.isPreviewProxy && !old.matches(request)
+                                  Pick.canRetainForDelivery(prior, at: i, before: records[i], replacingWith: request)
                               }) else { reply(false,nil); return }
                     }
                 }
-                guard canSwitchToLive, let pick = pendingDelivery?.selected(request, source: decks["a"]?.source)
+                if let source = pendingDeliverySource, !source.current(decks, generation: deckGeneration) {
+                    reply(false, nil)
+                    return
+                }
+                let master = pendingDeliverySource?.master ?? decks["a"]?.source
+                guard canSwitchToLive, let delivery = pendingDelivery, delivery.generation == deckGeneration,
+                      delivery.revisionsCurrent(),
+                      let pick = delivery.grant.selected(request, source: master)
                 else { reply(false,nil); return }
+                let ticket = Pick.Download(reviewB: pick)
+                guard !pick.isGeneratedTransportReview || ticket != nil else { reply(false, nil); return }
                 selectPrivate(pick, side: "b")
                 if !prior.isEmpty { variants = prior + [pick] }
+                if let ticket {
+                    originalTickets["b"] = ticket
+                    reply(ticket.reply, nil)
+                    return
+                }
                 reply(true,nil)
                 return
             }
             if data["slot"] != nil {
                 let opening = data["pickerSlots"] != nil
                 let choices = opening ? pendingVariants : variants
-                guard side == "b", let index = EncodeProgress.integer(data["slot"], minimum: 0),
+                guard side == "b", opening || quickBRecall == nil,
+                      let index = EncodeProgress.integer(data["slot"], minimum: 0),
                       let restored = Pick.restored(choices, at: index, for: data)
                 else { reply(false,nil); return }
-                if data["previousSlot"] != nil {
+                let transportRecall = choices.contains { $0?.isGeneratedTransportReview == true }
+                if transportRecall || data["previousSlot"] != nil {
                     guard let previous = EncodeProgress.integer(data["previousSlot"], minimum: 0),
                           variants.indices.contains(previous), let prior = variants[previous],
                           previous != index, let current = decks[side],
-                          prior.identity == current.identity, prior.recording === current.recording
+                          prior.identity == current.identity, prior.recording === current.recording,
+                          !transportRecall || (prior.url == current.url && prior.current &&
+                                               prior.playbackGrant == current.playbackGrant)
                     else { reply(false,nil); return }
                 }
-                if data["originalSize"] != nil {
+                if restored.pick.isGeneratedTransportReview || data["originalSize"] != nil {
                     guard let size = EncodeProgress.integer(data["originalSize"]),
                           restored.ticket?.recording.size == size else { reply(false,nil); return }
                 }
@@ -1418,17 +1879,30 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                           let slots = data["pickerSlots"] as? [[String: Any]],
                           Pick.matchesGroup(choices, slots) else { reply(false,nil); return }
                     variants = choices
+                    quickBRecall = nil
                     reviewGrant = nil
                     tapePair = nil
                 }
                 cancelVMAF()
                 cancelEncode()
                 transportReads[side] = nil
+                let group = opening ? pendingPrograms : programs
                 decks[side] = restored.pick
+                programs = group.filter { candidate in choices.contains { $0?.recording === candidate.copy.recording } }
+                if opening { pendingPrograms.removeAll() }
+                stoppedB = nil
                 originalTickets[side] = restored.ticket
-                if let ticket = restored.ticket { reply(ticket.reply,nil) }
-                else { reply(restored.pick.selectionReply,nil) }
+                reply(programReply(restored.pick, ticket: restored.ticket), nil)
                 return
+            }
+            // A stopped recording can change while WebKit opens the remux.
+            // Validate its ticket before replacing the deck, as for variant recall.
+            let matching = pending.indices.filter { pending[$0].matches(data) }
+            var ticket: Pick.Download?
+            if data["name"] != nil && pending.contains(where: { $0.recording?.grantsOriginal == true && !$0.isPreviewProxy }) {
+                guard let index = matching.first, let verified = Pick.restored(pending, at: index, for: data)
+                else { reply(false,nil); return }
+                ticket = verified.ticket
             }
             cancelVMAF()
             cancelEncode()
@@ -1439,7 +1913,6 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 tapePair = nil
                 variants.removeAll()
             }
-            let matching = pending.indices.filter { pending[$0].matches(data) }
             guard matching.count == 1, let index = matching.first else { reply(false,nil); return }
             // Load A+B explicitly authorizes one shared remux. The ordinary
             // selection path takes the grant once for A and once more for B.
@@ -1447,7 +1920,13 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             if side == "a", tunerPair == pick.identity { pending.append(pick) }
             tunerPair = nil
             decks[side] = pick
-            reply(pickerReply(pick, side: side),nil)
+            originalTickets[side] = ticket
+            if side == "b" {
+                programs = pendingPrograms.filter { $0.matches(pick) }
+                pendingPrograms.removeAll()
+                reply(programReply(pick, ticket: ticket), nil)
+            } else if let ticket { reply(ticket.reply,nil) }
+            else { reply(pick.selectionReply,nil) }
             return
         case "current":
             // A cached preview is useful only while the original grant is live.

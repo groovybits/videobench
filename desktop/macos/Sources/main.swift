@@ -3,6 +3,66 @@ import Combine
 import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
+import Darwin
+
+// DOWNLOAD PUBLICATION START
+func publishCompletedDownload(_ source: URL, to destination: URL) throws {
+    func failure(_ operation: String) -> NSError {
+        NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: [NSLocalizedDescriptionKey: "\(operation): \(String(cString: strerror(errno)))"])
+    }
+    let dir = open(destination.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+    guard dir >= 0 else { throw failure("Open destination directory") }
+    defer { close(dir) }
+    let name = destination.lastPathComponent
+    var original = stat()
+    let exists = fstatat(dir, name, &original, AT_SYMLINK_NOFOLLOW) == 0
+    if !exists && errno != ENOENT { throw failure("Inspect destination") }
+    if exists && (original.st_mode & S_IFMT) != S_IFREG {
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(EEXIST), userInfo: [NSLocalizedDescriptionKey: "Destination is not a regular file."])
+    }
+    let input = open(source.path, O_RDONLY | O_NOFOLLOW)
+    guard input >= 0 else { throw failure("Open completed download") }
+    defer { close(input) }
+    let staging = ".videobench-" + UUID().uuidString
+    let output = openat(dir, staging, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+    guard output >= 0 else { throw failure("Create staging file") }
+    var removeStaging = true
+    defer { if removeStaging { _ = unlinkat(dir, staging, 0) } }
+    do {
+        var buffer = [UInt8](repeating: 0, count: 256 * 1024)
+        while true {
+            let count = read(input, &buffer, buffer.count)
+            if count < 0 { if errno == EINTR { continue }; throw failure("Read download") }
+            if count == 0 { break }
+            var written = 0
+            while written < count {
+                let n = buffer.withUnsafeBytes { write(output, $0.baseAddress!.advanced(by: written), count - written) }
+                if n < 0 { if errno == EINTR { continue }; throw failure("Write staging file") }
+                if n == 0 { errno = EIO; throw failure("Write staging file") }
+                written += n
+            }
+        }
+        guard fsync(output) == 0 else { throw failure("Flush staging file") }
+    } catch { close(output); throw error }
+    guard close(output) == 0 else { throw failure("Close staging file") }
+    if !exists {
+        guard renameatx_np(dir, staging, dir, name, UInt32(RENAME_EXCL)) == 0 else { throw failure("Publish download") }
+        removeStaging = false
+        return
+    }
+    // Swap keeps the previous file available until its identity is checked.
+    guard renameatx_np(dir, staging, dir, name, UInt32(RENAME_SWAP)) == 0 else { throw failure("Replace destination") }
+    var replaced = stat()
+    if fstatat(dir, staging, &replaced, AT_SYMLINK_NOFOLLOW) != 0 ||
+        (replaced.st_mode & S_IFMT) != S_IFREG || replaced.st_dev != original.st_dev || replaced.st_ino != original.st_ino {
+        if renameatx_np(dir, staging, dir, name, UInt32(RENAME_SWAP)) != 0 {
+            removeStaging = false
+            throw failure("Restore changed destination; previous item retained as \(staging)")
+        }
+        throw NSError(domain: NSPOSIXErrorDomain, code: Int(EBUSY), userInfo: [NSLocalizedDescriptionKey: "Destination changed while saving."])
+    }
+}
+// DOWNLOAD PUBLICATION END
 
 final class PrintMessageHandler: NSObject, WKScriptMessageHandler {
     weak var target: BenchWindow?
@@ -244,6 +304,16 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
             guard let self, !self.isClosing, !self.isLive, generation == self.pickerGeneration,
                   let current = webView.url, self.server.localPath(current) == "lab/videobench/index.html",
                   error == nil, let marker = value as? String else { completionHandler(nil); return }
+            #if VB_LIBAV_CHECK
+            if marker.hasPrefix("delivery-handoff-") {
+                guard !multiple, let url = self.capture.takeDeliveryHandoff(marker) else {
+                    completionHandler(nil)
+                    return
+                }
+                completionHandler([url])
+                return
+            }
+            #endif
             if marker.hasPrefix("saved-b-") {
                 // A stale or malformed marker must never fall back to a picker.
                 guard !multiple, let url = self.capture.savedPlayback(marker) else {
@@ -351,11 +421,18 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     func downloadDidFinish(_ download: WKDownload) {
         activeDownloads.removeValue(forKey: ObjectIdentifier(download))
         guard let (destination, temporary) = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
-        defer { try? FileManager.default.removeItem(at: temporary.deletingLastPathComponent()) }
-        do {
-            // Atomic write preserves an existing report if saving fails.
-            try Data(contentsOf: temporary).write(to: destination, options: .atomic)
-        } catch { showError(error) }
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            do {
+                try publishCompletedDownload(temporary, to: destination)
+                try? FileManager.default.removeItem(at: temporary.deletingLastPathComponent())
+            } catch {
+                let message = "\(error.localizedDescription)\nCompleted download retained at: \(temporary.path)"
+                DispatchQueue.main.async {
+                    self?.showError(NSError(domain: "DownloadPublication", code: 1,
+                                            userInfo: [NSLocalizedDescriptionKey: message]))
+                }
+            }
+        }
     }
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         activeDownloads.removeValue(forKey: ObjectIdentifier(download))

@@ -32,11 +32,18 @@ def copy_bundle(app, clean):
 CANDLE = "Contents/Helpers/videobench-candle"
 
 
-def verify_code_inventory(app, candle_sha256):
+VERIFIER = "Contents/Frameworks/libvbcheck.dylib"
+
+
+def verify_code_inventory(app, candle_sha256, verifier_sha256=None):
     expected = {"Contents/MacOS/VideoBench", "Contents/Helpers/transport-iat",
                 "Contents/Frameworks/libgvbavformat.dylib"}
     if candle_sha256 is not None:
         expected.add(CANDLE)
+    if verifier_sha256 is not None:
+        expected.add(VERIFIER)
+    elif (app / VERIFIER).exists() or (app / "Contents/Resources/Verifier").exists():
+        raise SystemExit("Supply --verifier-sha256 for the reviewed local verifier")
     files = list(app.rglob("*"))
     if app.is_symlink() or any(p.is_symlink() or not (p.is_dir() or p.is_file()) for p in files):
         raise SystemExit("Unexpected application bundle object")
@@ -45,6 +52,10 @@ def verify_code_inventory(app, candle_sha256):
     actual = {p.relative_to(app).as_posix() for p in files if p.is_file() and p.stat().st_mode & 0o111}
     if actual != expected or (app / CANDLE).exists() != (candle_sha256 is not None):
         raise SystemExit("Unexpected or missing application executable")
+    if verifier_sha256 is not None:
+        import runpy
+        runpy.run_path(str(ROOT / "build.py"))["verify_verifier"](
+            app / "Contents", verifier_sha256, expected)
     if candle_sha256 is None:
         return
     helper = app / CANDLE
@@ -80,8 +91,8 @@ def verify_file_ts_notices(app):
             raise SystemExit(f"Missing or stale file writer notice {name}")
 
 
-def verify(app, candle_sha256=None):
-    verify_code_inventory(app, candle_sha256)
+def verify(app, candle_sha256=None, verifier_sha256=None):
+    verify_code_inventory(app, candle_sha256, verifier_sha256)
     verify_file_ts_notices(app)
     if candle_sha256 is not None:
         import runpy
@@ -127,6 +138,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, default=ROOT / "build/VideoBench.app")
     parser.add_argument("--candle-sha256", help="Require the reviewed ad hoc universal Candle helper digest")
+    parser.add_argument("--verifier-sha256", help="Reviewed ad hoc libvbcheck.dylib SHA-256")
     args = parser.parse_args()
     app = args.app.absolute()
     output = app.parent / "VideoBench-macOS.zip"
@@ -135,7 +147,7 @@ def main():
     with TemporaryDirectory() as temp, TemporaryDirectory(dir=app.parent) as adjacent:
         clean = Path(temp) / app.name
         copy_bundle(app, clean)
-        verify(clean, args.candle_sha256)
+        verify(clean, args.candle_sha256, args.verifier_sha256)
         staged = Path(adjacent) / output.name
         with ZipFile(staged, "x") as archive:
             for path in sorted(clean.rglob("*")):
@@ -147,7 +159,7 @@ def main():
                     archive.writestr(info, path.read_bytes(), compress_type=ZIP_DEFLATED)
         extracted = Path(temp) / "extracted"
         subprocess.run(["/usr/bin/ditto", "-x", "-k", staged, extracted], check=True)
-        verify(extracted / app.name, args.candle_sha256)
+        verify(extracted / app.name, args.candle_sha256, args.verifier_sha256)
         digest = sha256(staged.read_bytes()).hexdigest()
         staged.replace(output)
     print(output)

@@ -31,13 +31,21 @@ CANDLE_ID = IDENTIFIER + '.videobench-candle'
 ARCHES = ('arm64', 'x86_64')
 
 
-def nested_code(candle_sha256):
+VERIFIER = 'Contents/Frameworks/libvbcheck.dylib'
+VERIFIER_ID = IDENTIFIER + '.libvbcheck'
+
+
+def nested_code(candle_sha256, verifier_sha256=None):
     # The input pin is for the ad hoc helper. Re-signing changes those bytes.
     # Never infer a new signing target from the contents of a ZIP or plist.
+    nested = dict(NESTED)
+    if verifier_sha256 is not None:
+        require(re.fullmatch('[0-9a-f]{64}', verifier_sha256), 'Supply the reviewed ad hoc verifier SHA-256.')
+        nested[VERIFIER] = VERIFIER_ID
     if candle_sha256 is None:
-        return dict(NESTED)
+        return nested
     require(re.fullmatch('[0-9a-f]{64}', candle_sha256), 'Supply the reviewed ad hoc Candle helper SHA-256.')
-    return {**NESTED, CANDLE: CANDLE_ID}
+    return {**nested, CANDLE: CANDLE_ID}
 
 
 def require(ok, message):
@@ -150,7 +158,7 @@ def check_player(app, commit):
     return app, 'VideoBench-macOS'
 
 
-def check_binary(binary):
+def check_binary(binary, verifier=False):
     # Xcode 27 treats a second -verify_arch argument as an extra input file.
     arches = read('/usr/bin/lipo', '-archs', binary).split()
     require(sorted(arches) == sorted(ARCHES), f'Expected arm64 and x86_64 in {binary.name}.')
@@ -161,11 +169,13 @@ def check_binary(binary):
              for line in listing.splitlines() if line.startswith('\t')]
     require(links and all(link.startswith(('/System/Library/', '/usr/lib/')) or
                           (binary.name == 'libgvbavformat.dylib' and link == '@rpath/' + binary.name)
+                          or (verifier and binary.name in ('VideoBench', 'libvbcheck.dylib')
+                              and link == '@rpath/libvbcheck.dylib')
                           for link in links), f'Review non-system dependencies in {binary.name}.')
 
 
-def verify(app, team=None, candle_sha256=None):
-    nested = nested_code(candle_sha256)
+def verify(app, team=None, candle_sha256=None, verifier_sha256=None):
+    nested = nested_code(candle_sha256, verifier_sha256)
     executables = set(nested) | {'Contents/MacOS/VideoBench'}
     entries = list(app.rglob('*'))
     require(not app.is_symlink() and all(not p.is_symlink() and (p.is_dir() or p.is_file()) for p in entries),
@@ -175,6 +185,14 @@ def verify(app, team=None, candle_sha256=None):
     require({p.relative_to(app).as_posix() for p in entries if p.is_file() and p.stat().st_mode & 0o111}
             == executables and (app/CANDLE).exists() == (CANDLE in nested),
             'Review new executable code before signing.')
+    if VERIFIER in nested:
+        import runpy
+        build = Path(__file__).resolve().parents[1] / 'desktop/macos/build.py'
+        runpy.run_path(str(build))['verify_verifier'](
+            app / 'Contents', verifier_sha256, executables, distribution=team is not None)
+    else:
+        require(not (app/VERIFIER).exists() and not (app/'Contents/Resources/Verifier').exists(),
+                'Supply --verifier-sha256 for the reviewed local verifier.')
     if CANDLE in nested and team is None:
         require(sha256((app/CANDLE).read_bytes()).hexdigest() == candle_sha256,
                 'Reviewed ad hoc Candle helper SHA-256 mismatch.')
@@ -182,7 +200,7 @@ def verify(app, team=None, candle_sha256=None):
         import runpy
         runpy.run_path(str(Path(__file__).resolve().with_name('candle_materials.py')))['materials'](app / 'Contents')
     for item in sorted(executables):
-        check_binary(app/item)
+        check_binary(app/item, VERIFIER in nested)
     for name, identifier in [*nested.items(), ('', IDENTIFIER)]:
         target = app/name
         run('/usr/bin/codesign', '--verify', '--strict', '--all-architectures', *([] if name else ['--deep']), target)
@@ -208,10 +226,10 @@ def pack(app, destination):
     run('/usr/bin/ditto', '-c', '-k', '--sequesterRsrc', '--keepParent', app, destination)
 
 
-def signing_plan(app, identity_sha1, candle_sha256):
+def signing_plan(app, identity_sha1, candle_sha256, verifier_sha256=None):
     sign = ['/usr/bin/codesign', '--force', '--sign', identity_sha1,
             '--timestamp', '--options', 'runtime']
-    nested = nested_code(candle_sha256)
+    nested = nested_code(candle_sha256, verifier_sha256)
     executables = set(nested) | {'Contents/MacOS/VideoBench'}
     commands = [(*sign, '--identifier', identifier, app/path) for path, identifier in nested.items()]
     commands.append((*sign, app))
@@ -227,10 +245,10 @@ def sign_and_submit(args, app, name, original, team):
     # root and work remain private (0700). New signature files in the
     # distributable bundle must be readable when another account opens it.
     os.umask(0o022)
-    executables, commands = signing_plan(app, args.identity_sha1, args.candle_sha256)
+    executables, commands = signing_plan(app, args.identity_sha1, args.candle_sha256, args.verifier_sha256)
     for command in commands:
         run(*command)
-    signed = verify(app, team, args.candle_sha256)
+    signed = verify(app, team, args.candle_sha256, args.verifier_sha256)
     def unchanged(files):
         return {k:v for k,v in files.items() if k not in executables
                 and not k.startswith('Contents/_CodeSignature/')}
@@ -253,7 +271,7 @@ def sign_and_submit(args, app, name, original, team):
         print('Review Apple warnings in', log, 'before distribution.')
     run('/usr/bin/xcrun','stapler','staple',app)
     run('/usr/bin/xcrun','stapler','validate',app)
-    stapled = verify(app, team, args.candle_sha256)
+    stapled = verify(app, team, args.candle_sha256, args.verifier_sha256)
     for path, digest in signed.items():
         require(stapled.get(path) == digest, 'Unexpected content change after stapling.')
     # A ZIP itself cannot be stapled. Repack the ticket-bearing app and
@@ -263,7 +281,7 @@ def sign_and_submit(args, app, name, original, team):
     unpack = root/'roundtrip'
     run('/usr/bin/ditto','-x','-k',archive,unpack)
     require(list(unpack.iterdir()) == [unpack/BUNDLE], 'Unexpected final archive layout.')
-    require(verify(unpack/BUNDLE, team, args.candle_sha256) == stapled, 'Different content after ZIP extraction.')
+    require(verify(unpack/BUNDLE, team, args.candle_sha256, args.verifier_sha256) == stapled, 'Different content after ZIP extraction.')
     for path in [unpack/BUNDLE, *(unpack/BUNDLE).rglob('*')]:
         permissions = stat.S_IMODE(path.stat().st_mode)
         needed = 0o555 if path.is_dir() or permissions & 0o111 else 0o444
@@ -297,6 +315,7 @@ def main():
     parser.add_argument('--app',type=Path,help='Offline checks only. Inspect a temporary copy of a stamped local VideoBench.app.')
     parser.add_argument('--sha256',help='Reviewed SHA-256 of the original local ZIP.')
     parser.add_argument('--candle-sha256', help='Require the independently reviewed ad hoc Candle helper digest.')
+    parser.add_argument('--verifier-sha256', help='Reviewed ad hoc libvbcheck.dylib SHA-256.')
     parser.add_argument('--commit',help='Full reviewed player commit.')
     parser.add_argument('--identity-sha1',help='Public fingerprint of an existing Developer ID Application identity.')
     parser.add_argument('--notary-profile',help='Existing notarytool Keychain profile name only.')
@@ -305,17 +324,17 @@ def main():
     os.umask(0o077)
     os.environ['PATH'] = '/usr/bin:/bin:/usr/sbin:/sbin'
     if args.check_tools:
-        require(not any((args.zip, args.app, args.commit, args.sha256, args.candle_sha256, args.identity_sha1, args.notary_profile)),
+        require(not any((args.zip, args.app, args.commit, args.sha256, args.candle_sha256, args.verifier_sha256, args.identity_sha1, args.notary_profile)),
                 'Use --check-tools by itself.')
         check_tools()
         print('Mac distribution tools found. No identity, notary profile or package checked.')
         return
     if args.detect:
-        require(not any((args.zip, args.app, args.commit, args.sha256, args.candle_sha256, args.identity_sha1, args.notary_profile)),
+        require(not any((args.zip, args.app, args.commit, args.sha256, args.candle_sha256, args.verifier_sha256, args.identity_sha1, args.notary_profile)),
                 'Use --detect by itself.')
         detect()
         return
-    nested_code(args.candle_sha256)
+    nested_code(args.candle_sha256, args.verifier_sha256)
     require(args.sign_and_submit or not (args.notary_profile or args.identity_sha1),
             'Signing options require --sign-and-submit.')
     require(re.fullmatch('[0-9a-f]{40}',args.commit or ''), 'Supply the full reviewed --commit.')
@@ -339,7 +358,7 @@ def main():
             app, name = check_player(copy_local(args.app, Path(tmp)), args.commit)
         else:
             app, name = stage(args, Path(tmp))
-        original = verify(app, candle_sha256=args.candle_sha256)
+        original = verify(app, candle_sha256=args.candle_sha256, verifier_sha256=args.verifier_sha256)
         print('Verified local bundle and both architectures. Ad hoc input is private only.')
         if args.candle_sha256:
             print('Verified local Candle helper. No model or inference test performed.')

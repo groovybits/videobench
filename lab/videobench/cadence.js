@@ -34,7 +34,7 @@ function ratioText(ratio) {
     return fixed(ratio,3)+'× B/A';
 }
 
-function compare(clocks, pairs, limited) {
+function compare(clocks, pairs, limited, evidence) {
     const [a,b] = clocks;
     if (!pairs.length) return 'Independent clocks · No shared anchors for rate conversion or gap detection.';
     if (limited) return 'Capture limited · Source rates and gap causes are uncertain.';
@@ -46,13 +46,25 @@ function compare(clocks, pairs, limited) {
     const first = pairs[0], last = pairs.at(-1);
     const da = a.times[last.reference]-a.times[first.reference];
     const db = b.times[last.candidate]-b.times[first.candidate];
-    const label = 'A '+fixed(a.hz)+' → B '+fixed(b.hz)+' samples/s';
+    const label = clocks.map((c,k) => ids[k]+' '+fixed(c.hz)+
+        (evidence[k].full ? ' decoded fps' : ' preview samples/s')).join(' → ');
     const shorter = Math.min(last.reference-first.reference,last.candidate-first.candidate)+1;
     if (pairs.length < .75*shorter) return label+' · Too few shared pictures across the span to infer a conversion.';
     if (Math.min(da,db) < 250000 || last.reference-first.reference === last.candidate-first.candidate ||
         Math.abs(da-db) > Math.max(a.median,b.median,.03*Math.max(da,db)))
         return label+' · Different pacing. The paired spans do not establish a conversion.';
     return label+' · Possible rate conversion · '+ratioText(ratio);
+}
+
+function decodeEvidence(metadata, length, limited) {
+    const decode = metadata?.fileDecode===true ? metadata : null;
+    const full = !limited && decode?.wholeMovie === true && !decode.fileFallback &&
+        !decode.fallback && !decode.overview && !decode.seek && !decode.warnings?.length &&
+        decode.decoded === length && decode.retained === length;
+    const coverage = Number.isInteger(decode?.decoded) && Number.isInteger(decode?.retained) &&
+        decode.decoded > 0 && decode.retained >= 0 && decode.retained <= decode.decoded ?
+        decode.retained+' of '+decode.decoded+' decoded frames retained' : '';
+    return {full, coverage};
 }
 
 // Native signal reports contain decoded, independent frame clocks. A rate
@@ -78,10 +90,18 @@ function samePicture(a,b) {
 // Never align two rejected samples with each other, even in equal-length runs.
 export function cadenceReport(result) {
     const {sequences, pairs} = result;
+    const metadata = sequences.map((seq,k) => result.metadata?.[k] ?? seq.metadata);
+    const seekPreview = !!(result.seek || result.fallback || metadata.some(m =>
+        m?.seek || m?.fallback));
     const clocks = sequences.map(seq => clock(seq.map(s => s.timeUs)));
     const warnings = sequences.map((seq,k) => !!(result.skipped?.[k] || seq.some(s=>s.interrupted)));
-    const limited = !!result.seek || warnings.some(Boolean) || !!result.partial?.some(Boolean);
-    const comparison = compare(clocks,pairs,limited);
+    const limited = seekPreview || !!result.overview || warnings.some(Boolean) ||
+        !!result.warnings?.length || !!result.partial?.some(Boolean) || metadata.some(m =>
+            m?.overview || m?.warnings?.length);
+    const evidence = sequences.map((seq,k) => decodeEvidence(metadata[k], seq.length,
+        limited || result.truncated?.[k]));
+    const comparison = seekPreview ? 'Preview only · Up to 10 samples/s. Gaps here do not prove lost frames.' :
+        compare(clocks,pairs,limited,evidence);
     const columns = [], ranges = [], matched = [];
     const solo = sequences.map((seq,k) => seq.map((s,i) =>
         ({state:'solo', samples:k ? [null,i] : [i,null]})));
@@ -93,7 +113,7 @@ export function cadenceReport(result) {
             const counts = end.map((v,k)=>v-start[k]);
             if (counts.some(Boolean)) {
                 const before = p>0 ? p-1 : null, after = pair ? p : null;
-                const reason = limited ? 'capture' : !p || !pair ? 'edge' :
+                const reason = seekPreview ? 'preview' : limited ? 'capture' : !p || !pair ? 'edge' :
                     counts.every(Boolean) ? 'both' : clocks.some(c=>!c.ordered || c.outliers) ? 'timing' : '';
                 const range = {index:ranges.length, first:columns.length, before, after, counts, reason};
                 ranges.push(range);
@@ -123,7 +143,7 @@ export function cadenceReport(result) {
             }
         }
     }
-    return {clocks, columns, solo, ranges, matched, warnings, limited, comparison};
+    return {clocks, columns, solo, ranges, matched, warnings, limited, comparison, evidence, seekPreview};
 }
 
 const one = index => index == null ? '' : index+1;
@@ -133,7 +153,7 @@ export function cadenceRows(report, result) {
     for (const [slot,col] of (columns.length ? columns : solo.flat()).entries()) {
         const samples = col.samples.flatMap((i,k) => i == null ? ['','',''] : [one(i),clocks[k].times[i],clocks[k].steps[i]]);
         rows.push([columns.length ? slot+1 : '', col.state, one(col.pair), one(col.range?.before), one(col.range?.after),
-            ...samples, one(col.neighbor), ...clocks.map(c=>c.hz?.toFixed(5)), Number(!!result.seek),
+            ...samples, one(col.neighbor), ...clocks.map(c=>c.hz?.toFixed(5)), Number(report.seekPreview ?? !!result.seek),
             ...warnings.map(Number), ...ids.map((_,k)=>Number(!!result.partial?.[k])),
             ...ids.map((_,k)=>Number(!!result.truncated?.[k]))].join(','));
     }
@@ -154,12 +174,13 @@ const reasons = {
     edge:'Outside the paired span.',
     both:'Both decks have unpaired samples here. Their relative order is unknown.',
     capture:'Capture limitations prevent assigning a cause.',
+    preview:'No matching preview sample in this range.',
     timing:'Uneven timing prevents assigning a cause.',
 };
 
 // Fixed strips paint while hidden and scale without observing layout. Only the
 // cursor and values change during playback, including at narrow phone widths.
-function strip(root,k,columns,clock,inspect) {
+function strip(root,k,columns,clock,inspect,showIrregular) {
     const row = add(root,'div','cd-lane');
     add(row,'b','',ids[k]);
     const rail = add(row,'div','cd-rail');
@@ -178,7 +199,7 @@ function strip(root,k,columns,clock,inspect) {
             }
             ctx.fillStyle = palette[col.state];
             ctx.fillRect(x,9,bar,height-18);
-            if (clock.irregular[index]) {
+            if (showIrregular && clock.irregular[index]) {
                 ctx.fillStyle = '#ff776b';
                 ctx.fillRect(x,0,bar,8);
             }
@@ -200,12 +221,14 @@ function strip(root,k,columns,clock,inspect) {
     return add(root,'div','cd-time');
 }
 
-function clockReadout(parent,clock,k) {
+function clockReadout(parent,clock,k,{full,coverage},seekPreview) {
     if (!clock.times.length) return;
     const card = add(parent,'div','cd-clock '+(k ? 'cd-b':'cd-a'));
-    add(card,'b','',ids[k]+'  '+fixed(clock.hz,3)+' samples/s');
-    add(card,'span','',clock.times.length+' samples · '+(clock.median ?
-        fixed(clock.median/1000,3)+' ms median · '+clock.outliers+' irregular' : 'No positive intervals'));
+    add(card,'b','',ids[k]+'  '+fixed(clock.hz,3)+(full ? ' decoded fps' : ' preview samples/s'));
+    const timing = clock.median ? fixed(clock.median/1000,3)+' ms median'+
+        (seekPreview ? '' : ' · '+clock.outliers+' irregular') : 'No positive intervals';
+    add(card,'span','',clock.times.length+(full ? ' decoded frames · ' : ' samples · ')+timing+
+        (!full && coverage ? ' · '+coverage : ''));
 }
 
 // Count sample IDs within each deck. A second link to the same sample adds
@@ -315,24 +338,28 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
         clear();
         if (!result.sequences.some(seq=>seq.length)) return;
         const report = cadenceReport(result);
-        const {clocks,columns,matched,ranges,solo,warnings,comparison} = report;
+        const {clocks,columns,matched,ranges,solo,warnings,comparison,evidence,seekPreview} = report;
         const paired = columns.length>0;
+        const decodedPair = paired && evidence.every(deck=>deck.full);
+        const rangeLabel = seekPreview ? 'unpaired range' : decodedPair && ranges.length ? 'pairing gap' : 'gap';
+        const rangeCount = ranges.length+' '+rangeLabel+(ranges.length===1?'':'s');
         const root = add(host,'div','cadence');
         const header = add(root,'div','cd-head');
-        add(header,'h2','',paired ? 'Cadence & gaps' : 'Sample cadence');
+        add(header,'h2','',paired && !seekPreview ? 'Cadence & gaps' : 'Sample cadence');
         const save = add(header,'button','cd-save','Export CSV ↓');
         save.onclick = () => saveRows(cadenceRows(report,result),'videobench-cadence.csv');
         const stats = add(root,'div','cd-clocks');
-        clocks.forEach((clock,k)=>clockReadout(stats,clock,k));
+        clocks.forEach((clock,k)=>clockReadout(stats,clock,k,evidence[k],seekPreview));
         add(root,'p','cd-verdict',comparison);
         const notices = [
-            result.seek ? 'Seek preview · Up to 10 samples/s. Times are approximate.' : '',
-            ...ids.map((id,k)=>warnings[k] ? 'Possible missed capture on '+id+'.' : ''),
-            result.partial?.some(Boolean) ? 'Capture ended early.' : '',
+            seekPreview ? 'Seek preview · Approximate times.' : '',
+            ...ids.map((id,k)=>warnings[k] ? (seekPreview ? 'Sampling interrupted on ' : 'Possible missed capture on ')+id+'.' : ''),
+            result.partial?.some(Boolean) ? (seekPreview ? 'Sampling ended early.' : 'Capture ended early.') : '',
             result.truncated?.some(Boolean) ? 'Excerpt only.' : '',
         ];
         if (notices.some(Boolean)) add(root,'p','cd-warning',notices.filter(Boolean).join(' '));
         if (ranges.length) {
+            if (decodedPair) add(root,'p','cd-verdict','A pairing gap means some decoded frames could not be matched. It does not prove a dropped frame.');
             const unpaired=clocks.map(c=>c.times.length-matched.length);
             const patterns=new Map();
             for (const {counts:[a,b]} of ranges) {
@@ -341,8 +368,8 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
             }
             const [pattern,count]=[...patterns].sort((a,b)=>b[1]-a[1])[0];
             add(root,'p','cd-totals',matched.length+' pairs · Unpaired samples A '+unpaired[0]+
-                ' / B '+unpaired[1]+' · '+ranges.length+(ranges.length===1?' gap':' gaps')+
-                (count>=2?' · '+count+' gaps with '+pattern:''));
+                ' / B '+unpaired[1]+' · '+rangeCount+
+                (count>=2?' · '+count+' '+rangeLabel+'s with '+pattern:''));
         }
         const map = add(root,'div','cd-map');
         const legend = add(root,'div','cd-legend');
@@ -353,14 +380,14 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
             item.style.setProperty('--cd-color',palette[state]);
         }
         if (paired && ranges.length) add(legend,'span','cd-blank','No pair');
-        if (clocks.some(c=>c.outliers)) add(legend,'span','cd-uneven','Irregular step');
+        if (!seekPreview && clocks.some(c=>c.outliers)) add(legend,'span','cd-uneven','Irregular step');
         const slider = add(root,'input','cd-slider');
         slider.type='range'; slider.min='0'; slider.step='1';
         slider.setAttribute('aria-label','Inspect cadence samples');
         const note = add(root,'p','cd-index');
         const nav = add(root,'div','cd-nav');
-        const previous = add(nav,'button','cd-prev','‹ Gap');
-        const next = add(nav,'button','cd-next','Gap ›');
+        const previous = add(nav,'button','cd-prev',seekPreview ? '‹ Unpaired' : '‹ Gap');
+        const next = add(nav,'button','cd-next',seekPreview ? 'Unpaired ›' : 'Gap ›');
         const before = add(nav,'button','cd-before');
         const after = add(nav,'button','cd-after');
         nav.hidden = !ranges.length;
@@ -374,10 +401,11 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
         });
         const details = add(root,'details');
         add(details,'summary','','Reading the map');
-        add(details,'p','','Indices count captured samples from 1 within each excerpt. Times use the original deck clocks. Rates use elapsed time between the first and last samples. Red marks flag nonpositive steps or intervals off the median by more than 4% and 1.1 ms.');
-        add(details,'p','',paired ? 'Each column holds a matched pair or a single unpaired sample. Select an unpaired picture to see it on the monitor. In a two-sided gap, the wipe shows pictures by order only. Jump to a verified pair with Before or After. Blank slots indicate no verified partner. Columns are equally spaced regardless of time.' :
-            'The map follows the active deck. Switch decks on the monitor to inspect the other clock. Independent samples have no cross-deck gap labels.');
-        if (paired) add(details,'p','','With A as reference, a sample only in A can indicate a skip in B, and one only in B can indicate an insert. A repeat exactly matches an adjacent scaled image on the same deck. Still scenes, captures and matching errors can mimic these events. Confirm conversions and source frame numbers with a native decode.');
+        add(details,'p','','Indices count samples from 1 within each excerpt. Times use the original deck clocks. Rates use elapsed time between the first and last samples.'+
+            (seekPreview ? '' : ' Red marks flag nonpositive steps or intervals off the median by more than 4% and 1.1 ms.'));
+        add(details,'p','',paired ? 'Each column holds a matched pair or a single unpaired sample. Select an unpaired picture to see it on the monitor. Jump to a verified pair with Before or After. Blank slots indicate no verified partner. Columns are equally spaced regardless of time.' :
+            'The map follows the active deck. Switch decks on the monitor to inspect the other clock.');
+        if (paired && !report.limited) add(details,'p','','With A as reference, a sample only in A can indicate a skip in B, and one only in B can indicate an insert. A repeat exactly matches an adjacent scaled image on the same deck. Still scenes, captures and matching errors can mimic these events. Confirm conversions and source frame numbers with a native decode.');
         if (paired) offerReview(root,result);
         let active, cells, values;
         function build() {
@@ -385,7 +413,7 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
             cells = paired ? columns : solo[active];
             for (const screen of map.querySelectorAll('canvas')) screen.width = 0;
             map.replaceChildren();
-            values = clocks.map((c,k)=>paired || k===active ? strip(map,k,cells,c,inspect) : null);
+            values = clocks.map((c,k)=>paired || k===active ? strip(map,k,cells,c,inspect,!seekPreview) : null);
             slider.max=String(Math.max(0,cells.length-1));
             slider.disabled=cells.length<2;
         }
@@ -403,17 +431,17 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
                     [fixed(c.times[n]/1e6,6),fixed(c.times.at(-1)/1e6,6).length],' s',
                     [c.steps[n]==null?'':' · Δ ',6],[c.steps[n]==null?'':fixed(c.steps[n]/1000,3)+' ms',10]);
             }
-            const detail = gap ? 'Gap '+(gap.index+1)+'/'+ranges.length+' · '+stateLabel[col.state]+
+            const detail = gap ? (seekPreview ? 'Range ' : 'Gap ')+(gap.index+1)+'/'+ranges.length+' · '+stateLabel[col.state]+
                 (col.neighbor!=null ? ' of '+ids[col.samples[0]==null ? 1 : 0]+' #'+one(col.neighbor) : '')+
                 (gap.reason ? ' · '+reasons[gap.reason] : '') :
-                paired ? 'Pair '+one(col.pair)+'/'+matched.length+' · '+ranges.length+(ranges.length===1?' gap range':' gap ranges') :
+                paired ? 'Pair '+one(col.pair)+'/'+matched.length+' · '+rangeCount :
                 'Deck '+ids[active]+' · Sample '+(i+1)+'/'+cells.length;
             if (gap) note.textContent=detail;
             else {
                 const total=paired?matched.length:cells.length;
                 const n=paired?one(col.pair):i+1;
                 readout(note,paired?'Pair ':'Deck '+ids[active]+' · Sample ',[n,String(total).length],
-                    '/'+total+(paired?' · '+ranges.length+(ranges.length===1?' gap range':' gap ranges'):''));
+                    '/'+total+(paired?' · '+rangeCount:''));
             }
             slider.setAttribute('aria-valuetext',[detail,...values.filter(Boolean).map(n=>n.textContent)].join(' · '));
             before.hidden = gap?.before == null;

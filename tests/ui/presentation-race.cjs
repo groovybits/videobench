@@ -12,6 +12,7 @@ function section(a,b) {
 }
 const code=[
   'const trustedPreview = false;',
+  section('const av1Playback=', 'const av1PlaybackNote='),
   section('class ClipError','\n\n'),
   section('function check(signal)','function canvas('),
   // Exercise browser capture with no Mac bridge or instrument DOM in this VM.

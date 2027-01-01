@@ -75,6 +75,7 @@
 				"$(SRCROOT)/../../decoder-wasm",
 				"$(SRCROOT)/../../suite.json",
 				"$(VIDEOBENCH_TRANSPORT_PACKAGE:default=$(SRCROOT)/PlayerExport.swift)",
+				"$(VIDEOBENCH_APPLE_CODECS:default=$(SRCROOT)/PlayerExport.swift)",
 			);
 			name = "Verify and package shared VideoBench";
 			outputFileListPaths = ("$(SRCROOT)/PlayerOutputs.xcfilelist",);
@@ -132,6 +133,7 @@
 				"$(SRCROOT)/../../decoder-wasm",
 				"$(SRCROOT)/../../suite.json",
 				"$(VIDEOBENCH_TRANSPORT_PACKAGE:default=$(SRCROOT)/PlayerExport.swift)",
+				"$(VIDEOBENCH_APPLE_CODECS:default=$(SRCROOT)/PlayerExport.swift)",
 			);
 			name = "Verify and package shared VideoBench";
 			outputFileListPaths = ("$(SRCROOT)/PlayerOutputs.xcfilelist",);

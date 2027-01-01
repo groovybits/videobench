@@ -23,33 +23,46 @@ struct AV1ReviewFile {
                   let end = module.range(of: "\n}\n", range: tail.upperBound..<module.endIndex) else { return nil }
             return module[start.lowerBound..<end.upperBound].replacingOccurrences(of: "\nexport ", with: "\n")
         }
+        let indexSizeCheck = "file.size<=256*MiB"
+        let clipCheck = "rows.length>3600 || rows.at(-1).us>=120000000"
+        let pictureBudget = "3600-track.rows.length"
+        let audioBudget = "sampleClock(mdhd,table,65536)"
         guard let index = block(clock, "const MiB =", through: "async function indexTrack("),
+              index.components(separatedBy: indexSizeCheck).count == 2,
               let boxes = block(reader, "const MiB =", through: "async function movieIndex("),
               let single = block(reader, "function single("),
               let timing = block(reader, "function sampleClock("),
               let audio = block(reader, "function aacConfig("),
               let tracks = block(reader, "const qtAudioTags=", through: "export async function inspectMovieAudio("),
+              tracks.components(separatedBy: audioBudget).count == 2,
               let samples = block(reader, "const av1HeaderHelp=", through: "function av1Sample("),
               let av1 = block(reader, "export async function av1InputValidator("),
-              let check = block(player, "async function verifyAV1Payload(") else { return nil }
+              av1.components(separatedBy: pictureBudget).count == 2,
+              let check = block(player, "async function verifyAV1Payload("),
+              check.components(separatedBy: clipCheck).count == 2 else { return nil }
 
         // Disk reads are synchronous on the private delivery queue. Only
         // promise continuations run here, with no timer, network or UI loop.
         program = """
-        (function(size, plan, read, active) {
+        (function(size, plan, read, active, limit, large) {
             'use strict';
+            // Native large B has its own limits. Saved review keeps the player limits.
+            const maxRows = large ? 54000 : 3600;
+            const endUS = large ? 1800000000 : 120000000;
+            const maxPictures = large ? 108000 : 3600;
+            const maxAudio = large ? 90000 : 65536;
             const readTrack = (() => {
-                \(index)
+                \(index.replacingOccurrences(of: indexSizeCheck, with: "file.size<=limit"))
                 return (file, signal, codec) => indexTrack(file, {wait: start => start()}, codec);
             })();
             \(boxes)
             \(single)
             \(timing)
             \(audio)
-            \(tracks)
+            \(tracks.replacingOccurrences(of: audioBudget, with: "sampleClock(mdhd,table,maxAudio)"))
             \(samples)
-            \(av1)
-            \(check)
+            \(av1.replacingOccurrences(of: pictureBudget, with: "maxPictures-track.rows.length"))
+            \(check.replacingOccurrences(of: clipCheck, with: "rows.length>maxRows || rows.at(-1).us>=endUS"))
             const file = { size, slice(start, end) {
                 const length = Math.min(end, size) - start;
                 if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(length) ||
@@ -61,8 +74,13 @@ struct AV1ReviewFile {
                 }};
             }};
             const signal = {throwIfAborted() { if (!active()) throw Error(); }};
-            const result = {valid:false};
-            verifyAV1Payload(file, plan, signal, readTrack, av1InputValidator, inspectMovieAudio)
+            const result = {valid:false, clipLimit:false};
+            const loadTrack = async (...args) => {
+                const track = await readTrack(...args);
+                result.clipLimit = track.rows.length>maxRows || track.rows.at(-1)?.us>=endUS;
+                return track;
+            };
+            verifyAV1Payload(file, plan, signal, loadTrack, av1InputValidator, inspectMovieAudio)
                 .then(() => { result.valid = true; }, () => {});
             return result;
         })
@@ -70,17 +88,21 @@ struct AV1ReviewFile {
     }
 
     func validate(url: URL, width: Int?, height: Int?, fps: String, audioChannels: Int?,
-                  audioHz: Int?, task: VMAFJob) throws {
+                  audioHz: Int?, task: VMAFJob, largeDelivery: Bool = false) throws {
         if task.isCancelled { throw VMAFJob.Failure.cancelled }
-        let failure = DeliveryEncode.Failure.av1Review
+        let failure: DeliveryEncode.Failure = largeDelivery ? .largeAV1ReviewCheck : .av1Review
         guard url.isFileURL, (width == nil) == (height == nil), (audioChannels == nil) == (audioHz == nil)
         else { throw failure }
         let fd = open(url.path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
         guard fd >= 0 else { throw failure }
         defer { close(fd) }
+        var limit = PlaybackCopy.limit
+        #if VB_LIBAV_CHECK
+        if largeDelivery { limit = PlaybackCopy.largeDeliveryLimit }
+        #endif
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == geteuid(),
-              info.st_nlink == 1, info.st_flags & 0x40000000 == 0, (1...256 * 1024 * 1024).contains(Int(info.st_size)),
+              info.st_nlink == 1, info.st_flags & 0x40000000 == 0, (1...limit).contains(Int(info.st_size)),
               let context = JSContext(), let run = context.evaluateScript(program), context.exception == nil
         else { throw failure }
         let size = Int(info.st_size)
@@ -91,7 +113,7 @@ struct AV1ReviewFile {
             plan["channels"] = String(audioChannels)
             plan["audioHz"] = String(audioHz)
         }
-        let deadline = DispatchTime.now() + .seconds(30)
+        let deadline = DispatchTime.now() + .seconds(largeDelivery ? 120 : 30)
         let active: @convention(block) () -> Bool = { !task.isCancelled && DispatchTime.now() < deadline }
         let read: @convention(block) (Int, JSValue) -> Bool = { offset, bytes in
             guard active(), let ctx = bytes.context?.jsGlobalContextRef, let buffer = bytes.jsValueRef,
@@ -102,9 +124,13 @@ struct AV1ReviewFile {
             // The backing pointer is valid only until the next JavaScript call.
             return pread(fd, pointer, count, off_t(offset)) == count
         }
-        let result = run.call(withArguments: [size, plan, read, active])
+        let result = run.call(withArguments: [size, plan, read, active, limit, largeDelivery])
         if task.isCancelled { throw VMAFJob.Failure.cancelled }
-        guard active(), context.exception == nil, result?.forProperty("valid")?.toBool() == true
+        guard active() else { throw DeliveryEncode.Failure.av1ReviewTimeout }
+        if largeDelivery, result?.forProperty("clipLimit")?.toBool() == true {
+            throw DeliveryEncode.Failure.largeAV1ReviewClipLimit
+        }
+        guard context.exception == nil, result?.forProperty("valid")?.toBool() == true
         else { throw failure }
     }
 }

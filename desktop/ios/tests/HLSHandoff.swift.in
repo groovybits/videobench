@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+import Foundation
+import CoreGraphics
+
+class WKWebView {}
+struct WKNavigationAction {}
+struct Server {
+    let origin = "http://127.0.0.1:31888"
+    var baseURL: URL { URL(string: origin)! }
+    let allowsLocalHLS = true
+    func contains(_ url: URL) -> Bool { true }
+}
+class WKDownload {
+    weak var delegate: Harness?
+    let originalRequest: URLRequest? = URLRequest(url: URL(string: "blob:" + Server().origin + "/" + UUID().uuidString)!)
+    func cancel(_ unused: Any?) { fatalError() }
+}
+class Panel {
+    let url: URL
+    init(_ url: URL) { self.url = url }
+}
+class UIDocumentPickerViewController: Panel {
+    weak var delegate: Harness?
+    init(forExporting urls: [URL], asCopy: Bool) {
+        precondition(asCopy)
+        super.init(urls[0])
+    }
+}
+class UIActivityViewController: Panel {
+    var completionWithItemsHandler: ((String?, Bool, [Any]?, Error?) -> Void)?
+    var popoverPresentationController: UIActivityViewController? { nil }
+    var sourceView: View?
+    var sourceRect = CGRect.zero
+    init(activityItems: [URL], applicationActivities: Any?) { super.init(activityItems[0]) }
+}
+struct View {
+    let window: Bool? = true
+    let bounds = CGRect.zero
+}
+class Harness {
+    let player = WKWebView(), view = View()
+    var server: Server? = Server()
+    var reportDownload: WKDownload?
+    var pendingExport: PlayerExport?
+    var reportURL: URL? { pendingExport?.url }
+    var presentedViewController: Panel?
+    var catalyst = false
+    func present(_ panel: Panel, animated: Bool) { presentedViewController = panel }
+    func showExportError(_ message: String) { fatalError(message) }
+    // DOWNLOAD METHODS
+
+    func begin(_ task: WKDownload) throws -> URL {
+        webView(player, navigationAction: WKNavigationAction(), didBecome: task)
+        let response = URLResponse(url: task.originalRequest!.url!, mimeType: CommandLine.arguments[2],
+                                   expectedContentLength: bytes.count, textEncodingName: nil)
+        var target: URL?
+        download(task, decideDestinationUsing: response, suggestedFilename: fixture.lastPathComponent) {
+            target = $0
+        }
+        try bytes.write(to: target!, options: .withoutOverwriting)
+        return target!
+    }
+
+    func dismiss(_ saved: URL?) {
+        let panel = presentedViewController!
+        presentedViewController = nil
+        if catalyst {
+            let picker = panel as! UIDocumentPickerViewController
+            if let saved { picker.delegate!.documentPicker(picker, didPickDocumentsAt: [saved]) }
+            else { picker.delegate!.documentPickerWasCancelled(picker) }
+        } else {
+            (panel as! UIActivityViewController).completionWithItemsHandler!(nil, saved != nil, nil, nil)
+        }
+    }
+}
+
+let fixture = URL(fileURLWithPath: CommandLine.arguments[1])
+let bytes = try Data(contentsOf: fixture)
+let manager = FileManager.default
+for catalyst in [false, true] {
+    let app = Harness()
+    app.catalyst = catalyst
+    let folder = fixture.deletingLastPathComponent().appendingPathComponent(catalyst ? "Catalyst" : "iOS")
+    try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+    let final = folder.appendingPathComponent(fixture.lastPathComponent)
+    let old = WKDownload()
+    let cancelled = try app.begin(old)
+    app.downloadDidFinish(old)
+    app.dismiss(nil)
+    precondition(!manager.fileExists(atPath: cancelled.path) && !manager.fileExists(atPath: final.path))
+
+    let retry = WKDownload()
+    let current = try app.begin(retry)
+    app.downloadDidFinish(old)
+    app.download(old, didFailWithError: CocoaError(.userCancelled), resumeData: nil)
+    precondition(app.reportDownload === retry && app.reportURL == current && current != cancelled)
+    app.downloadDidFinish(retry)
+    let offered = app.presentedViewController!.url
+    precondition(offered == current && offered.lastPathComponent == final.lastPathComponent)
+    // Simulate the system's copy while the presentation owns the temporary file.
+    try manager.copyItem(at: offered, to: final)
+    app.dismiss(final)
+    precondition(!manager.fileExists(atPath: current.path))
+    let another = WKDownload()
+    let next = try app.begin(another)
+    try Data([1]).write(to: next)
+    app.downloadDidFinish(another)
+    app.dismiss(nil)
+    let saved = try Data(contentsOf: final)
+    precondition(saved == bytes && !manager.fileExists(atPath: next.path))
+    print("PASS", folder.lastPathComponent, saved.count, "bytes, stale callbacks and cancellation")
+}

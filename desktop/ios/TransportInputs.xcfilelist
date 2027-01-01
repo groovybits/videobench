@@ -4,6 +4,7 @@ $(SRCROOT)/Artwork.xcassets/AppIcon.appiconset/AppIcon.png
 $(SRCROOT)/Artwork.xcassets/AppIcon.appiconset/Contents.json
 $(SRCROOT)/Artwork.xcassets/Contents.json
 $(SRCROOT)/CameraTimeline.swift
+$(SRCROOT)/codec_assets.py
 $(SRCROOT)/PacketAudio.swift
 $(SRCROOT)/PerceptionStudio.swift
 $(SRCROOT)/PerceptionStudio.xcodeproj/project.pbxproj
@@ -19,6 +20,15 @@ $(SRCROOT)/Studio.xcconfig
 $(SRCROOT)/tests/SimulatorSmoke.swift
 $(SRCROOT)/../macos/Sources/NativeNoteModel.swift
 $(SRCROOT)/../macos/Sources/StaticServer.swift
+$(SRCROOT)/../../lab/videobench/engine/private-apple-ts-b.mjs
+$(SRCROOT)/../../lab/videobench/engine/private-hevc-b.mjs
+$(SRCROOT)/../../lab/videobench/engine/private-hevc-hls.mjs
+$(SRCROOT)/../../lab/videobench/mpeg2-worker.js
+$(SRCROOT)/../../lab/videobench/software-encoder.js
+$(SRCROOT)/../../lab/videobench/software-hevc.js
+$(SRCROOT)/../../lab/videobench/software-read.js
+$(SRCROOT)/../../lab/videobench/software-runtime.js
+$(SRCROOT)/../../lab/videobench/software-worker.js
 $(SRCROOT)/../../tools/transport-remux/source_kit.py
 $(SRCROOT)/../../tools/transport-remux/REBUILD.md
 $(SRCROOT)/../../tools/transport-remux/build_wasm.py

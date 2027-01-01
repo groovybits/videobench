@@ -2,9 +2,9 @@
 
 **[Open the web player](https://ensomnia.net/lab/videobench/)** · [App Store status](https://ensomnia.net/lab/downloads/#apple-store) · [Compare features by device](../../PLAYER.md#what-can-i-do-on-this-device)
 
-Anyone can use the [public web player](https://ensomnia.net/lab/videobench/). Check the [installation guide](../../INSTALL.md) for current versions. Public App Store release is pending. [Internal TestFlight](../../INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later.
+Anyone can use the [public web player](https://ensomnia.net/lab/videobench/). Check the [installation guide](../../INSTALL.md) for current versions. See [Downloads](https://ensomnia.net/lab/downloads/) for public availability. [Internal TestFlight](../../INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later.
 
-The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.9.0](../macos/README.md).
+The [Mac Catalyst beta](../../INSTALL.md#test-the-mac-app-with-testflight) runs on macOS 15 or later. For desktop camera controls, live tuners, Mac tape folders and FFmpeg jobs, use the [direct Mac download 1.9.1](../macos/README.md).
 
 [Side-by-side decks at phone width](../../docs/monitor-phone.png) · [Desktop layout](../../docs/monitor-decks.png) · [Encoding roadmap](../../ROADMAP.md#encoding-and-delivery)
 
@@ -14,11 +14,13 @@ The pictures show the shared browser interface. Check [current builds](../../ROA
 <a id="test-1833-68"></a>
 <a id="install-testflight-1833-68"></a>
 <a id="test-190-70"></a>
-## Install TestFlight 1.9.0 (70)
+<a id="install-testflight-190-70"></a>
 
-TestFlight lists **Perception Studio 1.9.0 (70)** as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md).
+## Install TestFlight 1.9.1 (71)
 
-Build 70 does not include Candle. To try local Candle answers, use [VideoBench in a compatible desktop browser](https://ensomnia.net/lab/support/#candle-setup).
+TestFlight lists **Perception Studio 1.9.1 (71)** as **Testing** in **Perception Studio Internal** for iPhone, iPad and Mac Catalyst. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md).
+
+The hosted player and TestFlight have separate versions. Choose an available output under **ENC** and check which source and destination appear before starting. To try the latest web changes, open [VideoBench](https://ensomnia.net/lab/videobench/).
 
 The [earlier checks](#test-1827-66) below describe build 66. Check which controls are available in your installed build.
 

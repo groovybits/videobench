@@ -50,6 +50,12 @@ final class StaticServer {
         guard assets["lab/videobench/index.html"] != nil, assets["lab/videobench/engine/framealign.wasm"] != nil else {
             throw NSError(domain: "VideoBench", code: 2, userInfo: [NSLocalizedDescriptionKey: "The bundled comparison engine is incomplete."])
         }
+        #if os(macOS) && VB_LIBAV_CHECK
+        let playerPath = "lab/videobench/bench.js"
+        if let player = assets[playerPath] {
+            assets[playerPath] = try StandaloneDeliveryPlayer.adapt(player)
+        }
+        #endif
         files = assets
     }
 
@@ -168,7 +174,7 @@ final class StaticServer {
         if path.isEmpty || path.hasSuffix("/") { path += "index.html" }
         guard let data = files[path] else { return HTTPReply(status: 404) }
         let ext = (path as NSString).pathExtension.lowercased()
-        let types = ["html":"text/html; charset=utf-8", "js":"text/javascript; charset=utf-8", "css":"text/css; charset=utf-8", "wasm":"application/wasm", "svg":"image/svg+xml", "webp":"image/webp", "png":"image/png", "jpg":"image/jpeg", "zip":"application/zip", "txt":"text/plain; charset=utf-8"]
+        let types = ["mjs":"text/javascript; charset=utf-8", "html":"text/html; charset=utf-8", "js":"text/javascript; charset=utf-8", "css":"text/css; charset=utf-8", "wasm":"application/wasm", "svg":"image/svg+xml", "webp":"image/webp", "png":"image/png", "jpg":"image/jpeg", "zip":"application/zip", "txt":"text/plain; charset=utf-8"]
         var responseHeaders = ["Content-Type": types[ext] ?? "application/octet-stream", "Accept-Ranges":"bytes"]
         if let range = headers["range"] {
             guard range.hasPrefix("bytes="), !range.contains(",") else { return HTTPReply(status: 416, headers: ["Content-Range":"bytes */\(data.count)"]) }

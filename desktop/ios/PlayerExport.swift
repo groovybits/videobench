@@ -54,6 +54,7 @@ final class PlayerExport {
         func matches(_ pattern: String) -> Bool {
             name.range(of: pattern, options: .regularExpression) == name.startIndex..<name.endIndex
         }
+        let recording = #"[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k"#
         switch mime {
         case "text/csv":
             return matches(#"videobench-(pairs|signals|ratings|cadence|audio-[ab]|activity-[AB]|video-timing|av-drift|markers|edits)\.csv"#)
@@ -65,19 +66,28 @@ final class PlayerExport {
                 || matches(#"VideoBench-B[12]-[0-9a-f]{12}\.json"#)
         case "video/mp4":
             return name == "VideoBench-review.mp4" || matches(#"VideoBench-B[12]-[0-9a-f]{12}\.mp4"#)
-                || matches(#"VideoBench-[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k\.mp4"#)
+                || matches(#"VideoBench-(?:(?:HEVC|AV1)-)?"# + recording + #"\.mp4"#)
         case "application/zip":
             return transport && localHLS &&
-                matches(#"VideoBench-[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k-HLS\.zip"#)
+                (matches("VideoBench-" + recording + #"-HLS\.zip"#)
+                    || matches("VideoBench-HEVC-" + recording + #"\.zip"#))
         case "video/mp2t":
-            // Only the complete optional package enables the H.264 TS naming pattern.
-            return transport && matches(#"VideoBench-[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k\.ts"#)
+            // Only the complete optional package enables transport exports.
+            return transport && (name == "VideoBench-MPEG2.ts"
+                || matches(#"VideoBench-(?:HEVC-)?"# + recording + #"\.ts"#))
         case "video/quicktime":
             // MOV is a single recording, never a review or a B1/B2 export.
-            return matches(#"VideoBench-[1-9][0-9]{1,3}x[1-9][0-9]{1,3}-[1-9][0-9]{0,4}k\.mov"#)
+            return matches("VideoBench-" + recording + #"\.mov"#)
         default:
             return false
         }
+    }
+
+    convenience init?(download name: String, mime: String?, request: URL?, response: URL?,
+                      origin: String, transport: Bool, marked: @autoclosure () -> Bool) throws {
+        let hls = mime == "application/zip" && transport &&
+            Self.allowsArchive(request: request, response: response, origin: origin, marked: marked())
+        try self.init(name, mime: mime, transport: transport, localHLS: hls)
     }
 
     convenience init?(_ name: String, mime: String?, transport: Bool = false, localHLS: Bool = false) throws {

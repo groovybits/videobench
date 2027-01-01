@@ -78,9 +78,24 @@ export function inspectLocalHls(data,track) {
             const pat=block(start),pmt=block(start+stride);
             requireShape(isStart(pat) && pid(pat)===0 && isStart(pmt) && pid(pmt)===4096);
             if(start>=stride && pid(block(start-stride))===17)start-=stride;
+            // Native AAC can begin before the first picture. A verified movie
+            // edit must agree with the TS lead. Keep both table sets and all
+            // preroll samples, and time the first segment from its first AAC.
+            let lead=0;
+            if (!keys.length && start && track.nativeLead) {
+                requireShape(video===1 && Number.isSafeInteger(track.nativeLead) &&
+                    track.nativeLead>0 && track.nativeLead<=4096 && [44100,48000].includes(track.audioHz) &&
+                    track.copiedAudio && sound>0 && sound<=4 && start>=4*stride);
+                lead=first-audio[0];
+                requireShape(lead>0 && Math.abs(lead-track.nativeLead*hz/track.audioHz)<=1 &&
+                    audio.at(-1)<first && [17,0,4096].every((id,k)=>pid(block(k*stride))===id && isStart(block(k*stride))));
+                for (let j=3*stride;j<start;j+=stride)
+                    requireShape(pid(block(j))===257 && (j!==3*stride || isStart(block(j))));
+                start=0;
+            }
             requireShape((keys.length || (start===0 && first===t)) && keys.length<256);
-            keys.push({offset:start,audio:sound});
-            times.push(t-first);
+            keys.push({offset:start,audio:lead?0:sound});
+            times.push(t-first-lead);
         }
     }
     requireShape(video===track.frames && sound===(track.copiedAudio?track.audioPackets:0));
@@ -121,5 +136,20 @@ export function localHls(data,track) {
         lines.push('#EXTINF:'+(ticks/hz).toFixed(6)+',','part-'+String(index).padStart(5,'0')+'.ts');
     }
     lines.push('#EXT-X-ENDLIST','');
-    return {file:packHls(lines.join('\n'),parts),count:parts.length};
+    return {file:packHls(lines.join('\n'),parts),count:parts.length,parts};
+}
+
+// Both files are snapshots of the same checked cuts, in playlist order.
+// Never accept an imported playlist or substitute the writer file on failure.
+export function localHlsDelivery(data,track,name) {
+    const {file,parts,count}=localHls(data,track);
+    let offset=0;
+    for (const part of parts) {
+        requireShape(part.buffer===data.buffer && part.byteOffset===data.byteOffset+offset);
+        offset+=part.length;
+    }
+    requireShape(offset===data.length);
+    const stem=name.replace(/[.]ts$/i,'')+'-HLS';
+    return {file:new File(parts,stem+'.ts',{type:'video/mp2t'}),
+        zip:new File([file],stem+'.zip',{type:'application/zip'}),count};
 }

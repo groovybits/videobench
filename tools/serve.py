@@ -64,6 +64,7 @@ class Jobs:
 
 TYPES = {
     '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm',
     '.bin': 'application/octet-stream', '.ts': 'video/mp2t',
     '.txt': 'text/plain; charset=utf-8', '.zip': 'application/zip',
@@ -416,9 +417,14 @@ def main():
     parser.add_argument('--native-ts-preview', type=Path,
                         help='With --file-ts-preview, load decoder.wasm, hd/pump.wasm and rate/pump.wasm from this directory')
     parser.add_argument('--transport-wasm', type=Path, help='Enable local TS export with the verified transport reactor')
+    parser.add_argument('--software-directory', type=Path, help='Use the isolated local codec trial on loopback')
+    parser.add_argument('--mpeg2-wasm', type=Path, metavar='PATH',
+                        help='Enable the private MPEG-2 trial on loopback with the verified module')
     parser.add_argument('--transport-iat', type=Path, help='Enable loopback test signals with this trusted receiver binary')
     parser.add_argument('--open', action='store_true', help='Open the workbench in a browser')
     args = parser.parse_args()
+    if args.mpeg2_wasm is not None and (args.container or args.public_port is not None):
+        parser.error('--mpeg2-wasm requires direct loopback without container port publishing')
     if args.native_ts_preview is not None and (args.container or args.file_ts_preview is None):
         parser.error('--native-ts-preview needs --file-ts-preview on loopback')
     if not 0 <= args.port <= 65535:
@@ -457,6 +463,37 @@ def main():
         page = page.replace(marker, marker + b'\n' + flag + b'\n<meta name="videobench-local-hls" content="trial">')
         page = page.replace(b'<title>', b'<title>Local MPEG-TS preview | ', 1)
         page = page.replace(b'<a id="player-version"', b'Local TS preview &middot; <a id="player-version"', 1)
+        assets['/videobench/'] = assets['/videobench/index.html'] = (kind, page)
+    if args.software_directory is not None:
+        if args.public_port is not None or args.container:
+            parser.error('Local software codecs require direct loopback')
+        for name in ['hevc','av1','read']:
+            module=args.software_directory / ('soft-'+name+'.wasm')
+            if module.is_symlink() or not module.is_file() or module.stat().st_size>4194304:
+                parser.error('Expected a small local reactor')
+            assets['/videobench/'+module.name]=(TYPES['.wasm'],module.read_bytes())
+        for name in ['software-'+x+'.js' for x in ['encoder','worker','hevc','runtime','read']] + ['engine/private-hevc-b.mjs','engine/private-hevc-hls.mjs']:
+            assets['/videobench/'+name]=(TYPES['.js'],(Path(__file__).resolve().parents[1]/'lab'/'videobench'/name).read_bytes())
+        kind,page=assets['/videobench/']
+        page=page.replace(b'<head>',b'<head><meta name="videobench-software" content="trial"><meta name="videobench-private-hevc" content="trial">',1)
+        assets['/videobench/']=assets['/videobench/index.html']=(kind,page)
+    if args.mpeg2_wasm is not None:
+        module = args.mpeg2_wasm
+        if module.is_symlink() or not module.is_file() or module.stat().st_size != 1429486:
+            parser.error('Expected the verified local MPEG-2 module')
+        wasm = module.read_bytes()
+        if hashlib.sha256(wasm).hexdigest() != '07b8b1417c9abf51d191fbc17c7d7adba70b6c4fbd62409c0400bf6dd2952ed4':
+            parser.error('MPEG-2 module hash mismatch')
+        worker = Path(__file__).resolve().parents[1] / 'lab/videobench/mpeg2-worker.js'
+        if not worker.is_file() or worker.resolve() != worker:
+            parser.error('Expected the local MPEG-2 worker')
+        assets['/videobench/mpeg2-worker.js'] = (TYPES['.js'], worker.read_bytes())
+        assets['/videobench/mpeg2.wasm'] = (TYPES['.wasm'], wasm)
+        kind, page = assets['/videobench/']
+        marker = b'<meta name="videobench-queue" content="home">'
+        if page.count(marker) != 1:
+            parser.error('Unexpected player metadata')
+        page = page.replace(marker, marker + b'\n<meta name="videobench-private-mpeg2" content="trial">')
         assets['/videobench/'] = assets['/videobench/index.html'] = (kind, page)
     if args.file_ts_preview is not None:
         module = args.file_ts_preview

@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: LGPL-2.1-or-later
-"""Xcode build phase. Use the Mac allowlist, manifest and byte checks directly."""
+"""Xcode build phase. Use the Mac allowlist, manifest and byte checks directly.
+
+The private candidate requires both TestFlight opt-ins and explicit version
+overrides. Supply the reviewed checksums document and original player ZIP
+digests independently of the kit, plus the full source revision. The kit's
+downloadable notice and rebuild guide must cover the four codec modules.
+"""
 from hashlib import sha256
 from io import BytesIO
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
 import runpy
 import stat
 import sys
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 
 
 # Darwin's SF_DATALESS flag marks an offloaded file or directory. Do not
@@ -26,6 +33,10 @@ WRITER_SHA256 = "e178b0dede3fe35baa5c10a2b05c4d326dc9f5c669106c27379b4de46100ee0
 SUMS = "TRANSPORT-SHA256SUMS.txt"
 PACKAGE = {"transport.wasm", "transport-source.zip", "transport-player.zip",
            "TRANSPORT-NOTICE.txt", "TRANSPORT-REBUILD.txt", SUMS}
+CODEC_RELEASE = "VIDEOBENCH_APPLE_CODECS_TESTFLIGHT"
+SOURCE_PIN = "VIDEOBENCH_APPLE_SOURCE_SHA256"
+VERSION, BUILD = "1.9.4", "72"
+BUNDLE_ID = "net.ensomnia.videobench.ios"
 
 LINKS = b"""<details id="transport-materials">
     <summary>MPEG-TS source and notices</summary>
@@ -38,25 +49,62 @@ LINKS = b"""<details id="transport-materials">
   </details>"""
 
 
-def check_transport_build(mac, testflight):
-    if testflight:
+def require_settings(required):
+    for key, expected in required.items():
+        if os.environ.get(key) != expected:
+            raise SystemExit("Transport build setting mismatch: " + key + " must be " + expected)
+
+
+def check_transport_build(mac, testflight, codec_release=False):
+    if testflight or codec_release:
         required = {"VIDEOBENCH_TRANSPORT_TESTFLIGHT": "YES", "CONFIGURATION": "Release",
                     "ACTION": "install", "CODE_SIGNING_ALLOWED": "YES",
                     "MARKETING_VERSION": "1.8.16", "CURRENT_PROJECT_VERSION": "64",
-                    "PRODUCT_BUNDLE_IDENTIFIER": "net.ensomnia.videobench.ios",
+                    "PRODUCT_BUNDLE_IDENTIFIER": BUNDLE_ID,
                     "PLATFORM_NAME": "macosx" if mac else "iphoneos"}
     else:
         required = {"CONFIGURATION": "Debug", "ACTION": "build", "CODE_SIGNING_ALLOWED": "NO",
                     "PLATFORM_NAME": "macosx" if mac else "iphonesimulator"}
     if mac:
         required["EFFECTIVE_PLATFORM_NAME"] = "-maccatalyst"
-    for key, expected in required.items():
-        if os.environ.get(key) != expected:
-            raise SystemExit("Transport build setting mismatch: " + key + " must be " + expected)
+    if codec_release:
+        required.update({CODEC_RELEASE: "YES", "MARKETING_VERSION": VERSION,
+                         "CURRENT_PROJECT_VERSION": BUILD,
+                         "TARGET_NAME": "StoreMac" if mac else "PerceptionStudio",
+                         "ENABLE_USER_SCRIPT_SANDBOXING": "YES", "DEPLOYMENT_LOCATION": "YES",
+                         "DEPLOYMENT_POSTPROCESSING": "YES",
+                         "EFFECTIVE_PLATFORM_NAME": "-maccatalyst" if mac else "-iphoneos"})
+    require_settings(required)
+
+
+def check_codec_release(app, mac, check_only):
+    """Validate build settings, or inspect an existing app without Xcode's environment."""
+    require_settings({CODEC_RELEASE: "YES", "VIDEOBENCH_TRANSPORT_TESTFLIGHT": "YES"})
+    bundle = app.parent.parent if mac else app
+    if (bundle.name != ("Perception Studio.app" if mac else "PerceptionStudio.app")
+            or (mac and app.parts[-2:] != ("Contents", "Resources"))):
+        raise SystemExit("Unexpected Apple codec Release product.")
+    if not check_only:
+        check_transport_build(mac, True, codec_release=True)
+        return
+    root = app.parent if mac else app
+    try:
+        info = plistlib.loads(read_local(root / "Info.plist", 1024 * 1024))
+    except (ValueError, plistlib.InvalidFileException) as error:
+        raise SystemExit("Invalid Apple codec Release Info.plist.") from error
+    expected = {"CFBundleIdentifier": BUNDLE_ID, "CFBundleShortVersionString": VERSION,
+                "CFBundleVersion": BUILD, "CFBundlePackageType": "APPL",
+                "CFBundleExecutable": bundle.stem,
+                "CFBundleSupportedPlatforms": ["MacOSX" if mac else "iPhoneOS"]}
+    if not isinstance(info, dict) or any(info.get(key) != value for key, value in expected.items()):
+        raise SystemExit("Unexpected Apple codec Release Info.plist identity or platform.")
 
 
 def read_local(path, limit):
-    info = path.lstat()
+    try:
+        info = path.lstat()
+    except OSError as error:
+        raise SystemExit("Cannot read local file: " + path.name) from error
     if (not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= limit
             or getattr(info, "st_flags", 0) & DATALESS):
         raise SystemExit("Invalid or unavailable local file: " + path.name)
@@ -69,20 +117,22 @@ def check_hashes(data, parts):
         raise SystemExit("Transport checksum list differs from package contents.")
 
 
-def transport_package(app, mac, check_only=False):
+def transport_package(app, mac, check_only=False, codec_release=False):
     if os.environ.get("VIDEOBENCH_TRANSPORT_WASM"):
         raise SystemExit("Use the complete VIDEOBENCH_TRANSPORT_PACKAGE instead of a bare module.")
     folder = os.environ.get("VIDEOBENCH_TRANSPORT_PACKAGE")
     testflight = os.environ.get("VIDEOBENCH_TRANSPORT_TESTFLIGHT")
     pin = os.environ.get("VIDEOBENCH_TRANSPORT_SHA256", "")
     if not folder:
-        if testflight or pin:
+        if testflight or pin or codec_release:
             raise SystemExit("Missing VIDEOBENCH_TRANSPORT_PACKAGE.")
         if any(os.path.lexists(app / ENGINE / name) for name in PACKAGE):
             raise SystemExit("Stale transport assets. Use a clean build directory.")
         return None
 
-    if not check_only:
+    if codec_release:
+        check_codec_release(app, mac, check_only)
+    elif not check_only:
         check_transport_build(mac, testflight)
     if not re.fullmatch("[0-9a-f]{40}", os.environ.get("VIDEOBENCH_REVISION", "")):
         raise SystemExit("Set VIDEOBENCH_REVISION to the complete archived source revision.")
@@ -99,6 +149,10 @@ def transport_package(app, mac, check_only=False):
     parts = {name: read_local(root / name, (128 if name.endswith(".zip") else 2) * 1024 * 1024)
              for name in PACKAGE - {SUMS}}
     check_hashes(document, parts)
+    if codec_release:
+        # Supply both pins from publisher-reviewed inputs outside the kit.
+        if sha256(parts["transport-player.zip"]).hexdigest() != os.environ.get(SOURCE_PIN):
+            raise SystemExit("Expected a reviewed " + SOURCE_PIN + " for the original player ZIP.")
     writer = parts["transport.wasm"]
     if len(writer) != WRITER_SIZE or sha256(writer).hexdigest() != WRITER_SHA256:
         raise SystemExit("Unexpected transport writer.")
@@ -110,7 +164,7 @@ def transport_package(app, mac, check_only=False):
     return parts
 
 
-def verify_sources(package, files, index):
+def verify_sources(package, files, index, codec_sources=()):
     # Xcode declares these inputs for both targets. Compare build inputs as
     # well as the archive comment, including when building from extracted ZIPs.
     inputs = IOS / "TransportInputs.xcfilelist"
@@ -123,6 +177,7 @@ def verify_sources(package, files, index):
         path = Path(os.path.normpath(IOS / line[len("$(SRCROOT)/"):]))
         paths.append(path.relative_to(ROOT).as_posix())
     revision = os.environ["VIDEOBENCH_REVISION"]
+    originals = {}
     with ZipFile(BytesIO(package["transport-player.zip"])) as source:
         if source.comment != revision.encode() or len(set(source.namelist())) != len(source.infolist()):
             raise SystemExit("Wrong player revision or duplicate source entry.")
@@ -134,9 +189,21 @@ def verify_sources(package, files, index):
                 continue
             if key == index:
                 # Compare the unstamped file. The stamp is applied by player_files().
-                data = (ROOT / key[4:]).read_bytes()
+                data = read_local(ROOT / key[4:], 1024 * 1024)
             if source.read("videobench/" + key[4:]) != data:
                 raise SystemExit("Player differs from bundled source: " + key)
+        # Retain the verified originals so the codec rewrite uses the
+        # authenticated bytes, including scripts outside the shared inventory.
+        for name in codec_sources:
+            path = "lab/videobench/" + name
+            member = source.getinfo("videobench/" + path)
+            kind = stat.S_IFMT(member.external_attr >> 16)
+            limit = 1024 * 1024 if name == "index.html" else 64 * 1024
+            data = read_local(ROOT / path, limit)
+            if (member.is_dir() or kind not in (0, stat.S_IFREG)
+                    or member.file_size != len(data) or source.read(member) != data):
+                raise SystemExit("Original Apple codec source differs: " + name)
+            originals[name] = data
         # Check every writer rebuild input including the FFmpeg tarball
         # already verified by the shared player's decoder checks.
         names = runpy.run_path(str(ROOT / "tools/transport-remux/source_kit.py"))["SOURCES"]
@@ -151,18 +218,10 @@ def verify_sources(package, files, index):
         for name, data in expected.items():
             if writer.read(name) != data:
                 raise SystemExit("Wrong writer source: " + name)
+    return originals
 
 
-def enable_transport(files, package):
-    index = "Web/lab/videobench/index.html"
-    marker = b'<meta name="videobench-queue" content="static">'
-    editor = b'<div id="encoder-editor"></div>'
-    if (files[index].count(marker) != 1 or files[index].count(editor) != 1
-            or b'videobench-transport' in files[index] or b'videobench-local-hls' in files[index]
-            or any(ENGINE + name in files for name in PACKAGE)):
-        raise SystemExit("Unexpected player layout or pre-existing transport flag.")
-
-    verify_sources(package, files, index)
+def transport_index(files, index, marker, editor):
     digest = WRITER_SHA256.encode()
     if (b"const expected='" + digest + b"';" not in files[ENGINE + "transport-output.js"]
             or b"transport.wasm?v=" + digest[:8] not in files[ENGINE + "transport-output.js"]
@@ -171,24 +230,71 @@ def enable_transport(files, package):
     bench = files["Web/lab/videobench/bench.js"]
     if (b"import('./hls-local.js')" not in bench or b"'apple-trial'" not in bench
             or b"from './hls-zip.js'" not in files.get("Web/lab/videobench/hls-local.js", b"")
+            or b"localHlsDelivery" not in bench or b'id="hls-download-b"' not in files[index]
+            or b"export function localHlsDelivery(" not in files["Web/lab/videobench/hls-local.js"]
             or not files.get("Web/lab/videobench/hls-zip.js")):
         raise SystemExit("Missing local HLS packaging support.")
     flag = b'<meta name="videobench-transport" content="' + digest[:8] + b'">'
     flag += b'\n<meta name="videobench-local-hls" content="apple-trial">'
-    files[index] = files[index].replace(marker, marker + b'\n' + flag).replace(editor, editor + b'\n  ' + LINKS)
+    return files[index].replace(marker, marker + b'\n' + flag).replace(editor, editor + b'\n  ' + LINKS)
+
+
+def enable_transport(files, package, codec_sources=()):
+    index = "Web/lab/videobench/index.html"
+    marker = b'<meta name="videobench-queue" content="static">'
+    editor = b'<div id="encoder-editor"></div>'
+    if (files[index].count(marker) != 1 or files[index].count(editor) != 1
+            or b'videobench-transport' in files[index] or b'videobench-local-hls' in files[index]
+            or any(ENGINE + name in files for name in PACKAGE)):
+        raise SystemExit("Unexpected player layout or pre-existing transport flag.")
+
+    try:
+        originals = verify_sources(package, files, index, codec_sources)
+    except (BadZipFile, KeyError, NotImplementedError, RuntimeError) as error:
+        raise SystemExit("Invalid or incomplete archived Apple source.") from error
+    files[index] = transport_index(files, index, marker, editor)
     files.update({ENGINE + name: data for name, data in package.items()})
+    return originals
+
+
+def codec_folder(package, mac, codec_release=False):
+    folder = os.environ.get("VIDEOBENCH_APPLE_CODECS")
+    if not folder:
+        if codec_release:
+            raise SystemExit("Missing VIDEOBENCH_APPLE_CODECS for the Apple codec Release.")
+        return None
+    if not package:
+        raise SystemExit("VIDEOBENCH_APPLE_CODECS requires a complete pinned transport package.")
+    if not codec_release and (os.environ.get("VIDEOBENCH_TRANSPORT_TESTFLIGHT")
+            or os.environ.get("DEPLOYMENT_POSTPROCESSING") == "YES"
+            or os.environ.get("DEPLOYMENT_LOCATION") == "YES"):
+        raise SystemExit("Apple codec assets are restricted to local Debug builds.")
+    if not codec_release:
+        check_transport_build(mac, False)
+    path = Path(folder)
+    if not path.is_absolute() or ".." in path.parts:
+        raise SystemExit("Expected a canonical absolute path to the Apple codec folder.")
+    return path
+
+
+def update_manifest(files, with_codecs):
     records = [{"path": key[4:], "size": len(data), "sha256": sha256(data).hexdigest()}
                for key, data in sorted(files.items()) if key.startswith("Web/")]
     manifest = json.loads(files["release-manifest.json"])
     manifest["files"] = records
     revision = sha256(json.dumps(records, sort_keys=True, separators=(",", ":")).encode())
     manifest["upstreamRevision"] = "sha256:" + revision.hexdigest()
-    manifest["provenance"] = "Shared player " + os.environ["VIDEOBENCH_REVISION"] + " with local MPEG-TS writer, HLS ZIP and offline source"
+    revision_id = os.environ["VIDEOBENCH_REVISION"]
+    provenance = f"Shared player {revision_id} with local MPEG-TS writer, HLS ZIP and offline source"
+    if with_codecs:
+        provenance += " and local Apple codec assets"
+    manifest["provenance"] = provenance
     files["release-manifest.json"] = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
 
 
 if __name__ == "__main__":
     check_only = sys.argv[1:2] == ["--check"]
+    update_list = sys.argv[1:] == ["--update-list"]
     if len(sys.argv) != (3 if check_only else 2):
         raise SystemExit("Usage: stage.py [--check] APP_RESOURCES | --update-list")
     app = Path(sys.argv[-1])
@@ -196,25 +302,44 @@ if __name__ == "__main__":
     # bundle layouts before creating any subdirectories or writing assets.
     mac = app.parts[-2:] == ("Contents", "Resources")
     bundle = app.parent.parent if mac else app
-    if sys.argv[1:] != ["--update-list"] and (
+    if not update_list and (
         bundle.suffix != ".app" or bundle.is_symlink() or
         (mac and (app.is_symlink() or app.parent.is_symlink()))
     ):
         raise SystemExit("Expected the generated application resources")
-    shared = runpy.run_path(str(Path(__file__).resolve().parents[1] / "macos/scripts/stage-assets.py"))
-    package = None if sys.argv[1:] == ["--update-list"] else transport_package(app, mac, check_only)
+    codec_release = not update_list and bool(os.environ.get(CODEC_RELEASE))
+    if not codec_release and not update_list and os.environ.get(SOURCE_PIN):
+        raise SystemExit(SOURCE_PIN + " requires the Apple codec Release opt-in.")
+    package = None if update_list else transport_package(app, mac, check_only, codec_release)
+    folder = None if update_list else codec_folder(package, mac, codec_release)
+    codecs = runpy.run_path(str(IOS / "codec_assets.py"))
+    if not update_list and folder is None and any(
+            os.path.lexists(app / codecs["PLAYER"] / name) for name in codecs["BINARIES"]):
+        raise SystemExit("Stale Apple codec assets. Use a clean build directory.")
+    shared = runpy.run_path(str(IOS.parent / "macos/scripts/stage-assets.py"))
     files = shared["player_files"]()
     if package:
-        enable_transport(files, package)
+        originals = enable_transport(files, package,
+                                     ("index.html", *codecs["SCRIPTS"]) if codec_release else ())
+        if folder is not None:
+            if codec_release:
+                codecs["check_release_materials"](package)
+            codecs["add_codecs"](files, folder, folder / "mpeg2.wasm",
+                                 originals=originals if codec_release else None)
+            if codec_release:
+                codecs["check_loaders"](files)
+        update_manifest(files, folder is not None)
     # Xcode permits writes to each declared output. Listing just Web/
     # does not grant the build phase access to nested player files.
     # Declare optional paths to the sandbox without emitting files by default.
     paths = {Path(key) for key in files} | {Path(ENGINE + name) for name in PACKAGE}
-    paths.update(d for key in files for d in Path(key).parents if d != Path("."))
+    codec_names = (*codecs["SCRIPTS"], *codecs["BINARIES"])
+    paths.update(Path(codecs["PLAYER"] + name) for name in codec_names)
+    paths.update(parent for path in tuple(paths) for parent in path.parents if parent != Path("."))
     prefix = "$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/"
     listing = "".join(prefix + key.as_posix() + "\n" for key in sorted(paths))
     output = Path(__file__).with_name("PlayerOutputs.xcfilelist")
-    if sys.argv[1:] == ["--update-list"]:
+    if update_list:
         output.write_text(listing)
         raise SystemExit(0)
     if listing != output.read_text():

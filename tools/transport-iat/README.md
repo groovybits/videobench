@@ -32,7 +32,19 @@ Open the saved file with **Choose file** in VideoBench and inspect **MPEG-TS**. 
 "$tmp/transport-iat" --listen 127.0.0.1:5000 --mode udp --monitor yes --progress yes --sample latest.ts
 ```
 
-Press Return or close stdin to stop. Each session uses one socket and keeps the same sender, RTP SSRC and continuity baselines. Continuous mode requires progress and excludes `--seconds`. It has no elapsed-time, cumulative byte or packet stop. A rolling sample keeps the most recent whole datagrams fitting in 32 MiB. No media file is created until Stop. Without `--sample` no recording is buffered.
+Press Return or close stdin to stop. Each session uses one socket and keeps the same sender, RTP SSRC and continuity baselines. Continuous mode requires progress and excludes `--seconds`. It has no elapsed-time, cumulative byte or packet stop. A rolling sample keeps the most recent whole datagrams fitting in 32 MiB. The sample file appears only at Stop. Omit `--sample` to monitor without a rolling buffer.
+
+### Record the whole received take
+
+Choose new names on a local volume with hard-link support. Check free space before starting. This example records every accepted TS payload to disk in arrival order while keeping the latest 32 MiB separately.
+
+```sh
+"$tmp/transport-iat" --listen 127.0.0.1:5000 --mode rtp --monitor yes --progress yes --record take.ts --sample latest.ts
+```
+
+Press Return or close stdin to stop. While recording, `take.ts.partial` grows and each snapshot shows `recording.complete_bytes` and `recording.datagrams`. The final `recording.state` is `saved` only after the file is closed and the new name is created. No accepted data gives `empty`. If writing fails, the monitor can continue. A `partial` result means the recording is incomplete. Keep any partial file separately. Only complete datagrams count, even if part of the last write reached disk. Recording holds back 72 MiB on the selected volume, including room for the sample. The helper checks the chosen directory with `/bin/df -Pk .` before recording and about once per second, accounting for whole datagrams between readings. Concurrent writers and filesystem allocation can still cause I/O errors. If space runs low or becomes unmeasurable, recording finishes early while the monitor continues. Check `recording.early_finish` for `reserve` or `capacity_unknown`. A `saved` result with either reason contains only the recorded prefix. Press Return to finish monitoring. The monitor totals and latest sample can include later data. A slow disk can affect arrivals. Check error and gap counters separately. The receiver cannot observe kernel drops.
+
+In **MPEG-TS**, choose **Scan B** and open `take.ts` after a successful Stop. Choose the desired program and check its sound before encoding. Use the sample only for the recent interval. Do not pair the rolling timing graph with the full file.
 
 Each `transport-monitor/1` JSON line contains session totals and histogram plus up to 120 recent 250 ms bins. `timeline.start_ms` gives the first bin’s offset from the session start. Idle periods scroll through the graph. `sample_bytes` counts only retained bytes. The last line reports `stop: "stopped"`. Consume the progress output as it arrives. Redirecting every update to a file will grow that file. A monitor report cannot verify a rolling clip against session-wide totals. For an importable IAT sidecar use a timed recording.
 

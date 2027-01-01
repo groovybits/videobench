@@ -15,11 +15,21 @@ function crc32(bytes) {
 
 // Store the caller's playlist verbatim. Its segment URIs should use the names below.
 export function packHls(playlist, segments) {
+  return archive(playlist, segments);
+}
+
+export function packFmp4Hls(playlist, init, segments) {
+  if (!(init instanceof Uint8Array) || !init.length || !segments?.length)
+    throw new TypeError('Expected initialization and media segments.');
+  return archive(playlist, segments, init);
+}
+
+function archive(playlist, segments, init) {
   if (typeof playlist !== 'string' || !Array.isArray(segments)) {
     throw new TypeError('Expected a playlist string and an array of segments.');
   }
   if (segments.length > 256) throw new RangeError('At most 256 segments are supported.');
-  let mediaBytes = 0;
+  let mediaBytes = init?.length ?? 0;
   for (const segment of segments) {
     if (!(segment instanceof Uint8Array)) throw new TypeError('Each segment must be a Uint8Array.');
     mediaBytes += segment.byteLength;
@@ -58,12 +68,14 @@ export function packHls(playlist, segments) {
   }
 
   add('index.m3u8', encoder.encode(playlist));
-  segments.forEach((segment, i) => add('part-' + String(i).padStart(5, '0') + '.ts', segment));
+  if (init) add('init.mp4', init);
+  const extension = init ? '.m4s' : '.ts';
+  segments.forEach((segment, i) => add('part-' + String(i).padStart(5, '0') + extension, segment));
 
   const end = new DataView(new ArrayBuffer(22));
   end.setUint32(0, 0x06054b50, true);
-  end.setUint16(8, 1 + segments.length, true);
-  end.setUint16(10, 1 + segments.length, true);
+  end.setUint16(8, directory.length / 2, true);
+  end.setUint16(10, directory.length / 2, true);
   end.setUint32(12, directorySize, true);
   end.setUint32(16, offset, true);
   return new Blob([...files, ...directory, end.buffer], {type: 'application/zip'});
