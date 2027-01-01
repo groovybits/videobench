@@ -2,7 +2,13 @@
 
 VideoBench 2.0.0 · Encode to B, verify the output and compare Test Tapes
 
-The [web player](https://ensomnia.net/lab/videobench/), source archive and Linux container are available now. Apple builds ship separately. Check [Downloads](https://ensomnia.net/lab/downloads/) for each channel’s current version and availability.
+[Open the web player](https://ensomnia.net/lab/videobench/) · [Mac download and checksum](https://ensomnia.net/lab/downloads/#mac-download) · [Linux and source](https://ensomnia.net/lab/downloads/#developer-tools) · [All releases](https://github.com/groovybits/videobench/releases)
+
+**Web** runs build `b1b9da70`. **Standalone Mac** build 40.0 supports Intel and Apple silicon on macOS 14 or later. Apple notarized both the app and disk image. [Mac source and checksum](https://ensomnia.net/lab/downloads/#mac-source)
+
+**Internal TestFlight** offers build 73 to invited iPhone, iPad and Mac Catalyst testers. [Apple availability](https://ensomnia.net/lab/downloads/#apple-store) lists the separate public store status.
+
+**Try it** · Open Test Tapes and load Fine Grid. Step through the A/B view, then check the picture count beside VMAF. To export your own take, choose ENC and confirm the source and destination. Save the original from B before leaving the session.
 
 ## Encode and compare
 
@@ -20,14 +26,16 @@ On web build `b1b9da70`, all eight output choices reached B and returned VMAF sc
 - **Check coverage alongside the score.** Eleven of the sixteen comparisons scored every picture. Five AVC results scored 234 to 239 pairs. We checked the timestamps against the media identified in the reports and found all 240 pictures in those outputs. An unmatched picture alone does not show frame loss.
 - **Fine Grid** now supports A/B stepping and scored 120 of 120 pairs in both browsers. For the new SD field tests, use the square-pixel BT.709 review pairs for web scoring. Keep the original field clips for inspection.
 
-## Standalone Mac source
+The 30 paired comparison reels all produced scores in desktop Chrome and WebKit. Twenty-four had full coverage in both. Six had partial coverage. The eight output checks also returned scores in iPhone and iPad Safari simulators. Across all four browser targets, 25 of 32 comparisons covered every picture. The eight output tests used the 10-second master and do not establish support for every input.
+
+## Standalone Mac
 
 - **Save and recall outputs.** Use **Save to file & load B…** to write to disk and recall up to eight saved outputs on B in the same window. For MPEG-2 TS, check the review label before judging playback.
 - **Record RTP to disk.** For longer recordings, use disk recording and monitor the rolling analysis. **Stop & keep sample** retains up to the latest 32 MiB in memory. Check free space before recording.
 - **Score saved originals.** Keep the reference on A. Each completed file must fit the native 256 MiB limit and pass codec, picture and color checks. For eligible progressive H.264, HEVC or MPEG-2 transport streams, VMAF reads the saved TS. The 48 MiB temporary playback allowance is separate.
 - **Check dependencies.** Native workflows still require external FFmpeg, FFprobe and Python 3. Matched VMAF also needs a compatible FrameAlign build, FFmpeg filters and libvmaf with the 3H model. See the [Mac guide](https://github.com/groovybits/videobench/blob/suite-v2.0.0/desktop/macos/README.md#matched-vmaf).
 
-See [Downloads](https://ensomnia.net/lab/downloads/) for Apple builds and other packages. Each has its own release status.
+For MPEG-2 TS, the standalone Mac app can play a labeled H.264 copy of a supported encode on B. Direct import through the Mac transport preview is limited to H.264 and HEVC. A successful output check does not establish general MPEG-2 playback.
 
 [Open the web player](https://ensomnia.net/lab/videobench/) · [Downloads by platform](https://ensomnia.net/lab/downloads/)
 

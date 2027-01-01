@@ -2,32 +2,34 @@
 
 [Open VideoBench](https://ensomnia.net/lab/videobench/) · [Downloads](https://ensomnia.net/lab/downloads/) · [Install](INSTALL.md) · [Historical 1.1.0 guide](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md)
 
-[Current builds](#available-now) · [Encoding and delivery](#encoding-and-delivery) · [2.0 goals](#in-progress-and-next) · [Release history](#release-history-and-superseded-plans)
+[Current builds](#available-now) · [Encoding and delivery](#encoding-and-delivery) · [2.0 results](#in-progress-and-next) · [Release history](#release-history-and-superseded-plans)
 
 ## Available now
 
-The coordinated release targets **2.0.0**. The hosted player, downloads and TestFlight update separately.
+[Perception Studio 2.0.0](https://github.com/groovybits/videobench/releases/tag/suite-v2.0.0) shipped on 1 January 2027. The hosted player, downloads and TestFlight update separately.
 
-- **[Web player 1.9.4+0ed52da2](https://ensomnia.net/lab/videobench/)** is verified live. The first MPEG-TS inspection tabs are available for selected TR 101 290 checks, SCTE-35 and SEI. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
-- **Direct Mac download 1.9.4 (39.0)** is the latest published [disk image](INSTALL.md#install-videobench-on-a-mac). The 2.0.0 package is in preparation.
-- **[Source](INSTALL.md#run-from-source) and [Linux container](INSTALL.md#run-the-player-in-a-container)** target **2.0.0**. Check for the source archive under the `suite-v2.0.0` tag and the image under the `2.0.0` tag once each is published.
-- **Internal TestFlight 1.9.4 (72)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight).
+- **[Web player 2.0.0+b1b9da70](https://ensomnia.net/lab/videobench/)** is verified live. The first MPEG-TS inspection tabs are available for selected TR 101 290 checks, SCTE-35 and SEI. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Direct Mac download 2.0.0 (40.0)** is the latest published [disk image](INSTALL.md#install-videobench-on-a-mac).
+- **[Source](https://github.com/groovybits/videobench/releases/tag/suite-v2.0.0) and [Linux container](INSTALL.md#run-the-player-in-a-container)** are available for 2.0.0. FrameAlign, FFmpeg PHAlign and TapeDeck retain their independent 1.1.0 versions.
+- **Internal TestFlight 2.0.0 (73)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight).
 
 ## In progress and next
 
-The 2.0 work focuses on eight output choices, verified originals and review copies, dependable two-deck comparison and recording to storage while analysis advances on the standalone Mac. Follow the individual channel labels in [Downloads](https://ensomnia.net/lab/downloads/) for availability.
+Version 2.0 delivers eight output choices, verified originals and review copies, dependable two-deck comparison and recording to storage while analysis advances on the standalone Mac. Follow the individual channel labels in [Downloads](https://ensomnia.net/lab/downloads/) for availability.
 
 - The standalone Mac can use FFmpeg to encode H.264 and HEVC 10-bit 4:2:2 MP4 to B. Confirm the profile and pixel format in the delivery settings. Playback uses a labeled 8-bit review copy; download keeps the original. File-backed selection can handle originals above 256 MiB when storage and playback permit, while native VMAF is limited to 256 MiB per input. High-precision TS and HLS are folder outputs only. Browser and mobile encoder choices depend on device support.
 - Use progressive deinterlaced comparisons when checking interlaced inputs. Verify the field order and pixel shape. A transport scan can remain useful when picture scoring is unavailable.
-- The next major phase extends the measurement and local assistant workflows. Keep the original recordings, timing and measured values accessible throughout.
+- Check **Stream info** to tell a saved original from a playback copy. MPEG-2 transport import and playback depend on the platform and program.
 
 ## Encoding and delivery
 
-The goal is to encode a recording, reopen the saved file and verify its picture, sound, timing, tracks and metadata. Keep the source and earlier takes intact. These are proposed groups of changes. A patch can combine several items. [Use the current controls](ENCODER-PLAN.md#delivery-editor) or [check published releases](https://github.com/groovybits/videobench/releases).
+Keep the source and earlier takes intact. Use the [release notes](RELEASE-NOTES.md) and [format matrix](https://ensomnia.net/lab/formats/) to choose an output.
 
-### What counts as ready for 2.0
+<a id="what-counts-as-ready-for-20"></a>
 
-These are acceptance goals. Support depends on the platform, input and encoder.
+### Verify a 2.0 workflow
+
+Use these checks with your own sources. Support depends on the platform, input and encoder.
 
 | Milestone | Operator task | Evidence to keep |
 | --- | --- | --- |
@@ -36,7 +38,7 @@ These are acceptance goals. Support depends on the platform, input and encoder.
 | 2.0 · Recording | Record to disk while live analysis continues. | On each demonstrated route, confirm that readings advance during recording. Stop and reopen the take with sound. Check what survives an interruption. |
 | 2.0 · Usability | Send each output directly to B and review the new take. | Show which settings are available, where the recording goes and how to recover from an error. Document tested routes and platform limits. |
 
-**Recording to storage is still in progress.** Let the operator choose a writable file or directory where supported. Distinguish app storage and quota-limited browser storage. Show actual OS restrictions, quota, suspension and eviction risks before recording. Write incrementally with bounded memory and no app cap on total time, pictures or bytes. A rolling tuner sample retains only a recent window.
+**The standalone Mac tuner can record RTP to disk while analysis advances.** Select writable storage where supported. Distinguish app storage and quota-limited browser storage. Show actual OS restrictions, quota, suspension and eviction risks before recording. Write incrementally with bounded memory and no app cap on total time, pictures or bytes. A rolling tuner sample retains only a recent window.
 
 Check picture and sound across file boundaries. Identify which routes have demonstrated both disk recording and advancing analysis. A completed file conversion alone cannot establish live recording support.
 
@@ -46,11 +48,11 @@ The eight current outputs are grouped by format.
 - **MPEG-TS** supports AVC, HEVC and MPEG-2 video.
 - **HLS** uses AVC with TS segments or HEVC with fragmented MP4 (fMP4) segments.
 
-For 2.0, each output needs a playable take directly on B. A command-line encode or folder export alone does not meet that goal.
+All eight reached B on eligible short examples. Some routes play a labeled review copy. On standalone Mac, direct TS import for preview accepts H.264 and HEVC. A generated MPEG-2 result on B can use a playback copy.
 
 ## After 2.0
 
-AI expansion is planned for after 2.0. One proposed experiment would let you describe a bitrate ladder in ordinary language, review the suggested settings and storage estimates, then confirm before encoding.
+The next scope is under review. The ideas below are proposals. One proposed experiment would let you describe a bitrate ladder in ordinary language, review the suggested settings and storage estimates, then confirm before encoding.
 
 Other plans include adaptive HLS ladders, portable reviews, embedded caption repair, wider device coverage and deeper optimization. Rate conversion can change or omit embedded captions. Retain the original if you need them.
 

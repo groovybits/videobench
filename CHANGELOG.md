@@ -1,6 +1,8 @@
 # Perception Studio changes
 
-## VideoBench 2.0.0 · Candidate
+## [VideoBench 2.0.0](https://github.com/groovybits/videobench/releases/tag/suite-v2.0.0) · 1 January 2027
+
+- Encode eight delivery formats to B on eligible sources and monitor RTP while recording to disk on the standalone Mac. See [release notes](RELEASE-NOTES.md) for build numbers and test coverage.
 
 - Enable 10-bit 4:2:2 H.264 and HEVC MP4 delivery to B in the standalone Mac app with a separately labeled playback copy, original-file download and verified VMAF binding.
 - Restore A/B and VMAF for known Test Tapes with checked file identities and frame clocks. Preserve partial results and unmatched pictures on other material.

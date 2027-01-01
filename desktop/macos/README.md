@@ -2,9 +2,9 @@
 
 [Downloads by platform](https://ensomnia.net/lab/downloads/) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
 
-**Latest direct Mac download · 1.9.4 (39.0)** · Get the [VideoBench 1.9.4 disk image](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.4-828b077d.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-1.9.4-828b077d.dmg.sha256). Follow the [installation steps](../../INSTALL.md#install-videobench-on-a-mac) to verify it before opening it.
+**Latest direct Mac download · 2.0.0 (40.0)** · Get the [VideoBench 2.0.0 disk image](https://ensomnia.net/lab/downloads/VideoBench-macOS-2.0.0-555c1532.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-2.0.0-555c1532.dmg.sha256). Follow the [installation steps](../../INSTALL.md#install-videobench-on-a-mac) to verify it before opening it.
 
-**Source · VideoBench 2.0.0 · Mac build 40.0** · The [hosted player](https://ensomnia.net/lab/videobench/) is 1.9.4+0ed52da2. Internal TestFlight offers **1.9.4 (72)** on Mac Catalyst, iPhone and iPad.
+**[Source · VideoBench 2.0.0 · Mac build 40.0](https://ensomnia.net/lab/downloads/VideoBench-macOS-2.0.0-555c1532-source.zip)** · The [hosted player](https://ensomnia.net/lab/videobench/) is 2.0.0+b1b9da70. Internal TestFlight offers **2.0.0 (73)** on Mac Catalyst, iPhone and iPad.
 
 **10-bit 4:2:2 to B** · Choose a local progressive source, open the delivery settings, select MP4 and choose 10-bit 4:2:2 with H.264 High 4:2:2 or HEVC Main 4:2:2 10. Choose AAC or no audio. A compatible local FFmpeg build is required. The player checks the original before accepting an 8-bit H.264 playback copy. Choose the B format card and Download to keep the original. File-backed selection can handle originals above 256 MiB when storage and playback permit. Native VMAF checks both identities but is limited to 256 MiB per input; use eligible short clips for scoring. High-precision TS and HLS are folder outputs only. Other playback measurements can describe the review copy.
 
