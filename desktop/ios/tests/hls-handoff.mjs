@@ -27,7 +27,7 @@ function run(fixture) {
         return source.slice(start, end);
     }
     const methods = section('    func webView(_ webView: WKWebView, navigationAction:', '    private func showExportError')
-        .replace('#if targetEnvironment(macCatalyst)', 'if catalyst {')
+        .replace(/#if VB_MOBILE_PROOF && targetEnvironment\(simulator\)[\s\S]*?#elseif targetEnvironment\(macCatalyst\)/, 'if catalyst {')
         .replace('#else', '} else {').replace('#endif', '}');
     const main = join(dir, 'main.swift');
     writeFileSync(main, readFileSync(join(import.meta.dirname, 'HLSHandoff.swift.in'), 'utf8')

@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## VideoBench 2.0.0 · Candidate
+
+- Enable 10-bit 4:2:2 H.264 and HEVC MP4 delivery to B in the standalone Mac app with a separately labeled playback copy, original-file download and verified VMAF binding.
+- Restore A/B and VMAF for known Test Tapes with checked file identities and frame clocks. Preserve partial results and unmatched pictures on other material.
+- Show the effective output raster when software encoding fits AV1 or HEVC to its 1280 × 720 limit.
+
 ## VideoBench 1.9.4 · Inspect the file on B
 
 - On the hosted player, try the Test Tapes master in AV1 MP4 or MPEG-2 TS. Check the original on B, the label on any H.264 playback copy and the number of pictures in the VMAF report.

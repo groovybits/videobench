@@ -10,7 +10,7 @@ function setup(side, start = 0, firstGap = 2, seek = false, opening = false) {
     const keys = {}, tracks = [], seeks = [];
     let now = 0, tick, position;
     const element = () => ({
-        setAttribute(){}, add(){}, append(){}, dispatchEvent(){},
+        setAttribute(){}, insertBefore(){}, add(){}, append(){}, dispatchEvent(){},
         nextElementSibling:{textContent:''}, firstElementChild:{style:{}}, removeAttribute(){},
         querySelector:element, replaceChildren(){}, dataset:{}, classList:{remove(){}},
         addEventListener(name, fn){ this[name] = fn; if (this.id) keys[this.id] = this; }
@@ -24,9 +24,9 @@ function setup(side, start = 0, firstGap = 2, seek = false, opening = false) {
         set currentTime(t){ this.time = t; seeks.push(t); }
     }
     const {reviewSteps, transport} = vm.runInNewContext(
-        source.slice(source.indexOf('export function reviewSteps')).replaceAll('export ', '') +
+        source.slice(0,source.indexOf('// Displays')) + source.slice(source.indexOf('export function reviewSteps'),source.indexOf('export async function withWebmDuration')).replaceAll('export ', '') +
         '\n({reviewSteps,transport})', {
-            clearTimeout, MutationObserver:class {observe(){}},
+            setTimeout, clearTimeout, MutationObserver:class {observe(){}},
             document: {createElementNS:element, getElementById:element, querySelector:element, addEventListener(){}},
             window:element(), macHost:false, Event:class{}, counter:()=>'', make:element,
             Option:class{}, rack:()=>()=>{}, Audio:Decoder, URL:{createObjectURL:file=>file},

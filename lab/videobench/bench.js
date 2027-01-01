@@ -19,6 +19,7 @@ import { mountTapeText } from './tape-text.js?v=studio185';
 import { createPacketMeter, readTransportAAC, copiedVideoClock, summaryMaxBytes } from './transport-picture.js?v=studio1815';
 import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio1815';
+import {tapePreview} from './tape-order.js';
 import { mountVmaf } from './quality.js?v=studio1815';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 
@@ -115,9 +116,13 @@ const files = {a:null, b:null};
 // Only a confirmed native delivery binds the original to this playback File.
 // Retain the readout, not another reference to the original movie.
 const av1Deliveries=new WeakMap();
+const review422Originals=new WeakMap();
+const review422Note='10-bit 4:2:2 original · B plays an 8-bit H.264 review. Picture readings describe the review.';
 // This key is the exact original accepted onto a deck, never a filename.
 const av1Playback=new WeakMap();
 const catalystSourcePreviews=new WeakMap();
+const webHEVCPreviews=new WeakMap();
+const webHEVCPreviewFiles=new WeakMap();
 const playableFile=f=>av1Playback.get(f)?.file??f;
 const av1PlaybackNote='AV1 original · Playing an H.264 review decoded from the saved AV1. Save keeps the AV1 file.';
 // A picker import can reference its verified original only through the
@@ -142,8 +147,14 @@ const deckFormat=mountTapeFormats(av1Deliveries,side=>{
 // A user's own clip, even with the same filename, is always an ordinary input.
 const reelFiles = new WeakMap();
 function reelKind() {
-    const b=reelFiles.get(localFiles.b);
-    return b && reels[b]?.load && reelFiles.get(localFiles.a)===masterFor(b) ? b : undefined;
+    const a=reelFiles.get(localFiles.a), b=reelFiles.get(localFiles.b);
+    if (b && reels[b]?.load && a===masterFor(b)) return b;
+    // Hosted Test Tapes have already passed the two file digests. A separately
+    // selected take or an inspection-only SD pair must not queue an automatic score.
+    if (!b?.endsWith('-B')) return;
+    const id=b.slice(0,-2);
+    if (a===id+'-A' && hostedTapes.get(id)?.media.length===2 &&
+        hostedTapes.get(id)?.inspectionOnly!==true) return id;
 }
 const packetOnly = {a:false, b:false};
 // A saved disk file may have metadata but no browser File or video decoder.
@@ -484,7 +495,8 @@ let review=null, gapStep=null, hiddenGap=null;
 const levels=deckSignals();
 const player=transport({levels,getResult:()=>result,files,seek:reviewVisit,wipe,selectDeck,getReview:()=>review,playbackChanged,
     transportProgram:side=>recordings[side]?.video===files[side] ? recordings[side]?.selection : null,
-    previewAudio:(side,info)=>info?.catalystSource ? catalystSourcePreviews.get(files[side])?.audio : undefined,
+    previewAudio:(side,info)=>side==='b' && webHEVCPreviewFiles.get(info)===files.b ? webHEVCPreviewB() :
+        info?.catalystSource ? catalystSourcePreviews.get(files[side])?.audio : undefined,
     monitorTrack:side=>recordings[side]?.monitorTrack, monitorHelp});
 const blind=mountBlindReview({$,identify,stop:()=>player.stop()});
 const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signal)=>{
@@ -1265,7 +1277,7 @@ function sameComparison(data, settings) {
 function comparisonSnapshot() {
     // The legacy saved preview requires hash distances. Keep encoder-order
     // evidence in this session and the explicit VMAF report instead.
-    if (task || !completed || !result || result.encodeOrder || !sameComparison(result,completed) ||
+    if (task || !completed || !result || result.encodeOrder || result.testTape || !sameComparison(result,completed) ||
         sides.some(side => completed.files[side] !== localFiles[side])) return null;
     return {result, position:picturePosition, split:$('split').valueAsNumber,
         side:result.side ?? 0, positions:result.positions?.slice() || [0,0],
@@ -1307,7 +1319,7 @@ function markComplete(settings, votes, parked=false) {
     // Preserve numbers when the pixels are parked, replayed or discarded.
     // Inspect, cancellation and failed comparisons never create evidence.
     // Restoring the same in-window pixels leaves the paired review intact.
-    if (!parked && !result.encodeOrder && encodePair && variants[activeVariant]?.file===originals.b) {
+    if (!parked && !result.encodeOrder && !result.testTape && encodePair && variants[activeVariant]?.file===originals.b) {
         variants[activeVariant].stale=false;
         variants[activeVariant].outcome=desktop ? {
             preview:nativePreview(result), readings:result.pairs.map(p=>[p.distance,p.mse])
@@ -1612,6 +1624,7 @@ function select(side, list, {remote=false,dropped=false,automatic=false,savedMov
     if(valid && automatic && !remote && !$('auto-preview').checked) queueScannedPair();
     if (!valid) status('Choose one nonempty video per deck.', true);
     else if (av1Playback.has(file)) status(av1PlaybackNote);
+    else if (desktop && review422Originals.has(file)) status(review422Note);
     else if (desktop && file?.name.endsWith(' (AV1 playback).mp4')) status('AV1 · Playing an H.264 copy. Preview readings use this copy. Encoding and VMAF use the original.');
     else if (isTransportPreview(file)) status('Temporary TS preview. Measurements describe this converted copy. Choose the original for VMAF or encoding.');
     else status(local ? 'Play or analyze the loaded clips.' :
@@ -2909,7 +2922,7 @@ let extraRun=null;
 // on the shelf. A recalled draft cannot act on a different deck selection.
 function tapeReport() {
     const data=result;
-    if (data?.encodeOrder) return null;
+    if (data?.encodeOrder || data?.testTape) return null;
     return data && {
         format:'groovy-preview/1', samples:data.sequences.map(s=>s.length),
         columns:['A','B','A_us','B_us','distance','preview_rgb_mse'],
@@ -5223,6 +5236,25 @@ function programOptions(side,data) {
     sync();
     if (!task && !result) display('help',videos.length?'Select the program to compare on each tape.':'See MPEG-TS for packet details.');
 }
+// The packet scan may finish on either side of the encoder closing. Program
+// selection itself advances B's deck ID, so capture that ID only now.
+function reviewMPEG2Selection(record) {
+    if (!record.automatic) return;
+    const {file,id}=record.mpeg2Source, output=record.file, take=deckId.b;
+    const panel=$('encoder-view');
+    function resume() {
+        if (recordings.b!==record || deckId.b!==take || deckId.a!==id ||
+            localFiles.a!==file || localFiles.b!==output || record.video!==output ||
+            record.file!==output || task || result || movie) return;
+        if (panel.open) {
+            panel.addEventListener('close',resume,{once:true});
+            return;
+        }
+        if ($('auto-preview').checked) previewOnLoad();
+        else queueScannedPair();
+    }
+    resume();
+}
 async function loadProgram(side,cue='0',explicit=false) {
     if (explicit && interruptPreview(()=>loadProgram(side,cue,true))) return;
     const r=recordings[side], control=$('ts-video-'+side);
@@ -5304,7 +5336,8 @@ async function loadProgram(side,cue='0',explicit=false) {
             r.loading=false;
             sync();
             if (r.video) {
-                if ((r.automatic || explicit) && $('auto-preview').checked) previewOnLoad();
+                if (r.mpeg2Source && !explicit) reviewMPEG2Selection(r);
+                else if ((r.automatic || explicit) && $('auto-preview').checked) previewOnLoad();
                 else if (!r.archived) queueScannedPair();
             }
         }
@@ -5399,7 +5432,7 @@ $('compare-programs').onclick=()=>{
     if ((files.b || packetOnly.b) && !confirm('Replace B with another program from this multiplex?')) return;
     scanRecording('b',recordings.a.file,{manual:true,automatic:true,compareFrom:$('ts-video-a').value});
 };
-function scanRecording(side,file,{install,manual=false,replay=null,automatic=false,compareFrom=null,reviewOnly=false,preferred=null}={}) {
+function scanRecording(side,file,{install,manual=false,replay=null,automatic=false,compareFrom=null,reviewOnly=false,preferred=null,mpeg2Source=null}={}) {
     if(task || !file)return;
     if(!/\.ts$/i.test(file.name) || file.size<188 || file.size>EQUALITY_BYTES) {
         status('Choose one .ts recording up to 256 MiB.',true);
@@ -5415,7 +5448,7 @@ function scanRecording(side,file,{install,manual=false,replay=null,automatic=fal
     $('name-'+side).title=name+(desktop || reviewOnly?' · Packet scan only':' · Reading programs');
     $('pick-'+side).classList.add('picked');
     reset('Transport monitor','Review program traffic and clocks in MPEG-TS.');
-    recordings[side]={file,replay,automatic,compareFrom,reviewOnly,preferred};
+    recordings[side]={file,replay,automatic,compareFrom,reviewOnly,preferred,mpeg2Source};
     // Invalidate the previous movie command before a new scan can finish.
     if (side==='a') deliveryEditor?.sync();
     sync();
@@ -6038,6 +6071,11 @@ function appleMovieB() {
     return !desktop && !fromURL.b && !recordings.b && files.b===localFiles.b && appleMoviePreviews.has(localFiles.b);
 }
 
+function webHEVCPreviewB() {
+    return files.b===localFiles.b && !fromURL.b && !recordings.b && !av1Playback.has(files.b) &&
+        webHEVCPreviews.get(files.b) || undefined;
+}
+
 function catalystSourceB() {
     const file=localFiles.b;
     return file instanceof File && files.b===file && !fromURL.b && !recordings.b &&
@@ -6094,7 +6132,10 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
     check(signal);
     const soloB=!playbackOnly && inspect==='b' && job.playDeck==='b';
     const catalystSource=soloB && !!catalystSourcePreviews.get(catalystSourceB());
-    const soloApple=soloB && (catalystSource || appleMovieB());
+    const webHEVC=soloB && webHEVCPreviewB();
+    const webHEVCSelection=webHEVC && deckId.b;
+    // The review audio is a Blob. The decoder only emits thumbnails for a boolean movie flag.
+    const soloApple=soloB && (catalystSource || appleMovieB() || !!webHEVC);
     const movie=direct || importedAV1 || !!hlgPair || soloApple;
     for (const side of sides) {
         const id = side.toUpperCase();
@@ -6146,6 +6187,11 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
                         display('help',(us/1e6).toFixed(1)+' s · Local decoder');
                     }});
                 check(signal);
+                if (webHEVC) {
+                    if (webHEVCSelection!==deckId.b || file!==files.b || webHEVC!==webHEVCPreviewB())
+                        throw new ClipError('Deck B changed.');
+                    webHEVCPreviewFiles.set(clip.metadata,file);
+                }
                 if (catalystSource) clip.metadata.catalystSource=true;
                 if (movie && isTS) clip.metadata.ts=true;
                 if (movie && side==='b' && clips[0] && clip.metadata.hlg!==clips[0].metadata.hlg)
@@ -6806,8 +6852,8 @@ function visit(index) {
     readout($('position'),'Pair ',n,' / '+pairs.length);
     readout($('clock-a'),'A ',[p.reference+1,String(a.length).length],' · ',[time(left),time(a.at(-1)).length]);
     readout($('clock-b'),'B ',[p.candidate+1,String(b.length).length],' · ',[time(right),time(b.at(-1)).length]);
-    if (result.encodeOrder) {
-        readout($('details'),'Encoder order · Pair ',n,' · B − A = ',[offset(left,right),10],
+    if (result.encodeOrder || result.testTape) {
+        readout($('details'),result.testTape?'Test Tape order · Pair ':'Encoder order · Pair ',n,' · B − A = ',[offset(left,right),10],
             ' · Preview PSNR ',[psnr(p.mse),9]);
         // The scope's readout is display-only. The actual pair has no hash.
         player.draw(left,right,{...p,distance:'—'},cursor);
@@ -7015,7 +7061,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     const independent=!pairs.length && !!result.reason;
     $('results').classList.toggle('independent',independent);
     display('preview-heading',pairs.length?'Preview coverage':independent?'Independent previews':'Preview coverage · no pairs');
-    display('pair-heading',result.encodeOrder?'Encoder order':independent?'Preview size':'Matched pairs');
+    display('pair-heading',result.testTape?'Test Tape pairs':result.encodeOrder?'Encoder order':independent?'Preview size':'Matched pairs');
     display('coverage-heading-a',independent?'Deck A':'Reference coverage');
     display('coverage-heading-b',independent?'Deck B':'Encode coverage');
     $('sampling-note').classList.toggle('attention',!!(warning || ended || seek || result.metadata?.[0]?.disputedPairs));
@@ -7102,6 +7148,7 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     if (preview) note = preview + ' ' + note;
     if (sampling) note = sampling + ' ' + note;
     if (warning) note += ' ' + warning;
+    if (result.testTape) note='Verified Test Tape order · '+pairs.length+'/120 pairs.'+(result.testTape==='pan'?' 80 held frames excluded.':'');
     if (reelKind()) note = 'Demo · '+reels[reelKind()].hint+' '+note;
     status(note, !!warning || !pairs.length);
 }
@@ -7319,7 +7366,11 @@ function openSource(clip, controller) {
         video.disableRemotePlayback = video.disablePictureInPicture = true;
         video.preload = 'auto';
         video.onerror = () => fail('Cannot play this file. Try a local H.264 MP4.');
-        video.onloadedmetadata = () => {
+        function opened(requirePicture) {
+            if (video.readyState < 1) return;
+            // WebKit can report audio metadata before the video dimensions.
+            // Wait for CAN_PLAY before treating a missing picture as a failure.
+            if (!requirePicture && (!video.videoWidth || !video.videoHeight)) return;
             // Playback and ENC use different decoders. Offer a check only for
             // a complete local movie with an empty destination, never a URL.
             const other = side==='a'?'b':'a';
@@ -7332,11 +7383,14 @@ function openSource(clip, controller) {
             if (start >= video.duration) return fail('Start must be before the end of this clip ('+video.duration.toFixed(3)+' s).');
             clip.length = Math.min(PLAY_SECONDS, video.duration-start);
             signal.removeEventListener('abort', abort);
+            video.onloadedmetadata = video.oncanplay = null;
             video.onresize = () => {
                 if (!validSize(video,false)) fail('Picture size changed beyond the local playback limit.');
             };
             resolve();
-        };
+        }
+        video.onloadedmetadata = video.onresize = () => opened(false);
+        video.oncanplay = () => opened(true);
         // WebKit may defer loading a movie inside a hidden monitor. Let the
         // actual deck become visible before requesting the first picture.
         show('image',false);
@@ -7418,6 +7472,8 @@ async function watch(target,bookmark) {
         $('play').click();
         return;
     }
+    if (target==='b' && webHEVCPreviewB() && webHEVCPreviewFiles.get(result?.metadata?.[1])!==files.b)
+        return run(false,'b','b');
     // Retain the measured map, review cursor, independent deck positions and
     // selected transport program. A playback shortcut never changes a score.
     if (result && (target==='both' ? result.pairs.length : result.sequences[sides.indexOf(target)].length))
@@ -7447,7 +7503,7 @@ async function watch(target,bookmark) {
     let useLocalDecoder=false;
     signal.addEventListener('abort', () => {
         for (const {video,url} of clips) {
-            video.onresize = video.onerror = video.onloadedmetadata = null;
+            video.onresize = video.onerror = video.onloadedmetadata = video.oncanplay = null;
             video.pause();
             video.removeAttribute('src');
             video.load();
@@ -7584,7 +7640,7 @@ async function run(demo, inspect = false, autoplay = null, automatic = false, mo
     const {signal} = controller;
     // The automatic review resets the monitor again just after committing a copy.
     const keepSpeaker=(!demo && automatic && sides.some(side=>localEncodes.has(localFiles[side]))) ||
-        (inspect==='b' && autoplay==='b' && !!catalystSourcePreviews.get(catalystSourceB()));
+        (inspect==='b' && autoplay==='b' && (!!webHEVCPreviewB() || !!catalystSourcePreviews.get(catalystSourceB())));
     let measured=null;
     try {
         task = {demo, controller, automatic, monitor, analysis: !demo && !autoplay,
@@ -7629,8 +7685,15 @@ async function run(demo, inspect = false, autoplay = null, automatic = false, mo
             const recorded=order && !reason && !shared && !seek && ![...skipped,...partial,...truncated].some(Boolean)
                 ? previewEncodeOrder(order,sequences,metadata) : null;
             if (order && !reason && !recorded) reason='The preview clocks could not verify this encode';
-            let windowCoverage = reason || shared || demo || recorded ? undefined : sequences.map(seq=>new Uint8Array(seq.length));
-            let pairs = reason ? [] : recorded ? recorded : shared
+            const kind=!reason && !shared && !demo && !order && !seek && defaultPreview(settings) &&
+                !starts.a && !starts.b && ![...skipped,...partial,...truncated].some(Boolean) && reelKind();
+            const loaded=kind && [localFiles.a,localFiles.b];
+            const preset=kind && await tapePreview(kind,loaded,sequences);
+            check(signal);
+            if (preset && (loaded[0]!==localFiles.a || loaded[1]!==localFiles.b || reelKind()!==kind))
+                throw new ClipError('Test Tape changed. Compare the current pair again.');
+            let windowCoverage = reason || shared || demo || recorded || preset ? undefined : sequences.map(seq=>new Uint8Array(seq.length));
+            let pairs = reason ? [] : preset ? preset : recorded ? recorded : shared
                 ? sequences[0].map((_,i)=>({reference:i,candidate:i,distance:0}))
                 : await compareWindows(sequences,starts,signal,metadata?.every(m=>m?.fileDecode),windowCoverage);
             if (windowCoverage && !seek && !partial.some(Boolean) && !truncated.some(Boolean)) {
@@ -7649,11 +7712,12 @@ async function run(demo, inspect = false, autoplay = null, automatic = false, mo
             check(signal);
             checkOrder();
             const data = {...summarize(sequences, pairs),reason,starts,metadata};
+            if (preset) data.testTape=kind;
             if (recorded) data.encodeOrder=order.provenance;
             if (windowCoverage) data.windowCoverage=windowCoverage;
             // Track the selection, including the chosen service. Replacing the
             // source invalidates the relationship even for an identical name.
-            if (!recorded && !demo && !reason && !seek && ![...skipped,...partial,...truncated].some(Boolean) &&
+            if (!preset && !recorded && !demo && !reason && !seek && ![...skipped,...partial,...truncated].some(Boolean) &&
                 sides.some(hasLocalCopy) && data.gaps.length) {
                 const hints=likelyCopyPairs(data);
                 if (hints.size) data.copyHints=hints;
@@ -7742,7 +7806,7 @@ function download() {
     if (!result?.pairs.length) return;
     const {sequences:[a,b], pairs} = result;
     const rows = ['a_sample,b_sample,a_time_us,b_time_us,b_minus_a_us,hash_distance,preview_rgb_mse,preview_psnr_db,a_capture_warning,b_capture_warning,a_truncated,b_truncated,seek_preview,identical_files,a_partial,b_partial'];
-    if (result.encodeOrder) rows[0]=rows[0].replace('hash_distance','pair_basis');
+    if (result.encodeOrder || result.testTape) rows[0]=rows[0].replace('hash_distance','pair_basis');
     const trace=result.metadata?.some(m=>m?.scan);
     if (trace) for (const side of sides)
         rows[0]+=','+['scan','source_index','source_pts','time_base','field'].map(k=>side+'_'+k).join(',');
@@ -7756,7 +7820,7 @@ function download() {
     };
     for (const p of pairs) {
         const left = a[p.reference], right = b[p.candidate];
-        rows.push([p.reference+1,p.candidate+1,left.timeUs,right.timeUs,right.timeUs-left.timeUs,result.encodeOrder?'encoder_order':p.distance,
+        rows.push([p.reference+1,p.candidate+1,left.timeUs,right.timeUs,right.timeUs-left.timeUs,result.testTape?'test_tape_order':result.encodeOrder?'encoder_order':p.distance,
             p.mse.toFixed(6),p.mse === 0 ? 'Inf' : (10*Math.log10(255*255/p.mse)).toFixed(4),
             ...result.skipped.map(Number),...result.truncated.map(Number),Number(result.seek),
             Number(result.identical),...result.partial.map(Number),
@@ -8079,6 +8143,9 @@ function streamClip({side,source,file,selection,header,pending,cancel}) {
             return unavailable('Review changed. Reopen Stream info.');
         return delivery;
     }
+    if (review422Originals.has(source))
+        return side==='b' && source===file && files.b===source && !r && !packetOnly.b ?
+            {file:review422Originals.get(source),note:review422Note}:unavailable('Review changed. Reopen Stream info.');
     // The verified AV1 file belongs only to its accepted playback File.
     // A renamed or reimported preview cannot acquire this original.
     const original=av1Deliveries.get(source)?.original;
@@ -9884,6 +9951,19 @@ function copiedAACFormat(audio) {
     return audio.hz/1000+' kHz '+(audio.channels===1?'mono':'stereo');
 }
 
+// checkRecordingEncoder reports the selected encoder and its final raster.
+// A device encoder can also receive an explicitly fitted picture.
+function deliveryRasterStatus(support,plan,trimText='') {
+    if (!['av1','hevc'].includes(plan?.codec)) return trimText || support;
+    const match=/(AV1|HEVC) Main( · Software encoding)?( · Auto fit included)? · (\d+ × \d+)\./.exec(support);
+    if (!match) return trimText || support;
+    const [label,codec,software,auto,size]=match;
+    const fit=auto?'Auto fit · ':plan.fit720?'Fit up to 720p · ':'';
+    const path=software?'Software encoding (max 1280 × 720)':'Device encoder';
+    const status=codec+' Main · '+fit+size+' · '+path+'.';
+    return trimText?status+' '+trimText:support.replace(label,status);
+}
+
 // Round to the nearest even pixel without enlarging odd source dimensions.
 function fitSoftware720({width,height}={}) {
     if (![width,height].every(n=>Number.isSafeInteger(n) && n>0))
@@ -9990,6 +10070,10 @@ function deliveryToBReason(s) {
     if (!['progressive','deinterlace'].includes(s.scan)) return 'For B, choose progressive or deinterlace. Save interlaced output to a folder.';
     if (!(s.audio==='none' || s.audio==='aac' || (mov && s.audio==='pcm')))
         return 'Choose AAC, MOV with PCM or no audio to play this copy in B.';
+    if (s.container==='mp4' && s.pixel==='yuv422p10le' && ['h264','hevc'].includes(s.codec)) {
+        const required=s.codec==='h264'?'high422':'main422-10';
+        return s.profile===required?'':'For 10-bit 4:2:2 MP4 in B choose '+(s.codec==='h264'?'High 4:2:2':'Main 4:2:2 10')+'.';
+    }
     if (s.codec==='av1') return s.container==='mp4' && s.pixel==='yuv420p'?'':
         'For AV1 in B choose 8-bit 4:2:0 MP4. Use Encode to folder for 10-bit AV1.';
     if (!(reviewVideo || mov && s.codec==='prores' && ['yuv422p10le','yuv444p10le'].includes(s.pixel)))
@@ -10052,7 +10136,7 @@ async function verifyAV1Payload(file,plan,signal,readTrack,av1InputValidator,ins
 }
 
 // The selected file may be a timing-verified playback copy. Bind it to
-// the actual AV1 delivery and keep the combined bridge payload bounded.
+// the actual delivery and keep the combined bridge payload bounded.
 function nativeDeliveryMovies(f,settings) {
     const container=['hls','ts'].includes(settings.container)?'mp4':settings.container;
     let remaining=48*1024*1024;
@@ -10068,6 +10152,14 @@ function nativeDeliveryMovies(f,settings) {
         return new File([bytes],movie.name,{type:movie.mime,lastModified:movie.modified});
     }
     const movie=read(f), suffix=' (AV1 playback).mp4';
+    if (settings.container==='mp4' && settings.pixel==='yuv422p10le' && ['h264','hevc'].includes(settings.codec)) {
+        const tag=/ \(4-2-2 playback\)\.mp4$/.exec(movie.name);
+        if (deliveryToBReason(settings) || !tag || f.original?.name!==movie.name.slice(0,tag.index)+'.mp4')
+            throw Error('Missing or mismatched 10-bit 4:2:2 delivery. B is unchanged.');
+        return {movie,original:read(f.original)};
+    }
+    if (movie.name.endsWith(' (4-2-2 playback).mp4'))
+        throw Error('Missing or mismatched 10-bit 4:2:2 delivery. B is unchanged.');
     if (!movie.name.endsWith(suffix) && f.original===undefined) return {movie};
     if (settings.codec!=='av1' || !movie.name.endsWith(suffix) ||
         f.original?.name!==movie.name.slice(0,-suffix.length)+'.mp4')
@@ -10104,6 +10196,7 @@ async function decodeCopyStart(file,signal,track,appleHEVC=false) {
     }
 }
 
+class DeliveryPictureUnavailable extends Error {}
 async function openDeliveryPicture(file,signal,track,timeout,destination) {
     check(signal);
     // Use the same local Blob path as source playback. WebKit can defer
@@ -10133,17 +10226,17 @@ async function openDeliveryPicture(file,signal,track,timeout,destination) {
             // video stream. Stop at that point and keep the previous deck.
             video.oncanplay=()=>{
                 if (video.readyState>=3 && !video.videoWidth && !video.videoHeight)
-                    return reject(Error('The player could not decode a video track. '+destination+' is unchanged. Try H.264 MP4.'));
+                    return reject(new DeliveryPictureUnavailable('The player could not decode a video track. '+destination+' is unchanged. Try H.264 MP4.'));
                 ready();
             };
-            video.onerror=()=>reject(Error('The player could not decode this output.'+
+            video.onerror=()=>reject(new DeliveryPictureUnavailable('The player could not decode this output.'+
                 (video.error?.code?' Media error '+video.error.code+'.':'')+' '+destination+' is unchanged.'+
                 (track?' Try a shorter clip or a smaller picture size.':' Try H.264 MP4.')));
             timer=setTimeout(()=>{
                 // Some devices advance readyState without firing loadeddata.
                 if (video.error) return video.onerror();
                 ready();
-                reject(Error('The player timed out opening the first picture. '+destination+' is unchanged.'));
+                reject(new DeliveryPictureUnavailable('The player timed out opening the first picture. '+destination+' is unchanged.'));
             },timeout);
             abort=()=>reject(signal.reason);
             signal.addEventListener('abort',abort,{once:true});
@@ -10201,7 +10294,103 @@ function catalystTakeGuard(input='a') {
     }};
 }
 const appleMoviePreviews=new WeakSet();
-async function verifyDeliveryPicture(file,signal,track,retrying,destination='B',current) {
+
+// The local writer lays out ftyp, mdat, then moov with mvhd and two tracks.
+// Hide the video track in the audio view without moving AAC or its edits.
+async function webHEVCAudioView(file,signal) {
+    async function head(offset,type) {
+        check(signal);
+        const bytes=await file.slice(offset,offset+8).arrayBuffer();
+        check(signal);
+        const size=bytes.byteLength===8 && new DataView(bytes).getUint32(0);
+        if (size<8 || offset+size>file.size || new TextDecoder().decode(bytes.slice(4))!==type)
+            throw Error('Could not verify the AAC review layout. B is unchanged.');
+        return offset+size;
+    }
+    const moov=await head(await head(0,'ftyp'),'mdat');
+    const video=await head(moov+8,'mvhd');
+    if (await head(moov,'moov')!==file.size || await head(await head(video,'trak'),'trak')!==file.size)
+        throw Error('Could not verify the AAC review layout. B is unchanged.');
+    return new Blob([file.slice(0,video+4),'free',file.slice(video+8)],{type:'audio/mp4'});
+}
+
+async function openWebHEVCAudio(audio,signal) {
+    check(signal);
+    const element=document.createElement('audio'), url=URL.createObjectURL(audio);
+    let abort;
+    try {
+        element.preload='auto';
+        element.setAttribute('aria-hidden','true');
+        $('encoder-view').append(element);
+        await new Promise((resolve,reject)=>{
+            abort=()=>reject(signal.reason);
+            signal.addEventListener('abort',abort,{once:true});
+            element.onloadeddata=element.oncanplay=()=>{
+                if (!element.error && element.readyState>=2 && element.duration>0 && Number.isFinite(element.duration)) resolve();
+            };
+            element.onerror=()=>reject(Error('The player could not open the AAC review. B is unchanged.'));
+            element.src=url;
+            element.load();
+        });
+    } finally {
+        signal.removeEventListener('abort',abort);
+        element.onloadeddata=element.oncanplay=element.onerror=null;
+        element.removeAttribute('src');
+        element.load();
+        element.remove();
+        URL.revokeObjectURL(url);
+    }
+}
+
+async function verifyWebHEVCPreview(file,signal,track,current) {
+    const failure='The local HEVC movie or its AAC review could not be verified. B is unchanged.';
+    check(signal);
+    if (!current()) throw Error('The decks changed.');
+    const controller=new AbortController(), local=controller.signal;
+    const cancel=()=>controller.abort(signal.reason);
+    signal.addEventListener('abort',cancel,{once:true});
+    const timer=setTimeout(()=>controller.abort(Error(failure)),DECK_LIMIT);
+    let stop;
+    try {
+        const cancelled=new Promise((_,reject)=>{
+            stop=()=>reject(local.reason);
+            local.addEventListener('abort',stop,{once:true});
+        });
+        const verify=async()=>{
+            const {readTrack}=await import('./engine/avc-clock.js?v=studio1815');
+            const {config,turn,rows}=await readTrack(file,local,true);
+            if (turn || config.codec!==track.codec || config.codedWidth!==track.width || config.codedHeight!==track.height ||
+                rows.length!==track.frames || !rows[0]?.key || rows[0].us!==0) throw Error(failure);
+            let decoded=0;
+            await tsPreview(file,{movie:true,mime:file.type,signal:local,onPicture:frame=>{
+                if (frame.sourceWidth!==track.width || frame.sourceHeight!==track.height || frame.hlg || frame.assumed ||
+                    frame.originUs!==0 || frame.us!==rows[decoded]?.us) throw Error(failure);
+                decoded++;
+            }});
+            check(local);
+            if (decoded!==rows.length) throw Error(failure);
+            if (!current()) throw Error('The decks changed.');
+            const audio=await webHEVCAudioView(file,local);
+            const {inspectMovieAudio}=await import('./quick-encode.js?v=studio1815');
+            check(local);
+            const info=await inspectMovieAudio(audio,local);
+            if (info.channels!==track.channels || info.hz!==track.audioHz) throw Error(failure);
+            await openWebHEVCAudio(audio,local);
+            return audio;
+        };
+        const audio=await Promise.race([verify(),cancelled]);
+        check(local);
+        if (!current()) throw Error('The decks changed.');
+        webHEVCPreviews.set(file,audio);
+        return file;
+    } finally {
+        clearTimeout(timer);
+        signal.removeEventListener('abort',cancel);
+        local.removeEventListener('abort',stop);
+    }
+}
+
+async function verifyDeliveryPicture(file,signal,track,retrying,destination='B',current,webHEVC=false) {
     if (!(file instanceof File) || !file.size) throw Error('Choose a nonempty output movie.');
     check(signal);
     if (track) {
@@ -10233,7 +10422,11 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B',
             Math.max(track.width,track.height)<=1280 && Math.min(track.width,track.height)<=720 &&
             Number.isSafeInteger(track.frames) && track.frames>=3 && track.frames<=3600 &&
             Number.isFinite(track.fps) && track.fps>0 && track.frames/track.fps<=120 &&
-            track.copiedAudio===true && track.channels===2 && track.audioPackets>0 && appleSoftwareHost();
+            track.copiedAudio===true && track.channels===2 && track.audioPackets>0;
+        webHEVC=webHEVC && softwareReview && destination==='B' && file.type==='video/mp4' &&
+            typeof current==='function' && appleMobile && /AppleWebKit\//.test(navigator.userAgent) &&
+            !nativeWriter && !globalThis.webkit?.messageHandlers?.videoBenchRecord &&
+            !globalThis.webkit?.messageHandlers?.vbMobileProof && !!globalThis.Worker && !!globalThis.WebAssembly;
         // This AVC review is created from the verified AV1 packet clock.
         // Use it only for solo playback. Original identity drives Save and scoring.
         const localAV1=track.av1ReviewOf instanceof File && av1Playback.get(track.av1ReviewOf)?.file===file &&
@@ -10245,7 +10438,7 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B',
             track.frames>=3 && track.frames<=3600 && track.videoEndUs>0 && track.videoEndUs<=120e6 &&
             (appleFileDecoder() || nativeAVCFromA);
         if (destination==='B' && file.type==='video/mp4' && typeof current==='function' &&
-            (nativeReview || softwareReview || localAV1)) {
+            (nativeReview || (softwareReview && appleSoftwareHost()) || localAV1)) {
             if (!current()) throw Error('The decks changed.');
             retrying('Checking the saved MP4 with the local decoder…');
             const clip=await tsPreview(file,{movie:true,mime:file.type,signal});
@@ -10259,11 +10452,11 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B',
             appleMoviePreviews.add(localAV1?track.av1ReviewOf:file);
             return file;
         }
-        // Do not wait for an offscreen player, a playback permission or a
-        // second media clock. Read exactly the first frame of the actual file.
+        // The web HEVC route needs a working HTML player or a complete local review.
+        // Elsewhere, a direct first picture can prove the saved file without playback.
         retrying('Checking the first frame without playback…');
         const appleHEVC=track.appleHEVC===true || (track.softwareHEVC===true && track.codec?.startsWith('hvc1.'));
-        if ((track.codec?.startsWith('avc1.') || appleHEVC) && globalThis.VideoDecoder && globalThis.EncodedVideoChunk &&
+        if (!webHEVC && (track.codec?.startsWith('avc1.') || appleHEVC) && globalThis.VideoDecoder && globalThis.EncodedVideoChunk &&
             await decodeCopyStart(file,signal,track,appleHEVC)) {
             check(signal);
             return file;
@@ -10274,6 +10467,10 @@ async function verifyDeliveryPicture(file,signal,track,retrying,destination='B',
     } catch (error) {
         check(signal);
         if (!track) throw error;
+        if (webHEVC && error instanceof DeliveryPictureUnavailable) {
+            retrying('Checking the saved HEVC movie and AAC with local playback…');
+            return verifyWebHEVCPreview(file,signal,track,current);
+        }
         // A device without direct decode may need a single contiguous Blob
         // for preload. The fallback remains paused and uses the same bytes.
         retrying('Checking the saved picture in a single buffer…');
@@ -11520,9 +11717,12 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         if(changed===profile && !pro && profile.value!=='auto') {
             const byProfile={baseline:'yuv420p',main:'yuv420p',high:'yuv420p',high10:'yuv420p10le',high422:'yuv422p',
                 high444:'yuv444p',main10:'yuv420p10le','main422-10':'yuv422p10le','main444-8':'yuv444p','main444-10':'yuv444p10le'};
-            pixel.value=byProfile[profile.value];
+            if (!(desktop && fmt==='mp4' && profile.value==='high422' && pixel.value==='yuv422p10le'))
+                pixel.value=byProfile[profile.value];
             if(profile.value==='baseline') controls.bframes.value=0;
         }
+        if (desktop && fmt==='mp4' && x && pixel.value==='yuv422p10le' && [pixel,codec,wrapper].includes(changed))
+            profile.value=c==='h264'?'high422':'main422-10';
         if ([wrapper,codec].includes(changed)) {
             if(pro || modern) controls.bframes.value=0;
             if(pro) controls.gop.value=1;
@@ -12036,6 +12236,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
                 (localFiles.b?' Keep the previous B in the take list.':''):
             active.codec==='av1'?
             'AV1 MP4 · 48 MiB total including any H.264 playback copy. Save and VMAF use the AV1 original. B changes once playback is verified.':
+            active.container==='mp4' && active.pixel==='yuv422p10le'?
+            '10-bit 4:2:2 MP4 · Save keeps the original. B shows an 8-bit H.264 review. Both files together must fit in 48 MiB.':
             'This Mac · Up to 48 MiB. B changes once the new movie plays.');
         // The browser copies the source AAC. The terminal recipe can specify
         // a different rate or layout. The completed job has its own receipt.
@@ -13074,7 +13276,7 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     // Playback is the last check. Keep already muxed, verified copies
     // available for export without selecting an unplayable copy or re-encoding.
-    async function openCopy(file,signal,track,progress,current,earlier=[]) {
+    async function openCopy(file,signal,track,progress,current,earlier=[],webHEVC=false) {
         try {
             if (av1Playback.has(file)) {
                 if (!track?.codec?.startsWith('av01.') || track.bytes!==file.size) throw Error('AV1 file changed.');
@@ -13082,7 +13284,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 await verifyDeliveryPicture(review.file,signal,{...review.track,av1ReviewOf:file},progress,destination(),current);
                 return file;
             }
-            return await verifyDeliveryPicture(file,signal,track,progress,destination(),current);
+            return await verifyDeliveryPicture(file,signal,track,progress,destination(),current,webHEVC);
         }
         catch (error) {
             if (!track || track.appleCodec==='av1' || signal.aborted || !current() || track.bytes!==file.size) throw error;
@@ -13157,7 +13359,8 @@ function mountEncoderEditor(selectDeckFiles) {
                 take.adopt(file);
                 privateMPEG2Files.add(file);
                 rememberRecording(file,ids[side],'b');
-                scanRecording('b',file,{manual:true,preferred:{program:101,pid:256}});
+                scanRecording('b',file,{manual:true,automatic:side==='a',preferred:{program:101,pid:256},
+                    mpeg2Source:{file:movie,id:ids[side]}});
                 info.textContent='B · MPEG-2 TS · Program 101 · Video 256 · AAC 257. Packet analysis available. MPEG-2 playback depends on decoder support.';
             } catch(error) {
                 info.textContent=control.signal.aborted?'MPEG-2 encoding cancelled.':error.message;
@@ -13539,7 +13742,8 @@ function mountEncoderEditor(selectDeckFiles) {
                         }
                         guard();
                     }
-                    if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
+                    if (original && settings.pixel==='yuv422p10le') note=review422Note+' Save keeps the original MP4.';
+                    else if (original) note='Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original ('+
                         (original.size/1048576).toFixed(2)+' MiB).';
                 } else if (!file) {
                     const {encodeBrowser}=await import('./quick-encode.js?v=studio1815');
@@ -13696,7 +13900,8 @@ function mountEncoderEditor(selectDeckFiles) {
                 // package and its save guard to the exact MP4 that passed playback.
                 if (!file) meter.show('loading','Checking the first picture…');
                 movie=await openCopy(movie,control.signal,browserTrack,
-                    message=>meter.show('loading',message),current);
+                    message=>meter.show('loading',message),current,[],
+                    browser && !file && !source && !privateOutput && input==='b' && dest==='b' && !deckOccupied('a'));
                 guard();
                 if (privateOutput) {
                     meter.show('packaging',privateHLS?'Packaging HEVC HLS fMP4…':'Checking HEVC TS against the MP4 review…');
@@ -13718,6 +13923,12 @@ function mountEncoderEditor(selectDeckFiles) {
                 guard();
                 const outputTracks=browserTrack?null:await trackBitrates(original || movie,control.signal,'export');
                 guard();
+                const review422=!!original && settings.pixel==='yuv422p10le';
+                if (review422) {
+                    const video=outputTracks.filter(t=>t.kind==='video');
+                    if (video.length!==1 || video[0].codec!==(settings.codec==='hevc'?'hvc1':'avc1'))
+                        throw Error('Unexpected original MP4 codec. B is unchanged.');
+                }
                 const nativeHEVC=directTS && settings.codec==='hevc';
                 if (nativeHEVC) {
                     const video=outputTracks.filter(t=>t.kind==='video');
@@ -13727,7 +13938,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 const rows=browserTrack?browserReadback(browserTrack,spec,spec.copyAudio,inputTracks):
                     deliveryReadback(settings,inputTracks,outputTracks,!!file);
                 const checkRow=outputCheck(rows,hevcDelivery || nativeHEVC?'B · HEVC MP4 review':(receipt || directTS)?'B · MP4 review copy':file?'B · Imported movie':
-                    browserTrack?label+' · Browser':original?'B · AV1 original':'B · FFmpeg');
+                    browserTrack?label+' · Browser':review422?review422Note:original?'B · AV1 original':'B · FFmpeg');
                 guard();
                 if (pendingNative) {
                     // The final selection is a short commit. An expired temporary
@@ -13751,7 +13962,8 @@ function mountEncoderEditor(selectDeckFiles) {
                     pendingNative=false;
                     guard();
                     acceptedDeliveries.add(movie);
-                    if (original) {
+                    if (review422) review422Originals.set(movie,original);
+                    else if (original) {
                         const av1=outputTracks.find(t=>t.kind==='video' && t.codec==='av01');
                         av1Deliveries.set(movie,{size:original.size,videoBps:av1?.bps,
                             original:av1 && original,checkedReview:reviewAV1});
@@ -13800,7 +14012,7 @@ function mountEncoderEditor(selectDeckFiles) {
                         'HEVC TS original · B plays the MP4 review.'+
                         (browserTrack.copiedAudio?' TS omits MP4 audio trims and may include extra audio at either end.':'')));
                 } else if (!file) {
-                    const save=button(receipt?'Save review MP4':settings.codec==='av1'?'Save AV1 MP4':'Save '+(movie.type==='video/quicktime'?'MOV':'MP4'));
+                    const save=button(receipt?'Save review MP4':review422?'Save 10-bit 4:2:2 MP4':settings.codec==='av1'?'Save AV1 MP4':'Save '+(movie.type==='video/quicktime'?'MOV':'MP4'));
                     save.onclick=()=>saveCopy(original || movie);
                     done.append(save);
                 }
@@ -13815,7 +14027,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     meter.finish('HEVC TS verified · MP4 review in B');
                     return 'Ready in B · MP4 review. Choose Save TS to keep the HEVC transport original.';
                 }
-                if (!file) meter.finish('Ready in '+label+' · '+(original?'AV1 original · ':'')+((original || movie).size/1048576).toFixed(2)+' MiB');
+                if (!file) meter.finish('Ready in '+label+' · '+(review422?'10-bit 4:2:2 original · ':original?'AV1 original · ':'')+((original || movie).size/1048576).toFixed(2)+' MiB');
                 if (directTS) return (nativeHEVC?'HEVC ':'')+'MP4 review in B. Choose Save original TS to keep the MPEG-TS file.';
                 if (receipt) return receipt+'Ready in B · MP4 review copy from '+(settings.container==='ts'?'output.ts.':'the saved segments.');
                 return 'Ready in '+label+' · '+movie.name+' · '+(movie.size/1048576).toFixed(2)+' MiB. '+(file?'Check the trim and cue before comparing.':note);
@@ -13850,6 +14062,12 @@ function mountEncoderEditor(selectDeckFiles) {
     // overwrite the first edit when a preset is picked immediately.
     // An ENC key starts with the same editable browser job on either deck.
     // Changing a destination cannot silently reset its rate or sound.
+    // The single-copy Mac encoder returns only a playable movie. Use the
+    // delivery form for the original plus review, leaving variant sets alone.
+    function standalone422() {
+        return !!desktop && standard() && !proposal && !plan.checked && engine.value==='browser' &&
+            variants.length===1 && !workerRecipe() && variants[0].pixel_format.value==='yuv422p10le';
+    }
     function openDelivery() {
         if (job || proposal || plan.checked || engine.value!=='browser' ||
             (desktop && !standard() && !deliveryEditor.folderB()) || workerRecipe()) return;
@@ -13865,6 +14083,8 @@ function mountEncoderEditor(selectDeckFiles) {
         };
         if (!web()) Object.assign(base,{
             codec:v.codec.value==='libx265'?'hevc':'h264',pixel:v.pixel_format.value,
+            ...(desktop && v.pixel_format.value==='yuv422p10le'?
+                {profile:v.codec.value==='libx265'?'main422-10':'high422'}:{}),
             audioRate:v.audio_kbps.value || '192',speed:v.preset.value,
             gop:v.max_gop.value || '60', bframes:v.max_b_frames.value || '2',
             trimStart:start.value || '0', trimLength:seconds.value || '0'
@@ -14246,8 +14466,9 @@ function mountEncoderEditor(selectDeckFiles) {
                     }
                     const {trim}=result.input;
                     current.trim=!!trim;
-                    const description=trim?(input.conversion?input.conversion+' ':'')+recordingWindow(trim):support;
                     const plan=plans[0];
+                    const trimText=trim?(input.conversion?input.conversion+' ':'')+recordingWindow(trim):'';
+                    const description=deliveryRasterStatus(support,plans.length===1?plan:null,trimText);
                     if (checkTransport) {
                         if ((plan.hlsOutput || plan.privateHevcHLS) && (trim?.seconds??input.videoSeconds)>120)
                             return finish('blocked','Choose a local movie up to 120 seconds for HLS.');
@@ -14508,7 +14729,7 @@ function mountEncoderEditor(selectDeckFiles) {
         if (!pro && !job && recover.hidden && (check?.state==='blocked' || browserFailure===file)) offerDeviceEncoder();
         // A numeric field commits on blur, between touch down and click.
         // Replacing the tapped text node here can swallow the first tap in WebKit.
-        const directLabel=(apple?.transportOutput?(replacing?'Replace B with '+appleCodec(apple):'Encode '+appleCodec(apple)+' → B'):
+        const directLabel=standalone422()?'Review 10-bit 4:2:2 settings':(apple?.transportOutput?(replacing?'Replace B with '+appleCodec(apple):'Encode '+appleCodec(apple)+' → B'):
             replacing?'Replace '+target:'Encode '+origin+' → '+target)+(count>1?' · '+count+' copies':'');
         if (direct.textContent!==directLabel) direct.textContent=directLabel;
         hint.textContent=apple?.codec==='av1'?
@@ -14731,6 +14952,7 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     async function encode() {
         if (job || task || planLabel || options.open || !local() || (proposal ? !runnable() : plan.checked || workerRecipe())) return;
+        if (standalone422()) return openDelivery();
         const input=from.value, output=to.value, target=destination();
         const ref=localFiles[input], control=new AbortController(), signal=control.signal;
         const previous={...deckId}, originals={...files};
@@ -16352,7 +16574,7 @@ function mountTapes() {
         }
         const created = Date.now(), id = crypto.randomUUID();
         const media = {a:localFiles.a,b:localFiles.b};
-        const report = both || result?.encodeOrder ? null : (tapeReport() ?? variants[activeVariant]?.outcome ?? null);
+        const report = both || result?.encodeOrder || result?.testTape ? null : (tapeReport() ?? variants[activeVariant]?.outcome ?? null);
         const summary = both ? 'A · '+media.a.name+' @ '+$('start-a').value+'s · '+
             ($('span-seconds').value?$('span-seconds').value+' s':'To end') :
             sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');

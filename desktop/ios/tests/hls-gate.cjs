@@ -5,13 +5,13 @@ const {readFileSync}=require('node:fs');
 const {join}=require('node:path');
 const {runInNewContext}=require('node:vm');
 const source=readFileSync(join(__dirname,'../../../lab/videobench/bench.js'),'utf8');
-const start=source.indexOf('function appleHlsReady(');
+const start=source.indexOf('function bundledTrial(');
 const gate=source.slice(start,source.indexOf('function mountBroadcastEncoder(',start))+
-    source.slice(source.indexOf('    const localTS=',start),source.indexOf('    // The browser recorder',start))+
+    source.slice(source.indexOf('    const localTS=',start),source.indexOf('    // Terminal recipes',start))+
     'localHlsEnabled';
 function enabled(overrides={},mode='apple-trial',writer=true) {
     return runInNewContext(gate,{
-        desktop:false,appleAvailable:true,videoBenchHLSZip:true,isSecureContext:true,
+        desktop:false,window:{},appleAvailable:true,videoBenchHLSZip:true,isSecureContext:true,
         Worker:class {},crypto:{subtle:{}},VideoEncoder:{isConfigSupported(){}},
         VideoFrame:class {},File,URL,meter:{prepareDelivery(){}},
         document:{querySelector(selector) {

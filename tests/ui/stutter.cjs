@@ -7,7 +7,7 @@ function drive(side,solo) {
     const keys={}, tracks=[], seeks=[];
     let now=0, frame, index=0;
     const element=()=>({
-        setAttribute(){},add(){},append(){},dispatchEvent(){},
+        setAttribute(){},insertBefore(){},add(){},append(){},dispatchEvent(){},
         addEventListener(event,fn){this[event]=fn;if(this.id)keys[this.id]=this}
     });
     class Decoder {
@@ -18,10 +18,10 @@ function drive(side,solo) {
         get currentTime(){return this.time}
         set currentTime(seconds){this.time=seconds;seeks.push(seconds)}
     }
-    const transport=vm.runInNewContext(code.slice(code.indexOf('export function transport'))
+    const transport=vm.runInNewContext(code.slice(0,code.indexOf('// Displays')) + code.slice(code.indexOf('export function transport'),code.indexOf('export async function withWebmDuration'))
         .replaceAll('export ','')+'\ntransport',{
-        document:{getElementById:element,querySelector:element,addEventListener(){}},window:element(),
-        deckSignals:()=>({preview(){}}),macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
+        document:{createElementNS:element,getElementById:element,querySelector:element,addEventListener(){}},window:element(),
+        setTimeout,clearTimeout,deckSignals:()=>({preview(){}}),macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
         Audio:Decoder,URL:{createObjectURL:()=>''},performance:{now:()=>now},
         playbackFrame:fn=>{frame=fn;return ()=>{frame=null}},
     });
@@ -71,7 +71,7 @@ function fullSource() {
     let tick;
     const ui={setAttribute(){}};
     const session=vm.runInNewContext(body+'\nsourceSession',{
-        levels:{source:()=>({listen(){},read(){}})},desktop:false,document:{hidden:false},performance:{now:()=>0},counter:()=>'',
+        levels:{source:()=>({listen(){},read(){}})},desk:{sourceTime(){}},sides:['a','b'],desktop:false,document:{hidden:false},performance:{now:()=>0},counter:()=>'',
         display(){},show(){},stepLabels(){},$:()=>ui,playbackFrame:fn=>{tick=fn;return ()=>{tick=null}},
     });
     const clips=['a','b'].map((side,i)=>{

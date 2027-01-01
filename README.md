@@ -10,16 +10,16 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 ## Choose a way to run it
 
-**VideoBench 1.9.1** · [Source and Linux packages](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Check the badge beside the player name for the version in your browser.
+**VideoBench 2.0.0 source** · Last delivered suite: 1.9.4 · [Release notes](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Check the badge beside the player name for the version in your browser.
 
-The [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.9.0 (37.0)**. [Install or upgrade](INSTALL.md#install-videobench-on-a-mac). Existing internal testers can install [Perception Studio 1.9.0 (70)](desktop/ios/README.md#test-190-70) in TestFlight on iPhone, iPad and Mac Catalyst.
+The last recorded [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **1.9.4 (39.0)**. [Install or upgrade](INSTALL.md#install-videobench-on-a-mac). Existing internal testers can install [Perception Studio 1.9.4 (72)](INSTALL.md#get-the-iphone-or-ipad-app) in TestFlight on iPhone, iPad and Mac Catalyst.
 
 | Device | Start here |
 | --- | --- |
 | Windows or Android | Open the [web app](https://ensomnia.net/lab/videobench/) in Chrome, or Edge on Windows. [Install it or bookmark it](INSTALL.md#install-the-web-app). |
 | iPhone or iPad | Use the [web player](https://ensomnia.net/lab/videobench/) while the [App Store release](https://ensomnia.net/lab/downloads/#apple-store) is pending. [Install the beta](INSTALL.md#get-the-iphone-or-ipad-app) with an invitation on iOS or iPadOS 18 or later. |
 | Mac | [Install the full desktop app](INSTALL.md#install-videobench-on-a-mac) on Intel or Apple silicon with macOS 14 or later. Choose this build for network tuners, local tape folders and FFmpeg tools. Invited testers can also [try the Mac beta](INSTALL.md#test-the-mac-app-with-testflight). |
-| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the 1.9.1 suite locally](INSTALL.md#run-from-source). |
+| Other browsers, local server or Linux container | Try the [hosted player](https://ensomnia.net/lab/videobench/) or [run the suite locally from source](INSTALL.md#run-from-source). |
 
 [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Use a camera or phone recording](PLAYER.md#compare-a-camera-recording) · [See what was tested](PLAYER.md#what-the-tests-cover)
 
@@ -55,6 +55,8 @@ Check [Streams](ANALYZERS.md#compare-bitrates) to see when bitrate spikes, which
 Local files are processed on your device. [External review and URL inputs are optional](SECURITY.md). [Read the privacy policy](https://ensomnia.net/lab/privacy/).
 
 **Working with a broadcast recording?** Choose a local MPEG-TS program. Use **Listen A** to hear a compatible AAC track, then **ENC → Audio to keep** to choose which track goes into the copy. Check the PID and the list of omissions before encoding. See the [audio and delivery guide](ENCODER-PLAN.md#delivery-editor) and [receiver timing guide](tools/transport-iat/README.md#follow-one-pid).
+
+**Standalone Mac 10-bit delivery.** In the 2.0.0 source, choose a local progressive source and open the delivery settings. Select MP4, 10-bit 4:2:2, H.264 High 4:2:2 or HEVC Main 4:2:2 10, and AAC or no audio. The file-backed path checks space for the original and playback copy. File-backed selection can handle originals above 256 MiB when storage and playback permit; the scoring limit remains 256 MiB per file. High-precision TS and HLS are folder outputs only. B plays a checked 8-bit H.264 review copy. Choose the B format card and **Download** to keep the original. Install Homebrew FFmpeg, FFprobe and Python 3. The FFmpeg build must support the chosen encoder. See the [Mac guide](desktop/macos/README.md) for requirements and limits.
 
 **Make a broadcast file.** For a supported H.264 MP4 with AAC, choose **ENC** on either deck, then [Custom fps · 720p or 1080p](PLAYER.md#full-file) and **Full file** where available. Compare the requested bitrate, actual H.264 average and complete TS average. Keep a verified TS on B up to 256 MiB on the custom route or 96 MiB at **Original fps**. Save the TS or a local HLS ZIP before leaving a download-only job. For the Mac source build, see [partial recording](desktop/macos/README.md#keep-part-of-a-recording).
 
@@ -142,7 +144,7 @@ Check [GitHub usage limits and costs](https://docs.github.com/en/billing/concept
 
 We welcome test cases built from the included signals, clearer first-run instructions and fixes for playback or analysis. Tell us what you tried and what you expected. Please keep private recordings out of public reports.
 
-[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite 1.9.1](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
+[Release checklist](RELEASE-CHECKLIST.md) · [Manuals and source](docs/studio/) · [Player changes](CHANGELOG.md) · [Suite release notes](RELEASE-NOTES.md) · [Roadmap](ROADMAP.md) · [Credits & contributions](https://ensomnia.net/lab/credits/)
 
 <details>
 <summary>Player guide and technical references</summary>

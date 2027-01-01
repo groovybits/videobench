@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 // One local job per worker, either an encode input or a VMAF pair.
+import {tapePlan,validTapePlan} from '../tape-order.js';
 import {readTrack} from './avc-clock.js?v=studio1815';
 import {checkScoringFile,av1InputValidator,activePicture} from '../quick-encode.js?v=studio1815';
 import {createScorer} from './vmaf-wasm.js?v=phone132';
@@ -420,9 +421,12 @@ function validEncodeOrder(proof,pairs,times,rectangle) {
     }
     return n===pairs.length && n>0;
 }
-async function score(decks,pairs,provenance,rectangle) {
+async function score(decks,pairs,provenance,rectangle,testTape) {
     const counts=decks.map(d=>d.times.length);
-    if (provenance!==undefined)
+    if (testTape!==undefined) {
+        check(!provenance && !rectangle && validTapePlan(testTape,decks.map(d=>d.hash),decks.map(d=>d.times),pairs),
+            'Test Tape source or clock changed.');
+    } else if (provenance!==undefined)
         check(validEncodeOrder(provenance,pairs,decks.map(d=>d.times),rectangle),'Invalid encoder submission order.');
     else check(pairs.length && pairs.length<=Math.min(...counts) && pairs.every((p,i)=>p.length===3 &&
         p.every(Number.isInteger) && p[2]>=0 && p[2]<=64 && counts.every((n,s)=>p[s]>=0 && p[s]<n &&
@@ -468,7 +472,7 @@ async function score(decks,pairs,provenance,rectangle) {
         models:{neg:'vmaf_v0.6.1neg',v1:'vmaf_v1.0.16_3d0h',legacy:'vmaf_v0.6.1'},vmaf_alias:'neg',
         // All decoded pictures, including unpaired ones, on each deck's own
         // presentation clock. The dense scoring pass has a different clock.
-        alignment:{...(provenance?{provenance}:{}),reference_count:counts[0],candidate_count:counts[1],pairs,times_us:decks.map(d=>d.times)}};
+        alignment:{...(testTape?{testTape}:{}),...(provenance?{provenance}:{}),reference_count:counts[0],candidate_count:counts[1],pairs,times_us:decks.map(d=>d.times)}};
 }
 
 // A selected MPEG-TS video has no MP4 sample table. Walk decoded frames in
@@ -600,7 +604,12 @@ self.onmessage=async ({data})=>{
             }
             check(!!inputs[0].hlg===!!inputs[1].hlg,
                 'HLG needs a second BT.2020 HLG source. Comparing HDR directly with SDR would give misleading scores.');
-            self.postMessage({samples:inputs.map(d=>d.samples)});
+            const preset=tapePlan(inputs.map(d=>d.hash),inputs.map(d=>d.times));
+            if (preset) {
+                self.onmessage=null;
+                status('Verified Test Tape frame order · '+preset.pairs.length+' pairs');
+                self.postMessage({report:await score(inputs,preset.pairs,undefined,undefined,preset.name)});
+            } else self.postMessage({samples:inputs.map(d=>d.samples)});
         } else {
             self.onmessage=null;
             self.postMessage({report:await score(inputs,data.pairs,data.provenance,data.rectangle)});
