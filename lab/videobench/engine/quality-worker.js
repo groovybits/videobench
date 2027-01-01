@@ -14,7 +14,7 @@ const moduleHash='81af0770a0f9e526354249b21a239f6566cef29e141dd153996f19ce026040
 
 // Decode only a user-selected File, in the disposable scoring worker. The
 // module can request byte ranges of this file and has no host filesystem.
-const decoderHash='50924fec5c765d2a49e623866640202f835096fc4b83681faa89fd50bba6a37d';
+const decoderHash='c01493cd974bb067b42c420a2e5c9fc5ab0ce8ae87b6959a7e8ba0d3ea39705a';
 const reasons=[
     '', 'Choose a nonempty recording up to 256 MiB.',
     'Unrecognized container. Choose a self-contained movie or recording.',
@@ -406,7 +406,9 @@ function validEncodeOrder(proof,pairs,times,rectangle) {
     if (!proof || proof.schema!=='videobench.encode-order.v1' || !Array.isArray(proof.sources) ||
         !Array.isArray(times) || times.length!==2 || !times.every(row=>Array.isArray(row) && row[0]===0) ||
         proof.sources.length!==times[1].length || proof.sources[0]!==0 ||
-        (!proof.repeated && !proof.dropped && !rectangle) || proof.repeated!==times[1].length-pairs.length || proof.dropped!==times[0].length-pairs.length) return false;
+        (!proof.repeated && !proof.dropped && !rectangle &&
+            !(proof.sameClock===true && times[0].length===times[1].length &&
+              times[0].every((t,i)=>t===times[1][i] && proof.sources[i]===i))) || proof.repeated!==times[1].length-pairs.length || proof.dropped!==times[0].length-pairs.length) return false;
     let n=0;
     for (const [i,source] of proof.sources.entries()) {
         if (!Number.isInteger(source) || source<0 || source>=times[0].length ||
@@ -491,30 +493,18 @@ async function transportClock(file) {
     } finally { e.video_close(); }
 }
 
-// For B made by this encoder only. Use the same validated AV1 planes and
-// presentation clock as the report. Never substitute a playback clock.
+// Read the actual MP4 through libav with the AV1 decoder linked. Bind
+// its decoded pictures to the encoder's verified presentation table.
 async function previewAV1(file,clock) {
-    const source=await webInput(file,false);
-    const {width,height,times}=source;
-    check(source.codec==='av1' && Array.isArray(clock) && clock.length===times.length &&
-        times.every((t,i)=>t===clock[i]),'The AV1 output clock could not be verified.');
-    const sample=signature(width,height);
-    let i=0;
-    for await (const frame of pictures(source,times.map((_,index)=>index))) {
-        // The decoder reuses frame. Transfer one copy per preview request.
-        const bytes=frame.slice(), thumbnail=sample(bytes);
-        await new Promise(resolve=>{
-            self.onmessage=()=>{self.onmessage=null;resolve();};
-            self.postMessage({width,height,us:times[i++],hlg:false,assumed:false,
-                sourceWidth:width,sourceHeight:height,originUs:0,bytes,thumbnail,hint:times.length},[bytes.buffer]);
-        });
-    }
-    self.postMessage({end:true});
+    check(Array.isArray(clock) && clock.length>0 && clock.length<=4096 && clock[0]===0 &&
+        clock.every((v,i)=>Number.isSafeInteger(v) && (!i || v>clock[i-1])),
+        'The AV1 output clock could not be verified.');
+    return pictureSource(file,true,true,false,clock);
 }
 
 // Decode upright pictures for the MP4 writer or a local TS preview.
 // Each request grants one frame. The caller terminates this worker on cancel.
-async function pictureSource(file,preview=false,movie=false,tsMonitor=false) {
+async function pictureSource(file,preview=false,movie=false,tsMonitor=false,clock=null) {
     const e=await openLocal(file,true,tsMonitor);
     const w=e.video_width(), h=e.video_height();
     // Local movie comparisons reuse the scoring pass's planar signatures.
@@ -528,17 +518,20 @@ async function pictureSource(file,preview=false,movie=false,tsMonitor=false) {
     if(scale!==1) checked(e.video_output_scale(scale));
     const width=w/scale, height=h/scale;
     const sample=movie ? signature(width,height) : null;
-    let origin,profile;
+    let origin,profile,index=0;
     function send() {
         const pos=checked(e.video_next());
         if(!pos) {
             e.video_close();
+            check(!clock || index===clock.length,'Incomplete AV1 picture sequence.');
             self.onmessage=null;
             self.postMessage({end:true});
             return;
         }
         const time=e.video_time_us();
         origin ??=time;
+        if(clock) check(index<clock.length && time-origin===clock[index++],
+            'The decoded AV1 picture times differ from the saved file.');
         const current=[e.video_width(),e.video_height(),e.video_rotation(),e.video_depth(),e.video_chroma(),e.video_hlg()];
         profile ??=current;
         check(current[0]===w && current[1]===h && current.every((v,i)=>v===profile[i]),reasons[4]);

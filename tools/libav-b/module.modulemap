@@ -1,0 +1,4 @@
+module VBLibAV {
+    header "inspect.h"
+    export *
+}

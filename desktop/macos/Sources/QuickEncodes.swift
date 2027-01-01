@@ -55,6 +55,34 @@ final class EncodeProgress {
     }
 }
 
+struct QuickEncodeWatchdog {
+    static let totalSeconds = 7200
+    private let stall: DispatchTimeInterval
+    private let silent: DispatchTimeInterval
+    private var deadline: DispatchTime
+    private var last = (variant: 0, stage: 0, frame: 0)
+
+    init(now: DispatchTime, stall: DispatchTimeInterval = .seconds(300),
+         silent: DispatchTimeInterval = .seconds(3600)) {
+        self.stall = stall
+        self.silent = silent
+        deadline = now + stall
+    }
+
+    mutating func stopAt(progress: [String: Any]?, now: DispatchTime) -> DispatchTime {
+        // Read only validated snapshots. Repeated or regressing records cannot renew a stall.
+        guard now < deadline, let progress,
+              let stage = ["reading", "encoding", "checking", "loading"].firstIndex(of: progress["stage"] as? String ?? ""),
+              let variant = progress["variant"] as? Int, let frame = progress["frame"] as? Int,
+              (variant, stage, frame) > last else { return deadline }
+        last = (variant, stage, frame)
+        // The single-threaded source audit and decode before the first output frame
+        // can run silently for almost the worker's one-hour per-command limit.
+        deadline = now + (stage == 0 || (stage == 1 && frame == 0) ? silent : stall)
+        return deadline
+    }
+}
+
 // The window retains only the private folder and native grants. WebKit gets
 // the bounded movie bytes once, without a filesystem path or an HTTP endpoint.
 final class QuickEncodes {
@@ -88,13 +116,56 @@ final class QuickEncodes {
         let files: [Pick]
 
         func selected(_ request: [String:Any], decks: [String:Pick]) -> Pick? {
-            guard request.count == 7, request["op"] as? String == "select",
+            let keepB = request["keepB"] as? Bool == true
+            guard request.count == (keepB ? 8 : 7), request["op"] as? String == "select",
                   request["source"] as? String == "encode", request["token"] as? String == token,
                   request["side"] as? String == to, decks[to]?.identity == previous,
                   decks[from]?.source.identity == master.identity, master.current,
                   let first = files.first, first.matches(request), files.allSatisfy(\.current),
+                  !keepB || (from == "b" && to == "b" && files.count == 1),
                   files.count == 1 || (from == "a" && to == "b") else { return nil }
             return first
+        }
+    }
+
+    struct Recall {
+        let token = UUID().uuidString
+        let files: [Pick]
+
+        private func matchesCurrent(_ slot: Int, _ current: Pick) -> Bool {
+            guard files.indices.contains(slot) else { return false }
+            let pick = files[slot]
+            return pick.identity == current.identity && pick.url == current.url &&
+                pick.recording === current.recording && pick.playbackGrant == current.playbackGrant &&
+                pick.current && (pick.recording == nil || Pick.Download(pick) != nil)
+        }
+
+        static func keeping(_ current: Pick, with previous: Recall?, adding copy: Pick) -> Recall? {
+            if let previous {
+                guard previous.files.count < 6,
+                      previous.files.indices.contains(where: { previous.matchesCurrent($0, current) }) else { return nil }
+                return Recall(files: previous.files + [copy])
+            }
+            guard Pick.Download(current) != nil else { return nil }
+            return Recall(files: [current, copy])
+        }
+
+        func restored(_ request: [String:Any], current: Pick) -> (pick: Pick, ticket: Pick.Download?)? {
+            guard request["token"] as? String == token,
+                  let from = EncodeProgress.integer(request["previousSlot"], minimum: 0),
+                  let to = EncodeProgress.integer(request["slot"], minimum: 0), from != to,
+                  matchesCurrent(from, current), files.indices.contains(to) else { return nil }
+            // The native token and slot identify the exact retained Pick even
+            // when separate encodes have identical picker metadata.
+            let target = files[to]
+            guard target.matches(request), target.current else { return nil }
+            if target.recording != nil {
+                guard request.count == 10, let ticket = Pick.Download(target),
+                      EncodeProgress.integer(request["originalSize"]) == ticket.recording.size else { return nil }
+                return (target, ticket)
+            }
+            guard request.count == 9, request["originalSize"] == nil else { return nil }
+            return (target, nil)
         }
     }
 
@@ -158,9 +229,23 @@ final class QuickEncodes {
         guard bin == probe.deletingLastPathComponent() else { throw VMAFJob.Failure.missing }
         let script = directory.appendingPathComponent("quick-encode.py")
         try settings.write(to: folder.appendingPathComponent("settings.json"), options: .withoutOverwriting)
+        let input = (try? JSONSerialization.jsonObject(with: settings)) as? [String:Any]
+        let requested = input?["variants"] as? [[String:Any]]
+        let reader = progress(requestID: 0, count: requested?.count ?? 0)
+        var watchdog = QuickEncodeWatchdog(now: .now())
+        var nextPoll = DispatchTime.now()
+        var stopAt = watchdog.stopAt(progress: nil, now: nextPoll)
         // The worker checks the full CLI schema before starting an encoder.
         try task.invoke([python.path, "-I", "-B", script.path, master.url.path],
-                        ["PATH=" + bin.path, "HOME=" + folder.path, "TMPDIR=" + folder.path, "LC_ALL=C"], folder, diagnose: true)
+                        ["PATH=" + bin.path, "HOME=" + folder.path, "TMPDIR=" + folder.path, "LC_ALL=C"],
+                        folder, diagnose: true, timeoutSeconds: QuickEncodeWatchdog.totalSeconds, finishDeadline: {
+            let now = DispatchTime.now()
+            if now >= nextPoll {
+                stopAt = watchdog.stopAt(progress: reader.snapshot(), now: .now())
+                nextPoll = now + .milliseconds(250)
+            }
+            return stopAt
+        })
         guard master.current else { throw VMAFJob.Failure.invalid }
         let output = folder.appendingPathComponent("variants", isDirectory: true)
         let info = try output.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
@@ -168,8 +253,7 @@ final class QuickEncodes {
         let urls = try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension == "mp4" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
         // Allow for up to seven clocks of 100,000 timestamps each.
-        guard let input = try JSONSerialization.jsonObject(with: settings) as? [String:Any],
-              let requested = input["variants"] as? [[String:Any]], requested.count == urls.count,
+        guard let requested, requested.count == urls.count,
               (1...6).contains(urls.count),
               let worker = encodeRecord(output.appendingPathComponent("manifest.json"),limit:24*1024*1024),
               worker["schema"] as? String == "videobench.variants.v1",

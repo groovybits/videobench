@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 #[path = "lib.rs"]
 pub mod iat;
+mod take;
 use iat::{DatagramIat, IatWindow};
 use std::collections::VecDeque;
 use std::fs::OpenOptions;
@@ -15,7 +16,7 @@ use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-const HELP: &str = "transport-iat --listen IPv4:PORT --mode udp|rtp [--interface IPv4] [--source IPv4:PORT] [--pid 0..8191] [--seconds 1..30 | --monitor yes] [--sample new.ts] [--progress yes]\nUse a specific local address or a multicast group with a specific local interface. RTP expects MPEG-TS payload type 33. Use --pid for 250 ms mux, PID packet and TS payload rates. Default 5 seconds. Monitoring requires --progress yes. Press Return or close stdin to stop and keep the latest 32 MiB.";
+const HELP: &str = "transport-iat --listen IPv4:PORT --mode udp|rtp [--interface IPv4] [--source IPv4:PORT] [--pid 0..8191] [--seconds 1..30 | --monitor yes] [--sample new.ts] [--record take.ts] [--progress yes]\nUse a specific local address or a multicast group with a specific local interface. RTP expects MPEG-TS payload type 33. Use --pid for 250 ms mux, PID packet and TS payload rates. Default 5 seconds. Monitoring requires --progress yes. Use --record with monitoring to write all accepted TS payloads to a new file. --sample keeps the latest 32 MiB separately. Press Return or close stdin to stop.";
 const TS: usize = 188;
 const MAX_SECONDS: u64 = 30;
 const WINDOW_MS: u64 = 250;
@@ -33,6 +34,7 @@ struct Config {
     rtp: bool,
     duration: Duration,
     sample: Option<PathBuf>,
+    record: Option<PathBuf>,
     progress: bool,
     monitor: bool,
 }
@@ -84,6 +86,7 @@ fn parse(args: &[String]) -> Result<Config> {
         .parse()
         .map_err(|_| HELP)?;
     let sample = opts.remove("--sample").map(PathBuf::from);
+    let record = opts.remove("--record").map(PathBuf::from);
     let progress = match opts.remove("--progress") {
         None => false,
         Some("yes") => true,
@@ -92,6 +95,7 @@ fn parse(args: &[String]) -> Result<Config> {
     if !opts.is_empty()
         || pid.is_some_and(|id| id > 8191)
         || (monitor && !progress)
+        || (record.is_some() && !monitor)
         || !(1..=MAX_SECONDS).contains(&seconds)
         || listen.port() < 1024
         || (!host(listen.ip()) && !listen.ip().is_multicast())
@@ -101,11 +105,21 @@ fn parse(args: &[String]) -> Result<Config> {
     {
         return Err(HELP);
     }
-    if let Some(p) = &sample {
+    for p in sample.iter().chain(record.iter()) {
         if p.extension().and_then(|s| s.to_str()) != Some("ts")
             || !matches!(p.symlink_metadata(), Err(e) if e.kind()==ErrorKind::NotFound)
         {
             return Err("Choose an unused .ts filename.");
+        }
+    }
+    if let (Some(sample), Some(record)) = (&sample, &record) {
+        let resolve = |p: &Path| -> Result<PathBuf> {
+            let folder = p.parent().filter(|x| !x.as_os_str().is_empty()).unwrap_or(Path::new("."));
+            Ok(folder.canonicalize().map_err(|_| "Choose an existing local folder.")?
+                .join(p.file_name().ok_or(HELP)?))
+        };
+        if resolve(sample)? == resolve(record)? {
+            return Err("Choose separate names for the sample and recording.");
         }
     }
     Ok(Config {
@@ -116,6 +130,7 @@ fn parse(args: &[String]) -> Result<Config> {
         rtp,
         duration: Duration::from_secs(if monitor { MAX_SECONDS } else { seconds }),
         sample,
+        record,
         progress,
         monitor,
     })
@@ -272,6 +287,7 @@ impl ArrivalBin {
 }
 
 struct Flow {
+    recording: Option<take::Sink>,
     bins: Vec<ArrivalBin>,
     first_bin: u64,
     monitor: bool,
@@ -288,6 +304,7 @@ struct Flow {
 impl Flow {
     fn new(config: &Config) -> Self {
         Self {
+            recording: None,
             bins: vec![
                 ArrivalBin::default();
                 config.duration.as_millis().div_ceil(WINDOW_MS as u128) as usize
@@ -351,6 +368,9 @@ impl Flow {
         if !valid_ts(ts) {
             s.invalid += 1;
             return true;
+        }
+        if let Some(sink) = &mut self.recording {
+            sink.append(ts);
         }
         if let Some(bytes) = &mut self.bytes {
             if self.monitor {
@@ -482,13 +502,14 @@ impl Flow {
         let pid = self
             .pid
             .map_or_else(String::new, |id| format!(r#""pid":{id},"#));
+        let recording = self.recording.as_ref().map(take::Sink::fragment).unwrap_or_default();
         format!(
             concat!(
                 r#"{{"schema":"{}","mode":"{}","stop":"{}","elapsed_ms":{},"#,
                 r#""received":{},"accepted":{},"invalid":{},"filtered":{},"sample_limit_drops":{},"socket_drops":null,"#,
                 r#""rtp":{},"ts_packets":{},"transport_errors":{},"continuity_errors":{},"#,
                 r#""discontinuities":{},"duplicates":{},"sample_bytes":{},"#,
-                r#""timeline":{{{}{}"window_ms":{},"bins":[{}]}}, "#,
+                r#"{}"timeline":{{{}{}"window_ms":{},"bins":[{}]}}, "#,
                 r#""iat":{{"clock":"socket-receive-monotonic","intervals":{},"equal_timestamps":{},"min_ns":{},"mean_ns":{},"max_ns":{},"#,
                 r#""histogram":{{"upper_ns":{:?},"counts":{:?}}}}}}}"#
             ),
@@ -508,6 +529,7 @@ impl Flow {
             s.resets,
             s.duplicates,
             self.bytes.as_ref().map_or(0, VecDeque::len),
+            recording,
             origin,
             pid,
             WINDOW_MS,
@@ -605,6 +627,14 @@ fn capture(config: Config, output: Option<SyncSender<String>>) -> Result<bool> {
         .set_read_timeout(Some(Duration::from_millis(100)))
         .map_err(|_| "Cannot set a receive deadline.")?;
     let mut flow = Flow::new(&config);
+    if let Some(path) = &config.record {
+        flow.recording = Some(take::Sink::begin(path)
+            .map_err(|err| match err.kind() {
+                ErrorKind::StorageFull => "Choose a volume with more than 72 MiB available.",
+                ErrorKind::Unsupported => "Cannot verify free space in that folder.",
+                _ => "Choose a new local recording with no existing .ts or .ts.partial file.",
+            })?);
+    }
     let mut buf = [0; 65535];
     let mut input = 0;
     let period = Duration::from_millis(WINDOW_MS);
@@ -634,6 +664,9 @@ fn capture(config: Config, output: Option<SyncSender<String>>) -> Result<bool> {
             // The read timeout also advances the graph on a silent socket.
             if elapsed >= next_update {
                 next_update = elapsed + period;
+                if let Some(sink) = &mut flow.recording {
+                    sink.refresh();
+                }
                 if let Err(TrySendError::Disconnected(_)) =
                     tx.try_send(flow.report("progress", elapsed))
                 {
@@ -668,6 +701,7 @@ fn capture(config: Config, output: Option<SyncSender<String>>) -> Result<bool> {
     let elapsed = start.elapsed();
     drop(socket);
     let accepted = flow.stats.iat.window().datagrams > 0;
+    let partial = flow.recording.as_mut().is_some_and(|sink| !sink.stop());
     let mut final_report = flow.report(reason, elapsed);
     if let (Some(path), Some(data)) = (&config.sample, &mut flow.bytes) {
         if accepted {
@@ -684,6 +718,9 @@ fn capture(config: Config, output: Option<SyncSender<String>>) -> Result<bool> {
             .map_err(|_| "Arrival report reader disconnected.")?;
     } else {
         write_report(&final_report)?;
+    }
+    if partial {
+        return Err("Recording incomplete. Check the .ts.partial file and storage.");
     }
     Ok(accepted)
 }

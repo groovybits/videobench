@@ -600,7 +600,7 @@ export function deckSignals() {
     return {preview,source};
 }
 
-export function transport({getResult,files,seek,wipe,selectDeck,transportProgram,monitorTrack,monitorHelp,getReview=()=>null,playbackChanged=()=>{},levels=deckSignals()}) {
+export function transport({getResult,files,seek,wipe,selectDeck,transportProgram,previewAudio,monitorTrack,monitorHelp,getReview=()=>null,playbackChanged=()=>{},levels=deckSignals()}) {
     const el=id=>document.getElementById(id);
     const bank=make('div',null,'keybank');
     const video=make('div',null,'vb-group'), speaker=make('div',null,'vb-group soundkeys');
@@ -811,6 +811,9 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                     ctx.resume().catch(failed);
                     return;
                 }
+                const info=getResult().metadata?.[sound==='a'?0:1];
+                const preview=previewAudio?.(sound,info);
+                if (preview===null) return notify('This source has no audio track.');
                 const choice=monitorTrack?.(sound);
                 const a=audio=new Audio();
                 // Hold the cue while this decoder opens. A stalled speaker must
@@ -819,8 +822,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                 a.disableRemotePlayback=true;
                 setMediaLevel(a);a.preload='auto';a.playbackRate=rate;
                 if (!audioURLs.has(sound)) {
-                    let input=files[sound];
-                    const info=getResult().metadata?.[sound==='a'?0:1], program=transportProgram?.(sound);
+                    let input=preview??files[sound];
+                    const program=transportProgram?.(sound);
                     if (info?.ts || program) {
                         // A multiplex may have a video-only decoder input. Read AAC
                         // from the original service on the selected picture clock.

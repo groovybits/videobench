@@ -5,6 +5,7 @@ from html.parser import HTMLParser
 import json
 import os
 import re
+from runpy import run_path
 from pathlib import Path
 from urllib.request import Request, urlopen
 from zipfile import ZipFile
@@ -49,6 +50,8 @@ APP = [
     'demo-flash.js', 'demo-damaged.js', 'caption-flash.webp', 'caption-core.wasm', 'caption-reader.js', 'text-worker.js', 'text-packets.js', 'teletext.js', 'tape-text.js', 'demo-teletext.js', 'demo-caption-mpts.js',
     'bench.css', 'panels.css', 'quality.css', 'preview.css', 'console.css', 'cadence.css', 'filters.css', 'engine/NOTICE.txt', 'engine/source.zip', 'engine/VMAF-NOTICE.txt', 'engine/vmaf-source.zip',
     'hls-local.js', 'hls-zip.js', 'engine/transport-output.js', 'engine/capture-worker.js', 'engine/avc-clock.js', 'engine/avc-bounded.js',
+    'mpeg2-worker.js', 'software-encoder.js', 'software-hevc.js', 'software-read.js', 'software-runtime.js', 'software-worker.js',
+    'engine/private-apple-ts-b.mjs', 'engine/private-hevc-b.mjs', 'engine/private-hevc-hls.mjs',
     'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
     'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
     'engine/decoder-source.zip', 'engine/DECODER-NOTICE.txt', 'engine/decoder.wasm', 'engine/framealign.wasm', 'engine/framealign.js', 'engine/worker.js',
@@ -220,6 +223,17 @@ def verify_inventory(files):
     require(b'videobench-file-ts' not in page and b'videobench-native-ts' not in page, 'Unexpected file writer activation')
 
 
+def verify_decoder():
+    kit = run_path(str(ROOT / 'decoder-wasm/make-source-kit.py'))
+    decoder = sha256((ENGINE / 'decoder.wasm').read_bytes()).hexdigest()
+    require(f"decoderHash='{decoder}'" in (ENGINE / 'quality-worker.js').read_text(), 'Video decoder checksum differs')
+    require(decoder == kit['DECODER_SHA256'], 'Video decoder does not match its AV1 source kit')
+    try:
+        kit['verify_source_kit'](ENGINE / 'decoder-source.zip')
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+
+
 def verify():
     files = set()
     for p in SITE.rglob('*'):
@@ -244,17 +258,7 @@ def verify():
         asset = (ENGINE / name).read_bytes()
         require(f"['{name}', {len(asset)}, '{sha256(asset).hexdigest()}']" in model_worker,
                 'Model asset differs from worker pin for ' + name)
-    decoder = sha256((ENGINE / 'decoder.wasm').read_bytes()).hexdigest()
-    require(f"decoderHash='{decoder}'" in (ENGINE / 'quality-worker.js').read_text(), 'Video decoder checksum differs')
-    with ZipFile(ENGINE / 'decoder-source.zip') as z:
-        names = {'adapter.c','no-host.c','check.cjs','notice.txt','README.md','build.py'}
-        require(sorted(z.namelist()) == sorted('decoder-wasm/' + n for n in
-                names | {'DECODER-NOTICE.txt','ffmpeg-9.0.1.tar.xz'}), 'Unexpected video decoder source')
-        for name in names | {'DECODER-NOTICE.txt'}:
-            base = ENGINE if name == 'DECODER-NOTICE.txt' else ROOT / 'decoder-wasm'
-            require(z.read('decoder-wasm/'+name) == (base/name).read_bytes(), 'Decoder source mismatch for '+name)
-        tar = sha256(z.read('decoder-wasm/ffmpeg-9.0.1.tar.xz')).hexdigest()
-        require(tar in (ROOT / 'decoder-wasm/build.py').read_text(), 'FFmpeg source pin mismatch')
+    verify_decoder()
     digest = sha256((ENGINE / 'vmaf.wasm').read_bytes()).hexdigest()
     require(f"moduleHash='{digest}'" in (ENGINE / 'quality-worker.js').read_text(),
             'Browser scorer does not match the quality worker')

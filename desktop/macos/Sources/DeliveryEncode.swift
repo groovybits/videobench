@@ -4,13 +4,20 @@ import Darwin
 import JavaScriptCore
 import AVFoundation
 import os
+#if VB_LIBAV_CHECK
+import VBLibAV
+#endif
 
 // The page can provide form values only. Run the same pure recipe generator
 // as the player in a new context without a DOM, native bridge or file access.
 struct DeliveryEncode {
     enum Failure: Error {
-        case av1Review, savedReviewCheck, savedReviewLimit, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, deckPlayback
+        case transportReviewSpace, av1Review, savedReviewCheck, savedReviewLimit, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, fileHandoffLimit, deckPlayback
         case aacTiming, sourceTiming, sourceTools
+        case hlsReviewSpace, directMP4Space
+        case largeAV1ReviewClipLimit, largeAV1ReviewCheck
+        case av1ReviewEncode, av1ReviewSpace, av1ReviewTimeout
+        case av1SourceRate
         case missingAudioTrack(Int)
         case exhaustedAudioTrack(Int)
         case unknownSpeakerLayout(Int)
@@ -20,13 +27,26 @@ struct DeliveryEncode {
             case VMAFJob.Failure.cancelled: return "Delivery cancelled."
             case VMAFJob.Failure.timeout: return "Delivery timed out. Try a shorter interval."
             case VMAFJob.Failure.missing: return "Install Homebrew FFmpeg on this Mac to encode a delivery."
-            case Failure.av1Review: return "AV1 review needs a fixed rate, 8-bit limited BT.709 and compatible FFmpeg. Choose AAC with a present track or switch audio off. B is unchanged."
+            case Failure.av1Review: return "AV1 review needs a supported frame rate, 8-bit limited BT.709 and compatible FFmpeg. Choose AAC with a present track or switch audio off. B is unchanged."
+            case Failure.av1ReviewEncode: return "FFmpeg could not finish writing the AV1 review MP4. Check the source and FFmpeg installation. B is unchanged."
+            case Failure.av1ReviewSpace: return "Free space on the destination volume for the AV1 review MP4. Large reviews for B also need space for a private snapshot and H.264 playback copy."
+            case Failure.av1ReviewTimeout: return "Verification of the AV1 review MP4 timed out. Try a shorter clip."
+            case Failure.av1SourceRate: return "Source fps for AV1 review needs a supported constant frame rate. Use a complete MP4 or MOV with 2–54,000 pictures and up to 30 minutes. B is unchanged."
             case Failure.savedReviewCheck:
                 return "The AV1 MP4 did not pass review. Use up to HD, 120 s, 3,600 pictures, 4 MiB per video sample and 256 MiB in total. Try a shorter clip or lower bitrate. Nothing saved. B is unchanged."
             case Failure.savedReviewLimit: return "Saved AV1 review needs a file up to 256 MiB. Shorten the clip or lower the bitrate. Nothing saved. B is unchanged."
             case Failure.partial: return "Could not finish and verify a partial MP4. Nothing saved. B is unchanged."
             case Failure.deckFormat: return "For B, choose progressive MP4, MOV, supported HLS or MPEG-TS (H.264 or HEVC). Other formats can go to a folder."
             case Failure.deckLimit: return "The delivery and any playback copy for B exceed 48 MiB total. Shorten the trim, lower the bitrate or use Encode to folder."
+            case Failure.transportReviewSpace: return "Free up space on the Mac to create and verify the TS playback copy."
+            case Failure.hlsReviewSpace:
+                return "Free up space on the Mac for the joined HLS segments, review MP4, verification and a 128 MiB reserve."
+            case Failure.directMP4Space: return "Free up space on the Mac to encode B and keep a 128 MiB reserve."
+            case Failure.fileHandoffLimit: return "A delivery file exceeds the 256 MiB review limit. Shorten the trim, lower the bitrate or use Encode to folder."
+            case Failure.largeAV1ReviewClipLimit: return "Large AV1 review for B supports up to 30 minutes and 54,000 visible pictures. Use a shorter clip."
+            case Failure.largeAV1ReviewCheck: return "The AV1 MP4 did not pass B review. Check picture timing, limited-range BT.709, consistent AV1 headers and the requested audio. B is unchanged."
+            case PlaybackCopy.Failure.largeDeliverySpace, PlaybackCopy.Failure.playback, PlaybackCopy.Failure.audioTiming:
+                return error.localizedDescription + " Use Encode to folder."
             case is PlaybackCopy.Failure: return "Could not prepare a verified AV1 playback copy. Check FFprobe and libx264, or use Encode to folder."
             case Failure.deckPlayback: return "This Mac could not decode the new copy. Try H.264 in MP4 or use Encode to folder."
             case let Failure.missingAudioTrack(index):
@@ -55,6 +75,15 @@ struct DeliveryEncode {
     private let sourceCadence: Bool
     let file: String
     let supportsAV1Review: Bool
+    private static let av1Rates: [(name: String, rate: Int64, divisor: Int64)] = [
+        ("24000/1001", 24000, 1001), ("24", 24, 1), ("25", 25, 1), ("30000/1001", 30000, 1001),
+        ("30", 30, 1), ("50", 50, 1), ("60000/1001", 60000, 1001), ("60", 60, 1)
+    ]
+    #if VB_LIBAV_CHECK
+    private let requestedSize: String?
+    private let sourceReviewSettings: [String:String]?
+    var supportsAV1SourceRate: Bool { sourceReviewSettings != nil }
+    #endif
     private let savedReviewPlan: SavedReview?
     var supportsSavedAV1Review: Bool { savedReviewPlan != nil }
 
@@ -120,18 +149,24 @@ struct DeliveryEncode {
               ["output.mp4", "output.mov", "output.ts", "output.mxf", "output.webm", "output.m3u8"].contains(output)
         else { throw Failure.settings }
         arguments = Array(args.dropFirst(7))
+        #if VB_LIBAV_CHECK
+        requestedSize = values["size"]
+        #endif
         file = output
         sourceCadence = values["fps"] == "source" && (values["scan"] ?? "progressive") == "progressive"
         // Review is an explicit request for a new encode. Keep presets, saved
         // recipes, ordinary MP4 delivery and source-timed video unchanged.
-        supportsAV1Review = output == "output.mp4" && values["codec"] == "av1" &&
-            values["fps"].map { ["24000/1001","24","25","30000/1001","30","50","60000/1001","60"].contains($0) } == true &&
+        let av1ReviewFormat = output == "output.mp4" && values["codec"] == "av1" &&
             values["color"] == "bt709" && values["range"] == "limited" &&
             (values["scan"] ?? "progressive") == "progressive" &&
             (values["pixel"] ?? "yuv420p") == "yuv420p" && values["captions"] != "text" &&
             (values["audio"] == "none" || ((values["audio"] ?? "aac") == "aac" &&
               ["1","2"].contains(values["channels"] ?? "2") && ["44100","48000"].contains(values["audioHz"] ?? "48000")))
+        supportsAV1Review = av1ReviewFormat && Self.av1Rates.contains { $0.name == values["fps"] }
         savedReviewPlan = supportsAV1Review ? SavedReview(values) : nil
+        #if VB_LIBAV_CHECK
+        sourceReviewSettings = av1ReviewFormat && values["fps"] == "source" && SavedReview(values) != nil ? values : nil
+        #endif
     }
 
     // Classify the resolved recipe, including defaults chosen by deliveryArgs.
@@ -179,6 +214,11 @@ struct DeliveryEncode {
     // newly written media can cross the bridge to B.
     enum ReviewCodec: String { case h264, hevc }
     var reviewKind: String? { reviewFormat?.kind }
+
+    var transportCodec: ReviewCodec? {
+        guard let format = reviewFormat, format.kind == "ts" else { return nil }
+        return format.codec
+    }
 
     private var reviewFormat: (kind: String, codec: ReviewCodec, fragmented: Bool)? {
         guard playableRecipe else { return nil }
@@ -400,7 +440,14 @@ struct DeliveryEncode {
         let audio: Int?
         let audioCodec: String?
 
+        #if VB_LIBAV_CHECK
+        let requestedSize: String?
+        #endif
+
         init?(_ plan: DeliveryEncode) {
+            #if VB_LIBAV_CHECK
+            requestedSize = plan.requestedSize
+            #endif
             let args = plan.arguments
             let ids = args.indices.dropLast().compactMap { args[$0] == "-streamid" ? args[$0 + 1] : nil }
             let silent = args.contains("-an")
@@ -432,8 +479,7 @@ struct DeliveryEncode {
         // Reject split sections, discontinuities and changes, even when a later
         // repetition restores the original map.
         func verify(_ file: Pick, task: VMAFJob) throws -> Bool {
-            guard (1...256 * 1024 * 1024).contains(file.size), file.size % 188 == 0,
-                  file.current else { return false }
+            guard file.size > 0, file.size % 188 == 0, file.current else { return false }
             let (reader, size) = try DeliveryEncode.reviewFile(file.url)
             defer { try? reader.close() }
             guard size == file.size else { return false }
@@ -508,6 +554,14 @@ struct DeliveryEncode {
         // Keep no reference back to the picks that own this temporary stage.
         private var review: (grant: UUID, playback: Revision, original: Revision)?
 
+        // Keep the verified TS alive independently of any playback movie.
+        func retainedTransport() throws -> Pick {
+            guard owned, file == "output.ts", parts == [stagedFile],
+                  let original = Pick(stagedFile, retaining: self),
+                  try entries() == verified, original.current else { throw Failure.output }
+            return original
+        }
+
         fileprivate func bindReview(_ playback: Pick) {
             guard let original = playback.original, let grant = playback.playbackGrant,
                   original.url == stagedFile, let copy = Revision(playback.url),
@@ -536,6 +590,14 @@ struct DeliveryEncode {
             let bytes: off_t
             let changed: Int
             let nanos: Int
+
+            init(_ info: stat) {
+                device = info.st_dev
+                inode = info.st_ino
+                bytes = info.st_size
+                changed = info.st_ctimespec.tv_sec
+                nanos = info.st_ctimespec.tv_nsec
+            }
         }
         private var verified: [String:Entry] = [:]
         fileprivate private(set) var parts: [URL] = []
@@ -578,8 +640,7 @@ struct DeliveryEncode {
                       name == file || (hls && (name == "output-init.mp4" ||
                           name.range(of: #"^output-[0-9]{5,}\.(ts|m4s)\z"#, options: .regularExpression) != nil))
                 else { throw Failure.output }
-                snapshot[name] = Entry(device: info.st_dev, inode: info.st_ino, bytes: info.st_size,
-                                       changed: info.st_ctimespec.tv_sec, nanos: info.st_ctimespec.tv_nsec)
+                snapshot[name] = Entry(info)
             }
             return snapshot
         }
@@ -654,13 +715,20 @@ struct DeliveryEncode {
         }
 
         // Recheck the published inode before and after probing the saved file.
-        func savedB(master: Pick, previous: Pick?, task: VMAFJob, av1Review: Bool = false) throws -> SavedB {
+        func savedB(master: Pick, previous: Pick?, task: VMAFJob, av1Review: Bool = false, mpeg2Review: Bool = false,
+                    originalB: FolderB? = nil, retainPriorMovie: Bool = false) throws -> SavedB {
             guard !owned, verified.count == 1, let format = DeliveryEncode.savedFormats[file],
                   try entries(in: destination) == verified else { throw Failure.output }
             let url = destination.appendingPathComponent(file)
             guard let pick = Pick(url), pick.url.path == url.path, pick.size <= 9_007_199_254_740_991
             else { throw Failure.output }
-            var facts = try DeliveryEncode.inspectSaved(pick, format: format, task: task, expected: savedTransport)
+            #if VB_LIBAV_CHECK
+            let fileBackedMPEG2 = mpeg2Review
+            #else
+            let fileBackedMPEG2 = false
+            #endif
+            var facts = try DeliveryEncode.inspectSaved(pick, format: format, task: task, expected: savedTransport,
+                                                        allowLargeMPEG2: fileBackedMPEG2)
             // Only these checked originals can bypass the picture picker.
             // Ordinary MP4 and partial files keep the picker path.
             let review = (file == "output.webm" || (av1Review && file == "output.mp4")) &&
@@ -669,12 +737,32 @@ struct DeliveryEncode {
             if (review || singleVideo) && (1...256 * 1024 * 1024).contains(pick.size) {
                 facts["scoreOriginal"] = true
             }
-            guard let source = Revision(master.url), let fileRevision = Revision(pick.url),
+            var preview: MPEG2Review?
+            if mpeg2Review {
+                guard singleVideo, fileBackedMPEG2 || facts["scoreOriginal"] as? Bool == true,
+                      savedTransport?.videoCodec == "mpeg2video" else { throw Failure.output }
+                #if VB_LIBAV_CHECK
+                let dimensions = try DeliveryEncode.checkPicture(pick, container: "mpegts", codec: "mpeg2video",
+                    requestedSize: savedTransport?.requestedSize, audio: savedTransport?.audioCodec ?? "none", task: task)
+                #endif
+                let reviewCopy = try MPEG2Review(original: pick, audio: savedTransport?.audioCodec, task: task)
+                #if VB_LIBAV_CHECK
+                try DeliveryEncode.checkPicture(reviewCopy.movie, container: "mp4", codec: "h264",
+                    requestedSize: nil, audio: savedTransport?.audioCodec == nil ? "none" : "aac",
+                    task: task, matching: dimensions)
+                guard reviewCopy.current else { throw Failure.output }
+                #endif
+                preview = reviewCopy
+            }
+            guard let source = originalB?.revision ?? Revision(master.url), let fileRevision = Revision(pick.url),
                   try entries(in: destination) == verified, pick.current, master.current,
-                  previous?.current != false else { throw Failure.output }
+                  previous?.current != false, originalB?.masterCurrent != false, !task.isCancelled else { throw Failure.output }
             return SavedB(master: master, previous: previous, pick: pick, facts: facts,
-                          sourceChange: source, fileChange: fileRevision,
-                          checkedAV1Audio: checkedAV1Audio && av1Review && file == "output.mp4")
+                          sourceChange: source, fileChange: fileRevision, preview: preview,
+                          checkedAV1Audio: checkedAV1Audio && av1Review && file == "output.mp4", originalB: originalB,
+                          priorMovie: retainPriorMovie && mpeg2Review && originalB == nil ? previous.flatMap { movie in
+                              Revision(movie.url).map { (movie, $0) }
+                          } : nil)
         }
 
         func publish() throws -> [String:Any] {
@@ -686,6 +774,28 @@ struct DeliveryEncode {
             owned = false
             return ["folder":destination.lastPathComponent, "file":file, "files":verified.count]
         }
+
+        #if VB_LIBAV_CHECK
+        fileprivate func hlsReviewBytes(_ ordered: [URL], task: VMAFJob) throws -> Int {
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard owned, file == "output.m3u8", !parts.isEmpty, ordered == parts,
+                  try entries() == verified else { throw Failure.output }
+            var total = 0
+            for part in parts {
+                guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+                guard let bytes = verified[part.lastPathComponent]?.bytes,
+                      let size = Int(exactly: bytes), size > 0 else { throw Failure.output }
+                total = try HLSReviewStorage.sum(total, size)
+            }
+            return total
+        }
+
+        fileprivate func checkHLSPart(_ part: URL, reader: FileHandle) throws {
+            var info = stat()
+            guard fstat(reader.fileDescriptor, &info) == 0,
+                  Entry(info) == verified[part.lastPathComponent] else { throw Failure.output }
+        }
+        #endif
     }
 
     // The validator accepts exactly these single-file containers, plus HLS.
@@ -696,7 +806,7 @@ struct DeliveryEncode {
     // A metadata update can advance ctime without changing the movie.
     // Read a fresh URL to avoid cached resource values. On volumes without
     // content generations, conservatively refuse any change of status time.
-    fileprivate enum Revision: Equatable {
+    enum Revision: Equatable {
         case content(AnyHashable)
         case status(Int, Int)
 
@@ -744,14 +854,14 @@ struct DeliveryEncode {
         return view
     }
 
-    // A folder export from B is read-only. Bind the visible File to its
-    // native pick. Verified imports and direct Reviews have distinct grants.
+    // Bind the visible B file to its native pick. Verified imports and direct
+    // Reviews have distinct grants.
     // Transport remuxes and arbitrary playback copies stay ineligible.
     // An import, eject or reselection invalidates the open sheet and job.
     struct FolderB {
         let master: Pick
         private let generation: UUID
-        private let revision: Revision
+        let revision: Revision
         private let checkedAV1: Bool
         private let playback: Pick?
 
@@ -791,17 +901,37 @@ struct DeliveryEncode {
                 checkedAV1 = false
                 return
             }
-            guard request.count == 3, request["op"] as? String == "encodeDeliveryFromB",
+            guard let op = request["op"] as? String else { return nil }
+            let save = Self.savedFileOperations.contains(op)
+            var directOperations = ["encodeDeliveryFromB", "encodeTransportToB", "encodeDeliveryToB"]
+            #if VB_LIBAV_CHECK
+            directOperations.append("encodeAV1ReviewToB")
+            #endif
+            guard save ? (request.count == 4 && EncodeProgress.integer(request["requestId"]) != nil) :
+                    (request.count == 3 && directOperations.contains(op)),
                   request["settings"] != nil, let file = request["source"] as? [String:Any],
                   file.count == 3, EncodeProgress.integer(file["size"]) != nil,
                   EncodeProgress.integer(file["modified"], minimum: 0) != nil,
                   let b = decks["b"], b.matches(file), b.recording == nil, b.original == nil,
+                  op == "encodeDeliveryFromB" || ![b.label, b.url.lastPathComponent].contains(where: {
+                      $0.hasPrefix("VideoBench-B-")
+                  }),
                   ![b.label, b.url.lastPathComponent].contains(where: {
                       $0.hasSuffix(" (AV1 playback).mp4") || $0.hasPrefix("VideoBench-TS-Review-") ||
                           $0.hasPrefix("VideoBench-HLS-Review-")
                   }),
                   DeliveryEncode.supported(b), let revision = Revision(b.url)
             else { return nil }
+            if save || op == "encodeAV1ReviewToB" {
+                // WKOpenPanel may project the timestamp to a whole second.
+                // The native pick still binds the full timestamp and inode.
+                guard Self.exact(file, b) ||
+                    EncodeProgress.integer(file["modified"], minimum: 0) == Int(floor(b.modified.timeIntervalSince1970)) * 1000
+                else { return nil }
+                guard ![b.label, b.url.lastPathComponent].contains("MPEG-2 (H.264 review).mp4"),
+                      saved?.isCurrentSelection(b) != false
+                else { return nil }
+            }
             self.master = b
             self.playback = nil
             self.generation = generation
@@ -811,11 +941,44 @@ struct DeliveryEncode {
             checkedAV1 = saved?.checkedAudio(for: b) == true
         }
 
+        static let savedFileOperations = ["encodeDeliveryFileB", "encodeMPEG2ReviewFileB", "encodeAV1ReviewFileB"]
+
+        fileprivate var masterCurrent: Bool {
+            master.current && Revision(master.url) == revision
+        }
+
+        func runSaved(_ plan: DeliveryEncode, parent: URL, task: VMAFJob, stop: StopAndSave?,
+                      savedReview: AV1ReviewFile?) throws -> Staged {
+            guard masterCurrent else { throw Failure.master }
+            return try plan.run(master: master, parent: parent, task: task, stop: stop, savedReview: savedReview)
+        }
+
         func run(_ plan: DeliveryEncode, parent: URL, task: VMAFJob) throws -> Staged {
             guard playback.map({ $0.currentDirectReview || $0.pickedAV1 != nil }) ?? true, master.current,
                   Revision(master.url) == revision else { throw Failure.master }
             return try plan.encode(master: master, parent: parent, task: task, deckName: nil, checkedAV1: checkedAV1)
         }
+
+        func prepareHLSReview(_ plan: DeliveryEncode, parent: URL, task: VMAFJob,
+                              onFallback: (String, Error) -> Void = { _, _ in }) throws -> (Staged, Replacement?, [String:Any]?) {
+            guard let format = plan.reviewFormat, format.kind == "hls" else { throw Failure.deckFormat }
+            let package = try run(plan, parent: parent, task: task)
+            return try plan.prepareReview(master: master, package: package, format: format, task: task, onFallback: onFallback)
+        }
+
+        #if VB_LIBAV_CHECK
+        func prepareMovieReview(_ plan: DeliveryEncode, task: VMAFJob) throws -> (Replacement, [String:Any]) {
+            guard plan.supportsMovieReviewFromB else { throw Failure.deckFormat }
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard playback == nil,
+                  ![master.label, master.url.lastPathComponent].contains("MPEG-2 (H.264 review).mp4"),
+                  masterCurrent else { throw Failure.master }
+            let review = try plan.prepareDeckB(master: master, task: task)
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard masterCurrent else { throw Failure.master }
+            return review
+        }
+        #endif
 
         func current(_ decks: [String:Pick], generation: UUID) -> Bool {
             guard self.generation == generation, let b = decks["b"] else { return false }
@@ -837,30 +1000,121 @@ struct DeliveryEncode {
         static let unavailable = "Choose a local MP4 or MOV on B again. Playback copies and TS programs cannot be used for this export."
     }
 
+    var supportsOriginalBDeliveryMP4: Bool {
+        file == "output.mp4" && ["libx264", "libx265"].contains(option("-c:v") ?? "")
+    }
+
+    #if VB_LIBAV_CHECK
+    var supportsMovieReviewFromB: Bool { supportsDeckB && directMP4Codec != nil }
+    #endif
+
+    var supportsMPEG2Review: Bool { SavedTransport(self)?.videoCodec == "mpeg2video" }
+
+    // Never install this temporary movie as a deck pick. The published TS
+    // remains the only source for downloads, packet inspection and scoring.
+    fileprivate struct MPEG2Review {
+        let movie: Pick
+        let revision: Revision
+        let audioCodec: String
+        var current: Bool {
+            #if VB_LIBAV_CHECK
+            DeliveryEncode.unchangedOutput(movie, revision: revision)
+            #else
+            movie.current && Revision(movie.url) == revision
+            #endif
+        }
+
+        init(original: Pick, audio: String?, task: VMAFJob) throws {
+            let scratch = try Staged(parent: FileManager.default.temporaryDirectory,
+                                     file: "MPEG-2 (H.264 review).mp4")
+            let output = scratch.stagedFile
+            // Preserve the first picture offset from audio on the 90 kHz transport clock.
+            var args = [try ffmpeg().path, "-nostdin", "-n", "-xerror", "-v", "error",
+                        "-copyts", "-start_at_zero", "-protocol_whitelist", "file", "-f", "mpegts", "-i", original.url.path,
+                        "-map", "0:v:0", "-map_metadata", "-1", "-c:v", "libx264",
+                        "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+                        "-fps_mode:v", "passthrough", "-enc_time_base:v", "1:90000"]
+            audioCodec = audio == nil ? "" : "aac"
+            if let audio {
+                args += ["-map", "0:a:0", "-c:a", audio == "aac" ? "copy" : "aac"]
+                if audio != "aac" { args += ["-b:a", "256k"] }
+            } else { args += ["-an"] }
+            #if !VB_LIBAV_CHECK
+            let limit = 256 * 1024 * 1024
+            args += ["-fs", String(limit)]
+            #endif
+            args += ["-movie_timescale", "90000", "-video_track_timescale", "90000",
+                     "-avoid_negative_ts", "disabled", "-f", "mp4", output.path]
+            try task.invoke(args, ["HOME=" + scratch.path.path, "TMPDIR=" + scratch.path.path, "LC_ALL=C"],
+                            scratch.path)
+            try scratch.verify()
+            guard let copy = Pick(output, retaining: scratch),
+                  let change = Revision(output) else { throw Failure.output }
+            #if !VB_LIBAV_CHECK
+            guard copy.size < limit else { throw Failure.output }
+            #endif
+            let facts = try inspectSaved(copy, format: "mov", task: task)
+            guard facts["videoCodec"] as? String == "h264", facts["audioCodec"] as? String == audioCodec
+            else { throw Failure.output }
+            // Require decoded samples from every expected stream. WebKit
+            // must still preflight its own playback before committing B.
+            var decode = [try ffmpeg().path, "-nostdin", "-v", "error", "-xerror",
+                          "-abort_on", "empty_output_stream", "-protocol_whitelist", "file",
+                          "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0",
+                          "-i", output.path, "-map", "0:v:0"]
+            if audio != nil { decode += ["-map", "0:a:0"] }
+            try task.invoke(decode + ["-f", "null", "-"],
+                            ["HOME=" + scratch.path.path, "TMPDIR=" + scratch.path.path, "LC_ALL=C"],
+                            scratch.path)
+            guard original.current, copy.current, Revision(output) == change else { throw Failure.output }
+            movie = copy
+            revision = change
+        }
+    }
+
     final class SavedB {
         private let master: Pick
         private var previous: Pick?
+        #if VB_LIBAV_CHECK
+        private let previousRevision: Revision?
+        #endif
         private let pick: Pick
         private let sourceChange: Revision
+        private let preview: MPEG2Review?
         private let fileChange: Revision
         private let checkedAV1Audio: Bool
+        private let originalB: FolderB?
+        private let priorMovie: (pick: Pick, revision: Revision)?
         let token = UUID().uuidString
         let payload: [String:Any]
         private var consumed = false
         private var selected = false
 
         fileprivate init(master: Pick, previous: Pick?, pick: Pick, facts: [String:Any],
-                         sourceChange: Revision, fileChange: Revision, checkedAV1Audio: Bool) {
+                         sourceChange: Revision, fileChange: Revision, preview: MPEG2Review?, checkedAV1Audio: Bool,
+                         originalB: FolderB?, priorMovie: (Pick, Revision)? = nil) {
+            self.preview = preview
             self.sourceChange = sourceChange
             self.fileChange = fileChange
             self.checkedAV1Audio = checkedAV1Audio
+            self.originalB = originalB
+            self.priorMovie = priorMovie
             self.master = master
             self.previous = previous
+            #if VB_LIBAV_CHECK
+            previousRevision = previous.flatMap { Revision($0.url) }
+            #endif
             self.pick = pick
             var fields = facts
             fields["name"] = pick.label
             fields["size"] = pick.size
             fields["modified"] = Int(pick.modified.timeIntervalSince1970 * 1000)
+            if let preview {
+                fields["review"] = ["name": preview.movie.label, "size": preview.movie.size,
+                                    "modified": Int(preview.movie.modified.timeIntervalSince1970 * 1000),
+                                    "videoCodec": "h264", "audioCodec": preview.audioCodec,
+                                    "transcoded": true] as [String:Any]
+            }
             fields["token"] = token
             payload = fields
         }
@@ -873,19 +1127,75 @@ struct DeliveryEncode {
                 pick.url.resolvingSymlinksInPath().path == pick.url.path && pick.current
         }
 
-        fileprivate func checkedAudio(for deck: Pick) -> Bool {
-            checkedAV1Audio && selected && deck.identity == pick.identity && deck.url == pick.url && current
+        fileprivate func isCurrentSelection(_ deck: Pick?) -> Bool {
+            selected && deck?.identity == pick.identity && deck?.url == pick.url && current
         }
 
-        func select(_ key: String, decks: [String:Pick]) -> Pick? {
+        fileprivate func checkedAudio(for deck: Pick) -> Bool {
+            checkedAV1Audio && isCurrentSelection(deck)
+        }
+
+        func select(_ key: String, decks: [String:Pick], generation: UUID? = nil) -> Pick? {
+            select(key, decks: decks) {
+                self.pendingSourceCurrent(decks, generation: generation)
+            }
+        }
+
+        private func pendingSourceCurrent(_ decks: [String:Pick], generation: UUID?) -> Bool {
+            if let originalB {
+                guard let generation else { return false }
+                return originalB.current(decks, generation: generation)
+            }
+            return master.identity == decks["a"]?.source.identity && master.current
+        }
+
+        private func recallSourceCurrent(_ decks: [String:Pick]) -> Bool {
+            guard Revision(master.url) == sourceChange else { return false }
+            if let originalB { return originalB.masterCurrent }
+            return master.url == decks["a"]?.source.url && decks["a"]?.current == true &&
+                master.identity == decks["a"]?.source.identity && master.current
+        }
+
+        private func priorSelectionCurrent(_ deck: Pick?) -> Bool {
+            guard previous?.identity == deck?.identity, previous?.current != false else { return false }
+            #if VB_LIBAV_CHECK
+            if let previous, preview != nil {
+                guard let previousRevision, Revision(previous.url) == previousRevision else { return false }
+            }
+            #endif
+            return true
+        }
+
+        private func select(_ key: String, decks: [String:Pick], sourceCurrent: () -> Bool) -> Pick? {
             guard !consumed, key == token else { return nil }
             consumed = true
             defer { previous = nil }
-            guard master.identity == decks["a"]?.source.identity, master.current,
-                  previous?.identity == decks["b"]?.identity, previous?.current != false,
-                  current else { return nil }
+            guard sourceCurrent(), priorSelectionCurrent(decks["b"]),
+                  current, preview == nil || (preview?.current == true && Revision(master.url) == sourceChange) else { return nil }
             selected = true
             return pick
+        }
+
+        var hasOriginalB: Bool { originalB != nil || priorMovie != nil }
+
+        private var originalForRecall: Pick? {
+            if let originalB { return originalB.masterCurrent ? originalB.master : nil }
+            guard let priorMovie, priorMovie.pick.current,
+                  Revision(priorMovie.pick.url) == priorMovie.revision else { return nil }
+            return priorMovie.pick
+        }
+
+        func originalForRecall(from deck: Pick?) -> Pick? {
+            guard isCurrentSelection(deck),
+                  Revision(master.url) == sourceChange, preview?.current != false else { return nil }
+            return originalForRecall
+        }
+
+        func recallFromOriginal(decks: [String:Pick]) -> (Pick, SavedB)? {
+            guard selected, let original = originalForRecall, let deck = decks["b"],
+                  deck.url == original.url, deck.identity == original.identity,
+                  deck.playbackGrant == original.playbackGrant, deck.current else { return nil }
+            return renew(previous: deck, decks: decks)
         }
 
         // Only the bridge's bounded history can present a committed grant.
@@ -895,12 +1205,16 @@ struct DeliveryEncode {
         func recall(from active: SavedB, decks: [String:Pick]) -> (Pick, SavedB)? {
             guard selected, active.selected, pick.identity != active.pick.identity,
                   active.pick.identity == decks["b"]?.identity, active.pick.url == decks["b"]?.url,
-                  active.current, master.identity == active.master.identity,
-                  master.url == decks["a"]?.source.url, decks["a"]?.current == true,
-                  active.sourceChange == sourceChange, Revision(master.url) == sourceChange else { return nil }
-            let next = SavedB(master: master, previous: active.pick, pick: pick, facts: payload,
-                              sourceChange: sourceChange, fileChange: fileChange, checkedAV1Audio: checkedAV1Audio)
-            guard let verified = next.select(next.token, decks: decks) else { return nil }
+                  active.current, active.recallSourceCurrent(decks), recallSourceCurrent(decks) else { return nil }
+            return renew(previous: active.pick, decks: decks)
+        }
+
+        private func renew(previous: Pick, decks: [String:Pick]) -> (Pick, SavedB)? {
+            let next = SavedB(master: master, previous: previous, pick: pick, facts: payload,
+                              sourceChange: sourceChange, fileChange: fileChange, preview: preview,
+                              checkedAV1Audio: checkedAV1Audio, originalB: originalB, priorMovie: priorMovie)
+            guard let verified = next.select(next.token, decks: decks, sourceCurrent: { self.recallSourceCurrent(decks) })
+            else { return nil }
             selected = false
             return (verified, next)
         }
@@ -925,15 +1239,28 @@ struct DeliveryEncode {
             return bytes.base64EncodedString()
         }
 
+        func reviewURL(_ marker: String, decks: [String:Pick], generation: UUID? = nil) -> URL? {
+            guard marker == "saved-b-review-" + token, let preview, preview.current, current,
+                  Revision(master.url) == sourceChange else { return nil }
+            if selected {
+                guard decks["b"]?.identity == pick.identity,
+                      originalB?.masterCurrent ?? pendingSourceCurrent(decks, generation: generation) else { return nil }
+            } else {
+                guard !consumed, pendingSourceCurrent(decks, generation: generation),
+                      priorSelectionCurrent(decks["b"])
+                else { return nil }
+            }
+            return preview.movie.url
+        }
+
         func playback(_ marker: String, deck: Pick?) -> URL? {
-            guard selected, marker == "saved-b-" + token, deck?.identity == pick.identity,
-                  deck?.url == pick.url, current else { return nil }
+            guard marker == "saved-b-" + token, isCurrentSelection(deck) else { return nil }
             return pick.url
         }
     }
 
     private static func inspectSaved(_ pick: Pick, format: String, task: VMAFJob,
-                                     expected: SavedTransport? = nil) throws -> [String:Any] {
+                                     expected: SavedTransport? = nil, allowLargeMPEG2: Bool = false) throws -> [String:Any] {
         struct Report: Decodable {
             struct Stream: Decodable, Equatable {
                 let codec_type: String
@@ -992,6 +1319,7 @@ struct DeliveryEncode {
            (video.width ?? 0) > 0, (video.height ?? 0) > 0,
            facts.streams.dropFirst().allSatisfy({ $0.index == 1 && $0.pid == expected.audio &&
                $0.codec_type == "audio" && $0.codec_name == expected.audioCodec }),
+           (pick.size <= 256 * 1024 * 1024 || (allowLargeMPEG2 && expected.videoCodec == "mpeg2video")),
            (try? expected.verify(pick, task: task)) == true {
             result["scoreProgram"] = expected.service
             result["scoreVideoPID"] = expected.video
@@ -1009,48 +1337,309 @@ struct DeliveryEncode {
     // becomes B only after the player has decoded and selected this File.
     struct Replacement {
         private let master: Pick
+        private let masterRevision: Revision?
+        private let outputRevision: Revision?
+        #if VB_LIBAV_CHECK
+        let token = UUID().uuidString
+        private let originalRevision: Revision?
+        #endif
         let file: Pick
         fileprivate init(master: Pick, file: Pick) {
             self.master = master
             self.file = file
+            masterRevision = Revision(master.url)
+            outputRevision = Revision(file.url)
+            #if VB_LIBAV_CHECK
+            originalRevision = file.original.flatMap { Revision($0.url) }
+            #endif
         }
 
         func selected(_ request: [String:Any], source: Pick?) -> Pick? {
+            #if VB_LIBAV_CHECK
+            guard handoffURL(part: "movie", source: source) != nil else { return nil }
+            #endif
             guard request.count == 6, request["op"] as? String == "select",
                   request["source"] as? String == "delivery",
                   request["side"] as? String == "b", file.matches(request),
-                  master.identity == source?.identity, master.current, file.current else { return nil }
+                  master.identity == source?.identity, master.current, file.current,
+                  let masterRevision, Revision(master.url) == masterRevision,
+                  let outputRevision, Revision(file.url) == outputRevision else { return nil }
+            #if VB_LIBAV_CHECK
+            var selected = file
+            // Recall and native analysis must recheck these same revisions.
+            selected.deliveryCurrent = { outputsCurrent }
+            return selected
+            #else
             return file
+            #endif
         }
+
+        #if VB_LIBAV_CHECK
+        private var outputsCurrent: Bool {
+            guard let outputRevision, unchangedOutput(file, revision: outputRevision) else { return false }
+            if let original = file.original {
+                guard let originalRevision, unchangedOutput(original, revision: originalRevision) else { return false }
+            }
+            return true
+        }
+
+        func handoffURL(part: String, source: Pick?) -> URL? {
+            guard master.identity == source?.identity, master.current,
+                  let masterRevision, Revision(master.url) == masterRevision, outputsCurrent else { return nil }
+            if part == "original", !file.isGeneratedTransportReview { return file.original?.url }
+            return part == "movie" ? file.url : nil
+        }
+
+        fileprivate func handoffPayload(source: Pick) throws -> [String:Any] {
+            guard handoffURL(part: "movie", source: source) != nil else { throw Failure.output }
+            var payload = DeliveryEncode.deckMetadata(file)
+            payload["handoff"] = token
+            if let original = file.original { payload["original"] = DeliveryEncode.deckMetadata(original) }
+            return payload
+        }
+
+        #endif
     }
 
-    func prepareDeckB(master: Pick, task: VMAFJob, av1Review: Bool = false) throws -> (Replacement, [String:Any]) {
+    #if VB_LIBAV_CHECK
+    private static func unchangedOutput(_ pick: Pick, revision: Revision) -> Bool {
+        var info = stat()
+        return lstat(pick.url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFREG &&
+            info.st_uid == geteuid() && info.st_nlink == 1 && info.st_flags & 0x40000000 == 0 &&
+            pick.current && pick.url.resolvingSymlinksInPath().path == pick.url.path &&
+            Revision(pick.url) == revision
+    }
+    #endif
+
+    #if VB_LIBAV_CHECK
+    func resolveAV1SourceRate(player: Data, master: Pick, revision: Revision,
+                              task: VMAFJob) throws -> (recipe: DeliveryEncode, rate: String) {
+        guard var fixed = sourceReviewSettings else { throw Failure.av1SourceRate }
+        let rate = try av1SourceRate(master: master, revision: revision, task: task)
+        fixed["fps"] = rate
+        let recipe = try DeliveryEncode(settings: fixed, player: player)
+        guard recipe.supportsSavedAV1Review else { throw Failure.av1Review }
+        return (recipe, rate)
+    }
+
+    func av1SourceRate(master: Pick, revision: Revision, task: VMAFJob) throws -> String {
+        guard supportsAV1SourceRate, master.recording == nil,
+              master.original == nil, !master.isGeneratedTransportReview,
+              let map = option("-map"), map.hasPrefix("0:v:") else { throw Failure.av1SourceRate }
+        guard Self.supported(master), Revision(master.url) == revision else { throw Failure.master }
+        let tool = try Self.ffmpeg()
+        let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
+        guard probe.deletingLastPathComponent() == tool.deletingLastPathComponent()
+        else { throw VMAFJob.Failure.missing }
+        let stage = try Staged(parent: FileManager.default.temporaryDirectory, file: "cadence.json")
+        let report = stage.stagedFile
+        let byteLimit = 8 * 1024 * 1024
+        // Use the encoder's demuxer and stream ordinal. Read through EOF,
+        // including the final sample hold and any late cadence change.
+        do {
+            try task.invoke([probe.path, "-v", "error", "-protocol_whitelist", "file",
+                             "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0",
+                             "-select_streams", String(map.dropFirst(2)), "-show_packets", "-show_streams",
+                             "-show_entries", "packet=pts,duration,flags:stream=time_base,start_pts,duration_ts",
+                             "-of", "json=compact=1", "-o", report.path, "-i", master.url.path],
+                            ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path, "LC_ALL=C"],
+                            stage.path, timeoutSeconds: 15, finishDeadline: {
+                                var info = stat()
+                                return lstat(report.path, &info) == 0 && info.st_size > byteLimit ? .now() : nil
+                            })
+        } catch VMAFJob.Failure.cancelled {
+            throw VMAFJob.Failure.cancelled
+        } catch {
+            throw Failure.av1SourceRate
+        }
+        guard master.current, Revision(master.url) == revision else { throw Failure.master }
+        let (reader, size) = try Self.reviewFile(report)
+        defer { try? reader.close() }
+        struct Timing: Decodable {
+            struct Packet: Decodable { let pts, duration: Int64; let flags: String }
+            struct Stream: Decodable { let time_base: String; let start_pts, duration_ts: Int64 }
+            let packets: [Packet]
+            let streams: [Stream]
+        }
+        guard size <= byteLimit, let data = try reader.read(upToCount: size + 1), data.count == size,
+              let timing = try? JSONDecoder().decode(Timing.self, from: data),
+              timing.streams.count == 1, let stream = timing.streams.first,
+              stream.time_base.hasPrefix("1/"), let scale = Int32(stream.time_base.dropFirst(2)), scale > 0,
+              stream.start_pts >= 0, stream.duration_ts > 0, stream.duration_ts <= 1800 * Int64(scale),
+              (2...54_000).contains(timing.packets.count)
+        else { throw Failure.av1SourceRate }
+        let packets = timing.packets.sorted { $0.pts < $1.pts }
+        let hold = packets[0].duration
+        guard let rate = Self.av1Rates.first(where: {
+            let ticks = Int64(scale) * $0.divisor
+            return ticks % $0.rate == 0 && ticks / $0.rate == hold
+        }), stream.duration_ts == hold * Int64(packets.count),
+           stream.start_pts <= Int64.max - stream.duration_ts,
+           packets.enumerated().allSatisfy({ index, packet in
+               packet.pts == stream.start_pts + Int64(index) * hold && packet.duration == hold &&
+                   !packet.flags.contains("D") && !packet.flags.contains("C")
+           })
+        else { throw Failure.av1SourceRate }
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        guard master.current, Revision(master.url) == revision else { throw Failure.master }
+        return rate.name
+    }
+    #endif
+
+    func prepareDeckB(master: Pick, task: VMAFJob, av1Review: Bool = false,
+                      verifier: AV1ReviewFile? = nil) throws -> (Replacement, [String:Any]) {
         guard supportsDeckB else { throw Failure.deckFormat }
         let ext = file == "output.mov" ? "mov" : "mp4"
         let name = "VideoBench-B-" + UUID().uuidString + "." + ext
+        #if VB_LIBAV_CHECK
+        let allowLargeAV1 = av1Review && verifier != nil && savedReviewPlan != nil
+        #else
+        let allowLargeAV1 = false
+        #endif
         let stage = try encode(master: master, parent: FileManager.default.temporaryDirectory,
-                               task: task, deckName: name, reviewToB: av1Review)
-        let result = try preparedMovie(master: master, stage: stage, name: name, task: task)
+                               task: task, deckName: name, reviewToB: av1Review, allowLargeAV1: allowLargeAV1)
+        let result: (Replacement, [String:Any])
+        func ordinaryReview() throws -> (Replacement, [String:Any]) {
+            try preparedMovie(master: master, stage: stage, name: name, task: task)
+        }
+        #if VB_LIBAV_CHECK
+        if allowLargeAV1, let verifier, let plan = savedReviewPlan,
+           let original = Pick(stage.stagedFile, retaining: stage) {
+            let revision = Revision(original.url)
+            guard let small = try PlaybackCopy.boundedDelivery(originalSize: original.size, prepare: ordinaryReview) else {
+                guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+                guard master.current else { throw Failure.master }
+                guard revision != nil, original.current, Revision(original.url) == revision else { throw Failure.output }
+                try verifier.validate(url: original.url, width: plan.width, height: plan.height, fps: plan.fps,
+                                      audioChannels: plan.audioChannels, audioHz: plan.audioHz, task: task,
+                                      largeDelivery: true)
+                guard let revision, original.current, Revision(original.url) == revision else { throw Failure.output }
+                let copy = try PlaybackCopy.prepareLargeDelivery(original, task: task)
+                try checkAV1Output(copy, stage: stage, task: task)
+                guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+                guard master.current, Revision(original.url) == revision else { throw Failure.output }
+                stage.bindReview(copy)
+                guard copy.currentDirectReview else { throw Failure.output }
+                let grant = Replacement(master: master, file: copy)
+                var payload = try grant.handoffPayload(source: master)
+                payload["verifiedLargeAV1"] = true
+                return (grant, payload)
+            }
+            result = small
+        } else {
+            result = try ordinaryReview()
+        }
+        #else
+        result = try ordinaryReview()
+        #endif
+        #if VB_LIBAV_CHECK
+        if file == "output.mp4", option("-c:v") == "libsvtav1" {
+            try checkAV1Output(result.0.file, stage: stage, task: task)
+            guard master.current else { throw Failure.master }
+        } else if let codec = directMP4Codec {
+            try checkPicture(result.0.file, container: "mp4", codec: codec.rawValue, stage: stage, task: task)
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard master.current else { throw Failure.master }
+            guard result.0.handoffURL(part: "movie", source: master) != nil else { throw Failure.output }
+        }
+        #endif
         if av1Review { stage.bindReview(result.0.file) }
         return result
     }
 
-    // Publish only after the owner has checked the active job and deck A.
+    struct GeneratedTransport {
+        let original: Pick
+        let review: (replacement: Replacement, payload: [String:Any])?
+
+        fileprivate init(original: Pick, review: (Replacement, [String:Any])?) {
+            self.original = original
+            self.review = review
+        }
+
+        func save(into folder: URL, task: VMAFJob) throws {
+            try TransportRecording.saveGenerated(original, into: folder) { task.isCancelled }
+        }
+    }
+
+    // Private direct-B proposal. Only the checked MP4 crosses the bridge.
+    // Even a size or playback fallback returns the disk original for saving.
+    func prepareTransportB(master: Pick, task: VMAFJob,
+                           onFallback: (String, Error) -> Void = { _, _ in }) throws -> GeneratedTransport {
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        guard let codec = transportCodec else { throw Failure.deckFormat }
+        if codec == .hevc {
+            let report = try Self.probe(Self.ffmpeg(), refresh: false)
+            guard report.muxers.contains("mp4"), report.supports(self) else { throw Failure.encoder }
+        }
+        let (stage, proposal, payload) = try prepareReview(master: master,
+            parent: FileManager.default.temporaryDirectory, task: task, onFallback: onFallback)
+        let original = try stage.retainedTransport()
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        guard master.current, original.current else { throw Failure.master }
+        guard let movie = proposal?.file, var payload,
+              let playback = movie.retainingTransport(original) else {
+            return GeneratedTransport(original: original, review: nil)
+        }
+        if codec == .hevc { payload["reviewCodec"] = codec.rawValue }
+        payload["reviewLabel"] = "B playback only · MP4 review"
+        payload["saveLabel"] = "Save original MPEG-TS"
+        payload["originalSize"] = original.size
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        let replacement = Replacement(master: master, file: playback)
+        #if VB_LIBAV_CHECK
+        payload["handoff"] = replacement.token
+        #endif
+        return GeneratedTransport(original: original, review: (replacement, payload))
+    }
+
+    // Publish only after the owner has checked the active job and source deck.
     // A successful export survives a local playback or size limitation.
-    func prepareReview(master: Pick, parent: URL, task: VMAFJob) throws -> (Staged, Replacement?, [String:Any]?) {
-        guard let (kind, codec, fragmented) = reviewFormat else { throw Failure.deckFormat }
+    func prepareReview(master: Pick, parent: URL, task: VMAFJob,
+                       onFallback: (String, Error) -> Void = { _, _ in }) throws -> (Staged, Replacement?, [String:Any]?) {
+        guard let format = reviewFormat else { throw Failure.deckFormat }
         let package = try run(master: master, parent: parent, task: task)
+        return try prepareReview(master: master, package: package, format: format, task: task, onFallback: onFallback)
+    }
+
+    private func prepareReview(master: Pick, package: Staged,
+                               format: (kind: String, codec: ReviewCodec, fragmented: Bool), task: VMAFJob,
+                               onFallback: (String, Error) -> Void = { _, _ in }) throws -> (Staged, Replacement?, [String:Any]?) {
+        let (kind, codec, fragmented) = format
         let first = kind == "ts" ? "output.ts" : (fragmented ? "output-init.mp4" : "output-00000.ts")
         guard package.parts.first?.lastPathComponent == first
         else { throw Failure.output }
+        var step = "create review stage"
         do {
+            #if VB_LIBAV_CHECK
+            let transport = kind == "ts" ? package : nil
+            let hls = kind == "hls" ? package : nil
+            step = "verify TS picture"
+            let dimensions = try transport.map {
+                try checkPicture($0.retainedTransport(), container: "mpegts", codec: codec.rawValue,
+                                 stage: $0, task: task)
+            }
+            #else
+            let transport: Staged? = nil
+            let hls: Staged? = nil
+            #endif
+            step = "create review stage"
             let name = "VideoBench-" + kind.uppercased() + "-Review-" + UUID().uuidString + ".mp4"
             let stage = try Staged(parent: FileManager.default.temporaryDirectory, file: name)
+            step = "remux"
             try Self.remuxReview(parts: package.parts, codec: codec, fragmented: fragmented,
                                  selectedAudio: package.selectedAudio,
-                                 destination: stage.path.appendingPathComponent(name), task: task)
+                                 destination: stage.path.appendingPathComponent(name), task: task,
+                                 fileBacked: true, transport: transport, hls: hls)
+            step = "verify review stage"
             try stage.verify()
-            let (pick, payload) = try preparedMovie(master: master, stage: stage, name: name, task: task)
+            let (pick, payload) = try preparedMovie(master: master, stage: stage, name: name, task: task) { step = $0 }
+            #if VB_LIBAV_CHECK
+            step = "verify review MP4"
+            try checkPicture(pick.file, container: "mp4", codec: codec.rawValue, stage: package,
+                             task: task, matching: dimensions)
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard master.current, pick.file.current else { throw Failure.output }
+            #endif
             return (package, pick, payload)
         } catch VMAFJob.Failure.cancelled {
             throw VMAFJob.Failure.cancelled
@@ -1058,31 +1647,63 @@ struct DeliveryEncode {
             // A proven discrepancy in the package is not a playback failure.
             throw Failure.deliveryAudio
         } catch {
+            #if VB_LIBAV_CHECK
+            if kind == "hls", task.isCancelled { throw VMAFJob.Failure.cancelled }
+            #endif
             guard master.current else { throw Failure.master }
+            onFallback(step, error)
             return (package, nil, nil)
         }
     }
 
-    private func preparedMovie(master: Pick, stage: Staged, name: String, task: VMAFJob) throws -> (Replacement, [String:Any]) {
+    private func preparedMovie(master: Pick, stage: Staged, name: String, task: VMAFJob,
+                               progress: (String) -> Void = { _ in }) throws -> (Replacement, [String:Any]) {
         // Retain the actual delivery for scoring, tape saves and download.
         // Only AV1 may need a separate, timing-verified playback grant.
+        progress("validate review pick")
         guard let output = Pick(stage.path.appendingPathComponent(name), retaining: stage) else { throw Failure.output }
+        #if VB_LIBAV_CHECK
+        let checkWithMovieReader = reviewFormat == nil && (file != "output.mp4" ||
+            !["libx264", "libx265", "libsvtav1"].contains(option("-c:v") ?? ""))
+        #else
         guard output.size <= QuickEncodes.limit else { throw Failure.deckLimit }
-        let pick = arguments.contains("libsvtav1") ? try PlaybackCopy.prepare(output, task: task) : output
+        let checkWithMovieReader = true
+        #endif
+        let pick = arguments.contains("libsvtav1") ?
+            try PlaybackCopy.prepare(output, task: task, requireMovieReader: checkWithMovieReader) : output
+        #if !VB_LIBAV_CHECK
         guard pick.size <= QuickEncodes.limit - (pick.original?.size ?? 0) else { throw Failure.deckLimit }
-        do {
-            let reader = try MovieReader(url: pick.url, startUs: 0, endUs: 7 * 24 * 3600 * 1_000_000,
-                                         width: 64, height: 36)
-            defer { reader.cancel() }
-            guard try reader.next() != nil else { throw Failure.deckPlayback }
-        } catch { throw Failure.deckPlayback }
-        var payload = try deckPayload(pick)
-        if let original = pick.original { payload["original"] = try deckPayload(original) }
+        #endif
+        if checkWithMovieReader {
+            do {
+                progress("open MovieReader")
+                let reader = try MovieReader(url: pick.url, startUs: 0, endUs: 7 * 24 * 3600 * 1_000_000,
+                                             width: 64, height: 36)
+                defer { reader.cancel() }
+                progress("decode first frame")
+                guard try reader.next() != nil else { throw Failure.deckPlayback }
+            } catch { throw Failure.deckPlayback }
+        }
+        progress("check file revisions")
         guard master.current, pick.current else { throw Failure.output }
-        return (Replacement(master: master, file: pick), payload)
+        let grant = Replacement(master: master, file: pick)
+        #if VB_LIBAV_CHECK
+        let payload = try grant.handoffPayload(source: master)
+        #else
+        var payload = try Self.deckPayload(pick)
+        if let original = pick.original { payload["original"] = try Self.deckPayload(original) }
+        #endif
+        return (grant, payload)
     }
 
-    private func deckPayload(_ pick: Pick) throws -> [String:Any] {
+    #if VB_LIBAV_CHECK
+    private static func deckMetadata(_ pick: Pick) -> [String:Any] {
+        ["name":pick.url.lastPathComponent, "size":pick.size,
+         "mime":pick.url.pathExtension == "mov" ? "video/quicktime" : "video/mp4",
+         "modified":Int(pick.modified.timeIntervalSince1970 * 1000)]
+    }
+    #else
+    private static func deckPayload(_ pick: Pick) throws -> [String:Any] {
         let fd = open(pick.url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
         guard fd >= 0 else { throw Failure.output }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
@@ -1097,6 +1718,8 @@ struct DeliveryEncode {
                 "mime":pick.url.pathExtension == "mov" ? "video/quicktime" : "video/mp4",
                 "modified":Int(pick.modified.timeIntervalSince1970 * 1000), "base64":bytes.base64EncodedString()]
     }
+
+    #endif
 
     func run(master: Pick, parent: URL, task: VMAFJob, stop: StopAndSave? = nil,
              savedReview: AV1ReviewFile? = nil) throws -> Staged {
@@ -1419,19 +2042,66 @@ struct DeliveryEncode {
 
     // Build the tee destination before inserting stream metadata. Replacing
     // the MP4 suffix afterwards would also discard the chosen audio language.
-    private func av1ReviewArguments() -> [String] {
+    private func av1ReviewArguments(clockShift: Int?) -> [String] {
         // Derive the single MP4 configuration from the first encoded key
         // picture. The direct muxer can store an earlier SVT header instead.
         // No paths from the page, picker or user enter the tee expression.
         var output = Array(arguments.dropLast(5))
         if let optional = output.firstIndex(of: "0:a:0?") { output[optional] = "0:a:0" }
+        // The tee applies the offset through its MP4 slave.
+        let offset = clockShift.map { ":output_ts_offset=-\($0)us" } ?? ""
         output += ["-svtav1-params","scm=0","-flags:v","-global_header",
-                   "-bsf:v","extract_extradata","-f","tee","[f=mp4:movflags=+faststart]review.mp4"]
+                   "-bsf:v","extract_extradata","-f","tee","[f=mp4:movflags=+faststart\(offset)]review.mp4"]
         return output
+    }
+
+    private func recordingClockShift(_ master: Pick, tool: URL, stage: Staged, task: VMAFJob) throws -> Int? {
+        guard let filters = option("-vf"), let fps = filters.range(of: ",fps=") else { return nil }
+        let rate = filters[fps.upperBound...].prefix { $0 != "," }.split(separator: "/")
+        guard let numerator = rate.first.flatMap({ Double($0) }),
+              let denominator = rate.count == 2 ? Double(rate[1]) : 1,
+              let map = option("-map"), map.hasPrefix("0:v:") else { throw Failure.settings }
+        let interval = (filters.contains(",interlace=scan=") ? 2 : 1) * denominator / numerator
+        struct Report: Decodable {
+            struct Stream: Decodable { let start_pts: Int64; let time_base: String }
+            struct Format: Decodable { let start_time: String }
+            let streams: [Stream]
+            let format: Format
+        }
+        let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
+        guard probe.deletingLastPathComponent() == tool.deletingLastPathComponent()
+        else { throw VMAFJob.Failure.missing }
+        let file = stage.path.appendingPathComponent(UUID().uuidString + ".json")
+        defer { unlink(file.path) }
+        try task.invoke([probe.path, "-v", "error", "-protocol_whitelist", "file",
+                         "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0",
+                         "-select_streams", String(map.dropFirst(2)),
+                         "-show_entries", "stream=start_pts,time_base:format=start_time",
+                         "-of", "json", "-o", file.path, "-i", master.url.path],
+                        ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path, "LC_ALL=C"],
+                        stage.path, timeoutSeconds: 15)
+        guard master.current else { throw Failure.master }
+        let (reader, size) = try Self.reviewFile(file)
+        defer { try? reader.close() }
+        guard size <= 8192, let data = try reader.read(upToCount: size + 1), data.count == size,
+              let report = try? JSONDecoder().decode(Report.self, from: data),
+              report.streams.count == 1, let video = report.streams.first, video.time_base == "1/90000",
+              let origin = Double(report.format.start_time), origin.isFinite
+        else { throw Failure.probe }
+        let start = Double(video.start_pts) / 90000 - origin
+        // Translate the whole input clock onto the fps grid, then undo that
+        // translation at the muxer. Use the next tick so a trim stays positive.
+        let frame = start / interval
+        let microsecondsPerFrame = interval * 1_000_000
+        if abs(frame.rounded() - frame) * microsecondsPerFrame < 0.5 { return 0 }
+        let shift = ((frame.rounded(.up) - frame) * microsecondsPerFrame).rounded()
+        guard let microseconds = Int(exactly: shift) else { throw Failure.probe }
+        return microseconds
     }
 
     private func encode(master: Pick, parent: URL, task: VMAFJob, deckName: String?,
                         stop: StopAndSave? = nil, reviewToB: Bool = false, checkedAV1: Bool = false,
+                        allowLargeAV1: Bool = false,
                         validateSaved: ((URL) throws -> Void)? = nil) throws -> Staged {
         guard Self.supported(master) else { throw Failure.master }
         let tool = try Self.ffmpeg()
@@ -1449,9 +2119,25 @@ struct DeliveryEncode {
         guard master.current else { throw Failure.master }
         let stage = try Staged(parent: parent, file: deckName ?? file)
         if file == "output.ts" { stage.savedTransport = SavedTransport(self) }
-        var output = av1Review ? av1ReviewArguments() : arguments
         let directMP4 = file == "output.mp4"
         let checkAudio = directMP4 || file == "output.ts" || file == "output.m3u8"
+        var clockShift: Int?
+        if master.recording != nil, stop == nil, checkAudio {
+            clockShift = try recordingClockShift(master, tool: tool, stage: stage, task: task)
+        }
+        let muxShift = option("-ss") == nil && clockShift != 0 ? clockShift : nil
+        var output = av1Review ? av1ReviewArguments(clockShift: muxShift) : arguments
+        let mayFillVideoLead = file == "output.m3u8" || (directMP4 && option("-c:v") == "libsvtav1")
+        let hasFPSFilter = option("-vf")?.contains(",fps=") == true
+        if stop == nil, option("-fps_mode:v") == nil,
+           (master.recording != nil && (clockShift != nil || mayFillVideoLead)) ||
+           (mayFillVideoLead && hasFPSFilter) {
+            // HLS and AV1 MP4 can add a first-picture duplicate when audio
+            // starts before video. The fps filter has already set the cadence.
+            // Keep its timestamps through encoding, including the audio lead.
+            output.insert(contentsOf: ["-fps_mode:v", "passthrough", "-enc_time_base:v", "filter"],
+                          at: output.count - 1)
+        }
         let stereo = option("-ac") == "2"
         var audioIndex: Int?
         if (checkAudio || stereo) && !arguments.contains("-an") {
@@ -1459,6 +2145,7 @@ struct DeliveryEncode {
             let audio = try Self.probeAudio(master.url, mov: true, index: audioIndex,
                                             stereoOutput: stereo, tool: tool, stage: stage, task: task)
             guard master.current else { throw Failure.master }
+            if av1Review, audio == nil { throw Failure.av1Review }
             if checkAudio {
                 stage.selectedAudio = audio
                 var metadata = ["-map_metadata:s", "-1"]
@@ -1466,16 +2153,50 @@ struct DeliveryEncode {
                 output.insert(contentsOf: metadata, at: output.count - 1)
             }
         }
+        #if VB_LIBAV_CHECK
+        let uncappedDeckMP4 = deckName != nil && directMP4Codec != nil
+        let fileBackedAV1 = directMP4 && option("-c:v") == "libsvtav1"
+        let deckLimit: Int
+        let deckSizeFailure: Failure
+        if allowLargeAV1 {
+            do { deckLimit = try PlaybackCopy.deliveryRoom(free: PlaybackCopy.availableCapacity(at: stage.path)) }
+            catch { throw Failure.av1ReviewSpace }
+            deckSizeFailure = .av1ReviewSpace
+        } else {
+            deckLimit = fileBackedAV1 ? SavedReview.limit : QuickEncodes.limit
+            deckSizeFailure = fileBackedAV1 ? .fileHandoffLimit : .deckLimit
+        }
+        #else
+        let uncappedDeckMP4 = false
+        let deckLimit = QuickEncodes.limit
+        let deckSizeFailure = Failure.deckLimit
+        #endif
         if !av1Review, let deckName {
-            // A size-limited FFmpeg process may still exit successfully. A
-            // one-byte sentinel ensures its truncated movie cannot become B.
             output.removeLast()
-            output += ["-fs", String(QuickEncodes.limit + 1), deckName]
+            // File-backed AVC and HEVC run to EOF or the requested trim.
+            // FFmpeg treats reaching -fs as successful completion.
+            if !uncappedDeckMP4 { output += ["-fs", String(deckLimit + 1)] }
+            output.append(deckName)
         }
         // Force the permitted demuxer, including for a remuxed TS program.
         // Never autodetect playlists or enable external QuickTime data references.
-        let command = [tool.path, stop == nil ? "-nostdin" : "-stdin", "-hide_banner", "-n", "-protocol_whitelist", "file",
+        var command = [tool.path, stop == nil ? "-nostdin" : "-stdin", "-hide_banner", "-n", "-protocol_whitelist", "file",
                        "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0", "-i", master.url.path]
+        if let shift = clockShift, shift != 0 {
+            command.insert(contentsOf: ["-itsoffset", "\(shift)us"], at: command.count - 2)
+            if let trim = output.firstIndex(of: "-ss"), let seconds = Double(output[trim + 1]) {
+                // Output seeking already subtracts the translated start.
+                output[trim + 1] = "\(Int((seconds * 1_000_000).rounded()) + shift)us"
+            } else {
+                if let trim = output.firstIndex(of: "-t"), let seconds = Double(output[trim + 1]) {
+                    output[trim + 1] = "\(Int((seconds * 1_000_000).rounded()) + shift)us"
+                }
+                if !av1Review {
+                    output.insert(contentsOf: ["-output_ts_offset", "-\(shift)us"], at: output.count - 1)
+                }
+            }
+        }
+        if uncappedDeckMP4 { command.insert("-xerror", at: 1) }
         // Ordinary complete local files only. Live program remuxes can have
         // a deliberate audio lead. Partial saves have their own stop clock.
         let sourceFolder = sourceCadence && directMP4 && deckName == nil && stop == nil && !av1Review &&
@@ -1526,31 +2247,75 @@ struct DeliveryEncode {
             // tee does not enforce the outer -fs. Monitor the private file
             // during encoding and check again after the writer has closed it.
             let review = stage.path.appendingPathComponent("review.mp4")
-            let limit = deckName == nil ? SavedReview.limit : QuickEncodes.limit
-            let sizeFailure: Failure = deckName == nil ? .savedReviewLimit : .deckLimit
+            let limit = deckName == nil ? SavedReview.limit : deckLimit
+            let sizeFailure: Failure = deckName == nil ? .savedReviewLimit : deckSizeFailure
             func tooLarge() -> Bool {
                 var info = stat()
                 return lstat(review.path, &info) == 0 && info.st_size > limit
             }
+            func lowOnDisk() -> Bool {
+                let free = PlaybackCopy.availableCapacity(at: stage.path) ?? 0
+                #if VB_LIBAV_CHECK
+                if allowLargeAV1 {
+                    var info = stat()
+                    let snapshot = lstat(review.path, &info) == 0 ? info.st_size : 0
+                    return free <= PlaybackCopy.largeDeliveryReserve ||
+                        snapshot >= free - PlaybackCopy.largeDeliveryReserve
+                }
+                #endif
+                return free < PlaybackCopy.reviewReserve
+            }
+            if av1Review, lowOnDisk() { throw Failure.av1ReviewSpace }
+            func hasDeckMP4Space() -> Bool {
+                (PlaybackCopy.availableCapacity(at: stage.path) ?? 0) >= 128 * 1024 * 1024
+            }
+            if uncappedDeckMP4 {
+                guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+                guard hasDeckMP4Space() else { throw Failure.directMP4Space }
+            }
+            var reviewStop: Failure?
             do {
                 try task.invoke(command + output, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
                                 "LC_ALL=C"], stage.path, timeoutSeconds: 6 * 60 * 60,
                                 standardInput: stop?.input, finishDeadline: {
-                                    av1Review && tooLarge() ? .now() : stop?.deadline
+                                    if uncappedDeckMP4 && !hasDeckMP4Space() {
+                                        reviewStop = .directMP4Space
+                                        return .now()
+                                    }
+                                    if av1Review {
+                                        if tooLarge() { reviewStop = sizeFailure }
+                                        else if lowOnDisk() { reviewStop = .av1ReviewSpace }
+                                        if reviewStop != nil { return .now() }
+                                    }
+                                    return stop?.deadline
                                 })
-            } catch VMAFJob.Failure.timeout where av1Review && tooLarge() {
-                throw sizeFailure
+            } catch VMAFJob.Failure.timeout where reviewStop != nil {
+                throw reviewStop ?? Failure.av1ReviewSpace
             } catch VMAFJob.Failure.unsupported where av1Review {
-                throw Failure.av1Review
+                if tooLarge() { throw sizeFailure }
+                if lowOnDisk() { throw Failure.av1ReviewSpace }
+                throw Failure.av1ReviewEncode
+            }
+            if uncappedDeckMP4 {
+                guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+                guard hasDeckMP4Space() else { throw Failure.directMP4Space }
             }
             if av1Review {
                 guard !tooLarge() else { throw sizeFailure }
+                if allowLargeAV1 && lowOnDisk() { throw Failure.av1ReviewSpace }
                 guard master.current,
                       renamex_np(review.path, stage.path.appendingPathComponent(deckName ?? file).path,
                                  UInt32(RENAME_EXCL)) == 0 else { throw Failure.output }
             }
         }
         guard master.current else { throw Failure.master }
+        #if VB_LIBAV_CHECK
+        if deckName != nil, fileBackedAV1 {
+            let (handle, size) = try Self.reviewFile(stage.stagedFile)
+            defer { try? handle.close() }
+            guard size <= deckLimit else { throw deckSizeFailure }
+        }
+        #endif
         // If q raced the natural end, conservatively identify it as partial.
         let partial = stop?.deadline != nil
         if partial { try stage.markPartial() }
@@ -1567,6 +2332,13 @@ struct DeliveryEncode {
         if validateSaved != nil {
             guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
             guard master.current else { throw Failure.master }
+            #if VB_LIBAV_CHECK
+            // Keep both files on disk. No deck payload or combined bridge budget.
+            guard let original = Pick(stage.stagedFile, retaining: stage) else { throw Failure.output }
+            let review = try PlaybackCopy.prepare(original, task: task, requireMovieReader: false)
+            try checkAV1Output(review, stage: stage, task: task)
+            guard master.current else { throw Failure.master }
+            #endif
             stage.checkedAV1Audio = stage.selectedAudio != nil
         }
         if partial { try checkPartial(stage, master: master, tool: tool, task: task) }
@@ -1592,11 +2364,43 @@ struct DeliveryEncode {
 }
 
 extension DeliveryEncode {
+    #if VB_LIBAV_CHECK
+    enum HLSReviewStorage {
+        static let muxAllowance = 16 * 1024 * 1024
+        static let reserve = 128 * 1024 * 1024
+
+        static func sum(_ first: Int, _ second: Int) throws -> Int {
+            let (total, overflow) = first.addingReportingOverflow(second)
+            guard first >= 0, second >= 0, !overflow else { throw Failure.hlsReviewSpace }
+            return total
+        }
+
+        static func requiredBlocks(for bytes: Int, blockSize: Int) throws -> UInt64 {
+            guard blockSize > 0 else { throw Failure.hlsReviewSpace }
+            let total = try sum(bytes, reserve)
+            return UInt64(total / blockSize) + (total % blockSize == 0 ? 0 : 1)
+        }
+    }
+    #endif
+
     // Only native, freshly staged HLS or TS output enters this path. Never hand a
     // playlist or a segment URI to FFmpeg, even with a file-only whitelist.
     static func remuxReview(parts: [URL], codec: ReviewCodec, fragmented: Bool,
                             selectedAudio: AudioTrack? = nil,
-                            destination: URL, task: VMAFJob) throws {
+                            destination: URL, task: VMAFJob, fileBacked: Bool = false,
+                            transport: Staged? = nil, hls: Staged? = nil) throws {
+        let legacy = (input: 64 * 1024 * 1024, output: QuickEncodes.limit, failure: Failure.deckLimit)
+        #if VB_LIBAV_CHECK
+        let diskReview: Bool
+        switch (fragmented, parts.first?.lastPathComponent) {
+        case (false, "output.ts"): diskReview = fileBacked && parts.count == 1
+        case (false, "output-00000.ts"), (true, "output-init.mp4"): diskReview = fileBacked
+        default: diskReview = false
+        }
+        let limits = diskReview ? (input: SavedReview.limit, output: SavedReview.limit, failure: Failure.fileHandoffLimit) : legacy
+        #else
+        let limits = legacy
+        #endif
         func privateFolder(_ url: URL) -> Bool {
             var info = stat()
             return url.isFileURL && lstat(url.path, &info) == 0 && info.st_mode & S_IFMT == S_IFDIR &&
@@ -1614,42 +2418,87 @@ extension DeliveryEncode {
         guard tool.deletingLastPathComponent() == probe.deletingLastPathComponent()
         else { throw VMAFJob.Failure.missing }
 
-        let joined = folder.appendingPathComponent(UUID().uuidString)
-        let fd = open(joined.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { throw Failure.output }
-        defer { unlink(joined.path) }
-        let writer = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
-        var remaining = 64 * 1024 * 1024
-        for part in parts {
-            guard part.isFileURL, part.deletingLastPathComponent().path == source.path
-            else { throw Failure.output }
-            let (reader, size) = try reviewFile(part)
-            defer { try? reader.close() }
-            guard size <= remaining else { throw Failure.deckLimit }
-            remaining -= size
-            var left = size
-            while left > 0 {
-                guard let chunk = try reader.read(upToCount: min(left, 256 * 1024)), !chunk.isEmpty
-                else { throw Failure.output }
-                try writer.write(contentsOf: chunk)
-                left -= chunk.count
+        var outputLimit = limits.output
+        #if VB_LIBAV_CHECK
+        let isHLSReview = hls != nil
+        let spaceFailure: Failure = isHLSReview ? .hlsReviewSpace : .transportReviewSpace
+        @Sendable func checkSpace(required: Int) throws {
+            var volume = statfs()
+            guard statfs(folder.path, &volume) == 0, volume.f_bsize > 0 else { throw spaceFailure }
+            let blocks: UInt64
+            if isHLSReview {
+                blocks = try HLSReviewStorage.requiredBlocks(for: required, blockSize: Int(volume.f_bsize))
+            } else {
+                let block = UInt64(volume.f_bsize)
+                blocks = (UInt64(required) + UInt64(128 * 1024 * 1024) + block - 1) / block
             }
-            guard (try reader.read(upToCount: 1))?.isEmpty != false else { throw Failure.output }
+            guard volume.f_bavail >= blocks else { throw spaceFailure }
         }
-        try writer.close()
-
+        var joinedBytes: Int?
+        if let hls {
+            guard transport == nil, diskReview,
+                  (fragmented && codec == .hevc && parts.first?.lastPathComponent == "output-init.mp4") ||
+                  (!fragmented && codec == .h264 && parts.first?.lastPathComponent == "output-00000.ts")
+            else { throw Failure.deckFormat }
+            let bytes = try hls.hlsReviewBytes(parts, task: task)
+            outputLimit = try HLSReviewStorage.sum(bytes, HLSReviewStorage.muxAllowance)
+            try checkSpace(required: HLSReviewStorage.sum(bytes, outputLimit))
+            joinedBytes = bytes
+        }
+        let direct = try transport.map { try $0.retainedTransport() }
+        if let direct {
+            guard fileBacked, !fragmented, parts == [direct.url], let program = transport?.savedTransport,
+                  program.videoCodec == codec.rawValue else { throw Failure.deckFormat }
+            let (limit, overflow) = direct.size.addingReportingOverflow(16 * 1024 * 1024)
+            guard !overflow, limit < Int.max else { throw Failure.transportReviewSpace }
+            try checkSpace(required: limit)
+            outputLimit = limit
+        }
+        #else
+        let direct: Pick? = nil
+        #endif
         // FFprobe opens its own reports. Give the tools a fresh empty
         // directory and publish the movie exclusively after all checks.
         let scratch = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
         guard mkdir(scratch.path, 0o700) == 0 else { throw Failure.output }
         defer { try? FileManager.default.removeItem(at: scratch) }
         let output = scratch.appendingPathComponent("review.mp4")
+        let inputURL: URL
+        if let direct {
+            inputURL = direct.url
+        } else {
+            inputURL = scratch.appendingPathComponent("joined")
+            #if VB_LIBAV_CHECK
+            if let hls, let joinedBytes {
+                try joinReviewParts(parts, from: source, to: inputURL, limit: joinedBytes,
+                                    failure: .output, task: task, checkPart: hls.checkHLSPart) { remaining in
+                    try checkSpace(required: HLSReviewStorage.sum(remaining, outputLimit))
+                }
+                guard try hls.hlsReviewBytes(parts, task: task) == joinedBytes else { throw Failure.output }
+            } else {
+                try joinReviewParts(parts, from: source, to: inputURL, limit: limits.input,
+                                    failure: limits.failure, task: task)
+            }
+            #else
+            try joinReviewParts(parts, from: source, to: inputURL, limit: limits.input,
+                                failure: limits.failure, task: task)
+            #endif
+        }
         let env = ["HOME=" + scratch.path, "TMPDIR=" + scratch.path, "LC_ALL=C"]
         func input(_ url: URL, mov: Bool) -> [String] {
             let format = mov ? ["-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0"] : ["-f", "mpegts"]
             return ["-v", "error", "-protocol_whitelist", "file", "-err_detect", "explode", "-threads", "2"] +
                 format + ["-i", url.path]
         }
+        #if VB_LIBAV_CHECK
+        let movieAllowance = outputLimit
+        let before = try ReviewTimeline.probe(probe.path, input: input(inputURL, mov: fragmented),
+                                              env: env, scratch: scratch, name: "source", task: task,
+                                              watchProgress: diskReview) { bytes in
+            let required = isHLSReview ? try HLSReviewStorage.sum(movieAllowance, bytes) : movieAllowance + bytes
+            try checkSpace(required: required)
+        }
+        #else
         func inspect(_ url: URL, mov: Bool) throws -> ReviewProbe {
             // One extra packet distinguishes an oversized report from EOF.
             let file = scratch.appendingPathComponent(UUID().uuidString + ".json")
@@ -1667,28 +2516,115 @@ extension DeliveryEncode {
             return result
         }
 
-        let before = try inspect(joined, mov: fragmented)
-        guard before.streams.first?.codec_name == codec.rawValue else { throw Failure.deckFormat }
+        let before = try inspect(inputURL, mov: fragmented)
+        #endif
+        guard before.videoCodec == codec.rawValue else { throw Failure.deckFormat }
         guard before.audioTracks == (selectedAudio.map { [$0] } ?? []) else { throw Failure.deliveryAudio }
-        guard (1...2).contains(before.streams.count),
-              before.streams.count == 1 || before.streams.last?.codec_name == "aac"
+        guard (1...2).contains(before.streamCount),
+              before.streamCount == 1 || before.lastCodec == "aac"
         else { throw Failure.deckFormat }
+        #if VB_LIBAV_CHECK
+        if let direct {
+            guard try transport?.savedTransport?.verify(direct, task: task) == true else { throw Failure.output }
+        }
+        try checkSpace(required: outputLimit)
+        #endif
         var args = [tool.path, "-nostdin", "-n", "-xerror", "-copyts", "-start_at_zero"]
-        args += input(joined, mov: fragmented)
+        args += input(inputURL, mov: fragmented)
         args += ["-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_metadata:s", "-1",
                  "-map_chapters", "-1", "-c", "copy"]
         if let code = before.audioTracks.first?.language { args += ["-metadata:s:a:0", "language=" + code] }
         if codec == .hevc { args += ["-tag:v", "hvc1"] }
-        if !fragmented && before.streams.count == 2 { args += ["-bsf:a", "aac_adtstoasc"] }
+        if !fragmented && before.streamCount == 2 { args += ["-bsf:a", "aac_adtstoasc"] }
         args += ["-movie_timescale", "90000", "-video_track_timescale", "90000", "-avoid_negative_ts", "disabled",
-                 "-movflags", "+faststart", "-fs", String(QuickEncodes.limit + 1), "-f", "mp4", output.path]
+                 "-movflags", "+faststart", "-fs", String(outputLimit + 1), "-f", "mp4", output.path]
+        #if VB_LIBAV_CHECK
+        if isHLSReview {
+            var spaceLost = false
+            do {
+                try task.invoke(args, env, scratch, timeoutSeconds: 120, finishDeadline: {
+                    do { try checkSpace(required: 0) }
+                    catch {
+                        spaceLost = true
+                        return .now()
+                    }
+                    return nil
+                })
+            } catch {
+                guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+                if spaceLost { throw Failure.hlsReviewSpace }
+                try checkSpace(required: 0)
+                throw error
+            }
+            if spaceLost { throw Failure.hlsReviewSpace }
+            try checkSpace(required: 0)
+        } else {
+            try task.invoke(args, env, scratch, timeoutSeconds: 120)
+        }
+        #else
         try task.invoke(args, env, scratch, timeoutSeconds: 120)
+        #endif
         let (movie, size) = try reviewFile(output)
         defer { try? movie.close() }
-        guard size <= QuickEncodes.limit else { throw Failure.deckLimit }
+        #if VB_LIBAV_CHECK
+        guard size <= outputLimit else { throw isHLSReview ? Failure.output : limits.failure }
+        #else
+        guard size <= outputLimit else { throw limits.failure }
+        #endif
+        #if VB_LIBAV_CHECK
+        let after = try ReviewTimeline.probe(probe.path, input: input(output, mov: true),
+                                             env: env, scratch: scratch, name: "movie", task: task,
+                                             watchProgress: diskReview) { bytes in
+            try checkSpace(required: bytes)
+        }
+        guard try before.matches(after, task: task) else { throw Failure.output }
+        #else
         let after = try inspect(output, mov: true)
-        guard before.matches(after), renamex_np(output.path, destination.path, UInt32(RENAME_EXCL)) == 0
-        else { throw Failure.output }
+        guard before.matches(after) else { throw Failure.output }
+        #endif
+        #if VB_LIBAV_CHECK
+        if let direct {
+            guard direct.current else { throw Failure.output }
+            try checkSpace(required: 0)
+        }
+        if let hls, let joinedBytes {
+            guard try hls.hlsReviewBytes(parts, task: task) == joinedBytes else { throw Failure.output }
+            try checkSpace(required: 0)
+        }
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        #endif
+        guard renamex_np(output.path, destination.path, UInt32(RENAME_EXCL)) == 0 else { throw Failure.output }
+    }
+
+    private static func joinReviewParts(_ parts: [URL], from source: URL, to joined: URL,
+                                        limit: Int, failure: Failure, task: VMAFJob,
+                                        checkPart: ((URL, FileHandle) throws -> Void)? = nil,
+                                        checkSpace: ((Int) throws -> Void)? = nil) throws {
+        let fd = open(joined.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw Failure.output }
+        let writer = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        var remaining = limit
+        for part in parts {
+            guard part.isFileURL, part.deletingLastPathComponent().path == source.path
+            else { throw Failure.output }
+            let (reader, size) = try reviewFile(part)
+            defer { try? reader.close() }
+            try checkPart?(part, reader)
+            guard size <= remaining else { throw failure }
+            remaining -= size
+            var left = size
+            while left > 0 {
+                guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+                try checkSpace?(remaining + left)
+                guard let chunk = try reader.read(upToCount: min(left, 256 * 1024)), !chunk.isEmpty
+                else { throw Failure.output }
+                try writer.write(contentsOf: chunk)
+                left -= chunk.count
+            }
+            guard (try reader.read(upToCount: 1))?.isEmpty != false else { throw Failure.output }
+            try checkPart?(part, reader)
+        }
+        try writer.close()
     }
 
     private static func reviewFile(_ url: URL) throws -> (FileHandle, Int) {
@@ -1706,6 +2642,245 @@ extension DeliveryEncode {
         return (handle, Int(after.st_size))
     }
 
+    #if VB_LIBAV_CHECK
+    struct ReviewTimeline: Sendable {
+        struct ProbeWatchdog {
+            static let stallSeconds = 180
+            static let limitSeconds = 30 * 60
+            private var deadline: DispatchTime
+
+            init(now: DispatchTime) {
+                deadline = now + .seconds(Self.stallSeconds)
+            }
+
+            mutating func recordProgress(at now: DispatchTime) {
+                // A late packet cannot revive a probe whose deadline passed.
+                if !hasStalled(at: now) { deadline = now + .seconds(Self.stallSeconds) }
+            }
+
+            func hasStalled(at now: DispatchTime) -> Bool { now >= deadline }
+        }
+
+        private struct Stream: Equatable {
+            let index, frames, packets: Int
+            let codec_type, codec_name: String
+            let width, height, channels: Int?
+            let sampleRate: String?
+            let language: String?
+        }
+
+        // Three Double bit patterns followed by the exact ASCII packet flags.
+        private typealias Record = SIMD4<UInt64>
+        private static let stride = MemoryLayout<Record>.stride
+        private static let batch = 64 * 1024
+        private let streams: [Stream]
+        private let tracks: [URL]
+
+        var videoCodec: String? { streams.first?.codec_name }
+        var streamCount: Int { streams.count }
+        var lastCodec: String? { streams.last?.codec_name }
+        var audioTracks: [AudioTrack] {
+            streams.filter { $0.codec_type == "audio" }.map { AudioTrack($0.language) }
+        }
+
+        static func probe(_ executable: String, input: [String], env: [String], scratch: URL, name: String,
+                          task: VMAFJob, watchProgress: Bool = false,
+                          checkSpace: @escaping @Sendable (Int) throws -> Void) throws -> Self {
+            let pipe = scratch.appendingPathComponent(name + ".fifo")
+            guard mkfifo(pipe.path, 0o600) == 0 else { throw Failure.output }
+            defer { unlink(pipe.path) }
+            let reader = open(pipe.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+            guard reader >= 0 else { throw Failure.output }
+            let handle = FileHandle(fileDescriptor: reader, closeOnDealloc: true)
+            // Keep the read side from seeing EOF before ffprobe opens its writer.
+            let keeper = open(pipe.path, O_WRONLY | O_NONBLOCK | O_CLOEXEC)
+            guard keeper >= 0 else { throw Failure.output }
+            guard fcntl(reader, F_SETFL, 0) == 0 else {
+                close(keeper)
+                throw Failure.output
+            }
+
+            let done = DispatchSemaphore(value: 0)
+            let result = OSAllocatedUnfairLock<Result<Self, Error>?>(initialState: nil)
+            let watchdog = watchProgress ? OSAllocatedUnfairLock(initialState: ProbeWatchdog(now: .now())) : nil
+            DispatchQueue.global(qos: .userInitiated).async {
+                defer {
+                    try? handle.close()
+                    done.signal()
+                }
+                let timeline = Result {
+                    try read(handle, scratch: scratch, name: name, task: task, checkSpace: checkSpace) {
+                        watchdog?.withLock { $0.recordProgress(at: .now()) }
+                    }
+                }
+                result.withLock { $0 = timeline }
+            }
+            let fields = "stream=index,codec_type,codec_name,width,height,sample_rate,channels,nb_read_frames,nb_read_packets:" +
+                "stream_tags=language:stream_side_data=:packet=stream_index,pts_time,dts_time,duration_time,flags:packet_side_data="
+            let args = [executable, "-count_frames", "-count_packets", "-show_entries", fields,
+                        "-of", "compact=escape=c", "-o", pipe.path]
+            // File-backed reviews decode and count every frame twice, with
+            // two decoder threads per probe. Limit silence and total time.
+            let limit = watchProgress ? ProbeWatchdog.limitSeconds : ProbeWatchdog.stallSeconds
+            let invoked = Result {
+                try task.invoke(args + input, env, scratch, timeoutSeconds: limit, finishDeadline: {
+                    let failed = result.withLock { state in
+                        if case .failure? = state { return true }
+                        return false
+                    }
+                    if failed { return .now() }
+                    if watchdog?.withLock({ $0.hasStalled(at: .now()) }) == true { return .now() }
+                    return nil
+                })
+            }
+            let stoppedReading = result.withLock { state in
+                if case .failure? = state { return true }
+                return false
+            }
+            close(keeper)
+            done.wait()
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            if !stoppedReading, case .failure(let error) = invoked { throw error }
+            guard let parsed = result.withLock({ $0 }) else { throw Failure.output }
+            let timeline = try parsed.get()
+            try invoked.get()
+            return timeline
+        }
+
+        static func read(_ handle: FileHandle, scratch: URL, name: String, task: VMAFJob,
+                         checkSpace: (Int) throws -> Void, onProgress: () -> Void = {}) throws -> Self {
+            let tracks = (0..<2).map { scratch.appendingPathComponent("\(name)-\($0).timeline") }
+            let writers = try tracks.map { url in
+                let fd = open(url.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+                guard fd >= 0 else { throw Failure.output }
+                return FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+            }
+            var streams: [Stream] = []
+            var counts = [0, 0]
+            var buffers = [Data(), Data()]
+            func flush(_ index: Int) throws {
+                guard !buffers[index].isEmpty else { return }
+                try checkSpace(buffers[index].count)
+                try writers[index].write(contentsOf: buffers[index])
+                buffers[index].removeAll(keepingCapacity: true)
+            }
+            func consume(_ bytes: Data) throws {
+                let line = String(decoding: bytes, as: UTF8.self)[...]
+                let kind = line.prefix { $0 != "|" }
+                // ffprobe also emits nested stream summaries for TS programs.
+                // The top-level streams below supply the counts for comparison.
+                if kind == "program" || kind == "stream_group" { return }
+                guard kind == "packet" || kind == "stream" else { throw Failure.output }
+                // The only free-form value is last, and an escaped value cannot be an ISO language code.
+                let tag = kind == "stream" ? line.range(of: "|tag:language=") : nil
+                let values = tag.map { line[..<$0.lowerBound] } ?? line
+                var fields: [Substring: Substring] = [:]
+                for field in values.split(separator: "|").dropFirst() {
+                    let pair = field.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+                    guard pair.count == 2, fields.updateValue(pair[1], forKey: pair[0]) == nil else { throw Failure.output }
+                }
+                if kind == "stream" {
+                    guard streams.count < tracks.count, let index = fields["index"].flatMap({ Int($0) }),
+                          index == streams.count, let type = fields["codec_type"], let codec = fields["codec_name"],
+                          let frames = fields["nb_read_frames"].flatMap({ Int($0) }),
+                          let packets = fields["nb_read_packets"].flatMap({ Int($0) }),
+                          packets > 0, frames == packets, packets == counts[index] else { throw Failure.output }
+                    let language = type == "audio" ? tag.flatMap { DeliveryEncode.languageCode(String(line[$0.upperBound...])) } : nil
+                    streams.append(Stream(index: index, frames: frames, packets: packets, codec_type: String(type),
+                                          codec_name: String(codec), width: fields["width"].flatMap { Int($0) },
+                                          height: fields["height"].flatMap { Int($0) },
+                                          channels: fields["channels"].flatMap { Int($0) },
+                                          sampleRate: fields["sample_rate"].map(String.init), language: language))
+                    return
+                }
+                guard streams.isEmpty, let index = fields["stream_index"].flatMap({ Int($0) }),
+                      tracks.indices.contains(index), let flags = fields["flags"], (1...8).contains(flags.utf8.count),
+                      flags.utf8.allSatisfy({ (33...126).contains($0) }),
+                      !flags.contains("C"), !flags.contains("D"),
+                      let pts = fields["pts_time"].flatMap({ Double($0) }), pts.isFinite,
+                      let dts = fields["dts_time"].flatMap({ Double($0) }), dts.isFinite,
+                      let duration = fields["duration_time"].flatMap({ Double($0) }), duration.isFinite, duration > 0
+                else { throw Failure.output }
+                if index == 0 && counts[index] == 0 && !flags.contains("K") { throw Failure.output }
+                let packedFlags = flags.utf8.reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
+                let record = Record(pts.bitPattern, dts.bitPattern, duration.bitPattern, packedFlags)
+                withUnsafeBytes(of: record) { buffers[index].append(contentsOf: $0) }
+                counts[index] += 1
+                if buffers[index].count == batch { try flush(index) }
+            }
+
+            var pending = Data()
+            let lineLimit = 16 * 1024
+            while let chunk = try handle.read(upToCount: batch), !chunk.isEmpty {
+                guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+                let packetsBefore = counts[0] + counts[1]
+                var start = chunk.startIndex
+                while let end = chunk[start...].firstIndex(of: 10) {
+                    guard pending.count + end - start <= lineLimit else { throw Failure.output }
+                    if pending.isEmpty {
+                        try consume(chunk[start..<end])
+                    } else {
+                        pending.append(chunk[start..<end])
+                        try consume(pending)
+                        pending.removeAll(keepingCapacity: true)
+                    }
+                    start = end + 1
+                }
+                guard pending.count + chunk.endIndex - start <= lineLimit else { throw Failure.output }
+                pending.append(chunk[start...])
+                if counts[0] + counts[1] > packetsBefore { onProgress() }
+            }
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard pending.isEmpty, !streams.isEmpty,
+                  counts.dropFirst(streams.count).allSatisfy({ $0 == 0 }) else { throw Failure.output }
+            for index in tracks.indices {
+                try flush(index)
+                try writers[index].close()
+            }
+            return Self(streams: streams, tracks: tracks)
+        }
+
+        func matches(_ copy: Self, task: VMAFJob) throws -> Bool {
+            guard streams == copy.streams else { return false }
+            // Walk in decode order within each track. Use the first video PTS
+            // as the common shift, allowing 100 microseconds for rescaling.
+            var shift = 0.0
+            let tolerance = 0.0001
+            for stream in streams {
+                let (a, aSize) = try reviewFile(tracks[stream.index])
+                defer { try? a.close() }
+                let (b, bSize) = try reviewFile(copy.tracks[stream.index])
+                defer { try? b.close() }
+                guard aSize == bSize, aSize % Self.stride == 0, aSize / Self.stride == stream.packets else { return false }
+                var left = aSize
+                while left > 0 {
+                    guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+                    let count = min(left, Self.batch)
+                    guard let original = try a.read(upToCount: count), original.count == count,
+                          let result = try b.read(upToCount: count), result.count == count else { return false }
+                    let equal = original.withUnsafeBytes { p in
+                        result.withUnsafeBytes { q in
+                            for offset in Swift.stride(from: 0, to: count, by: Self.stride) {
+                                let old = p.loadUnaligned(fromByteOffset: offset, as: Record.self)
+                                let new = q.loadUnaligned(fromByteOffset: offset, as: Record.self)
+                                let pts = Double(bitPattern: new[0]) - Double(bitPattern: old[0])
+                                let dts = Double(bitPattern: new[1]) - Double(bitPattern: old[1])
+                                let duration = Double(bitPattern: new[2]) - Double(bitPattern: old[2])
+                                if stream.index == 0 && left == aSize && offset == 0 { shift = pts }
+                                if old[3] != new[3] || !(abs(pts - shift) <= tolerance &&
+                                    abs(dts - shift) <= tolerance && abs(duration) <= tolerance) { return false }
+                            }
+                            return true
+                        }
+                    }
+                    guard equal else { return false }
+                    left -= count
+                }
+            }
+            return true
+        }
+    }
+    #else
     private struct ReviewProbe: Decodable {
         struct Stream: Decodable, Equatable {
             let index: Int
@@ -1727,6 +2902,9 @@ extension DeliveryEncode {
         }
         let streams: [Stream]
         let packets: [Packet]
+        var videoCodec: String? { streams.first?.codec_name }
+        var streamCount: Int { streams.count }
+        var lastCodec: String? { streams.last?.codec_name }
         var audioTracks: [AudioTrack] {
             streams.filter { $0.codec_type == "audio" }.map { AudioTrack($0.tags?["language"]) }
         }
@@ -1762,4 +2940,73 @@ extension DeliveryEncode {
             return count == packets.count
         }
     }
+    #endif
 }
+
+#if VB_LIBAV_CHECK
+private extension DeliveryEncode {
+    var directMP4Codec: ReviewCodec? {
+        guard file == "output.mp4" else { return nil }
+        switch option("-c:v") {
+        case "libx264": return .h264
+        case "libx265": return .hevc
+        default: return nil
+        }
+    }
+
+    func checkAV1Output(_ playback: Pick, stage: Staged, task: VMAFJob) throws {
+        let original = playback.source
+        guard original.url == stage.stagedFile else { throw Failure.output }
+        let dimensions = try checkPicture(original, container: "mp4", codec: "av1", stage: stage, task: task)
+        if playback.original != nil {
+            guard playback.url != original.url else { throw Failure.output }
+            try checkPicture(playback, container: "mp4", codec: "h264", stage: stage, task: task, matching: dimensions)
+        }
+        guard original.current else { throw Failure.output }
+    }
+
+    @discardableResult
+    func checkPicture(_ pick: Pick, container: String, codec: String, stage: Staged,
+                      task: VMAFJob, matching: (Int32, Int32)? = nil) throws -> (Int32, Int32) {
+        try Self.checkPicture(pick, container: container, codec: codec, requestedSize: requestedSize,
+                              audio: stage.selectedAudio == nil ? "none" : "aac", task: task, matching: matching)
+    }
+
+    @discardableResult
+    static func checkPicture(_ pick: Pick, container: String, codec: String, requestedSize: String?,
+                             audio: String, task: VMAFJob, matching: (Int32, Int32)? = nil) throws -> (Int32, Int32) {
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        let dimensions: (Int32, Int32)
+        if let matching {
+            dimensions = matching
+        } else if let requestedSize, requestedSize != "source" {
+            let sides = requestedSize.split(separator: "x", omittingEmptySubsequences: false)
+            guard sides.count == 2, let w = Int32(sides[0]), let h = Int32(sides[1]),
+                  w > 0, h > 0 else { throw Failure.settings }
+            dimensions = (w, h)
+        } else {
+            // Source-sized output may have been rotated or cropped.
+            let facts = try Self.inspectSaved(pick, format: container == "mp4" ? "mov" : "mpegts", task: task)
+            guard let width = facts["width"] as? Int, let height = facts["height"] as? Int,
+                  let w = Int32(exactly: width), let h = Int32(exactly: height) else { throw Failure.probe }
+            dimensions = (w, h)
+        }
+        let (handle, size) = try Self.reviewFile(pick.url)
+        defer { try? handle.close() }
+        guard pick.current, size == pick.size else { throw Failure.output }
+        var fd = handle.fileDescriptor
+        var picture = VBPicture()
+        let readAt: VBReadAt = { context, offset, buffer, count in
+            guard let context, let buffer, offset >= 0, count > 0, count <= 32768 else { return -1 }
+            let fd = context.load(as: Int32.self)
+            var n: Int
+            repeat { n = Darwin.pread(fd, buffer, Int(count), offset) } while n < 0 && errno == EINTR
+            return Int32(n)
+        }
+        let error = vb_inspect(readAt, &fd, Int64(size), codec, dimensions.0, dimensions.1, audio, &picture)
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        guard error == nil, String(cString: picture.container) == container, pick.current else { throw Failure.output }
+        return dimensions
+    }
+}
+#endif

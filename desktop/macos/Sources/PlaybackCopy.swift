@@ -8,18 +8,64 @@ import CryptoKit
 final class PlaybackCopy {
     enum Failure: LocalizedError {
         case changed, tools, size, playback, audioTiming
+        case largeDeliverySpace
         var errorDescription: String? {
             switch self {
             case .changed: return "The selected MP4 changed or is unavailable. Choose it again."
             case .tools: return "This Mac needs Homebrew FFmpeg and FFprobe to play this AV1 MP4."
             case .size: return "Choose a shorter AV1 clip and check free space. The source and playback copy can each be up to 256 MiB."
+            case .largeDeliverySpace: return "There is insufficient free space for the H.264 playback copy for B."
             case .audioTiming: return "Could not preserve AC-3 or E-AC-3 timing in the playback copy. The original file is unchanged."
             case .playback: return "Could not make a playable H.264 copy with the same frame and audio timing. Check the AV1 file and FFmpeg installation."
             }
         }
     }
 
-    private static let limit = 256 * 1024 * 1024
+    static let limit = 256 * 1024 * 1024
+    static let reviewReserve = 64 * 1024 * 1024
+
+    static func availableCapacity(at folder: URL) -> Int? {
+        let attributes = try? FileManager.default.attributesOfFileSystem(forPath: folder.path)
+        return (attributes?[.systemFreeSize] as? NSNumber)?.intValue
+    }
+
+    #if VB_LIBAV_CHECK
+    // File offsets must round-trip exactly through the JS validator and handoff.
+    static let largeDeliveryLimit = (1 << 53) - 1
+    static let largeDeliveryReserve = 128 * 1024 * 1024
+
+    // Before encoding, budget for two copies of the original. Once staged,
+    // charge only the pending snapshot and give playback the remaining space.
+    static func deliveryRoom(free: Int?, snapshot: Int? = nil) throws -> Int {
+        guard let free, free > largeDeliveryReserve else { throw Failure.largeDeliverySpace }
+        let usable = free - largeDeliveryReserve
+        if let snapshot {
+            guard snapshot >= 0, snapshot < usable else { throw Failure.largeDeliverySpace }
+            return min(largeDeliveryLimit, usable - snapshot)
+        }
+        guard usable > 2 else { throw Failure.largeDeliverySpace }
+        return min(largeDeliveryLimit, (usable - 1) / 2)
+    }
+
+    // Only verified direct B can fall back to disk. A small AV1 original
+    // can exceed the ordinary limit when converted to H.264.
+    static func boundedDelivery<T>(originalSize: Int, prepare: () throws -> T) throws -> T? {
+        guard originalSize <= limit else { return nil }
+        do { return try prepare() }
+        catch Failure.size { return nil }
+    }
+
+    static func prepareLargeDelivery(_ source: Pick, task: VMAFJob) throws -> Pick {
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        guard source.size <= largeDeliveryLimit else { throw Failure.playback }
+        guard source.size > 0 else { throw Failure.size }
+        guard source.current, isCandidate(source) else { throw Failure.changed }
+        let copy = try PlaybackCopy().convert(source, task: task, requireMovieReader: false,
+                                              largeDelivery: true)
+        guard copy.original?.identity == source.identity else { throw Failure.playback }
+        return copy
+    }
+    #endif
     private let folder: URL
     private init() throws {
         folder = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
@@ -144,30 +190,33 @@ final class PlaybackCopy {
         } catch { return false }
     }
 
-    static func prepare(_ source: Pick, task: VMAFJob) throws -> Pick {
+    static func prepare(_ source: Pick, task: VMAFJob, requireMovieReader: Bool = true) throws -> Pick {
         guard source.current else { throw Failure.changed }
         guard isCandidate(source), !playable(source.url) else {
             guard source.current else { throw Failure.changed }
             return source
         }
         guard source.size <= limit else { throw Failure.size }
-        do { return try PlaybackCopy().convert(source, task: task) }
+        do { return try PlaybackCopy().convert(source, task: task, requireMovieReader: requireMovieReader) }
         catch VMAFJob.Failure.cancelled { throw VMAFJob.Failure.cancelled }
         catch VMAFJob.Failure.missing { throw Failure.tools }
         catch let error as Failure { throw error }
         catch { throw Failure.playback }
     }
 
-    private static func read(_ source: Pick, consume: (Data) throws -> Void) throws {
+    private static func read(_ source: Pick, limit: Int = PlaybackCopy.limit,
+                             consume: (Data) throws -> Void) throws {
         guard (1...limit).contains(source.size) else { throw Failure.size }
         let input = try openSource(source)
         defer { try? input.close() }
         var remaining = source.size
         while remaining > 0 {
-            guard let data = try? input.read(upToCount: min(remaining, 1024 * 1024)), !data.isEmpty
-            else { throw Failure.changed }
-            try consume(data)
-            remaining -= data.count
+            try autoreleasepool {
+                guard let data = try? input.read(upToCount: min(remaining, 1024 * 1024)), !data.isEmpty
+                else { throw Failure.changed }
+                try consume(data)
+                remaining -= data.count
+            }
         }
         guard source.current else { throw Failure.changed }
     }
@@ -192,11 +241,22 @@ final class PlaybackCopy {
     // Both tools read the same private bytes. Never reopen a replaceable
     // user pathname in a subprocess or let an MP4 reference another file.
     static func snapshot(_ source: Pick, to destination: URL) throws {
+        try snapshot(source, to: destination, limit: limit, task: nil)
+    }
+
+    private static func snapshot(_ source: Pick, to destination: URL, limit: Int, task: VMAFJob?, reserve: Int = 0) throws {
         let fd = open(destination.path, O_WRONLY | O_EXCL | O_CREAT | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw Failure.size }
         let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         defer { try? output.close() }
-        try Self.read(source) { try output.write(contentsOf: $0) }
+        try Self.read(source, limit: limit) {
+            if task?.isCancelled == true { throw VMAFJob.Failure.cancelled }
+            if reserve > 0 {
+                let free = availableCapacity(at: destination.deletingLastPathComponent()) ?? 0
+                guard free >= reserve + $0.count else { throw Failure.largeDeliverySpace }
+            }
+            try output.write(contentsOf: $0)
+        }
     }
 
     private struct Probe: Decodable {
@@ -327,14 +387,36 @@ final class PlaybackCopy {
         return info
     }
 
-    private func convert(_ source: Pick, task: VMAFJob) throws -> Pick {
+    private func convert(_ source: Pick, task: VMAFJob, requireMovieReader: Bool,
+                         largeDelivery: Bool = false) throws -> Pick {
         let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
         let ffmpeg = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
         guard probe.deletingLastPathComponent() == ffmpeg.deletingLastPathComponent() else { throw Failure.tools }
-        let free = try FileManager.default.attributesOfFileSystem(forPath: folder.path)[.systemFreeSize] as? NSNumber
-        let room = min(Self.limit, (free?.intValue ?? 0) - source.size - 64 * 1024 * 1024)
+        var limit = Self.limit
+        var reserve = Self.reviewReserve
+        let free = Self.availableCapacity(at: folder)
+        var room = min(limit, max(0, (free ?? 0) - reserve) - source.size)
+        #if VB_LIBAV_CHECK
+        if largeDelivery {
+            limit = Self.largeDeliveryLimit
+            reserve = Self.largeDeliveryReserve
+            room = try Self.deliveryRoom(free: free, snapshot: source.size)
+        }
+        #endif
+        func lowOnDisk() -> Bool {
+            (Self.availableCapacity(at: folder) ?? 0) < reserve
+        }
         guard room > 0 else { throw Failure.size }
-        try Self.snapshot(source, to: folder.appendingPathComponent("input.mp4"))
+        let copySizeFailure: Failure = largeDelivery ? .largeDeliverySpace : .size
+        do {
+            try Self.snapshot(source, to: folder.appendingPathComponent("input.mp4"), limit: limit, task: task,
+                              reserve: largeDelivery ? reserve : 0)
+        } catch let error as NSError where largeDelivery && error.domain == NSCocoaErrorDomain &&
+            error.code == NSFileWriteOutOfSpaceError {
+            throw Failure.largeDeliverySpace
+        } catch Failure.size where largeDelivery && lowOnDisk() {
+            throw Failure.largeDeliverySpace
+        }
         let env = ["HOME=" + folder.path, "TMPDIR=" + folder.path, "LC_ALL=C"]
         let input = ["-v", "error", "-protocol_whitelist", "file", "-f", "mov", "-max_streams", "32",
                      "-enable_drefs", "0", "-use_absolute_path", "0"]
@@ -352,6 +434,7 @@ final class PlaybackCopy {
             guard info.packets.count <= 300000 else { throw Failure.size }
             return info
         }
+        if largeDelivery && lowOnDisk() { throw Failure.largeDeliverySpace }
         let before = try inspect("input.mp4")
         guard source.current else { throw Failure.changed }
         guard before.video.count == 1, let video = before.video.first, video.codec_name == "av1" else { return source }
@@ -388,6 +471,11 @@ final class PlaybackCopy {
             audioOptions += ["-metadata:s:a:" + String(index), "language=" + code]
             expected.append(code)
         }
+        #if VB_LIBAV_CHECK
+        if largeDelivery {
+            room = min(room, try Self.deliveryRoom(free: Self.availableCapacity(at: folder), snapshot: 0))
+        }
+        #endif
         var args = [ffmpeg.path, "-nostdin", "-n", "-xerror", "-copyts", "-threads", "2"]
         args += inputs
         args += maps
@@ -397,10 +485,30 @@ final class PlaybackCopy {
             "-c:v", "libx264", "-threads:v", "2", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p",
             "-bf", "0", "-fps_mode:v", "passthrough", "-enc_time_base:v", "demux", "-c:a", "copy",
             "-movie_timescale", String(movieScale), "-video_track_timescale", String(scale), "-avoid_negative_ts", "disabled",
-            "-movflags", "+faststart", "-fs", String(room), "-f", "mp4"
+            "-movflags", "+faststart", "-fs", String(room + 1), "-f", "mp4"
         ]
-        try task.invoke(args + audioOptions + ["playback.mp4"], env, folder)
+        var stoppedForSpace = false
+        do {
+            try task.invoke(args + audioOptions + ["playback.mp4"], env, folder,
+                            timeoutSeconds: largeDelivery ? 1800 : 300, finishDeadline: {
+                guard largeDelivery, lowOnDisk() else { return nil }
+                stoppedForSpace = true
+                return .now()
+            })
+        } catch VMAFJob.Failure.timeout where stoppedForSpace {
+            throw Failure.largeDeliverySpace
+        } catch VMAFJob.Failure.unsupported where largeDelivery {
+            if lowOnDisk() { throw Failure.largeDeliverySpace }
+            throw Failure.playback
+        }
+        if largeDelivery && lowOnDisk() { throw Failure.largeDeliverySpace }
         try FileManager.default.removeItem(at: folder.appendingPathComponent("input.mp4"))
+        // FFmpeg can exit successfully at -fs. Reject the oversized copy before
+        // comparing timestamps so a truncated mux reports the limiting bound.
+        let playbackURL = folder.appendingPathComponent("playback.mp4")
+        guard let size = try playbackURL.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size > 0 else { throw Failure.playback }
+        guard size <= room else { throw copySizeFailure }
         let after = try inspect("playback.mp4")
         guard after.video.count == 1, let picture = after.video.first, picture.codec_name == "h264",
               picture.width == w, picture.height == h, picture.time_base == video.time_base,
@@ -410,10 +518,7 @@ final class PlaybackCopy {
                   a.codec_name == b.codec_name && a.time_base == b.time_base && before.times(a) == after.times(b)
               }) else { throw Failure.playback }
         if hasDolby {
-            let url = folder.appendingPathComponent("playback.mp4")
-            guard let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                  size > 0, size <= room else { throw Failure.size }
-            guard let written = try? Self.movieInfo(url, size: size),
+            guard let written = try? Self.movieInfo(playbackURL, size: size),
                   written.scale == movieScale else { throw Failure.audioTiming }
             for (a, b) in zip(before.audio, after.audio) {
                 let hasGap = a.trackID.flatMap { info?.emptyEdits[$0] } != nil
@@ -430,9 +535,25 @@ final class PlaybackCopy {
         // Keep even the original filename out of the helper command line.
         let name = source.url.deletingPathExtension().lastPathComponent
         let output = folder.appendingPathComponent((name.utf8.count <= 200 ? name : "Video") + " (AV1 playback).mp4")
-        try FileManager.default.moveItem(at: folder.appendingPathComponent("playback.mp4"), to: output)
-        guard let copy = Pick(output, retaining: self, original: source), copy.size <= room else { throw Failure.size }
-        guard Self.playable(output) else { throw Failure.playback }
+        try FileManager.default.moveItem(at: playbackURL, to: output)
+        guard let copy = Pick(output, retaining: self, original: source) else { throw Failure.playback }
+        guard copy.size <= room else { throw copySizeFailure }
+        if largeDelivery {
+            guard let duration = video.duration_ts, duration > 0, duration == picture.duration_ts,
+                  video.start_pts == picture.start_pts,
+                  zip(before.audio, after.audio).allSatisfy({ a, b in
+                      guard let duration = a.duration_ts, duration > 0 else { return false }
+                      return a.start_pts == b.start_pts && duration == b.duration_ts && !before.times(a).isEmpty
+                  }) else { throw Failure.playback }
+            if !after.audio.isEmpty {
+                try task.invoke([ffmpeg.path, "-nostdin", "-xerror", "-abort_on", "empty_output_stream"] + input +
+                                ["-err_detect", "explode", "-i", output.lastPathComponent,
+                                 "-map", "0:a:0", "-f", "null", "-"], env, folder, timeoutSeconds: 120)
+            }
+        }
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        if largeDelivery && lowOnDisk() { throw Failure.largeDeliverySpace }
+        guard !requireMovieReader || Self.playable(output) else { throw Failure.playback }
         guard source.current, copy.current else { throw Failure.changed }
         return copy
     }

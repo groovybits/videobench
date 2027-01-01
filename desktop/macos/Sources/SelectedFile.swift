@@ -8,6 +8,7 @@ final class TransportRecording {
     private let fromPicker: Bool
     var currentPickerProgram: Bool { fromPicker && source.current }
     var grantsOriginal: Bool { fromPicker }
+    fileprivate let isStoppedTake: Bool
     let program: Int
     let pid: Int
     let audioPID: Int?
@@ -19,9 +20,10 @@ final class TransportRecording {
     static let chunkSize = 512 * 1024
 
     init(_ source: Pick, program: Int, pid: Int, audioPID: Int? = nil,
-         leadingBytes: Int = 0, picturePackets: [[Int]] = [], fromPicker: Bool = false) {
+         leadingBytes: Int = 0, picturePackets: [[Int]] = [], fromPicker: Bool = false, stoppedTake: Bool = false) {
         self.source = source
         self.fromPicker = fromPicker
+        self.isStoppedTake = stoppedTake
         self.program = program
         self.pid = pid
         self.audioPID = audioPID
@@ -38,7 +40,7 @@ final class TransportRecording {
         private var finished = false
 
         fileprivate init(_ recording: TransportRecording, folder: URL, canceled: () -> Bool) throws {
-            guard recording.currentPickerProgram, folder.isFileURL else { throw CocoaError(.fileReadUnknown) }
+            guard recording.source.current, folder.isFileURL else { throw CocoaError(.fileReadUnknown) }
             self.recording = recording
             let name = recording.source.url.lastPathComponent
             destination = folder.appendingPathComponent(name, isDirectory: false)
@@ -59,7 +61,8 @@ final class TransportRecording {
                 }
                 try writer.synchronize()
                 try writer.close()
-                guard recording.currentPickerProgram, offset == recording.size else { throw CocoaError(.fileReadUnknown) }
+                guard !canceled() else { throw CocoaError(.userCancelled) }
+                guard recording.source.current, offset == recording.size else { throw CocoaError(.fileReadUnknown) }
             } catch {
                 try? writer.close()
                 try? FileManager.default.removeItem(at: scratch)
@@ -68,7 +71,7 @@ final class TransportRecording {
         }
 
         func publish(for current: TransportRecording?) throws {
-            guard !finished, current === recording, recording.currentPickerProgram else { throw CocoaError(.fileReadUnknown) }
+            guard !finished, current === recording, recording.source.current else { throw CocoaError(.fileReadUnknown) }
             guard renamex_np(scratch.path, destination.path, UInt32(RENAME_EXCL)) == 0 else {
                 throw CocoaError(errno == EEXIST ? .fileWriteFileExists : .fileWriteUnknown)
             }
@@ -84,7 +87,17 @@ final class TransportRecording {
     }
 
     func copyOriginal(into folder: URL, canceled: () -> Bool = { false }) throws -> Copy {
-        try Copy(self, folder: folder, canceled: canceled)
+        guard currentPickerProgram else { throw CocoaError(.fileReadUnknown) }
+        return try Copy(self, folder: folder, canceled: canceled)
+    }
+
+    // Generated deliveries never acquire picker privileges.
+    static func saveGenerated(_ original: Pick, into folder: URL, canceled: () -> Bool) throws {
+        guard !canceled() else { throw CocoaError(.userCancelled) }
+        let recording = TransportRecording(original, program: 0, pid: 0)
+        let copy = try Copy(recording, folder: folder, canceled: canceled)
+        guard !canceled() else { throw CocoaError(.userCancelled) }
+        try copy.publish(for: recording)
     }
 
     func read(at offset: Int) throws -> Data {
@@ -162,6 +175,18 @@ struct Pick {
     var original: Pick? { originalGrant?.source }
     var source: Pick { original ?? self }
 
+    private var generatedTS: TransportRecording?
+    var isGeneratedTransportReview: Bool { generatedTS != nil }
+
+    func retainingTransport(_ transport: Pick) -> Pick? {
+        guard original == nil, recording == nil, let backing,
+              transport.url.pathExtension == "ts", transport.original == nil,
+              var movie = Pick(url, retaining: backing, original: transport),
+              movie.identity == identity, current, movie.current else { return nil }
+        movie.generatedTS = TransportRecording(transport, program: 0, pid: 0)
+        return movie
+    }
+
     // Only the retained delivery stage can attest to this exact playback
     // grant. Reimporting either pathname creates no such association.
     protocol DirectReviewOwner: AnyObject {
@@ -195,17 +220,36 @@ struct Pick {
     struct Download {
         let token = UUID().uuidString
         let recording: TransportRecording
+        private let generated: Bool
+        init?(reviewB pick: Pick) {
+            guard let ts = pick.generatedTS, pick.current else { return nil }
+            recording = ts
+            generated = true
+        }
         init?(_ pick: Pick) {
+            generated = false
             guard let original = pick.recording, original.currentPickerProgram,
                   pick.current, !pick.isPreviewProxy else { return nil }
             recording = original
         }
         var reply: [String: Any] {
-            ["selected": true, "transportProgram": true,
+            if generated { return ["selected": true, "originalTS": token, "originalSize": recording.size] }
+            return ["selected": true, "transportProgram": true,
              "originalTS": token, "originalSize": recording.size]
         }
+        func stage(into folder: URL, canceled: () -> Bool) throws -> TransportRecording.Copy {
+            guard !canceled() else { throw CocoaError(.userCancelled) }
+            return try TransportRecording.Copy(recording, folder: folder, canceled: canceled)
+        }
+        func publish(_ copy: TransportRecording.Copy, selected: Pick?, canceled: Bool) throws {
+            defer { copy.discard() }
+            guard !canceled else { throw CocoaError(.userCancelled) }
+            guard accepts(selected, token: token) else { throw CocoaError(.fileReadUnknown) }
+            try copy.publish(for: recording)
+        }
         func accepts(_ pick: Pick?, token requested: String) -> Bool {
-            requested == token && pick?.recording === recording && pick?.current == true &&
+            if generated { return requested == token && pick?.generatedTS === recording && pick?.current == true }
+            return requested == token && pick?.recording === recording && pick?.current == true &&
             pick?.isPreviewProxy == false && recording.currentPickerProgram
         }
     }
@@ -218,6 +262,10 @@ struct Pick {
               pick.matches(data), pick.current,
               !variants.indices.contains(where: { $0 != slot && variants[$0]?.matches(data) == true })
         else { return nil }
+        if pick.isGeneratedTransportReview {
+            guard let ticket = Download(reviewB: pick) else { return nil }
+            return (pick, ticket)
+        }
         if pick.recording?.grantsOriginal == true && !pick.isPreviewProxy {
             guard let ticket = Download(pick) else { return nil }
             return (pick, ticket)
@@ -228,6 +276,18 @@ struct Pick {
     static func matchesGroup(_ picks: [Pick?], _ slots: [[String: Any]]) -> Bool {
         (2...6).contains(picks.count) && slots.count == picks.count &&
             slots.indices.allSatisfy { restored(picks, at: $0, for: slots[$0]) != nil }
+    }
+
+    static func canRetainForDelivery(_ picks: [Pick?], at index: Int, before: [String: Any],
+                                     replacingWith request: [String: Any]) -> Bool {
+        guard let prior = restored(picks, at: index, for: before),
+              !prior.pick.isPreviewProxy, !prior.pick.matches(request) else { return false }
+        #if VB_LIBAV_CHECK
+        return prior.pick.recording == nil ||
+            (prior.pick.recording?.isStoppedTake == true && prior.ticket != nil)
+        #else
+        return prior.pick.recording == nil
+        #endif
     }
 
     var selectionReply: Any {
@@ -267,7 +327,14 @@ struct Pick {
         let seconds = modified.timeIntervalSince1970
         return abs(ms - seconds * 1000) < 2 || ms == floor(seconds) * 1000
     }
+    #if VB_LIBAV_CHECK
+    var deliveryCurrent: (() -> Bool)?
+    #endif
+
     var current: Bool {
+        #if VB_LIBAV_CHECK
+        guard deliveryCurrent?() != false else { return false }
+        #endif
         guard original?.current != false, let now = Pick(url) else { return false }
         return now.inode == inode && now.device == device && now.identity == identity &&
             now.size == size && now.modified == modified

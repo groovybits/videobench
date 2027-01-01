@@ -63,6 +63,16 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
             configuration.userContentController.addScriptMessageHandler(notes, contentWorld: .page, name: "videoBenchNotes")
             configuration.userContentController.addScriptMessageHandler(recorder, contentWorld: .page, name: "videoBenchRecord")
+            // Only advertise ZIP downloads from a complete local writer bundle.
+            // The download delegate still validates each Blob and filename.
+            if server.allowsLocalHLS && PlayerExport.hasTransport(base: server.baseURL, contains: server.contains) {
+                configuration.userContentController.addUserScript(WKUserScript(
+                    source: "Object.defineProperty(window, 'videoBenchHLSZip', {value:true})",
+                    injectionTime: .atDocumentStart, forMainFrameOnly: true))
+            }
+            #if VB_MOBILE_PROOF && targetEnvironment(simulator)
+            CodecProbe.install(configuration,server.mainURL)
+            #endif
             let player = WKWebView(frame: .zero, configuration: configuration)
             self.player = player
             recorder.server = server
@@ -211,11 +221,9 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
                                         mime: response.mimeType, contains: server.contains)
             } else {
                 let transport = PlayerExport.hasTransport(base: server.baseURL, contains: server.contains)
-                let hls = response.mimeType == "application/zip" && transport &&
-                    PlayerExport.allowsArchive(request: download.originalRequest?.url, response: response.url,
-                                               origin: server.origin, marked: server.allowsLocalHLS)
-                file = try PlayerExport(suggestedFilename, mime: response.mimeType,
-                                        transport: transport, localHLS: hls)
+                file = try PlayerExport(download: suggestedFilename, mime: response.mimeType,
+                                        request: download.originalRequest?.url, response: response.url,
+                                        origin: server.origin, transport: transport, marked: server.allowsLocalHLS)
             }
             guard let file else {
                 clearReport()
@@ -238,7 +246,22 @@ final class BenchController: UIViewController, WKNavigationDelegate, WKUIDelegat
             reportFailed()
             return
         }
-        #if targetEnvironment(macCatalyst)
+        #if VB_MOBILE_PROOF && targetEnvironment(simulator)
+        // Capture the completed WKDownload just before presenting the share sheet.
+        do {
+            let manager = FileManager.default
+            let dir = try manager.url(for: .documentDirectory, in: .userDomainMask,
+                appropriateFor: nil, create: false).appendingPathComponent("generated")
+            try manager.createDirectory(at: dir, withIntermediateDirectories: true)
+            let copy = dir.appendingPathComponent(reportURL.lastPathComponent)
+            try manager.copyItem(at: reportURL, to: copy)
+            let metadata = try manager.attributesOfItem(atPath: copy.path)
+            let count = (metadata[.size] as? NSNumber)?.intValue ?? 0
+            clearReport()
+            player?.callAsyncJavaScript("window.vbResult = [filename, size]",
+                arguments: ["filename":copy.lastPathComponent,"size":count], in: nil, in: .page)
+        } catch { reportFailed() }
+        #elseif targetEnvironment(macCatalyst)
         let panel = UIDocumentPickerViewController(forExporting: [reportURL], asCopy: true)
         panel.delegate = self
         present(panel, animated: true)

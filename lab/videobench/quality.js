@@ -629,7 +629,7 @@ const diagnostics = [
   ['integer_motion2','Motion 2',3], ['integer_motion3','Motion 3',3],
 ];
 
-export function nativeQuality(text) {
+export function nativeQuality(text,binding) {
   const report=parseQualityReport(text);
   const {alignment:map,source_sha256:hashes,models,frames,vmaf_alias:alias,working,engine,version}=JSON.parse(text);
   const fail=()=>{throw new Error('Expected a complete FrameAlign VMAF report with both file digests.');};
@@ -673,6 +673,18 @@ export function nativeQuality(text) {
   }
   if (map.provenance!==undefined) {
     if (engine!=='videobench-web-vmaf/2' || !validEncodeOrder(map.provenance,map.pairs,map.times_us,working?.active_picture_b)) fail();
+    // Detached reports can establish internal consistency only.
+    if (binding) {
+      const {schedule,pair}=binding, order=map.provenance, active=schedule?.provenance;
+      if (!active || schedule.file!==pair[0] || schedule.output!==pair[1] ||
+          (order.sameClock===true && !schedule.av1) || order.sameClock!==active.sameClock ||
+          order.schema!==active.schema || order.repeated!==active.repeated || order.dropped!==active.dropped ||
+          JSON.stringify(schedule.rectangle)!==JSON.stringify(working?.active_picture_b) ||
+          schedule.times?.length!==2 || !map.times_us.every((rows,s)=>
+            rows.length===schedule.times[s]?.length && rows.every((time,i)=>time===schedule.times[s][i])) ||
+          order.sources.length!==active.sources?.length || !order.sources.every((source,i)=>source===active.sources[i]))
+        throw new Error('This report needs its original active encode. Open it with both decks empty for separate inspection.');
+    }
   } else for (const row of map.pairs) {
     if (!Array.isArray(row) || row.length!==3 || !row.every(Number.isInteger) ||
         row[0]<=a || row[0]>=map.reference_count || row[1]<=b ||
@@ -692,7 +704,10 @@ function validEncodeOrder(proof,pairs,times,rectangle) {
     if (!proof || proof.schema!=='videobench.encode-order.v1' || !Array.isArray(proof.sources) ||
         !Array.isArray(times) || times.length!==2 || !times.every(row=>Array.isArray(row) && row[0]===0) ||
         proof.sources.length!==times[1].length || proof.sources[0]!==0 ||
-        (!proof.repeated && !proof.dropped && !rectangle) || proof.repeated!==times[1].length-pairs.length || proof.dropped!==times[0].length-pairs.length) return false;
+        (!proof.repeated && !proof.dropped && !rectangle && proof.sameClock!==true) ||
+        (proof.sameClock===true && (times[0].length!==times[1].length ||
+            !times[0].every((t,i)=>t===times[1][i] && proof.sources[i]===i))) ||
+        proof.repeated!==times[1].length-pairs.length || proof.dropped!==times[0].length-pairs.length) return false;
     let n=0;
     for (const [i,source] of proof.sources.entries()) {
         if (!Number.isInteger(source) || source<0 || source>=times[0].length ||
@@ -1346,7 +1361,7 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
         }
       }
       if (!current()) return;
-      const data=nativeQuality(text);
+      const data=nativeQuality(text,complete()?{schedule,pair}:undefined);
       if (complete()) {
         note('Checking both local files against the report…');
         if (!globalThis.crypto?.subtle) problem('Use HTTPS or localhost for file verification.');
@@ -1371,14 +1386,6 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
         }
       }
       if (!current()) return;
-      if (complete() && data.map.provenance) {
-        const order=data.map.provenance;
-        if (!schedule || JSON.stringify(schedule.rectangle)!==JSON.stringify(data.working?.active_picture_b) ||
-            !schedule.times.every((rows,s)=>rows.length===data.map.times_us[s].length &&
-            rows.every((time,i)=>time===data.map.times_us[s][i])) ||
-            !order.sources.every((source,i)=>source===schedule.provenance.sources[i]))
-          problem('This report needs its original active encode. Open it with both decks empty for separate inspection.');
-      }
       const entry={data,text,key:key(),generated:!input};
       if (complete()) {
         if (!cache.has(pair[0])) cache.set(pair[0],new WeakMap());

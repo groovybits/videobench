@@ -6,32 +6,55 @@ audio decoder, playback or scoring service. The player pairs and scores
 pictures separately. Use one decoder instance per file in a worker
 that the caller can terminate for cancellation or time limits.
 
-## Build or relink
+## Build or relink the player decoder
 
-Unzip the adjacent decoder-source.zip and enter its decoder-wasm directory.
-This archive supplies the adapter and the complete original FFmpeg release.
-In a Git checkout, pass --archive /path/to/ffmpeg-9.0.1.tar.xz to build.py.
+Unzip `decoder-source.zip` into a fresh, empty directory and run the commands
+from the extraction root. The kit contains the adapter, complete upstream
+FFmpeg and libaom source archives, the AV1 build scripts and license notices.
+The player module this kit corresponds to has SHA-256
+`c01493cd974bb067b42c420a2e5c9fc5ab0ce8ae87b6959a7e8ba0d3ea39705a`.
 
-* [FFmpeg 9.0.1](https://ffmpeg.org/releases/ffmpeg-9.0.1.tar.xz), SHA-256
-  cf38e0e28c7e5605942c4a77755349b0145804a397af37eb1fb4c77cb237f635
+* FFmpeg 9.0.1, SHA-256
+  `cf38e0e28c7e5605942c4a77755349b0145804a397af37eb1fb4c77cb237f635`.
+* libaom 3.12.1, SHA-256
+  `9e9775180dec7dfd61a79e00bda3809d43891aee6b2e331ff7f26986207ea22e`.
 * [WASI SDK 27.0](https://github.com/WebAssembly/wasi-sdk/releases/tag/wasi-sdk-27),
-  full host distribution. The tested arm64 macOS SDK tarball has SHA-256
-  055c3dc2766772c38e71a05d353e35c322c7b2c6458a36a26a836f9808a550f8
-* Python 3.9+, tar with xz support, make, a host C compiler, Node.js 18+.
+  full host distribution. The arm64 macOS SDK tarball used for the base
+  decoder has SHA-256
+  `055c3dc2766772c38e71a05d353e35c322c7b2c6458a36a26a836f9808a550f8`.
+* POSIX shell, Python 3.9+, tar with gzip and xz support, CMake, Ninja,
+  pkg-config, make, a host C compiler and Node.js 18+.
 
 ~~~sh
 export WASI_SDK_PATH=/path/to/wasi-sdk-27.0
-python3 build.py --out dist
-node check.cjs dist/decoder.wasm
+export PATH="$WASI_SDK_PATH/bin:$PATH"
+sh build-aom.sh aom.tar.gz
+python3 build-decoder.py
 ~~~
 
-The build checks the archive hash and module imports. The second command
-generates its own test videos with native FFmpeg and FFprobe including
-libx264 and libx265. No media download is needed. To make a custom build,
-edit the adapter, or modify FFmpeg and adjust the archive hash in build.py.
-Rebuild and replace decoder.wasm in a local copy of the player. If that copy
-checks resource integrity, refresh its expected SHA-256. Keep the new
-decoder-source.zip and DECODER-NOTICE.txt beside the module when distributing it.
+The scripts check both archive hashes, configure libaom for 8-bit decoding
+and set `allow_lowbitdepth` in FFmpeg's `libavcodec/libaomdec.c` in the
+extracted build tree. The build writes `decoder.wasm` in the extraction
+root and checks its imports. An optional local decoder test is
+`node decoder-wasm/check.cjs decoder.wasm`. It generates test videos
+with native FFmpeg and FFprobe including libx264 and libx265.
+
+To modify and relink, edit the adapter or the library sources and rebuild.
+If you replace an input archive, update its pin in the corresponding build
+script. Copy the resulting module into your local player's engine directory
+and update `decoderHash` in its quality worker. Distribute the matching
+source kit and notice alongside any redistributed module.
+
+`decoder-wasm/build.py` supplies the FFmpeg flags and pin used by the AV1
+and transport build scripts. Its standalone command produces the base
+decoder. Use the AV1 commands above for the player module.
+
+## Regenerate the source kit
+
+Run `python3 -B decoder-wasm/make-source-kit.py hosted.zip` from the checkout
+root with the supplied, pinned local archive. The script needs no SDK or
+network. The complete kit is about 16.8 MiB. The two unchanged upstream
+archives alone total 17,533,787 bytes.
 
 ## Interface
 
@@ -71,7 +94,8 @@ decoder-source.zip and DECODER-NOTICE.txt beside the module when distributing it
 ## Scope
 
 MOV/MP4, Matroska/WebM, MPEG-TS, MXF and AVI demuxers are built in.
-See build.py for the decoder list. Container, codec, timestamps, geometry
+The kit enables 8-bit AV1 via libaom in addition to the decoders in build.py.
+Container, codec, timestamps, geometry
 and color must all qualify. Only one non-cover video track is allowed.
 Frames must be progressive and even in both dimensions. Only the TS
 monitor supports the specific non-square signal described above.

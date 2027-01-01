@@ -1,58 +1,58 @@
 # Perception Studio · Release roadmap
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Downloads](https://ensomnia.net/lab/downloads/) · [Install](INSTALL.md) · [Historical 1.1.0 guide](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md) · [App Store status](https://ensomnia.net/lab/downloads/#apple-store)
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Downloads](https://ensomnia.net/lab/downloads/) · [Install](INSTALL.md) · [Historical 1.1.0 guide](https://ensomnia.net/lab/manuals/) · [Support](SUPPORT.md)
 
-[Current builds](#available-now) · [Encoding and delivery](#encoding-and-delivery) · [Public roadmap for 2.0–3.0](https://ensomnia.net/lab/roadmap/#road-to-2) · [Release history](#release-history-and-superseded-plans)
+[Current builds](#available-now) · [Encoding and delivery](#encoding-and-delivery) · [2.0 goals](#in-progress-and-next) · [Release history](#release-history-and-superseded-plans)
 
 ## Available now
 
-The [1.9.1 source](RELEASE-NOTES.md) supports verified picture order for [AV1 Main MP4](PLAYER.md#browser-av1) conversions from A to B on compatible browsers. Standalone Mac builds can save a complete transport stream and use an eligible AV1 MP4 original for folder delivery from B. [Numeric H.264 targets](PLAYER.md#full-file) remain available with the optional full-file writer. Web, TestFlight and installed apps update separately.
+The coordinated release targets **1.9.4**. The hosted player, downloads and TestFlight update separately.
 
-- **[Web player 1.9.1](https://ensomnia.net/lab/videobench/)** runs in the browser, including on Windows and Android. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
-- **Direct Mac download 1.9.0 (37.0)** includes desktop tools for live inputs and local encoding. [Install the signed disk image](INSTALL.md#install-videobench-on-a-mac).
-- The **[latest published suite](https://github.com/groovybits/videobench/releases/latest)** includes the player and Linux container. See [release notes](RELEASE-NOTES.md), the [release manifest](suite.json) for component versions and the [release checks](RELEASE.md#repeat-the-tests) for verification steps.
-- **Internal TestFlight 1.9.0 (70)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight). Build 70 does not include Candle. [See the Apple app guide](desktop/ios/README.md#test-190-70).
+- **[Web player 1.9.4+0ed52da2](https://ensomnia.net/lab/videobench/)** is verified live. The first MPEG-TS inspection tabs are available for selected TR 101 290 checks, SCTE-35 and SEI. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Direct Mac download 1.9.1 (38.0)** is the latest published [disk image](INSTALL.md#install-videobench-on-a-mac). No signed 1.9.4 app is available yet.
+- **[Source](INSTALL.md#run-from-source) and [Linux container](INSTALL.md#run-the-player-in-a-container)** target **1.9.4**. Check for the source archive under the `suite-v1.9.4` tag and the image under the `1.9.4` tag once each is published.
+- **Internal TestFlight 1.9.1 (71)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight).
 
 ## In progress and next
 
-**[The 2.0 plan](https://ensomnia.net/lab/roadmap/#road-to-2)** covers encoding, recording to storage, local Candle setup and three planned MPEG-TS inspection tabs for TR 101 290, SCTE-35 and SEI. Start with a recording on either deck, change an available setting and inspect the actual new take. Keep the earlier take and the source. The eight outputs below need a usable route each. The [format guide](https://ensomnia.net/lab/formats/) lists which ones depend on the browser or standalone Mac tools.
+The 2.0 goals are to send each of the eight current outputs directly to B, keep live analysis advancing during disk recording on demonstrated routes and make both workflows easier to use. The [format guide](https://ensomnia.net/lab/formats/) covers browser and standalone Mac requirements.
 
-[Open the web player](https://ensomnia.net/lab/videobench/) to try Candle in desktop Chrome. In this source revision, **LLM AI → Models** offers an opt-in local model for questions about one reading or a compact whole report, plus optional automatic summaries. [Try the 297-packet example](PLAYER.md) and check any interpretation against the scan. The original separate preview only suggests one of two checks.
-
-**Future experiment** · Ask for a bitrate ladder in ordinary language. The assistant should clarify missing playback and delivery constraints and propose editable renditions with storage estimates. After you confirm, the encoder should run supported recipes and verify the saved results. This is a plan. Today the model can explain readings only.
-
-In the [standalone Mac app](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b), use local FFmpeg to save a file from A to disk and inspect it on B. Internal TestFlight, the web player and the direct Mac download advance independently.
+On compatible browsers, [AV1 Main MP4](PLAYER.md#browser-av1) conversions from A to B support picture order verification. The optional full-file writer offers [numeric H.264 targets](PLAYER.md#full-file). In the [standalone Mac app](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b), use local FFmpeg to save a file from A to disk and inspect it on B.
 
 ## Encoding and delivery
 
 The goal is to encode a recording, reopen the saved file and verify its picture, sound, timing, tracks and metadata. Keep the source and earlier takes intact. These are proposed groups of changes. A patch can combine several items. [Use the current controls](ENCODER-PLAN.md#delivery-editor) or [check published releases](https://github.com/groovybits/videobench/releases).
 
-**How updates reach you.** Web patches can ship independently as soon as they pass their checks. We release ready changes immediately and aim to keep the standalone Mac app and internal TestFlight on iPhone, iPad and Mac Catalyst current daily. We skip unchanged builds. Public App Store submissions follow a separate review process.
-
 ### What counts as ready for 2.0
 
-**1.9.0 brings the operator controls, test recordings and local questions together.** For a quick check, open **Test Tapes → Two programs**, choose program 101 on A and encode an H.264 MP4 to B. Check the picture, sound and selected take. With a compatible local model selected in **LLM AI → Models**, ask whether all packets were delivered on A. A clean scan cannot establish that. The example has 27,984 scanned packets across the whole transport stream.
+These are acceptance goals. Support depends on the platform, input and encoder.
 
 | Milestone | Operator task | Evidence to keep |
 | --- | --- | --- |
-| 1.9.0 | Load a tape, review a measurement and ask about one section or the whole report. | Keep the measurement visible if a model is unavailable or its answer goes beyond the evidence. Preserve the original file when reviewing a damaged stream. |
-| 1.9.x · Encoding | Start on A or B. Choose a supported output and change a setting. | Check the saved size, aspect, frame rate, color, rate control, keyframes, profile, level and selected audio where supported. Explain unavailable settings, including encoder-specific presets and tunes. |
-| 1.9.x · Delivery | Select the new take on B or inspect the named file or folder. | Reopen the finished result. Check the chosen program and audio, camera orientation and duration. Play the local HLS playlist and inspect its parts. Keep earlier takes available after cancellation or failure. |
-| 1.9.x · Recording | Record to storage and recover a stopped or interrupted take. | Cross a former clip limit with sound, stop and reopen the saved take. Check once that interrupted recording preserves committed material. Identify each destination and its limits. |
-| 1.9.x · Local AI | Install a verified model by explicit choice and use it again offline. | Keep manual import available. Cancel a pending answer when the tape changes or encoding or recording needs the resources. |
-| 2.0.0 | Complete at least one usable workflow for each of the eight outputs below. | Publish the tested route and its limits for each platform. Identify unavailable or untested steps. Verify the selected output and audio independently of the preview. |
+| 2.0 · Encoding | Start on A or B. Choose a supported output and change a setting. | Check the saved size, aspect, frame rate, color, rate control, keyframes, profile, level and selected audio where supported. Explain unavailable settings, including encoder-specific presets and tunes. |
+| 2.0 · Delivery | Select the new take on B or inspect the named file or folder. | Reopen the finished result. Check the chosen program and audio, camera orientation and duration. Play the local HLS playlist and inspect its parts. Keep earlier takes available after cancellation or failure. |
+| 2.0 · Recording | Record to disk while live analysis continues. | On each demonstrated route, confirm that readings advance during recording. Stop and reopen the take with sound. Check what survives an interruption. |
+| 2.0 · Usability | Send each output directly to B and review the new take. | Show which settings are available, where the recording goes and how to recover from an error. Document tested routes and platform limits. |
 
 **Recording to storage is still in progress.** Let the operator choose a writable file or directory where supported. Distinguish app storage and quota-limited browser storage. Show actual OS restrictions, quota, suspension and eviction risks before recording. Write incrementally with bounded memory and no app cap on total time, pictures or bytes. A rolling tuner sample retains only a recent window.
 
-For each route, verify sound and picture across earlier limits and file boundaries. Simulate low space and verify the saved result. Keep finite conversion tests separate from capture, including a 30-minute 1080p30 file with 54,000 pictures. Mark unverified or blocked routes explicitly. Stop extending each route once these checks pass.
+Check picture and sound across file boundaries. Identify which routes have demonstrated both disk recording and advancing analysis. A completed file conversion alone cannot establish live recording support.
 
-The eight targets are H.264 in MP4, TS and HLS with TS segments, HEVC in MP4, TS and HLS with fragmented MP4 segments, MPEG-2 video in TS and AV1 in MP4. A local FFmpeg command, a folder export and a playable take on B are separate capabilities.
+The eight current outputs are grouped by format.
+
+- **MP4** supports AVC (H.264), HEVC and AV1.
+- **MPEG-TS** supports AVC, HEVC and MPEG-2 video.
+- **HLS** uses AVC with TS segments or HEVC with fragmented MP4 (fMP4) segments.
+
+For 2.0, each output needs a playable take directly on B. A command-line encode or folder export alone does not meet that goal.
 
 ## After 2.0
 
-Further work includes adaptive HLS ladders, portable reviews, embedded caption repair, wider device coverage and deeper optimization. Rate conversion can change or omit embedded captions. Retain the original if you need them.
+AI expansion is planned for after 2.0. One proposed experiment would let you describe a bitrate ladder in ordinary language, review the suggested settings and storage estimates, then confirm before encoding.
 
-The [proposed 2.1–2.9 milestones](https://ensomnia.net/lab/roadmap/#engineering) start with recording live sources in private Tape Sets. Later goals include live analysis, two-deck switching, a newsroom rundown and independent checks of the delivered program.
+Other plans include adaptive HLS ladders, portable reviews, embedded caption repair, wider device coverage and deeper optimization. Rate conversion can change or omit embedded captions. Retain the original if you need them.
+
+The [proposed 2.1–2.9 milestones](https://ensomnia.net/lab/roadmap/#engineering) start with recording live sources in private Tape Sets. Later goals include wider live analysis coverage, two-deck switching, a newsroom rundown and independent checks of the delivered program.
 
 <a id="four-workflows-for-30"></a>
 ## Six demonstrations for 3.0
@@ -256,7 +256,7 @@ The [3.0 plan](https://ensomnia.net/lab/roadmap/#studio-3) covers quality checks
 - **[Analysis length](PLAYER.md#choose-a-start-for-each-deck).** Enter seconds or timecode, choose the frame rate when using frames and correct any skipped drop-frame labels. TapeDeck reopens the duration in seconds.
 - **[Questions in the iPhone browser](SUPPORT.md#where-is-the-question-box-on-iphone).** Open **LLM AI** after analysis to see the question field in **Measurements**. Choose **Writing Tools** for selected text and return to the draft when ready.
 
-This web patch leaves the direct Mac download, TestFlight builds and App Store status unchanged.
+This web patch left the direct Mac download, TestFlight builds and App Store status unchanged.
 
 ### 1.8.0 · Reuse delivery settings
 
@@ -321,7 +321,7 @@ These are acceptance targets. A release is available when its downloads and plat
 | 1.8.1 | Check a portrait MOV copy for orientation and sound. Save `00:00:01:12` at 24 fps and reopen it as 1.5 seconds. Switch to Writing Tools and back to a draft question. |
 | Next | Export without a network connection. Verify video, audio and metadata in the output and report any omissions. |
 | Later sharing work | Reopen a review with and without included media. Confirm that expired and revoked links deny access. |
-| 2.0.0 | See the [current 2.0 scope](#in-progress-and-next) for the eight outputs, recording and local Candle. |
+| 2.0.0 | See the [current 2.0 scope](#in-progress-and-next) for all eight outputs directly to B, disk recording with live analysis and usability improvements. |
 
 We keep a failing example for each reproduced bug, then run it again after the fix. When progress stalls, record what would resolve the question and move to the next independent check. A blocked check stays open.
 
@@ -408,7 +408,7 @@ Start with the [player guide](PLAYER.md#try-your-first-comparison). For a record
 
 ### iPhone and iPad pilot at 1.0.0
 
-The [simulator pilot](desktop/ios/README.md#simulator-smoke-test) checked tape recovery and opening the CSV share sheet. App Review remains open for [iOS 1.0 build 51](STORE-READINESS.md). Use the [web player](https://ensomnia.net/lab/videobench/) or TestFlight if invited.
+The [simulator pilot](desktop/ios/README.md#simulator-smoke-test) checked tape recovery and opening the CSV share sheet. At that point, App Review was open for [iOS 1.0 build 51](STORE-READINESS.md). Use the [web player](https://ensomnia.net/lab/videobench/) or TestFlight if invited.
 
 ## After 1.0.0
 

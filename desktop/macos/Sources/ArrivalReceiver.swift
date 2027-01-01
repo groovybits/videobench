@@ -58,7 +58,94 @@ struct ArrivalRTP: Decodable, Sendable {
     let gap_slots, late_or_duplicate: Int
 }
 
+struct TakeStatus: Decodable, Sendable {
+    let state: String
+    let complete_bytes, datagrams: Int
+    let early_finish: String?
+
+    var earlyMessage: String? {
+        switch early_finish {
+        case "reserve": return "Recording stopped to keep 72 MiB free."
+        case "capacity_unknown": return "Recording stopped because available space could no longer be checked."
+        default: return nil
+        }
+    }
+
+    func matches(_ report: ArrivalReport) -> Bool {
+        guard state == "saved", report.stop == "stopped", complete_bytes > 0,
+              complete_bytes.isMultiple(of: 188), datagrams > 0,
+              datagrams <= report.accepted, datagrams <= complete_bytes / 188,
+              complete_bytes / 188 <= report.ts_packets else { return false }
+        let later = report.accepted - datagrams
+        let packets = report.ts_packets - complete_bytes / 188
+        if early_finish == nil { return later == 0 && packets == 0 }
+        guard earlyMessage != nil else { return false }
+        // The monitor can outlive an early finish. Only complete TS payloads
+        // from before that boundary belong to the closed recording.
+        return later == 0 ? packets == 0 : packets >= later
+    }
+}
+
+// Local user-selected destinations only. A completed file is never removed by
+// a tuner lease. Recheck identity when the deferred WebKit picker is supplied.
+final class WholeTake {
+    let url: URL
+    private let original: stat
+
+    let early: Bool
+    // The packet-only reader needs the entire multiplex. Opening a program
+    // separately only needs the selected playback tracks to fit.
+    var canScanWholeFile: Bool { original.st_size <= 256 * 1024 * 1024 }
+
+    private static func freeBytes(in folder: URL) throws -> Int64? {
+        let attrs = try FileManager.default.attributesOfFileSystem(forPath: folder.path)
+        return (attrs[.systemFreeSize] as? NSNumber)?.int64Value
+    }
+
+    nonisolated static func destinationFreeBytes(_ destination: URL) async -> Int64? {
+        try? freeBytes(in: destination.deletingLastPathComponent())
+    }
+
+    static func validateNew(_ url: URL, remaining: (URL) throws -> Int64? = freeBytes(in:)) throws {
+        let folder = url.deletingLastPathComponent()
+        let partial = url.appendingPathExtension("partial")
+        var info = stat()
+        guard url.isFileURL, url.pathExtension == "ts",
+              try folder.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true,
+              lstat(url.path, &info) != 0, errno == ENOENT,
+              lstat(partial.path, &info) != 0, errno == ENOENT
+        else { throw ArrivalFailure("Choose a new local .ts name without an existing recording or partial file.") }
+        guard let free = try? remaining(folder) else {
+            throw ArrivalFailure("Cannot check free space in that folder. Choose another local folder.")
+        }
+        guard free >= 72 * 1024 * 1024 + 188 else {
+            throw ArrivalFailure("Choose a volume with more than 72 MiB free for recording.")
+        }
+    }
+
+    init?(_ url: URL, report: ArrivalReport) {
+        var info = stat()
+        guard let r = report.recording, r.matches(report),
+              lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_nlink == 1, info.st_size == r.complete_bytes else { return nil }
+        self.url = url
+        self.early = r.early_finish != nil
+        self.original = info
+    }
+
+    var current: Bool {
+        var info = stat()
+        return lstat(url.path, &info) == 0 && info.st_dev == original.st_dev &&
+            info.st_ino == original.st_ino && info.st_size == original.st_size &&
+            info.st_mtimespec.tv_sec == original.st_mtimespec.tv_sec &&
+            info.st_mtimespec.tv_nsec == original.st_mtimespec.tv_nsec &&
+            info.st_ctimespec.tv_sec == original.st_ctimespec.tv_sec &&
+            info.st_ctimespec.tv_nsec == original.st_ctimespec.tv_nsec
+    }
+}
+
 struct ArrivalReport: Decodable, Sendable {
+    var recording: TakeStatus?
     let schema, mode, stop: String
     let elapsed_ms, received, accepted, invalid, filtered, sample_limit_drops: Int
     let socket_drops: Int?
@@ -95,6 +182,26 @@ struct ArrivalDisplay {
     var visible: ArrivalReport? { held ?? latest }
     var frozen: Bool { held != nil }
     var canFreeze: Bool { latest?.continuous == true && latest?.stop == "progress" }
+
+    // Graph freeze must never freeze recording progress or session totals.
+    func recordingSummary(selected: WholeTake?) -> String? {
+        guard let report = latest, let take = report.recording else { return nil }
+        let label: String
+        switch (report.stop, take.state) {
+        case ("progress", "writing"): label = "Recording"
+        case ("progress", "saved"): label = "Saved part"
+        case ("stopped", "saved"):
+            if let selected, selected.current, take.matches(report) {
+                label = selected.early ? "Saved part" : "Saved recording"
+            } else {
+                label = "Unverified recording"
+            }
+        case (_, "empty"): label = "No recording saved"
+        default: label = "Incomplete recording"
+        }
+        let gaps = report.rtp.map { "RTP gap slots \($0.gap_slots) · " } ?? ""
+        return gaps + "\(label) \(take.complete_bytes) bytes · Rolling sample \(report.sample_bytes) bytes"
+    }
 
     mutating func update(_ report: ArrivalReport?) {
         latest = report
@@ -221,7 +328,8 @@ final class ArrivalReceiver {
         }
     }
 
-    func start(arguments: [String], monitor: Bool = false, onUpdate: @escaping (ArrivalReport) -> Void,
+    func start(arguments: [String], monitor: Bool = false, recordTo: URL? = nil,
+               onUpdate: @escaping (ArrivalReport) -> Void,
                completion: @escaping (Result<ArrivalReport, Error>) -> Void) throws {
         guard current == nil else { throw ArrivalFailure("Cancel this capture before starting another.") }
         try Self.validate(arguments)
@@ -232,12 +340,17 @@ final class ArrivalReceiver {
               info.isRegularFile == true, info.volumeIsLocal == true,
               FileManager.default.isExecutableFile(atPath: helper.path) else { throw ArrivalFailure.launch }
 
+        if let recordTo {
+            guard monitor else { throw ArrivalFailure.malformed }
+            try WholeTake.validateNew(recordTo)
+        }
         let recording = try ArrivalFolder()
         let pipe = Pipe(), child = Process()
         let control = monitor ? Pipe() : nil
         child.executableURL = helper
         child.arguments = arguments + ["--sample", recording.url.path, "--progress", "yes"]
             + (monitor ? ["--monitor", "yes"] : [])
+        if let recordTo { child.arguments?.append(contentsOf: ["--record", recordTo.path]) }
         child.environment = [:]
         if let control { child.standardInput = control }
         else { child.standardInput = FileHandle.nullDevice }
@@ -338,10 +451,11 @@ final class ArrivalReceiver {
             guard pending.count <= 65536 else { throw ArrivalFailure.malformed }
         }
         child.waitUntilExit()
-        guard child.terminationReason == .exit, [0, 2].contains(child.terminationStatus) else {
+        let partial = monitor && child.terminationStatus == 1 && final?.recording?.state == "partial"
+        guard child.terminationReason == .exit, partial || [0, 2].contains(child.terminationStatus) else {
             throw ArrivalFailure.capture
         }
-        guard let final, pending.isEmpty, (child.terminationStatus == 0) == (final.accepted > 0),
+        guard let final, pending.isEmpty, (child.terminationStatus == 0 || partial) == (final.accepted > 0),
               (final.accepted > 0) == (final.sample_bytes > 0)
         else { throw ArrivalFailure.malformed }
         return final

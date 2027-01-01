@@ -104,7 +104,47 @@ struct PlayerExportTests {
         print("PASS HLS four valid names, four package/marker combinations, \(bad.count) invalid names, \(badTypes.count) wrong MIME values and temporary folder cleanup")
     }
 
+    static func recordingFormats() {
+        let zip = "VideoBench-HEVC-320x192-4000k.zip"
+        let outputs = [
+            ("VideoBench-320x192-4000k.mp4", "video/mp4"),
+            ("VideoBench-320x192-4000k.ts", "video/mp2t"),
+            ("VideoBench-320x192-4000k-HLS.zip", "application/zip"),
+            ("VideoBench-HEVC-320x192-4000k.mp4", "video/mp4"),
+            ("VideoBench-AV1-320x192-4000k.mp4", "video/mp4"),
+            ("VideoBench-HEVC-320x192-4000k.ts", "video/mp2t"),
+            ("VideoBench-MPEG2.ts", "video/mp2t"),
+            (zip, "application/zip")
+        ]
+        let mediaTypes: [String?] = [nil, "application/octet-stream", "video/quicktime", "video/mp4",
+                                     "video/mp2t", "application/zip"]
+        for (name, mime) in outputs {
+            precondition(PlayerExport.accepts(name, mime: mime, transport: true, localHLS: true))
+            precondition(PlayerExport.accepts(name, mime: mime) == (mime == "video/mp4"))
+            precondition(PlayerExport.accepts(name, mime: mime, localHLS: true) == (mime == "video/mp4"))
+            precondition(PlayerExport.accepts(name, mime: mime, transport: true) == (mime != "application/zip"))
+            for wrongMIME in mediaTypes where wrongMIME != mime {
+                precondition(!PlayerExport.accepts(name, mime: wrongMIME, transport: true, localHLS: true))
+            }
+            for invalid in ["../" + name, name + "\n", name + ".bak"] {
+                precondition(!PlayerExport.accepts(invalid, mime: mime, transport: true, localHLS: true))
+            }
+        }
+        precondition(PlayerExport.accepts("VideoBench-HEVC-16x9999-1k.mp4", mime: "video/mp4"))
+        for name in ["VideoBench-HEVC-0320x192-4000k.mp4", "VideoBench-AV1-320x192-100000k.mp4",
+                     "VideoBench-HEVC-320x192-0k.ts", "VideoBench-AV1-320x192-4000k.ts",
+                     "VideoBench-MPEG2-320x192-4000k.ts", "VideoBench-AV1-320x192-4000k.zip",
+                     "VideoBench-HEVC-320x192-4000k-HLS.zip", "VideoBench-H264-320x192-4000k.mp4"] {
+            for mime in ["video/mp4", "video/mp2t", "application/zip"] {
+                precondition(!PlayerExport.accepts(name, mime: mime, transport: true, localHLS: true))
+            }
+        }
+
+        print("PASS eight recording formats, strict MIME and names, transport and archive opt-ins")
+    }
+
     static func main() throws {
+        recordingFormats()
         try archives()
         try documents()
         let origin = "http://127.0.0.1:31888"
@@ -152,14 +192,13 @@ struct PlayerExportTests {
         let ts = "VideoBench-1920x1080-8000k.ts"
         precondition(!PlayerExport.accepts(ts, mime: "video/mp2t"))
         precondition(!PlayerExport.accepts(ts, mime: nil, transport: true))
-        precondition(!PlayerExport.accepts("VideoBench-HEVC-320x180-1400k.mp4", mime: "video/mp4", transport: true))
         let blocked = try PlayerExport(ts, mime: "video/mp2t")
         precondition(blocked == nil)
         for mime in valid.keys {
             precondition(!PlayerExport.accepts(ts, mime: mime, transport: true))
         }
         for name in ["input.ts", "VideoBench-review.ts", "VideoBench-B1-abcdef012345.ts",
-                     "VideoBench-HEVC-320x180-1400k.ts", "VideoBench-HEVC-320x180-1400k.mp4",
+                     "VideoBench-HEVC-320x180-1400k.mp4",
                      "VideoBench-0640x360-1530k.ts", "../" + ts, ts + ".mp4", ts + "\n"] {
             precondition(!PlayerExport.accepts(name, mime: "video/mp2t", transport: true))
         }

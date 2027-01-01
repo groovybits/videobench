@@ -139,9 +139,57 @@ final class LiveInput: ObservableObject {
         return true
     }
 
-    func start(test: Bool = false, allowLAN: Bool = false) {
+    @Published private(set) var destination: URL?
+    @Published private(set) var wholeTake: WholeTake?
+
+    func recordToDisk() {
+        guard continuous, !isClient, !running, let window = owner?.tuner,
+              window.attachedSheet == nil else { return }
+        let selection = runID, options = arguments, pid = ratePID
+        let panel = NSSavePanel()
+        panel.title = "Record incoming TS to a new file"
+        panel.nameFieldStringValue = "Live-\(side.uppercased())-\(UUID().uuidString.prefix(8)).ts"
+        panel.prompt = "Record"
+        panel.message = "Choose a new local .ts file. Recording stops early to keep 72 MiB free on that volume. The monitor keeps running and its sample stays separate."
+        panel.beginSheetModal(for: window) { [weak self] result in
+            guard result == .OK, let url = panel.url, let self,
+                  self.runID == selection, self.arguments == options, self.ratePID == pid else { return }
+            self.start(recordTo: url)
+        }
+    }
+
+    func revealWholeTake(_ selected: WholeTake, run: UUID, reveal: (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) }) {
+        guard !running, owner?.isLive == true, runID == run, wholeTake === selected else { return }
+        guard selected.current else {
+            wholeTake = nil
+            warning = true
+            message = "The saved recording changed. Choose the file again in MPEG-TS."
+            return
+        }
+        reveal(selected.url)
+    }
+
+    func useWholeTake(_ selected: WholeTake, packetsOnly: Bool) {
+        guard !running, let owner, owner.isLive, wholeTake === selected else { return }
+        guard selected.current else {
+            wholeTake = nil
+            warning = true
+            message = "The saved recording changed. Choose the file again in MPEG-TS."
+            return
+        }
+        guard !packetsOnly || selected.canScanWholeFile else {
+            warning = true
+            message = "Packet scans support TS files up to 256 MiB. Open a program or scan the rolling sample."
+            return
+        }
+        owner.recording.prepare(selected.url, lease: selected, packetsOnly: packetsOnly, side: side)
+        owner.closeTuner(load: true)
+    }
+
+    func start(test: Bool = false, allowLAN: Bool = false, recordTo: URL? = nil) {
         guard owner?.isLive == true, !running, !test || !isClient else { return }
         let monitor = !test && continuous
+        guard recordTo == nil || (monitor && !isClient) else { return }
         let window = monitor ? 30 : test ? LiveSignal.captureSeconds : seconds
         do {
             if isClient {
@@ -158,7 +206,7 @@ final class LiveInput: ObservableObject {
                 var options = source?.arguments ?? arguments
                 let pid = ratePID.trimmingCharacters(in: .whitespacesAndNewlines)
                 if !pid.isEmpty { options += ["--pid", pid] }
-                try receiver.start(arguments: options, monitor: monitor, onUpdate: { [weak self] data in
+                try receiver.start(arguments: options, monitor: monitor, recordTo: recordTo, onUpdate: { [weak self] data in
                     self?.update(data)
                 }, completion: { [weak self] result in
                     self?.finish(result)
@@ -169,6 +217,8 @@ final class LiveInput: ObservableObject {
             receipt = nil
             progress = nil
             rates = []
+            destination = recordTo
+            wholeTake = nil
             monitoring = monitor
             stopping = false
             started = Date()
@@ -208,6 +258,19 @@ final class LiveInput: ObservableObject {
         setReport(data)
         publishStatus()
         guard !stopping else { return }
+        if destination != nil {
+            if let r = data.recording, let why = r.earlyMessage, ["saved", "empty"].contains(r.state) {
+                warning = true
+                let result = r.state == "saved" ? "Saved the recorded part." : "No recording was saved."
+                message = "\(why) \(result) Monitoring continues."
+                return
+            }
+            let writing = data.recording?.state == "writing"
+            warning = !writing
+            message = writing ? "Recording incoming TS." :
+                "Recording interrupted. Check the partial file. The monitor is still running."
+            return
+        }
         guard signal != nil else {
             if data.received == 0 {
                 let stop = monitoring ? "Discard" : "Cancel capture"
@@ -286,6 +349,8 @@ final class LiveInput: ObservableObject {
 
     private func finish(_ result: Result<ArrivalReport, Error>) {
         defer { publishStatus() }
+        let target = destination
+        destination = nil
         let test = signal
         stopSignal()
         running = false
@@ -293,10 +358,28 @@ final class LiveInput: ObservableObject {
         switch result {
         case .failure(let error):
             setReport(nil)
-            message = error.localizedDescription
+            message = target == nil ? error.localizedDescription :
+                "Recording could not be verified. Check the destination and any partial file."
             warning = true
         case .success(let data):
             setReport(data)
+            if let target, let rec = data.recording, rec.state == "empty", let why = rec.earlyMessage {
+                warning = true
+                message = "\(why) No media was saved to \(target.lastPathComponent). Check the sample separately."
+                return
+            }
+            if let target, data.accepted > 0 {
+                wholeTake = WholeTake(target, report: data)
+                if wholeTake != nil, let why = data.recording?.earlyMessage {
+                    warning = true
+                    message = "\(why) Saved only the recorded part to \(target.lastPathComponent). The sample may include later packets."
+                    return
+                }
+                warning = wholeTake == nil
+                message = warning ? "Recording incomplete or changed. Check the file and any .partial. The sample is separate." :
+                    "Saved \(target.lastPathComponent). The latest sample is separate."
+                return
+            }
             warning = data.accepted == 0 || !(data.stop == "deadline" || data.stop == "stopped")
             if data.accepted == 0 {
                 if data.received > 0 {
@@ -328,7 +411,7 @@ final class LiveInput: ObservableObject {
     func stop() {
         guard running, monitoring, !stopping else { return }
         stopping = true
-        message = "Finishing the latest sample…"
+        message = destination == nil ? "Finishing the latest sample…" : "Finishing the recording and sample…"
         if showingClient { stream.stop() } else { receiver.stop() }
     }
 
@@ -345,11 +428,16 @@ final class LiveInput: ObservableObject {
         rates = []
         setReport(nil)
         warning = false
-        message = "Cancelled. No partial recording was kept."
+        message = destination == nil ? "Cancelled. No partial recording was kept." :
+            "Recording interrupted. Check for a .partial file at the destination."
+        destination = nil
+        wholeTake = nil
         publishStatus()
     }
 
     func clear() {
+        destination = nil
+        wholeTake = nil
         stopSignal()
         receiver.discard()
         stream.discard()
@@ -401,7 +489,7 @@ final class LiveInput: ObservableObject {
         let panel = NSSavePanel()
         panel.title = "Save the received MPEG-TS packets"
         panel.nameFieldStringValue = "Live sample.ts"
-        panel.message = "Choose a new local file. The recording can contain private broadcast metadata."
+        panel.message = "Save the sample to a new local file. It can contain private broadcast metadata."
         panel.beginSheetModal(for: window) { [weak self] response in
             guard response == .OK, let target = panel.url else { return }
             do {
@@ -425,6 +513,8 @@ final class LiveInput: ObservableObject {
 @MainActor
 final class LiveRecording {
     private var lease: AnyObject?
+    // Readiness, click errors and timeouts can outlive the selection.
+    private var selectionID = UUID()
     private var pending: URL?
     private var pair: [Pick]?
     private var secondTiming: String?
@@ -445,10 +535,11 @@ final class LiveRecording {
         self.pending = url
         self.packetsOnly = packetsOnly
     }
-    func clear() { waiting = false; pending = nil; lease = nil; timing = nil; pair = nil; secondTiming = nil }
+    func clear() { selectionID = UUID(); waiting = false; pending = nil; lease = nil; timing = nil; pair = nil; secondTiming = nil }
     func loaded(_ owner: BenchWindow) {
         guard pending != nil, !waiting, let url = owner.web.url,
               owner.server.localPath(url) == "lab/videobench/index.html" else { return }
+        let selection = selectionID
         let ready = """
             if (!window.groovyTape) await new Promise(resolve => {
                 const done = () => {
@@ -467,7 +558,7 @@ final class LiveRecording {
             return !!window.groovyTape;
             """
         owner.web.callAsyncJavaScript(ready, arguments: ["timingJSON": timing ?? "", "timingB": secondTiming ?? "", "paired": pair != nil], in: nil, in: .page) { [weak self, weak owner] response in
-            guard let self, self.pending != nil, let owner else { return }
+            guard let self, self.selectionID == selection, self.pending != nil, !self.waiting, let owner else { return }
             guard case .success(let ok) = response, ok as? Bool == true,
                   owner.web.url == url, !owner.isLive else { self.refused(owner); return }
             self.waiting = true
@@ -476,10 +567,10 @@ final class LiveRecording {
             let id = self.pair != nil ? "live-pair" : self.packetsOnly ? "ts-scan-" + deck : self.side == "both" ? "live-both" : deck
             let action = "document.getElementById('\(id)').click()"
             owner.web.evaluateJavaScript(action) { _, error in
-                if error != nil, self.waiting { self.refused(owner) }
+                if error != nil, self.selectionID == selection, self.waiting { self.refused(owner) }
             }
             DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self, weak owner] in
-                guard let self, self.waiting, let owner else { return }
+                guard let self, self.selectionID == selection, self.waiting, let owner else { return }
                 self.refused(owner)
             }
         }
@@ -495,10 +586,25 @@ final class LiveRecording {
         pending = nil
         guard multiple == (pair != nil || (side == "b" && !packetsOnly)), let window = owner.window, let url = owner.web.url, !owner.isLive,
               owner.server.localPath(url) == "lab/videobench/index.html" else { completion(nil); return true }
+        if let take = lease as? WholeTake, !take.current || take.url != sample {
+            completion(nil)
+            clear()
+            return true
+        }
         if let pair {
             clear()
             owner.capture.importTransport(pair.map { $0.url }, in: window, pair: pair, completion: completion)
-        } else if packetsOnly { completion([sample]) }
+        } else if packetsOnly {
+            completion([sample])
+        } else if let take = lease as? WholeTake {
+            // Bind the exact saved file before the asynchronous program picker.
+            guard let source = Pick(sample, retaining: take), take.current else {
+                completion(nil)
+                clear()
+                return true
+            }
+            owner.capture.importTransport([source.url], in: window, recorded: source, completion: completion)
+        }
         else if let source = Pick(sample, retaining: lease) {
             owner.capture.importTransport([source.url], in: window, demo: source, both: side == "both", completion: completion)
         } else { completion(nil) }
@@ -593,9 +699,35 @@ struct TunerPanel: View {
     }
 }
 
+private struct RecordingDestination: View {
+    let destination: URL
+    @State private var freeBytes: Int64?
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text("Recording destination").font(.caption)
+            Text(verbatim: destination.path).textSelection(.enabled)
+            if let freeBytes {
+                Text("\(ByteCountFormatter.string(fromByteCount: freeBytes, countStyle: .file)) free on destination volume")
+            } else {
+                Text("Destination free space unavailable")
+            }
+        }
+        .task {
+            while !Task.isCancelled {
+                let bytes = await WholeTake.destinationFreeBytes(destination)
+                guard !Task.isCancelled else { return }
+                freeBytes = bytes
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+}
+
 private struct LivePanel: View {
     @ObservedObject var live: LiveInput
     @State private var confirmLAN = false
+    @State private var pendingTake: WholeTake?
     private let mint = Color(red: 0.54, green: 0.92, blue: 0.81)
     private let quiet = Color(red: 0.70, green: 0.79, blue: 0.82)
     private let ink = Color(red: 0.04, green: 0.075, blue: 0.095)
@@ -662,7 +794,7 @@ private struct LivePanel: View {
                 }
                 Text(hint).lineLimit(1)
                 Spacer()
-                Text(live.continuous ? (live.isClient ? "Keep up to 30 s · 32 MiB" : "Keep latest 32 MiB") :
+                Text(live.continuous ? (live.isClient ? "Keep up to 30 s · 32 MiB" : "Sample: latest 32 MiB") :
                         "Up to 32 MiB")
             }.foregroundStyle(quiet)
             if !live.isClient {
@@ -725,12 +857,17 @@ private struct LivePanel: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text(live.message).font(.callout).foregroundStyle(live.warning ? .orange : quiet)
                     .fixedSize(horizontal: false, vertical: true)
+                if let summary = live.arrivalDisplay.recordingSummary(selected: live.wholeTake) {
+                    Text(summary + " (32 MiB max)").monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                }
                 if live.monitoring && live.running {
                     let elapsed = live.report?.elapsed_ms ?? live.progress?.elapsed_ms ?? 0
                     let bytes = live.report?.sample_bytes ?? live.progress?.sample_bytes ?? 0
-                    Text(String(format: "%02d:%02d:%02d  ·  %.3f Mb/s  ·  %.2f MiB buffered",
-                                elapsed / 3600000, elapsed / 60000 % 60, elapsed / 1000 % 60,
-                                live.bitrate / 1e6, Double(bytes) / 1_048_576))
+                    let activity = String(format: "%02d:%02d:%02d  ·  %.3f Mb/s",
+                                          elapsed / 3600000, elapsed / 60000 % 60, elapsed / 1000 % 60,
+                                          live.bitrate / 1e6)
+                    Text(live.report?.recording == nil ?
+                         activity + String(format: "  ·  %.2f MiB sample", Double(bytes) / 1_048_576) : activity)
                         .foregroundStyle(mint).monospacedDigit()
                 } else if live.showingClient && live.running {
                     ProgressView().progressViewStyle(.linear).tint(mint)
@@ -742,14 +879,22 @@ private struct LivePanel: View {
                 }
             }
             if live.running {
-                Button(live.monitoring ? "Discard" : "Cancel capture") { live.cancel() }
-                    .controlSize(.large).keyboardShortcut(.cancelAction)
+                if live.destination == nil {
+                    Button(live.monitoring ? "Discard" : "Cancel capture") { live.cancel() }
+                        .controlSize(.large).keyboardShortcut(.cancelAction)
+                }
                 if live.monitoring {
-                    Button("Stop & keep sample") { live.stop() }
+                    Button(live.stopping ? "Stopping…" : live.destination == nil ? "Stop & keep sample" :
+                           live.report?.recording?.early_finish == nil ? "Stop & save take" : "Stop monitor") { live.stop() }
                         .controlSize(.large).buttonStyle(.borderedProminent).tint(mint)
                         .foregroundStyle(ink).disabled(live.stopping)
                 }
             } else {
+                if live.continuous && !live.isClient {
+                    Button("Record to disk…") { live.recordToDisk() }
+                        .help("Record all accepted TS packets while monitoring. The 32 MiB limit applies only to the rolling sample. Recording reserves 72 MiB of free space.")
+                        .controlSize(.large)
+                }
                 Button { live.start() } label: {
                     Label(receiveLabel,
                           systemImage: live.continuous ? "antenna.radiowaves.left.and.right" : "record.circle")
@@ -772,6 +917,32 @@ private struct LivePanel: View {
             VStack(alignment: .leading, spacing: 13) {
                 fields
                 status
+                if let destination = live.destination {
+                    RecordingDestination(destination: destination).id(destination)
+                } else if let take = live.wholeTake {
+                    let run = live.runID
+                    Text(take.url.path).textSelection(.enabled)
+                    HStack {
+                        Button("Open \(take.early ? "saved part" : "whole take") on \(live.side.uppercased())…") {
+                            pendingTake = take
+                        }
+                        Button("Show in Finder") { live.revealWholeTake(take, run: run) }
+                    }
+                    .alert("Replace deck \(live.side.uppercased()) with the \(take.early ? "saved part" : "whole recording")?",
+                           isPresented: Binding(get: { pendingTake != nil }, set: { if !$0 { pendingTake = nil } }),
+                           presenting: pendingTake) { selected in
+                        if selected.canScanWholeFile {
+                            Button("Scan packets only") { live.useWholeTake(selected, packetsOnly: true) }
+                        }
+                        Button("Open program…") { live.useWholeTake(selected, packetsOnly: false) }
+                        Button("Cancel", role: .cancel) {}
+                    } message: { selected in
+                        let scan = selected.canScanWholeFile ? "" :
+                            "This TS exceeds the 256 MiB packet scan limit. Use the rolling sample for packet graphs. "
+                        Text(selected.url.lastPathComponent + "\n" + scan +
+                             "Open program uses FFmpeg to copy the selected tracks to a temporary playback MP4 on disk. Your original TS stays on disk.")
+                    }
+                }
                 if live.showingClient {
                     DeliveryReadout(live: live)
                 } else {
@@ -783,11 +954,14 @@ private struct LivePanel: View {
                     Text(diagnostic).font(.system(size: 12, design: .monospaced)).foregroundStyle(quiet)
                 }
                 Divider()
+                if live.report?.recording != nil {
+                    Text("Sample controls below use the separate sample, up to 32 MiB.").foregroundStyle(quiet)
+                }
                 HStack(spacing: 10) {
                     Button("Load deck " + live.side.uppercased()) { live.open(packetsOnly: false) }
-                        .help("Load this recording in the selected deck and leave the other deck in place.")
+                        .help("Load the sample in the selected deck and leave the other deck in place.")
                     Button("Duplicate to both") { live.open(packetsOnly: false, both: true) }
-                        .help("Replace both decks with this recording.")
+                        .help("Replace both decks with the sample.")
                     Button("Inspect packets") { live.open(packetsOnly: true) }
                         .help("Read the raw TS, even without a playable program.")
                     Spacer()
@@ -795,7 +969,7 @@ private struct LivePanel: View {
                         Button("Save IAT…") { live.saveTiming() }
                             .help("Save the arrival measurements for this recording.")
                     }
-                    Button("Save TS…") { live.save() }
+                    Button(live.report?.recording == nil ? "Save TS…" : "Save sample…") { live.save() }
                 }
                 .controlSize(.large).disabled(!live.hasSample)
                 .padding(.trailing, 85)
@@ -803,8 +977,9 @@ private struct LivePanel: View {
                     Button("Clear") { live.clear() }.controlSize(.large)
                         .disabled(live.running || (live.receipt == nil && live.report == nil && live.progress == nil && !live.warning))
                 }
-                Text(live.continuous ? "Stop keeps a rolling sample. Save the TS before starting another capture on this tuner." :
-                        "Save the TS and any matching IAT before the next capture on this tuner.")
+                Text(live.destination != nil ? "Stopping keeps the disk take and rolling sample separate." :
+                     live.continuous ? "Save the rolling sample before starting another capture on this tuner." :
+                     "Save the TS and any matching IAT before the next capture on this tuner.")
                     .font(.callout).foregroundStyle(quiet).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 22).padding(.vertical, 12).frame(maxWidth: 950).frame(maxWidth: .infinity)
