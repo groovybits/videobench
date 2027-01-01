@@ -2,22 +2,23 @@
 
 VideoBench 2.0.0 · Encode to B, verify the output and compare Test Tapes
 
-These notes describe the source for this release. The last recorded shipped suite is 1.9.4. Check [Downloads](https://ensomnia.net/lab/downloads/) for each channel’s current version and availability.
+The [web player](https://ensomnia.net/lab/videobench/), source archive and Linux container are available now. Apple builds ship separately. Check [Downloads](https://ensomnia.net/lab/downloads/) for each channel’s current version and availability.
 
 ## Encode and compare
 
 - Choose AVC, HEVC or AV1 in MP4, AVC, HEVC or MPEG-2 in TS, or HLS with AVC/TS or HEVC/fMP4. Support depends on the input, browser, encoder and available storage. The player identifies a playback copy where one is needed. A result on one review file covers only that file.
-- The standalone Mac delivery panel can produce H.264 High 4:2:2 and HEVC Main 4:2:2 10 MP4 with the 10-bit 4:2:2 pixel format when the installed encoder supports it. B plays an 8-bit H.264 review. Use Stream info to download the original. Native VMAF verifies the original and binds its report to the displayed copy. File-backed selection can handle originals above 256 MiB when storage and playback permit; native VMAF remains limited to 256 MiB per input. High-precision TS and HLS delivery is folder output only. An 8-bit source cannot recover precision lost upstream.
+- The standalone Mac delivery panel can produce H.264 High 4:2:2 and HEVC Main 4:2:2 10 MP4 with the 10-bit 4:2:2 pixel format when the installed encoder supports it. B plays an 8-bit H.264 review. Use Stream info to download the original. Native VMAF verifies the original and binds its report to the displayed copy. File-backed selection can handle originals above 256 MiB when storage and playback permit. Native VMAF remains limited to 256 MiB per input. High-precision TS and HLS delivery is folder output only. An 8-bit source cannot recover precision lost upstream.
 - Fine Grid and other verified Test Tape pairs can use their recorded picture order after checking both file digests and timestamps. Unrelated inputs still require picture matching. Check the scored counts on each side for partial coverage.
 
 ## Web player checks
 
 See the [player guide](https://github.com/groovybits/videobench/blob/suite-v2.0.0/PLAYER.md#full-file) for instructions.
 
-The following 1.9.4 checks used the **Test Tapes** master. Check the current build separately. Use the decoder reports to check how each file was decoded.
+On web build `b1b9da70`, all eight output choices reached B and returned VMAF scores for a 10-second, 24 fps **Test Tapes** master in desktop Chrome and WebKit. In separate Chrome download checks, each file or assembled HLS package decoded to 240 pictures with AAC audio.
 
-- **AV1 MP4.** B identified the H.264 copy it used for playback. Preview measurements describe that copy. Keep the AV1 original.
-- **MPEG-2 TS.** The VMAF check compared the completed transport stream with the master. Scoring requires compatible inputs. A packet scan alone cannot establish picture quality.
+- **AV1 MP4 and MPEG-2 TS** scored 240 of 240 pictures in both browsers. B can play a labeled copy. Keep the original output for delivery.
+- **Check coverage alongside the score.** Eleven of the sixteen comparisons scored every picture. Five AVC results scored 234 to 239 pairs. We checked the timestamps against the media identified in the reports and found all 240 pictures in those outputs. An unmatched picture alone does not show frame loss.
+- **Fine Grid** now supports A/B stepping and scored 120 of 120 pairs in both browsers. For the new SD field tests, use the square-pixel BT.709 review pairs for web scoring. Keep the original field clips for inspection.
 
 ## Standalone Mac source
 
@@ -32,8 +33,8 @@ See [Downloads](https://ensomnia.net/lab/downloads/) for Apple builds and other 
 
 ## Install or upgrade
 
-When the suite assets and tagged guides are available, download [VideoBench-2.0.0.zip](https://github.com/groovybits/videobench/releases/download/suite-v2.0.0/VideoBench-2.0.0.zip), `suite.json`, `compose.registry.yaml` and `SHA256SUMS` from this release. Keep the four files together and verify the three downloads with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` before unpacking.
+Download [VideoBench-2.0.0.zip](https://github.com/groovybits/videobench/releases/download/suite-v2.0.0/VideoBench-2.0.0.zip), `suite.json`, `compose.registry.yaml` and `SHA256SUMS` from this release. Keep the four files together and verify the three downloads with `shasum -a 256 -c SHA256SUMS` or `sha256sum -c SHA256SUMS` before unpacking.
 
-[Run from source](https://github.com/groovybits/videobench/blob/suite-v2.0.0/INSTALL.md#run-from-source) or, when the image is available, use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v2.0.0/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:2.0.0`. The [FrameAlign](https://crates.io/crates/framealign) and [FFmpeg PHAlign](https://crates.io/crates/ffmpeg-phalign) crates remain at 1.1.0 because their packaged files have not changed. TapeDeck also remains at 1.1.0. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v2.0.0/suite.json) for the exact pins.
+[Run from source](https://github.com/groovybits/videobench/blob/suite-v2.0.0/INSTALL.md#run-from-source) or use the [Linux container](https://github.com/groovybits/videobench/blob/suite-v2.0.0/HOME.md) on AMD64 or ARM64. The Compose file selects `ghcr.io/groovybits/videobench:2.0.0`. The [FrameAlign](https://crates.io/crates/framealign) and [FFmpeg PHAlign](https://crates.io/crates/ffmpeg-phalign) crates remain at 1.1.0 because their packaged files have not changed. TapeDeck also remains at 1.1.0. See the [suite manifest](https://github.com/groovybits/videobench/blob/suite-v2.0.0/suite.json) for the exact pins.
 
-Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. For rollback, keep a copy of the [1.9.1 suite](https://github.com/groovybits/videobench/releases/tag/suite-v1.9.1).
+Back up your tapes before upgrading. Keep the last working download until you can reopen your saved work. For rollback, keep a copy of the [1.9.4 suite](https://github.com/groovybits/videobench/releases/tag/suite-v1.9.4).
