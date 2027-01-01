@@ -3,7 +3,7 @@ FROM docker.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98a
 RUN apt-get update && apt-get install -y --no-install-recommends rustc gcc libc6-dev \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /build
-COPY tools/transport-iat/main.rs tools/transport-iat/lib.rs ./
+COPY tools/transport-iat/main.rs tools/transport-iat/lib.rs tools/transport-iat/take.rs ./
 RUN rustc --edition=2021 -D warnings -O -C strip=symbols main.rs -o transport-iat
 
 FROM docker.io/library/debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
