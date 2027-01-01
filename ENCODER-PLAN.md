@@ -2,7 +2,7 @@
 
 Choose either **ENC** button. Both start with **A → B** when A is loaded or **B → B** for the selected take when only B is loaded. Check the filename and choose **From B** to use B when both decks are loaded. With empty decks, choose a source video first. Save the current comparison before replacing B. [Check your device and format](https://ensomnia.net/lab/formats/) before choosing a preset.
 
-[Current builds](ROADMAP.md#available-now) · [Planned format coverage](ROADMAP.md#encoding-and-delivery) · [Desktop](docs/monitor-decks.png) · [Phone](docs/monitor-phone.png)
+[Current builds](ROADMAP.md#available-now) · [Output coverage](ROADMAP.md#encoding-and-delivery) · [Desktop](docs/monitor-decks.png) · [Phone](docs/monitor-phone.png)
 
 | I want to… | Start here |
 | --- | --- |
@@ -11,28 +11,31 @@ Choose either **ENC** button. Both start with **A → B** when A is loaded or **
 | Set up a separate encoder job | Choose **External FFmpeg**. Run the command locally with the required encoder installed. |
 | Compare two packaged outputs | Choose **TapeDeck → Open delivery**, open a [worker package](tools/VARIANT-QUEUE.md#make-adaptive-hls-and-transport-streams-together) and use **Load A** and **Load B**. |
 
-In standalone Mac builds from the [1.8.34 source](RELEASE-NOTES.md), use **Encode B to folder** with an eligible AV1 MP4 original selected on B. If an H.264 copy is playing, confirm the original in the panel. [Check the output](PLAYER.md#check-the-output).
+In the [standalone Mac app](RELEASE-NOTES.md), use **Encode B to folder** with an eligible AV1 MP4 original selected on B. If an H.264 copy is playing, confirm the original in the panel. [Check the output](PLAYER.md#check-the-output).
 
 ## Delivery editor
 
 ### Which files can I make?
 
-The columns describe output files. Check playback and analysis separately. The Mac column applies to the standalone Mac download with the required local FFmpeg encoders. [Download and beta versions](ROADMAP.md#available-now) differ. The TestFlight and Mac columns record earlier checks on builds 66 and 35.0 respectively. See [build 70 installation instructions](desktop/ios/README.md#test-190-70) for the current internal beta.
+[Perception Studio 2.0.0](RELEASE-NOTES.md) offered each of these eight outputs to B in software checks with short, eligible sources. Choose a file and check the enabled presets on the actual device. The shared player on TestFlight offers options beyond the separate **On device** H.264 and HEVC encoder. Standalone Mac needs suitable FFmpeg encoders. Check [installed versions](ROADMAP.md#available-now) and [platform conditions](https://ensomnia.net/lab/formats/).
 
-| Output | [Hosted web](https://ensomnia.net/lab/videobench/) | TestFlight 1.8.27 (66) | Standalone Mac 1.8.30 (35.0) |
-| --- | --- | --- | --- |
-| H.264 MP4 | Yes | Yes | Yes |
-| H.264 MPEG-TS | Yes | Browser mode only | Folder |
-| H.264 HLS with TS segments | Local ZIP | Browser mode only | Folder |
-| HEVC MP4 | Device dependent | Device dependent | Encoder dependent |
-| HEVC MPEG-TS | — | — | Folder |
-| HEVC HLS with fragmented MP4 | — | — | Folder |
-| MPEG-2 video in MPEG-TS | — | — | Folder |
-| AV1 MP4 | Device dependent | — | Encoder dependent |
+| Output | [Web 2.0.0](https://ensomnia.net/lab/videobench/) | Internal TestFlight 73 | Standalone Mac 40.0 | Keep for delivery |
+| --- | --- | --- | --- | --- |
+| H.264 MP4 | B | B | B | MP4 |
+| HEVC MP4 | B | B | B | MP4 |
+| AV1 MP4 | B | B | B | MP4 |
+| H.264 MPEG-TS | B | B | B | TS |
+| HEVC MPEG-TS | B | B | B | TS |
+| MPEG-2 video in MPEG-TS | B | B | B | TS |
+| H.264 HLS with TS segments | B | B | B | Playlist and TS segments |
+| HEVC HLS with fragmented MP4 | B | B | B | Playlist, initialization file and fMP4 segments |
 
-**Numeric bitrate entry** is available for eligible 720p and 1080p [full-file H.264 jobs](PLAYER.md#full-file) in the web player. The selected video target also applies to the saved TS inside an HLS ZIP. TestFlight build 66 retains the four presets.
+**B** means the test produced a take on B. The take may play a labeled review copy. Keep the original from the stream information panel, or keep the full folder or ZIP for HLS. Check the codec, picture size, tracks and duration of the saved result. Opening an imported file later and scoring it are separate operations.
 
-**Folder** saves a file or a playlist with segments to a chosen Mac folder. **Browser mode only** requires the transport writer, a supported source and a compatible encoder. In TestFlight, check **Full file** for eligible HD movies. The separate **On device** encoder keeps source timing. **—** means this build has no built-in output for the combination. A terminal recipe requires separate software.
+- **Web** · Check the effective size. Some software AV1 and HEVC encodes fit the result inside 1280 × 720. Eligible 720p and 1080p [full-file H.264 jobs](PLAYER.md#full-file) accept a numeric bitrate. The video target applies to the TS inside an HLS ZIP.
+- **Apple beta** · Use the [build 73 instructions](desktop/ios/README.md#install-testflight-200-73). When offered, use the browser encoder to change rate. The separate on-device encoder keeps source timing.
+- **Standalone Mac** · For a supported 10-bit 4:2:2 H.264 or HEVC MP4, B plays an 8-bit review copy. Keep the original for delivery. High-precision TS and HLS are folder exports. The Mac can review a generated MPEG-2 TS via H.264 while direct transport import for preview accepts H.264 and HEVC.
+- **External FFmpeg** · An available recipe needs an installed encoder and a separate run. It does not indicate that ENC can perform that job here.
 
 ### Choose the source and destination
 

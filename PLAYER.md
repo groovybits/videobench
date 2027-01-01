@@ -144,7 +144,7 @@ Keep the original for edit timing, audio trims, separate captions and metadata. 
 
 **Browser HEVC.** Load a complete, upright H.264 MP4 on the source deck. Open **ENC → Advanced settings → Delivery preset** and choose **MP4 · HEVC · 8-bit · Source**. This route requires a progressive picture with limited-range BT.709 tags and a compatible WebCodecs decoder and encoder. Choose the target bitrate. Select **AAC** to copy compatible original audio, or **No audio** for a silent copy. Separate captions are omitted.
 
-**Compare an HEVC MP4 on B.** Browser player 1.8.33 can verify [encoder order](#re-encode-h264-at-a-different-frame-rate) for an eligible HEVC Main MP4. Encode the complete file from A to B, with both starts at zero and the length set to **To end**. Keep both decks loaded. If the browser cannot verify the color settings or the saved picture order, keep the original and review the limitation shown in the player.
+**Compare an HEVC MP4 on B.** The browser player can verify [encoder order](#re-encode-h264-at-a-different-frame-rate) for an eligible HEVC Main MP4. Encode the complete file from A to B, with both starts at zero and the length set to **To end**. Keep both decks loaded. If the browser cannot verify the color settings or the saved picture order, keep the original and review the limitation shown in the player.
 
 Before you start, the player encodes one generated gray picture locally to check the color settings and HEVC headers. Some browsers advertise HEVC yet report a different color range. If the check fails, **Switch to H.264** keeps your size, bitrate and audio choices. It waits for you to start the encode. If it passes, choose **Encode A → B** or **Replace B**, then **Save MP4**. The player checks the HEVC Main 8-bit 4:2:0 headers and tries to open the picture before replacing B. A saved copy offered after a playback error still needs a playback check elsewhere. Keep the master for other tracks, color formats and edits.
 
@@ -155,7 +155,7 @@ Before you start, the player encodes one generated gray picture locally to check
 **Browser AV1 since 1.8.13.** On builds with **MP4 · AV1 · 8-bit · Source**, load a short, complete H.264 MP4 on the source deck. Use upright, progressive, limited-range BT.709 video with square pixels. Open **ENC → Advanced settings → Delivery preset** and choose that source preset.
 
 1. Set the target video bitrate and maximum GOP length. Select **AAC** for a compatible original track or choose **No audio**. Keep the master for analysis, other tracks, captions and metadata.
-2. Wait for the local check. The browser needs both AV1 encoding and playback. When unavailable, the decks stay intact. **Switch to H.264** is an explicit choice.
+2. Wait for the local check. Check the effective output size and whether B will use a playback copy. The local software path fits the picture inside 1280 × 720. When unavailable, the decks stay intact. **Switch to H.264** is an explicit choice.
 3. Choose **Encode A → B** or **Replace B**. The browser checks the AV1 Main headers, decodes the saved pictures and verifies their times and sizes. The player opens a picture before replacing B. Review the measured level, average bitrate and GOP under **Output details**.
 4. Choose **Save AV1 MP4** and reopen the download to check playback. This file contains AV1 video. Playback capability and analyzer support vary independently.
 
@@ -177,7 +177,7 @@ A saved MP4 can still exceed the scoring limits or require a decoder unavailable
 
 **Check an AV1 recording.** Load the original MP4 on one deck and your comparison on the other. Open **VMAF** to see progress or choose **Run VMAF** if automatic analysis is off. A compatible decoder can now read a sample that holds pictures for later display. Keep the original if the player flags inconsistent headers. See [AV1 input limits](NATIVE-VMAF.md).
 
-**Changing the frame rate in browser player 1.8.24.** Choose **ENC**, check **From** and choose **Browser → Advanced settings** and one of the 8-bit MP4 presets above. The preset starts at **Source**. Change **Output fps** to an available rate from 23.976 to 60. Check the destination, picture size, bitrate, keyframe interval and audio before starting. To re-encode a compatible H.264 recording already on B, select **From B → To B** and confirm replacement. Cancel to keep the current version.
+**Changing the frame rate in the web player.** Choose **ENC**, check **From** and choose **Browser → Advanced settings** and one of the 8-bit MP4 presets above. The preset starts at **Source**. Change **Output fps** to an available rate from 23.976 to 60. Check the destination, picture size, bitrate, keyframe interval and audio before starting. To re-encode a compatible H.264 recording already on B, select **From B → To B** and confirm replacement. Cancel to keep the current version.
 
 The browser drops or repeats pictures to keep the original duration. A 30 fps source at 60 fps repeats pictures. It cannot add motion detail. A dimmed rate may exceed the 3,600-picture limit or be unavailable for that encoder. The player checks again before it commits the file. If a check fails, choose another rate or codec explicitly. **Full file** and the dedicated Apple encoder keep source timing.
 
@@ -197,7 +197,7 @@ Check the orientation of a portrait copy. If the message says the device rendere
 
 Choose **ENC** on A to check the source and selected encoder before recording. The browser reads movie metadata and asks WebCodecs about the H.264 settings when it knows the picture size and timing. For a selected TS program or a phone video that needs the local decoder, it may need to read pictures during recording to finish the check. On Mac, use **Advanced settings → Check again** to refresh the list of FFmpeg encoders. These checks leave B unchanged.
 
-**Review a saved MPEG-TS on Mac.** In the standalone Mac source build, load a local MP4 or MOV on A. Choose **ENC → Advanced settings**, a progressive H.264, HEVC or MPEG-2 TS preset and **Save to file & load B…**. Check the program number and video PID on B. When B says VMAF uses the saved TS, close the encoder to start automatic review or use **VMAF → VMAF options → Run VMAF**. Keep A in place to compare another save. [Eligibility and limits](NATIVE-VMAF.md#saved-transport-streams-on-mac).
+**Review a saved MPEG-TS on Mac.** In the standalone Mac app, load a local MP4 or MOV on A. Choose **ENC → Advanced settings**, a progressive H.264, HEVC or MPEG-2 TS preset and **Save to file & load B…**. Check the program number and video PID on B. When B says VMAF uses the saved TS, close the encoder to start automatic review or use **VMAF → VMAF options → Run VMAF**. Keep A in place to compare another save. [Eligibility and limits](NATIVE-VMAF.md#saved-transport-streams-on-mac).
 
 ### Re-encode H.264 at a different frame rate
 
@@ -353,7 +353,7 @@ In the web player, choose a button under **Check against measurements**. For exa
 
 Open **LLM AI 🧠** to ask about this comparison. The Mac, iPhone and iPad apps select Apple Intelligence when ready. The web player selects a ready built-in browser model. Use the **Model** menu to switch writers without losing your draft or previous replies. **Models** opens setup. Open **Sources** under an answer to check the readings. Try “How much bitrate did I save and where should I check for lost detail?” Choose **Send**, or leave the question blank and choose **Summarize**.
 
-**Automatic summaries.** In TestFlight **1.8.27 (66)**, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
+**Automatic summaries.** In TestFlight, Apple Intelligence automatically summarizes eligible file reports on your device when ready and selected. Switch **Auto-summary** off in **Report** or **LLM AI** for the session. For a supported browser model or local Ollama, choose **Report → Enable auto-summary** to opt in. Automatic requests omit the media and your draft question. Live inputs and paired services require a manual request.
 
 * **Ask on iPhone or iPad in a browser.** After analysis, tap **LLM AI**. If your browser has no built-in writer and you haven’t chosen another model, **Measurements** brings **Ask about your results** into view. Tap the field to open the keyboard. You can ask about the readings without installing a model.
 * **Summarize selected text.** On a supported Apple device, choose **Model → Apple Intelligence · Writing Tools → Select report text**. Tap the selection and choose **Writing Tools → Summarize**. Tap **Ask a question with Measurements** to return to your draft.

@@ -2,7 +2,7 @@
 
 **Proposed workflow** — Give each program one labeled TapeDeck tape containing its source, every finished encode, cue points and reviews. Load any version on either deck. Ejecting a tape frees the deck and leaves the library intact.
 
-**Available on the web in 1.8.6.** [Keep versions on a tape](PLAYER.md#keep-and-compare-your-work) and save it with the active comparison. The working set belongs to the current tab. The saved copy belongs to this browser profile. A completed direct download can become a source with permission. Continuous recording and an archive shared across devices remain future work.
+**In the web player** · [Keep versions on a tape](PLAYER.md#keep-and-compare-your-work) and save it with the active comparison. The working set belongs to the current tab. The saved copy belongs to this browser profile. A completed direct download can become a source with permission. Continuous recording and an archive shared across devices remain future work.
 
 ## Work a shift or make a clip
 
