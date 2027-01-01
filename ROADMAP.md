@@ -6,18 +6,20 @@
 
 ## Available now
 
-The coordinated release targets **1.9.4**. The hosted player, downloads and TestFlight update separately.
+The coordinated release targets **2.0.0**. The hosted player, downloads and TestFlight update separately.
 
 - **[Web player 1.9.4+0ed52da2](https://ensomnia.net/lab/videobench/)** is verified live. The first MPEG-TS inspection tabs are available for selected TR 101 290 checks, SCTE-35 and SEI. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
-- **Direct Mac download 1.9.1 (38.0)** is the latest published [disk image](INSTALL.md#install-videobench-on-a-mac). No signed 1.9.4 app is available yet.
-- **[Source](INSTALL.md#run-from-source) and [Linux container](INSTALL.md#run-the-player-in-a-container)** target **1.9.4**. Check for the source archive under the `suite-v1.9.4` tag and the image under the `1.9.4` tag once each is published.
-- **Internal TestFlight 1.9.1 (71)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight).
+- **Direct Mac download 1.9.4 (39.0)** is the latest published [disk image](INSTALL.md#install-videobench-on-a-mac). The 2.0.0 package is in preparation.
+- **[Source](INSTALL.md#run-from-source) and [Linux container](INSTALL.md#run-the-player-in-a-container)** target **2.0.0**. Check for the source archive under the `suite-v2.0.0` tag and the image under the `2.0.0` tag once each is published.
+- **Internal TestFlight 1.9.4 (72)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight).
 
 ## In progress and next
 
-The 2.0 goals are to send each of the eight current outputs directly to B, keep live analysis advancing during disk recording on demonstrated routes and make both workflows easier to use. The [format guide](https://ensomnia.net/lab/formats/) covers browser and standalone Mac requirements.
+The 2.0 work focuses on eight output choices, verified originals and review copies, dependable two-deck comparison and recording to storage while analysis advances on the standalone Mac. Follow the individual channel labels in [Downloads](https://ensomnia.net/lab/downloads/) for availability.
 
-On compatible browsers, [AV1 Main MP4](PLAYER.md#browser-av1) conversions from A to B support picture order verification. The optional full-file writer offers [numeric H.264 targets](PLAYER.md#full-file). In the [standalone Mac app](desktop/macos/README.md#save-a-large-file-and-inspect-it-on-b), use local FFmpeg to save a file from A to disk and inspect it on B.
+- The standalone Mac can use FFmpeg to encode H.264 and HEVC 10-bit 4:2:2 MP4 to B. Confirm the profile and pixel format in the delivery settings. Playback uses a labeled 8-bit review copy; download keeps the original. File-backed selection can handle originals above 256 MiB when storage and playback permit, while native VMAF is limited to 256 MiB per input. High-precision TS and HLS are folder outputs only. Browser and mobile encoder choices depend on device support.
+- Use progressive deinterlaced comparisons when checking interlaced inputs. Verify the field order and pixel shape. A transport scan can remain useful when picture scoring is unavailable.
+- The next major phase extends the measurement and local assistant workflows. Keep the original recordings, timing and measured values accessible throughout.
 
 ## Encoding and delivery
 

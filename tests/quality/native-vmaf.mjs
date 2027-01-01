@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {setTimeout as delay} from 'node:timers/promises';
 import {mountVmaf,nativeQuality,nativeCSV} from '../../lab/videobench/quality.js';
 const metrics={neg:81,vmaf:81,v1:80,legacy:83,cambi:1,cambi_source:.5,cambi_full_reference:.5,psnr_y:49,psnr_cb:48,psnr_cr:47,float_ssim:.97};
 const fixture={
@@ -87,9 +88,11 @@ class Element {
     append(child) { this.children.push(child); }
     replaceChildren() { this.children=[]; }
     setAttribute(key,value) { this[key]=value; }
+    getAttribute(key) { return this[key] ?? null; }
     removeAttribute(key) { delete this[key]; }
     addEventListener() {}
     scrollIntoView() {}
+    focus() {}
     showModal() { this.open=true; }
     close() { this.open=false; }
     getBoundingClientRect() { return {left:0,width:300}; }
@@ -98,7 +101,7 @@ class Element {
     }
 }
 const elements=new Map(), get=id=>{
-    if (!elements.has(id)) elements.set(id,new Element());
+    if (!elements.has(id)) elements.set(id,Object.assign(new Element(),{id}));
     return elements.get(id);
 };
 const doc=globalThis.document, win=globalThis.window;
@@ -149,6 +152,54 @@ try {
     await get('vmaf-run').onclick();
     assert.equal(panel.tapeSelection(),undefined);
     close();
+
+    const hash=value=>createHash('sha256').update(value).digest('hex');
+    const binding=[hash('original B'),hash('playback B')];
+
+    async function checkPlayback({imported,suffix='',checks,file='playback B',source=binding[0],accepted}) {
+        elements.clear();
+        const files={a:new File(['a'],'a.mp4'),b:new File([file],`b${suffix}.mp4`)};
+        const json=JSON.stringify({...direct,source_sha256:[hash('a'),source]});
+        const calls=[];
+        const desktop={postMessage:async({op})=>{
+            calls.push(op);
+            return {json,playbackChecks:checks};
+        }};
+        const panel=mountVmaf({desktop,localFiles:files,selected:{a:true,b:true},
+            ready:()=>true,pause(){},isAV1Review:()=>!!suffix});
+        panel.open();
+        const state=()=>get('vmaf-feedback').dataset.state;
+        if (imported) {
+            get('vmaf-file').files=[new File([json],'quality.json')];
+            get('vmaf-file').onchange();
+            for (let attempt=0;state()==='busy' && attempt<100;attempt++) await delay(5);
+        } else await get('vmaf-run').onclick();
+
+        const label=`${imported?'import':'live'} ${files.b.name}`;
+        assert.deepEqual(calls,imported?(suffix?['playbackChecks']:[]):['vmaf'],label);
+        assert.equal(state(),accepted?'success':'error',label);
+        assert.equal(!!panel.summary(),accepted,label);
+        assert.match(get('vmaf-state').textContent,!accepted?/does not match deck B/:
+            suffix?/Originals verified for scoring\. Displayed playback copy verified on B/:
+                /^Both file digests match/,label);
+        close();
+    }
+
+    for (const imported of [true,false]) {
+        await checkPlayback({imported,source:binding[1],accepted:true});
+        await checkPlayback({imported,source:binding[1],file:'changed B',accepted:false});
+        for (const suffix of [' (AV1 playback)',' (4-2-2 playback)']) {
+            const route={imported,suffix};
+            const checks=[[],binding];
+            await checkPlayback({...route,checks,accepted:true});
+            await checkPlayback({...route,source:binding[1],accepted:false});
+            await checkPlayback({...route,checks:[[],[binding[0]]],accepted:false});
+            await checkPlayback({...route,checks:[[],[hash('stale original'),binding[1]]],accepted:false});
+            await checkPlayback({...route,checks:[[],binding.slice().reverse()],accepted:false});
+            await checkPlayback({...route,checks,file:'changed B',accepted:false});
+        }
+    }
+    console.log('PASS imported and live playback bindings, ordinary files, and mismatched digests');
 } finally {
     if (doc===undefined) delete globalThis.document;
     else globalThis.document=doc;

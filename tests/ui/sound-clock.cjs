@@ -9,7 +9,7 @@ function setup(times) {
     const keys = {}, seeks = [], tracks = [];
     let time=0, step;
     const element = () => ({
-        setAttribute(){},add(){},append(...nodes){for(const n of nodes)if(n.id)keys[n.id]=n},dispatchEvent(){},
+        setAttribute(){},insertBefore(n){if(n.id)keys[n.id]=n},add(){},append(...nodes){for(const n of nodes)if(n.id)keys[n.id]=n},dispatchEvent(){},
         addEventListener(name,fn){this[name]=fn;if(this.id)keys[this.id]=this},
     });
     const audio = class {
@@ -20,9 +20,9 @@ function setup(times) {
         get currentTime(){return this.time}
         set currentTime(t){this.time=t;seeks.push(t)}
     };
-    const transport=vm.runInNewContext(src.slice(src.indexOf('export function transport')).replaceAll('export ','')+'\ntransport',{
-        document:{getElementById:element,querySelector:element,addEventListener(){}},window:element(),
-        deckSignals:()=>({preview(){}}),macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
+    const transport=vm.runInNewContext(src.slice(0,src.indexOf('// Displays')) + src.slice(src.indexOf('export function transport'),src.indexOf('export async function withWebmDuration')).replaceAll('export ','')+'\ntransport',{
+        document:{createElementNS:element,getElementById:element,querySelector:element,addEventListener(){}},window:element(),
+        setTimeout,clearTimeout,deckSignals:()=>({preview(){}}),macHost:false,monitorSize(){},Event:class{},counter:()=>'',make:element,Option:class{},rack:()=>()=>{},
         Audio:audio,URL:{createObjectURL:()=>''},performance:{now:()=>time},
         playbackFrame:fn=>{step=fn;return ()=>{step=null}},
     });

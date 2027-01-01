@@ -2,7 +2,7 @@
 // Run from the checkout root with Node and Swift on macOS.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs';
 import vm from 'node:vm';
 
 const adapter=readFileSync('desktop/macos/Sources/StandaloneDeliveryPlayer.swift','utf8');
@@ -20,6 +20,10 @@ FileHandle.standardOutput.write(try StandaloneDeliveryPlayer.adapt(input))
     rmSync(cache,{recursive:true});
 }
 execFileSync(process.execPath,['--input-type=module','--check'],{input:js});
+if (process.argv.includes('--emit-runtime')) {
+    writeFileSync(1,js);
+    process.exit(0);
+}
 function part(start,end) {
     const i=js.indexOf(start), j=js.indexOf(end,i);
     assert.ok(i>=0 && j>i,start);
@@ -83,3 +87,20 @@ for (const index of [0,3]) {
     assert.equal(request(),null);
 }
 console.log('PASS MP4 B playback routing and stats fallback, presets 0 and 3');
+capabilities.movieReviewFromBVersion=1;
+for (const [codec,profile] of [['h264','high422'],['hevc','main422-10']]) {
+    ctx.active={...ctx.active,codec,profile,pixel:'yuv422p10le'};
+    assert.equal(button().disabled,false);
+    assert.deepEqual(structuredClone(request()),{op:'encodeDeliveryToB',settings:ctx.active,
+        source:{name:master.name,size:master.size,modified:123}});
+    for (const edit of [{profile:'auto'},{scan:'tff'},{audio:'pcm'}]) {
+        const plan=ctx.active;
+        ctx.active={...plan,...edit};
+        assert.equal(request(),null);
+        ctx.active=plan;
+    }
+}
+ctx.localFiles.b=new File(['review'],'output (4-2-2 playback).mp4',{lastModified:123});
+assert.equal(run('originalMovieB()'),false);
+assert.equal(request(),null);
+console.log('PASS native 10-bit 4:2:2 MP4 B routing, profile guards and review-source refusal');

@@ -7,10 +7,10 @@ enum StandaloneDeliveryPlayer {
     // the module so an incompatible player fails closed.
     static func adapt(_ source: Data) throws -> Data {
         var player = String(decoding: source, as: UTF8.self)
-        func replace(_ anchor: String, with addition: String) throws {
+        func replace(_ anchor: String, with addition: String, occurrences: Int = 1) throws {
             let parts = player.components(separatedBy: anchor)
-            guard parts.count == 2 else { throw DeliveryEncode.Failure.settings }
-            player = parts[0] + addition + parts[1]
+            guard parts.count == occurrences + 1 else { throw DeliveryEncode.Failure.settings }
+            player = parts.joined(separator: addition)
         }
         try replace("active.fps==='source' || active.pixel", with: """
             (active.fps==='source' && !(capabilities?.av1ReviewSourceRateVersion===1 &&
@@ -36,6 +36,8 @@ enum StandaloneDeliveryPlayer {
             async function verifyMacAV1(file,plan,signal) {
             """)
         // Share selection and take checks without coupling playback to file export.
+        try replace("!localFiles.b.name.endsWith(' (AV1 playback).mp4');",
+                    with: "!localFiles.b.name.endsWith(' (AV1 playback).mp4') && !localFiles.b.name.endsWith(' (4-2-2 playback).mp4');")
         try replace("function originalFileHold(plan) {", with: "function originalFileHold(plan,movieReview=false) {")
         try replace("if (capabilities?.originalFileBVersion!==1)",
                     with: "if (!movieReview && capabilities?.originalFileBVersion!==1)")
@@ -143,7 +145,8 @@ enum StandaloneDeliveryPlayer {
                     return openDeliveryFile(f.handoff,part,movie,signal);
             """)
         try replace("const movie=read(f), suffix=", with: "const movie=await read(f,'movie'), suffix=")
-        try replace("return {movie,original:read(f.original)};", with: "return {movie,original:await read(f.original,'original')};")
+        try replace("return {movie,original:read(f.original)};",
+                    with: "return {movie,original:await read(f.original,'original')};", occurrences: 2)
         try replace("({movie,original}=nativeDeliveryMovies(f,settings));",
                     with: """
                     ({movie,original}=await nativeDeliveryMovies(f,settings,control.signal));
@@ -196,6 +199,8 @@ enum StandaloneDeliveryPlayer {
                     with: "Direct review · Allow space for the original, snapshot, H.264 review and 128 MiB reserve. Play B uses a verified review. Save keeps the AV1 original. VMAF accepts originals up to 256 MiB.")
         try replace("AV1 MP4 · 48 MiB total including any H.264 playback copy. Save and VMAF use the AV1 original. B changes once playback is verified.",
                     with: "AV1 MP4 · Large direct reviews support up to 30 minutes and 54,000 pictures. Save keeps the original. VMAF and saved-file review accept up to 256 MiB.")
+        try replace("B shows an 8-bit H.264 review. Both files together must fit in 48 MiB.",
+                    with: "B shows an 8-bit H.264 review after both files are opened from disk.")
         try replace("Playing an H.264 copy. Save, TapeDeck and VMAF use the AV1 original (",
                     with: "Playing an H.264 review. Save keeps the AV1 original (")
         try replace("(original.size/1048576).toFixed(2)+' MiB).';",
@@ -256,7 +261,7 @@ enum StandaloneDeliveryPlayer {
         try replace("info.name==='output.ts'?'Stats only · Open the saved file in MPEG-TS to inspect its program.':",
                     with: "savedMPEG2Review(info)?'Saved TS on disk. Playback uses the H.264 review.':\n        info.name==='output.ts'?'Stats only · Open the saved file in MPEG-TS to inspect its program.':")
         try replace("appendMacReview(movie,recallTS?'TS · MP4 review':hlsFromB?'HLS · MP4 review':'AV1 · MP4')",
-                    with: "appendMacReview(movie,directTS || settings.container==='ts'?'TS · MP4 review':settings.container==='hls'?'HLS · MP4 review':original?'AV1 · H.264 review':settings.codec==='av1'?'AV1 · MP4':settings.container.toUpperCase())")
+                    with: "appendMacReview(movie,directTS || settings.container==='ts'?'TS · MP4 review':settings.container==='hls'?'HLS · MP4 review':review422?'10-bit 4:2:2 · H.264 review':original?'AV1 · H.264 review':settings.codec==='av1'?'AV1 · MP4':settings.container.toUpperCase())")
         try replace("Open the review to check playback before replacing B.",
                     with: "Checking review playback before replacing B.")
         return Data(player.utf8)

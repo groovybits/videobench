@@ -20,7 +20,7 @@ def release_settings(mac=False):
     return {
         "VIDEOBENCH_APPLE_CODECS_TESTFLIGHT": "YES", "VIDEOBENCH_TRANSPORT_TESTFLIGHT": "YES",
         "CONFIGURATION": "Release", "ACTION": "install", "CODE_SIGNING_ALLOWED": "YES",
-        "MARKETING_VERSION": "1.9.4", "CURRENT_PROJECT_VERSION": "72",
+        "MARKETING_VERSION": "2.0.0", "CURRENT_PROJECT_VERSION": "73",
         "PRODUCT_BUNDLE_IDENTIFIER": "net.ensomnia.videobench.ios",
         "PLATFORM_NAME": "macosx" if mac else "iphoneos",
         "EFFECTIVE_PLATFORM_NAME": "-maccatalyst" if mac else "-iphoneos",
@@ -120,7 +120,7 @@ class TransportStage(unittest.TestCase):
                 app.mkdir(parents=True)
                 info = (app.parent if mac else app) / "Info.plist"
                 fields = {"CFBundleIdentifier": "net.ensomnia.videobench.ios",
-                          "CFBundleShortVersionString": "1.9.4", "CFBundleVersion": "72",
+                          "CFBundleShortVersionString": "2.0.0", "CFBundleVersion": "73",
                           "CFBundlePackageType": "APPL",
                           "CFBundleExecutable": bundle.stem,
                           "CFBundleSupportedPlatforms": ["MacOSX" if mac else "iPhoneOS"]}

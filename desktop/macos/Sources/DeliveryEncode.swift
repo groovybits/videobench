@@ -12,7 +12,7 @@ import VBLibAV
 // as the player in a new context without a DOM, native bridge or file access.
 struct DeliveryEncode {
     enum Failure: Error {
-        case transportReviewSpace, av1Review, savedReviewCheck, savedReviewLimit, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, fileHandoffLimit, deckPlayback
+        case transportReviewSpace, av1Review, savedReviewCheck, savedReviewLimit, partial, settings, master, destination, output, deliveryAudio, probe, encoder, deckFormat, deckLimit, fileHandoffLimit, deckPlayback, precisionReview
         case aacTiming, sourceTiming, sourceTools
         case hlsReviewSpace, directMP4Space
         case largeAV1ReviewClipLimit, largeAV1ReviewCheck
@@ -43,6 +43,7 @@ struct DeliveryEncode {
                 return "Free up space on the Mac for the joined HLS segments, review MP4, verification and a 128 MiB reserve."
             case Failure.directMP4Space: return "Free up space on the Mac to encode B and keep a 128 MiB reserve."
             case Failure.fileHandoffLimit: return "A delivery file exceeds the 256 MiB review limit. Shorten the trim, lower the bitrate or use Encode to folder."
+            case Failure.precisionReview: return "Could not verify the 10-bit 4:2:2 MP4 and its H.264 playback copy. Check FFmpeg and free space, or use Encode to folder. B is unchanged."
             case Failure.largeAV1ReviewClipLimit: return "Large AV1 review for B supports up to 30 minutes and 54,000 visible pictures. Use a shorter clip."
             case Failure.largeAV1ReviewCheck: return "The AV1 MP4 did not pass B review. Check picture timing, limited-range BT.709, consistent AV1 headers and the requested audio. B is unchanged."
             case PlaybackCopy.Failure.largeDeliverySpace, PlaybackCopy.Failure.playback, PlaybackCopy.Failure.audioTiming:
@@ -185,6 +186,15 @@ struct DeliveryEncode {
         file == "output.mp4" && playableRecipe && option("-c:v") == "libx264" && option("-c:s") == nil
     }
 
+    private var precisionCodec: PlaybackCopy.PrecisionCodec? {
+        guard file == "output.mp4", option("-pix_fmt") == "yuv422p10le" else { return nil }
+        switch (option("-c:v"), option("-profile:v")) {
+        case ("libx264", "high422"): return .h264
+        case ("libx265", "main422-10"): return .hevc
+        default: return nil
+        }
+    }
+
     // A private pipe per opt-in delivery. Keep our read end open too, so an
     // exit racing the one-byte write cannot send SIGPIPE to the app.
     final class StopAndSave: @unchecked Sendable {
@@ -239,8 +249,8 @@ struct DeliveryEncode {
             guard audio == "aac" || (mov && audio == "pcm_s16le") else { return false }
         } else if !arguments.contains("-an") { return false }
         switch option("-c:v") {
-        case "libx264": return pixel == "yuv420p"
-        case "libx265": return pixel == "yuv420p" || pixel == "yuv420p10le"
+        case "libx264": return pixel == "yuv420p" || precisionCodec == .h264
+        case "libx265": return pixel == "yuv420p" || pixel == "yuv420p10le" || precisionCodec == .hevc
         case "libsvtav1": return file == "output.mp4" && pixel == "yuv420p"
         case "prores_ks": return mov && (pixel == "yuv422p10le" || pixel == "yuv444p10le")
         default: return false
@@ -574,9 +584,12 @@ struct DeliveryEncode {
             guard let review, review.grant == grant, let original = playback.original,
                   playback.recording == nil, original.recording == nil, original.original == nil,
                   original.identity != playback.identity, original.url.lastPathComponent == file,
-                  playback.url.lastPathComponent == original.url.deletingPathExtension().lastPathComponent + " (AV1 playback).mp4",
                   DeliveryEncode.supported(playback), DeliveryEncode.supported(original)
             else { return false }
+            let stem = original.url.deletingPathExtension().lastPathComponent
+            guard [PlaybackCopy.av1Suffix, PlaybackCopy.precisionSuffix].contains(where: {
+                playback.url.lastPathComponent == stem + $0
+            }) else { return false }
             return Revision(playback.url) == review.playback && Revision(original.url) == review.original
         }
 
@@ -845,7 +858,7 @@ struct DeliveryEncode {
         var view = try PlaybackCopy.prepare(source, task: task)
         guard let grant = view.playbackGrant, let original = view.original,
               let revision, source.url == original.url, source.identity == original.identity,
-              !source.url.lastPathComponent.hasSuffix(" (AV1 playback).mp4"),
+              !PlaybackCopy.isCopyName(source.url.lastPathComponent),
               !source.url.lastPathComponent.hasPrefix("VideoBench-TS-Review-"),
               !source.url.lastPathComponent.hasPrefix("VideoBench-HLS-Review-"),
               let copy = Revision(view.url) else { return view }
@@ -917,7 +930,7 @@ struct DeliveryEncode {
                       $0.hasPrefix("VideoBench-B-")
                   }),
                   ![b.label, b.url.lastPathComponent].contains(where: {
-                      $0.hasSuffix(" (AV1 playback).mp4") || $0.hasPrefix("VideoBench-TS-Review-") ||
+                      PlaybackCopy.isCopyName($0) || $0.hasPrefix("VideoBench-TS-Review-") ||
                           $0.hasPrefix("VideoBench-HLS-Review-")
                   }),
                   DeliveryEncode.supported(b), let revision = Revision(b.url)
@@ -1498,6 +1511,22 @@ struct DeliveryEncode {
         #endif
         let stage = try encode(master: master, parent: FileManager.default.temporaryDirectory,
                                task: task, deckName: name, reviewToB: av1Review, allowLargeAV1: allowLargeAV1)
+        if let precisionCodec {
+            let result = try preparedMovie(master: master, stage: stage, name: name, task: task)
+            let copy = result.0.file
+            guard let original = copy.original else { throw Failure.output }
+            #if VB_LIBAV_CHECK
+            let dimensions = try checkPicture(original, container: "mp4", codec: precisionCodec.rawValue,
+                                              stage: stage, task: task)
+            try checkPicture(copy, container: "mp4", codec: "h264", stage: stage, task: task, matching: dimensions)
+            guard result.0.handoffURL(part: "movie", source: master) != nil else { throw Failure.output }
+            #endif
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard master.current else { throw Failure.master }
+            stage.bindReview(copy)
+            guard copy.currentDirectReview else { throw Failure.output }
+            return result
+        }
         let result: (Replacement, [String:Any])
         func ordinaryReview() throws -> (Replacement, [String:Any]) {
             try preparedMovie(master: master, stage: stage, name: name, task: task)
@@ -1659,7 +1688,6 @@ struct DeliveryEncode {
     private func preparedMovie(master: Pick, stage: Staged, name: String, task: VMAFJob,
                                progress: (String) -> Void = { _ in }) throws -> (Replacement, [String:Any]) {
         // Retain the actual delivery for scoring, tape saves and download.
-        // Only AV1 may need a separate, timing-verified playback grant.
         progress("validate review pick")
         guard let output = Pick(stage.path.appendingPathComponent(name), retaining: stage) else { throw Failure.output }
         #if VB_LIBAV_CHECK
@@ -1669,12 +1697,30 @@ struct DeliveryEncode {
         guard output.size <= QuickEncodes.limit else { throw Failure.deckLimit }
         let checkWithMovieReader = true
         #endif
-        let pick = arguments.contains("libsvtav1") ?
-            try PlaybackCopy.prepare(output, task: task, requireMovieReader: checkWithMovieReader) : output
+        let pick: Pick
+        if let precisionCodec {
+            do {
+                pick = try PlaybackCopy.preparePrecisionDelivery(output, codec: precisionCodec, task: task)
+            } catch PlaybackCopy.Failure.size {
+                #if VB_LIBAV_CHECK
+                throw Failure.precisionReview
+                #else
+                throw Failure.deckLimit
+                #endif
+            } catch PlaybackCopy.Failure.largeDeliverySpace {
+                throw Failure.directMP4Space
+            } catch is PlaybackCopy.Failure {
+                throw Failure.precisionReview
+            }
+        } else if arguments.contains("libsvtav1") {
+            pick = try PlaybackCopy.prepare(output, task: task, requireMovieReader: checkWithMovieReader)
+        } else {
+            pick = output
+        }
         #if !VB_LIBAV_CHECK
         guard pick.size <= QuickEncodes.limit - (pick.original?.size ?? 0) else { throw Failure.deckLimit }
         #endif
-        if checkWithMovieReader {
+        if checkWithMovieReader && precisionCodec == nil {
             do {
                 progress("open MovieReader")
                 let reader = try MovieReader(url: pick.url, startUs: 0, endUs: 7 * 24 * 3600 * 1_000_000,
@@ -2153,29 +2199,38 @@ struct DeliveryEncode {
                 output.insert(contentsOf: metadata, at: output.count - 1)
             }
         }
+        let precisionDeck = deckName != nil && precisionCodec != nil
         #if VB_LIBAV_CHECK
-        let uncappedDeckMP4 = deckName != nil && directMP4Codec != nil
-        let fileBackedAV1 = directMP4 && option("-c:v") == "libsvtav1"
+        let largePrecisionDeck = precisionDeck
+        let uncappedDeckMP4 = deckName != nil && directMP4Codec != nil && precisionCodec == nil
+        let fileBackedReview = directMP4 && (option("-c:v") == "libsvtav1" || precisionCodec != nil)
         let deckLimit: Int
         let deckSizeFailure: Failure
-        if allowLargeAV1 {
+        if allowLargeAV1 || largePrecisionDeck {
+            deckSizeFailure = largePrecisionDeck ? .directMP4Space : .av1ReviewSpace
             do { deckLimit = try PlaybackCopy.deliveryRoom(free: PlaybackCopy.availableCapacity(at: stage.path)) }
-            catch { throw Failure.av1ReviewSpace }
-            deckSizeFailure = .av1ReviewSpace
+            catch { throw deckSizeFailure }
         } else {
-            deckLimit = fileBackedAV1 ? SavedReview.limit : QuickEncodes.limit
-            deckSizeFailure = fileBackedAV1 ? .fileHandoffLimit : .deckLimit
+            deckLimit = fileBackedReview ? SavedReview.limit : QuickEncodes.limit
+            deckSizeFailure = fileBackedReview ? .fileHandoffLimit : .deckLimit
         }
         #else
+        let largePrecisionDeck = false
         let uncappedDeckMP4 = false
         let deckLimit = QuickEncodes.limit
         let deckSizeFailure = Failure.deckLimit
         #endif
         if !av1Review, let deckName {
+            if largePrecisionDeck {
+                guard let flags = output.firstIndex(of: "-movflags"), output[flags + 1] == "+faststart"
+                else { throw Failure.settings }
+                // Keep reordered pictures on a track clock that agrees with the MP4 sample table.
+                output[flags + 1] += "+negative_cts_offsets"
+            }
             output.removeLast()
             // File-backed AVC and HEVC run to EOF or the requested trim.
             // FFmpeg treats reaching -fs as successful completion.
-            if !uncappedDeckMP4 { output += ["-fs", String(deckLimit + 1)] }
+            if !uncappedDeckMP4 && !largePrecisionDeck { output += ["-fs", String(deckLimit + 1)] }
             output.append(deckName)
         }
         // Force the permitted demuxer, including for a remuxed TS program.
@@ -2196,7 +2251,7 @@ struct DeliveryEncode {
                 }
             }
         }
-        if uncappedDeckMP4 { command.insert("-xerror", at: 1) }
+        if uncappedDeckMP4 || precisionDeck { command.insert("-xerror", at: 1) }
         // Ordinary complete local files only. Live program remuxes can have
         // a deliberate audio lead. Partial saves have their own stop clock.
         let sourceFolder = sourceCadence && directMP4 && deckName == nil && stop == nil && !av1Review &&
@@ -2247,18 +2302,19 @@ struct DeliveryEncode {
             // tee does not enforce the outer -fs. Monitor the private file
             // during encoding and check again after the writer has closed it.
             let review = stage.path.appendingPathComponent("review.mp4")
+            let monitored = largePrecisionDeck ? stage.stagedFile : review
             let limit = deckName == nil ? SavedReview.limit : deckLimit
             let sizeFailure: Failure = deckName == nil ? .savedReviewLimit : deckSizeFailure
             func tooLarge() -> Bool {
                 var info = stat()
-                return lstat(review.path, &info) == 0 && info.st_size > limit
+                return lstat(monitored.path, &info) == 0 && info.st_size > limit
             }
             func lowOnDisk() -> Bool {
                 let free = PlaybackCopy.availableCapacity(at: stage.path) ?? 0
                 #if VB_LIBAV_CHECK
-                if allowLargeAV1 {
+                if allowLargeAV1 || largePrecisionDeck {
                     var info = stat()
-                    let snapshot = lstat(review.path, &info) == 0 ? info.st_size : 0
+                    let snapshot = lstat(monitored.path, &info) == 0 ? info.st_size : 0
                     return free <= PlaybackCopy.largeDeliveryReserve ||
                         snapshot >= free - PlaybackCopy.largeDeliveryReserve
                 }
@@ -2267,9 +2323,10 @@ struct DeliveryEncode {
             }
             if av1Review, lowOnDisk() { throw Failure.av1ReviewSpace }
             func hasDeckMP4Space() -> Bool {
-                (PlaybackCopy.availableCapacity(at: stage.path) ?? 0) >= 128 * 1024 * 1024
+                if largePrecisionDeck { return !tooLarge() && !lowOnDisk() }
+                return (PlaybackCopy.availableCapacity(at: stage.path) ?? 0) >= 128 * 1024 * 1024
             }
-            if uncappedDeckMP4 {
+            if uncappedDeckMP4 || precisionDeck {
                 guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
                 guard hasDeckMP4Space() else { throw Failure.directMP4Space }
             }
@@ -2278,7 +2335,7 @@ struct DeliveryEncode {
                 try task.invoke(command + output, ["HOME=" + stage.path.path, "TMPDIR=" + stage.path.path,
                                 "LC_ALL=C"], stage.path, timeoutSeconds: 6 * 60 * 60,
                                 standardInput: stop?.input, finishDeadline: {
-                                    if uncappedDeckMP4 && !hasDeckMP4Space() {
+                                    if (uncappedDeckMP4 || precisionDeck) && !hasDeckMP4Space() {
                                         reviewStop = .directMP4Space
                                         return .now()
                                     }
@@ -2296,7 +2353,7 @@ struct DeliveryEncode {
                 if lowOnDisk() { throw Failure.av1ReviewSpace }
                 throw Failure.av1ReviewEncode
             }
-            if uncappedDeckMP4 {
+            if uncappedDeckMP4 || precisionDeck {
                 guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
                 guard hasDeckMP4Space() else { throw Failure.directMP4Space }
             }
@@ -2310,7 +2367,7 @@ struct DeliveryEncode {
         }
         guard master.current else { throw Failure.master }
         #if VB_LIBAV_CHECK
-        if deckName != nil, fileBackedAV1 {
+        if deckName != nil, fileBackedReview {
             let (handle, size) = try Self.reviewFile(stage.stagedFile)
             defer { try? handle.close() }
             guard size <= deckLimit else { throw deckSizeFailure }

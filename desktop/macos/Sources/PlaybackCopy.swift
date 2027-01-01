@@ -24,6 +24,19 @@ final class PlaybackCopy {
     static let limit = 256 * 1024 * 1024
     static let reviewReserve = 64 * 1024 * 1024
 
+    enum PrecisionCodec: String {
+        case h264, hevc
+
+        var reportedProfile: String { self == .h264 ? "High 4:2:2" : "Rext" }
+    }
+
+    static let av1Suffix = " (AV1 playback).mp4"
+    static let precisionSuffix = " (4-2-2 playback).mp4"
+
+    static func isCopyName(_ name: String) -> Bool {
+        name.hasSuffix(av1Suffix) || name.hasSuffix(precisionSuffix)
+    }
+
     static func availableCapacity(at folder: URL) -> Int? {
         let attributes = try? FileManager.default.attributesOfFileSystem(forPath: folder.path)
         return (attributes?[.systemFreeSize] as? NSNumber)?.intValue
@@ -196,8 +209,32 @@ final class PlaybackCopy {
             guard source.current else { throw Failure.changed }
             return source
         }
-        guard source.size <= limit else { throw Failure.size }
-        do { return try PlaybackCopy().convert(source, task: task, requireMovieReader: requireMovieReader) }
+        return try prepareBounded(source, task: task, requireMovieReader: requireMovieReader, precision: nil)
+    }
+
+    // The delivered original remains untouched. A portable proxy is needed
+    // because native decoding alone does not establish WebKit compatibility.
+    static func preparePrecisionDelivery(_ source: Pick, codec: PrecisionCodec, task: VMAFJob) throws -> Pick {
+        #if VB_LIBAV_CHECK
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        guard (1...largeDeliveryLimit).contains(source.size), source.current else { throw Failure.changed }
+        let copy = try PlaybackCopy().convert(source, task: task, requireMovieReader: false,
+                                              largeDelivery: true, precision: codec)
+        guard copy.original?.identity == source.identity else { throw Failure.playback }
+        return copy
+        #else
+        try prepareBounded(source, task: task, requireMovieReader: false, precision: codec)
+        #endif
+    }
+
+    private static func prepareBounded(_ source: Pick, task: VMAFJob, requireMovieReader: Bool,
+                                       precision: PrecisionCodec?) throws -> Pick {
+        guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+        guard (1...limit).contains(source.size) else { throw Failure.size }
+        do {
+            return try PlaybackCopy().convert(source, task: task, requireMovieReader: requireMovieReader,
+                                              precision: precision)
+        }
         catch VMAFJob.Failure.cancelled { throw VMAFJob.Failure.cancelled }
         catch VMAFJob.Failure.missing { throw Failure.tools }
         catch let error as Failure { throw error }
@@ -231,7 +268,7 @@ final class PlaybackCopy {
     // to the original, while the file the player can hash is the H.264 copy.
     static func hashes(_ file: Pick) throws -> [String] {
         guard let original = file.original, original.original == nil, file.recording == nil,
-              file.url.lastPathComponent.hasSuffix(" (AV1 playback).mp4"),
+              isCopyName(file.url.lastPathComponent),
               original.identity != file.identity, file.current else { throw Failure.changed }
         let result = try [original, file].map(digest)
         guard original.current, file.current else { throw Failure.changed }
@@ -263,6 +300,7 @@ final class PlaybackCopy {
         struct Stream: Decodable {
             let index: Int
             let codec_type, codec_name, time_base: String
+            let profile, pix_fmt, field_order: String?
             let width, height: Int?
             let start_pts, duration_ts: Int64?
             let id: String?
@@ -298,7 +336,11 @@ final class PlaybackCopy {
                 return UInt32(id.dropFirst(2), radix: 16)
             }
         }
-        struct Packet: Decodable { let stream_index: Int; let pts: Int64 }
+        struct Packet: Decodable {
+            let stream_index: Int
+            let pts: Int64
+            let duration: Int64?
+        }
         let streams: [Stream]
         let packets: [Packet]
         var video: [Stream] { streams.filter { $0.codec_type == "video" } }
@@ -388,7 +430,7 @@ final class PlaybackCopy {
     }
 
     private func convert(_ source: Pick, task: VMAFJob, requireMovieReader: Bool,
-                         largeDelivery: Bool = false) throws -> Pick {
+                         largeDelivery: Bool = false, precision: PrecisionCodec? = nil) throws -> Pick {
         let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
         let ffmpeg = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
         guard probe.deletingLastPathComponent() == ffmpeg.deletingLastPathComponent() else { throw Failure.tools }
@@ -423,8 +465,12 @@ final class PlaybackCopy {
         func inspect(_ name: String) throws -> Probe {
             let report = folder.appendingPathComponent(UUID().uuidString + ".json")
             defer { try? FileManager.default.removeItem(at: report) }
+            let fields = "stream=index,codec_type,codec_name,time_base,width,height,id,start_pts,duration_ts" +
+                (precision == nil ? "" : ",profile,pix_fmt,field_order") +
+                ":stream_tags=language:packet=stream_index,pts" +
+                (precision == nil ? "" : ",duration") + ":packet_side_data="
             try task.invoke([probe.path] + input + ["-show_packets", "-read_intervals", "%+#300001",
-                "-show_entries", "stream=index,codec_type,codec_name,time_base,width,height,id,start_pts,duration_ts:stream_tags=language:packet=stream_index,pts:packet_side_data=",
+                "-show_entries", fields,
                 "-of", "json=compact=1", "-o", report.path, "-i", name], env, folder)
             let file = try FileHandle(forReadingFrom: report)
             defer { try? file.close() }
@@ -437,7 +483,16 @@ final class PlaybackCopy {
         if largeDelivery && lowOnDisk() { throw Failure.largeDeliverySpace }
         let before = try inspect("input.mp4")
         guard source.current else { throw Failure.changed }
-        guard before.video.count == 1, let video = before.video.first, video.codec_name == "av1" else { return source }
+        guard before.video.count == 1, let video = before.video.first,
+              video.codec_name == (precision?.rawValue ?? "av1") else {
+            if precision != nil { throw Failure.playback }
+            return source
+        }
+        if let precision {
+            guard video.profile == precision.reportedProfile, video.pix_fmt == "yuv422p10le",
+                  video.field_order == "progressive", before.audio.count <= 1,
+                  before.audio.allSatisfy({ $0.codec_name == "aac" }) else { throw Failure.playback }
+        }
         guard let w = video.width, let h = video.height, (32...3840).contains(w), (32...3840).contains(h),
               w * h <= 3840 * 2160, video.time_base.hasPrefix("1/"),
               let scale = Int32(video.time_base.dropFirst(2)), scale > 0, !before.times(video).isEmpty,
@@ -458,6 +513,23 @@ final class PlaybackCopy {
         var expected = [String]()
         for (index, track) in before.audio.enumerated() {
             maps += ["-map", (track.dolby ? "1:a:" : "0:a:") + String(index)]
+            if precision != nil {
+                // The MOV demuxer may expose a full AAC packet at a trimmed
+                // end. Carry the original presentation end into the new mux.
+                guard let start = track.start_pts, let duration = track.duration_ts, duration > 0,
+                      let last = before.packets.last(where: { $0.stream_index == track.index }) else {
+                    throw Failure.audioTiming
+                }
+                let (end, endOverflow) = start.addingReportingOverflow(duration)
+                let (tail, tailOverflow) = end.subtractingReportingOverflow(last.pts)
+                guard !endOverflow, !tailOverflow, tail > 0, let complete = last.duration, tail <= complete else {
+                    throw Failure.audioTiming
+                }
+                if tail < complete {
+                    audioOptions += ["-bsf:a:" + String(index),
+                                     "setts=duration=if(eq(PTS\\,\(last.pts))\\,\(tail)\\,DURATION)"]
+                }
+            }
             if hasDolby, track.roundedDownStart(movieScale: movieScale, movie: info) {
                 // This is a muxing adjustment only. The reopened copy must
                 // still have every original packet timestamp.
@@ -477,6 +549,7 @@ final class PlaybackCopy {
         }
         #endif
         var args = [ffmpeg.path, "-nostdin", "-n", "-xerror", "-copyts", "-threads", "2"]
+        if precision != nil { args += ["-err_detect", "explode"] }
         args += inputs
         args += maps
         args += [
@@ -534,18 +607,25 @@ final class PlaybackCopy {
         }
         // Keep even the original filename out of the helper command line.
         let name = source.url.deletingPathExtension().lastPathComponent
-        let output = folder.appendingPathComponent((name.utf8.count <= 200 ? name : "Video") + " (AV1 playback).mp4")
+        let suffix = precision == nil ? Self.av1Suffix : Self.precisionSuffix
+        let output = folder.appendingPathComponent((name.utf8.count <= 200 ? name : "Video") + suffix)
         try FileManager.default.moveItem(at: playbackURL, to: output)
         guard let copy = Pick(output, retaining: self, original: source) else { throw Failure.playback }
         guard copy.size <= room else { throw copySizeFailure }
-        if largeDelivery {
+        if largeDelivery || precision != nil {
             guard let duration = video.duration_ts, duration > 0, duration == picture.duration_ts,
                   video.start_pts == picture.start_pts,
                   zip(before.audio, after.audio).allSatisfy({ a, b in
                       guard let duration = a.duration_ts, duration > 0 else { return false }
                       return a.start_pts == b.start_pts && duration == b.duration_ts && !before.times(a).isEmpty
                   }) else { throw Failure.playback }
-            if !after.audio.isEmpty {
+            if precision != nil {
+                guard picture.pix_fmt == "yuv420p", picture.field_order == "progressive" else { throw Failure.playback }
+                try task.invoke([ffmpeg.path, "-nostdin", "-xerror", "-abort_on", "empty_output_stream"] + input +
+                                ["-threads", "2", "-err_detect", "explode", "-i", output.lastPathComponent,
+                                 "-map", "0:v:0", "-map", "0:a:0?", "-f", "null", "-"],
+                                env, folder, timeoutSeconds: 120)
+            } else if !after.audio.isEmpty {
                 try task.invoke([ffmpeg.path, "-nostdin", "-xerror", "-abort_on", "empty_output_stream"] + input +
                                 ["-err_detect", "explode", "-i", output.lastPathComponent,
                                  "-map", "0:a:0", "-f", "null", "-"], env, folder, timeoutSeconds: 120)
