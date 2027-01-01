@@ -4,9 +4,9 @@ VideoBench 1.9.4 · Review encoded files and inspect decoder reports
 
 ## Hosted web player
 
-See the [player guide](https://github.com/groovybits/videobench/blob/suite-v1.9.4/PLAYER.md#check-the-output) for instructions.
+See the [player guide](https://github.com/groovybits/videobench/blob/suite-v1.9.4/PLAYER.md#full-file) for instructions.
 
-**Web 1.9.4+0ed52da2 is live.** The following checks used a **Test Tapes** master. Use the decoder reports to check how each file was decoded.
+**Web revision 0ed52da2 is live.** The following checks used a **Test Tapes** master. Use the decoder reports to check how each file was decoded.
 
 - **AV1 MP4.** B identified the H.264 copy it used for playback. Preview measurements describe that copy. Keep the AV1 original.
 - **MPEG-2 TS.** The VMAF check compared the completed transport stream with the master. Scoring requires compatible inputs. A packet scan alone cannot establish picture quality.
