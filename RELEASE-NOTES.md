@@ -2,7 +2,7 @@
 
 VideoBench 2.0.0 · Encode to B, verify the output and compare Test Tapes
 
-These notes describe the 2.0.0 source. The last recorded shipped suite is 1.9.4. Check [Downloads](https://ensomnia.net/lab/downloads/) for each channel’s current version and availability.
+These notes describe the source for this release. The last recorded shipped suite is 1.9.4. Check [Downloads](https://ensomnia.net/lab/downloads/) for each channel’s current version and availability.
 
 ## Encode and compare
 
@@ -14,7 +14,7 @@ These notes describe the 2.0.0 source. The last recorded shipped suite is 1.9.4.
 
 See the [player guide](https://github.com/groovybits/videobench/blob/suite-v2.0.0/PLAYER.md#full-file) for instructions.
 
-The following 1.9.4 checks used the **Test Tapes** master. They do not establish the status of a 2.0.0 build. Use the decoder reports to check how each file was decoded.
+The following 1.9.4 checks used the **Test Tapes** master. Check the current build separately. Use the decoder reports to check how each file was decoded.
 
 - **AV1 MP4.** B identified the H.264 copy it used for playback. Preview measurements describe that copy. Keep the AV1 original.
 - **MPEG-2 TS.** The VMAF check compared the completed transport stream with the master. Scoring requires compatible inputs. A packet scan alone cannot establish picture quality.
