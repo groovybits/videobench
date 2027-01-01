@@ -61,9 +61,12 @@ async function main() {
     console.log('PASS: bundled demo in WebKit, 23 pairs with the gap at A 10');
 
     await page.click('#clear');
+    await page.locator('#download:disabled').waitFor({state: 'attached'});
+    assert(await page.isChecked('#auto-preview'), 'Analyze on load should be on by default');
     await page.setInputFiles('#a', a);
     await page.setInputFiles('#b', b);
-    await page.click('#compare');
+    // The previous report was cleared. Wait for the new pair list to be exportable.
+    await page.locator('#download:enabled').waitFor({state: 'attached', timeout: 70000});
     await ready();
     const count = Number(await page.innerText('#count'));
     assert(count > 0, await page.innerText('#status'));
