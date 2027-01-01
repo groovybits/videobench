@@ -2,11 +2,11 @@
 
 VideoBench 2.0.0 · Encode to B, verify the output and compare Test Tapes
 
-[Open the player](https://ensomnia.net/lab/videobench/) · [Download for Mac](https://ensomnia.net/lab/downloads/VideoBench-macOS-2.0.0-555c1532.dmg) · [Mac SHA-256](https://ensomnia.net/lab/downloads/VideoBench-macOS-2.0.0-555c1532.dmg.sha256) · [Linux and source](https://github.com/groovybits/videobench/releases/tag/suite-v2.0.0) · [All downloads](https://ensomnia.net/lab/downloads/)
+[Open the web player](https://ensomnia.net/lab/videobench/) · [Mac download and checksum](https://ensomnia.net/lab/downloads/#mac-download) · [Linux and source](https://ensomnia.net/lab/downloads/#developer-tools) · [All releases](https://github.com/groovybits/videobench/releases)
 
-**Web** runs 2.0.0+b1b9da70. **Standalone Mac** 2.0.0 (40.0) supports Intel and Apple silicon on macOS 14 or later. Apple notarized both the app and disk image. [Mac source](https://ensomnia.net/lab/downloads/VideoBench-macOS-2.0.0-555c1532-source.zip) · [Source checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-2.0.0-555c1532-source.zip.sha256)
+**Web** runs build `b1b9da70`. **Standalone Mac** build 40.0 supports Intel and Apple silicon on macOS 14 or later. Apple notarized both the app and disk image. [Mac source and checksum](https://ensomnia.net/lab/downloads/#mac-source)
 
-**Internal TestFlight** offers 2.0.0 (73) to invited iPhone, iPad and Mac Catalyst testers. [Apple availability](https://ensomnia.net/lab/downloads/#apple-store) lists the separate public store status.
+**Internal TestFlight** offers build 73 to invited iPhone, iPad and Mac Catalyst testers. [Apple availability](https://ensomnia.net/lab/downloads/#apple-store) lists the separate public store status.
 
 **Try it** · Open Test Tapes and load Fine Grid. Step through the A/B view, then check the picture count beside VMAF. To export your own take, choose ENC and confirm the source and destination. Save the original from B before leaving the session.
 
