@@ -13,6 +13,7 @@ struct HLSSegmentReceipts {
         let offset: UInt64
         let length: Int
         let data: Data
+        let selectedDuration: Double?
     }
     fileprivate struct Receipt: Decodable {
         let schema: String
@@ -96,7 +97,7 @@ struct HLSSegmentReceipts {
             return true
         }
         guard ok else { throw Failure.unavailable }
-        return Interval(offset: begin, length: Int(length), data: data)
+        return Interval(offset: begin, length: Int(length), data: data, selectedDuration: nil)
     }
 }
 
@@ -189,7 +190,9 @@ final class HLSRollingWindow: @unchecked Sendable {
             } else {
                 range = 0...(segments.count - 1)
             }
-            return (segments[range.lowerBound].receipt.offset, segments[range].map(\.data))
+            let selected = segments[range]
+            let duration = selection.map { _ in selected.reduce(Decimal(0)) { $0 + $1.duration } }
+            return (segments[range.lowerBound].receipt.offset, selected.map(\.data), duration)
         }
         afterPin()
         let length = snapshot.1.reduce(0) { $0 + $1.count }
@@ -197,7 +200,8 @@ final class HLSRollingWindow: @unchecked Sendable {
         var data = Data(capacity: length)
         for segment in snapshot.1 { data.append(segment) }
         if selection != nil, !lock.withLock({ valid }) { throw HLSSegmentReceipts.Failure.unavailable }
-        return .init(offset: snapshot.0, length: length, data: data)
+        return .init(offset: snapshot.0, length: length, data: data,
+                     selectedDuration: snapshot.2.map { NSDecimalNumber(decimal: $0).doubleValue })
     }
 
     fileprivate func invalidate() {

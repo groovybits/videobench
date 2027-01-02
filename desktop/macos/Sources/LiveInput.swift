@@ -87,6 +87,7 @@ final class PreviousInterval {
         let program: Int?
         fileprivate let snapshot: Pick
         fileprivate let encodeSource: Pick?
+        fileprivate let pinnedHLS: Data?
 
         var canEncode: Bool {
             snapshot.current && encodeSource.map(DeliveryEncode.supported) == true
@@ -94,24 +95,32 @@ final class PreviousInterval {
 
         func encodeB(player: Data, task: VMAFJob) throws -> Pick {
             guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
-            guard let encodeSource, canEncode else { throw DeliveryEncode.Failure.master }
+            guard let encodeSource, canEncode, pinnedBytesMatch else { throw DeliveryEncode.Failure.master }
             let recipe = try DeliveryEncode(settings: [
                 "container": "mp4", "codec": "h264", "pixel": "yuv420p",
                 "size": "source", "fps": "source", "speed": "veryfast",
                 "mode": "crf", "crf": "20", "audio": "aac", "channels": "2"
             ], player: player)
-            let (replacement, _) = try recipe.prepareDeckB(master: encodeSource, task: task)
+            let (replacement, _) = try recipe.prepareDeckB(master: encodeSource, task: task,
+                                                          requireUndamagedInput: pinnedHLS != nil)
             guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
-            guard canEncode, replacement.file.current else { throw DeliveryEncode.Failure.output }
+            guard canEncode, pinnedBytesMatch, replacement.file.current else { throw DeliveryEncode.Failure.output }
             return replacement.file
+        }
+
+        private var pinnedBytesMatch: Bool {
+            guard let pinnedHLS else { return true }
+            return PreviousInterval.matches(pinnedHLS, source: snapshot)
         }
     }
     let packets: Range<Int>
     private let folder: URL
+    private let pinnedHLS: HLSSegmentReceipts.Interval?
     var url: URL { folder.appendingPathComponent("Previous.ts") }
 
-    fileprivate init(packets: Range<Int>) throws {
+    fileprivate init(packets: Range<Int>, pinnedHLS: HLSSegmentReceipts.Interval? = nil) throws {
         self.packets = packets
+        self.pinnedHLS = pinnedHLS
         let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
         // Leave room for the recorder's reserve and a temporary playback copy.
         let free = try FileManager.default.attributesOfFileSystem(forPath: temporary.path)[.systemFreeSize] as? NSNumber
@@ -123,24 +132,54 @@ final class PreviousInterval {
 
     func playback(task: VMAFJob, allowDamagedPreview: Bool = true) throws -> Playback {
         guard let source = Pick(url, retaining: self) else { throw TransportMovie.Failure.input }
+        if let pinnedHLS {
+            guard let duration = pinnedHLS.selectedDuration, Self.matches(pinnedHLS.data, source: source)
+            else { throw TransportMovie.Failure.input }
+            do {
+                var verified: Pick?
+                let movie = try TransportMovie.prepare([url], task: task, recorded: source,
+                    hls: .init(duration: duration, verifyProgram: { service, pmt, video, videoCodec, audio, audioCodec in
+                        let program = DeliveryEncode.SavedTransport(hlsService: service, pmt: pmt,
+                            video: video, videoCodec: videoCodec, audio: audio, audioCodec: audioCodec)
+                        return try program.verify(source, task: task, hlsInterval: true)
+                    }),
+                    verifiedCopy: { verified = $0 }, allowPreview: { _, _ in true })[0]
+                guard Self.matches(pinnedHLS.data, source: source) else { throw TransportMovie.Failure.input }
+                return Playback(file: movie, program: movie.recording?.program, snapshot: source,
+                                encodeSource: verified, pinnedHLS: pinnedHLS.data)
+            } catch {
+                guard !task.isCancelled, source.current else { throw error }
+                // A segment that cannot be verified for encoding may still play.
+            }
+        }
+        let packetPreview = allowDamagedPreview && pinnedHLS == nil
         var previewProgram: Int?
         var encodeSource: Pick?
         do {
             let movie = try TransportMovie.prepare([url], task: task, recorded: source,
-                                                   packetWindow: allowDamagedPreview,
-                                                   verifiedCopy: allowDamagedPreview ? { encodeSource = $0 } : nil,
+                                                   packetWindow: packetPreview,
+                                                   verifiedCopy: packetPreview ? { encodeSource = $0 } : nil,
                                                    allowPreview: { _, program in
                                                        previewProgram = program
                                                        return true
                                                    },
                                                    choose: { _, _ in 0 })[0]
-            return Playback(file: movie, program: movie.recording?.program, snapshot: source, encodeSource: encodeSource)
+            if let pinnedHLS, !Self.matches(pinnedHLS.data, source: source) { throw TransportMovie.Failure.input }
+            return Playback(file: movie, program: movie.recording?.program, snapshot: source,
+                            encodeSource: encodeSource, pinnedHLS: nil)
         } catch let error as TransportMovie.Failure {
-            guard allowDamagedPreview, let previewProgram, !task.isCancelled else { throw error }
+            guard packetPreview, let previewProgram, !task.isCancelled else { throw error }
             let master = encodeSource.flatMap { $0.recording?.program == previewProgram ? $0 : nil }
             let file = try preview(program: previewProgram, master: master, task: task)
-            return Playback(file: file, program: previewProgram, snapshot: source, encodeSource: master)
+            return Playback(file: file, program: previewProgram, snapshot: source, encodeSource: master, pinnedHLS: nil)
         }
+    }
+
+    private static func matches(_ bytes: Data, source: Pick) -> Bool {
+        guard source.size == bytes.count, source.current,
+              let handle = try? FileHandle(forReadingFrom: source.url) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: bytes.count + 1)) == bytes && source.current
     }
 
     private func preview(program: Int, master: Pick?, task: VMAFJob) throws -> Pick {
@@ -395,12 +434,20 @@ final class LiveInput: ObservableObject {
     }
 
     func encodeReviewedIntervalB() {
-        guard intervalEncodeJob == nil, clientKind != "hls", let owner, owner.isLive,
-              case .ready(_, let playback, _) = review, playback.canEncode else {
+        guard let owner, owner.isLive else { return }
+        encodeReviewedIntervalB(player: owner.server.deliveryPlayer)
+    }
+
+    var offersReviewedIntervalEncode: Bool { clientKind != "hls" || showingHLSMonitor }
+
+    func encodeReviewedIntervalB(player: Data?) {
+        guard intervalEncodeJob == nil, offersReviewedIntervalEncode,
+              case .ready(_, let playback, _) = review, playback.canEncode,
+              clientKind != "hls" || playback.pinnedHLS != nil else {
             intervalEncodeMessage = "B encoding needs a current interval with a lossless program copy."
             return
         }
-        guard let player = owner.server.deliveryPlayer else {
+        guard let player else {
             intervalEncodeMessage = "The local delivery settings are missing."
             return
         }
@@ -765,9 +812,14 @@ final class LiveInput: ObservableObject {
             let result = Result {
                 guard !job.isCancelled else { throw CocoaError(.userCancelled) }
                 let start = Int(committed.offset / 188)
-                let interval = try PreviousInterval(packets: start..<(start + committed.length / 188))
+                let interval = try PreviousInterval(packets: start..<(start + committed.length / 188),
+                                                    pinnedHLS: committed)
                 try committed.data.write(to: interval.url, options: .withoutOverwriting)
-                return try (interval, prepare(interval, job))
+                let playback = try prepare(interval, job)
+                guard playback.snapshot.url == interval.url, playback.snapshot.current else {
+                    throw TransportMovie.Failure.input
+                }
+                return (interval, playback)
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
@@ -1601,7 +1653,7 @@ private struct LivePanel: View {
     }
 
     @ViewBuilder private var intervalEncode: some View {
-        if case .ready(_, let playback, _) = live.review, live.clientKind != "hls" {
+        if case .ready(_, let playback, _) = live.review, live.offersReviewedIntervalEncode {
             if playback.canEncode {
                 Button("Encode reviewed interval for B") { live.encodeReviewedIntervalB() }
                     .disabled(live.intervalEncodeBusy)

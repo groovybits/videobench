@@ -55,7 +55,7 @@ final class TransportMovie {
         var start: Double? { Double(start_time ?? "") }
     }
     private struct Probe: Decodable {
-        struct Program: Decodable { let program_id: Int; let streams: [Track]? }
+        struct Program: Decodable { let program_id: Int; let pmt_pid: Int?; let streams: [Track]? }
         let programs: [Program]
         let streams: [Track]
 
@@ -106,8 +106,14 @@ final class TransportMovie {
 
     typealias Choose = (_ fileNumber: Int, _ choices: [String]) -> Int?
     typealias AllowPreview = (_ fileNumber: Int, _ program: Int) -> Bool
+    struct HLSCopy {
+        let duration: Double
+        let verifyProgram: (_ service: Int, _ pmt: Int, _ video: Int, _ videoCodec: String,
+                            _ audio: Int?, _ audioCodec: String?) throws -> Bool
+    }
     static func prepare(_ urls: [URL], task: VMAFJob, demo: Pick? = nil, pair: [Pick]? = nil, recorded: Pick? = nil,
-                        packetWindow: Bool = false, verifiedCopy: ((Pick) -> Void)? = nil, allowPreview: AllowPreview? = nil,
+                        packetWindow: Bool = false, hls: HLSCopy? = nil,
+                        verifiedCopy: ((Pick) -> Void)? = nil, allowPreview: AllowPreview? = nil,
                         choose: Choose = { _,_ in nil }) throws -> [Pick] {
         guard (1...6).contains(urls.count) else { throw Failure.input }
         // The built-in TS grant keeps its private source alive for later packet reads.
@@ -124,18 +130,22 @@ final class TransportMovie {
             guard url.pathExtension.lowercased() == "ts" else { return source }
             return try TransportMovie().copyTracks(source, number: index + 1, task: task,
                                                    fromPicker: fromPicker, stopped: recorded != nil, allowLarge: allowLarge,
-                                                   packetWindow: packetWindow,
+                                                   packetWindow: packetWindow, hls: hls,
                                                    allowPreview: allowPreview, verifiedCopy: verifiedCopy, choose: choose)
         }
     }
 
     private func copyTracks(_ source: Pick, number: Int, task: VMAFJob, fromPicker: Bool, stopped: Bool,
-                            allowLarge: Bool, packetWindow: Bool, allowPreview: AllowPreview?, verifiedCopy: ((Pick) -> Void)?,
+                            allowLarge: Bool, packetWindow: Bool, hls: HLSCopy?,
+                            allowPreview: AllowPreview?, verifiedCopy: ((Pick) -> Void)?,
                             choose: Choose) throws -> Pick {
         if task.isCancelled { throw VMAFJob.Failure.cancelled }
         // Complete oversized imports stay on disk and use the full-take checks.
         let fullTake = source.size > Self.limit
+        let hlsInterval = hls != nil
+        let completeCopy = fullTake || hlsInterval
         guard source.current, source.size >= 3 * 188,
+              !hlsInterval || (!packetWindow && source.size % 188 == 0),
               !fullTake || (allowLarge && source.size % 188 == 0),
               try source.url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true
         else { throw Failure.input }
@@ -148,7 +158,7 @@ final class TransportMovie {
               })
         else { throw Failure.input }
 
-        guard !fullTake || leading == 0 else { throw Failure.input }
+        guard !completeCopy || leading == 0 else { throw Failure.input }
 
         let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
         let ffmpeg = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
@@ -186,7 +196,7 @@ final class TransportMovie {
             let name = UUID().uuidString + ".json"
             let args = [probe.path, "-v", "error", "-protocol_whitelist", "file", "-f", format] + probeSize
             try run(args + ["-count_packets", "-show_entries",
-                "program=program_id:stream=id,codec_type,codec_name,width,height,avg_frame_rate,nb_read_packets,start_time,time_base,sample_aspect_ratio,sample_rate:stream_tags=language:program_stream_tags=language",
+                "program=program_id,pmt_pid:stream=id,codec_type,codec_name,width,height,avg_frame_rate,nb_read_packets,start_time,time_base,sample_aspect_ratio,sample_rate:stream_tags=language:program_stream_tags=language",
                 "-of", "json", "-o", name, "-i", url.path])
             let report = try FileHandle(forReadingFrom: folder.appendingPathComponent(name))
             defer { try? report.close() }
@@ -241,12 +251,20 @@ final class TransportMovie {
                        "-copyts", "-start_at_zero", "-f", "mpegts"] + probeSize
         let review = before.mpeg2
         let convertAudio = before.audio?.codec_name == "mp2"
+        if let hls {
+            guard !ask, choices.count == 1, !review, !convertAudio,
+                  let pmt = input.programs.first?.pmt_pid, (1...8190).contains(pmt),
+                  input.streams.count == (before.audio == nil ? 1 : 2)
+            else { throw Failure.tracks }
+            guard try hls.verifyProgram(before.program, pmt, before.video.pid!, before.video.codec_name!,
+                                       before.audio?.pid, before.audio?.codec_name) else { throw Failure.remux }
+        }
         if review {
             guard let allowPreview else { throw Failure.preview }
             guard allowPreview(number, before.program) else { throw VMAFJob.Failure.cancelled }
             command += ["-threads:v", "2"]
         }
-        if fullTake || review {
+        if completeCopy || review {
             // PID mapping must identify exactly the tracks in the chosen program.
             guard input.programs.filter({ $0.program_id == before.program }).count == 1
             else { throw Failure.tracks }
@@ -343,6 +361,13 @@ final class TransportMovie {
         if fullTake { _ = try freeBytes() }
         var streams = try inspect(temporary, format: "mov").streams
         var removedTail = 0
+        if hlsInterval {
+            try run([ffmpeg.path, "-nostdin", "-v", "error", "-xerror", "-abort_on", "empty_output_stream",
+                     "-protocol_whitelist", "file", "-err_detect", "explode", "-threads", "2",
+                     "-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0", "-i", temporary.path,
+                     "-map", "0:v:0", "-map", "0:a:0?", "-fps_mode", "passthrough", "-f", "null", "-"])
+            guard copied.current else { throw Failure.remux }
+        }
         if packetWindow && !review {
             func verifyPictures(_ movie: URL) throws {
                 try task.invoke([ffmpeg.path, "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
@@ -382,7 +407,7 @@ final class TransportMovie {
         let skipped = expectedPictures - video.count
         // For full takes require a complete copy starting on a keyframe.
         // A successful -fs exit alone does not establish completeness.
-        if fullTake || review {
+        if completeCopy || review {
             if review, let sar = before.video.sample_aspect_ratio, sar != "0:1",
                (video.sample_aspect_ratio ?? "1:1") != sar { throw Failure.preview }
             guard skipped == 0, video.width == before.video.width, video.height == before.video.height,
@@ -401,7 +426,8 @@ final class TransportMovie {
                 let checkAudio = fullTake && review && !picture && !convertAudio
                 func logPackets(_ url: URL, _ format: String, _ stream: String, _ log: URL) throws {
                     let args = [probe.path, "-v", "error", "-protocol_whitelist", "file", "-f", format] + probeSize
-                    let fields = checkAudio && format == "mpegts" ? "pts_time,duration_time,flags" : "pts_time,flags"
+                    let fields = hlsInterval ? "pts_time,dts_time,duration_time,flags" :
+                        checkAudio && format == "mpegts" ? "pts_time,duration_time,flags" : "pts_time,flags"
                     try run(args + ["-select_streams", stream, "-show_packets",
                         "-show_entries", "packet=\(fields):packet_side_data=", "-of", "csv=p=0",
                         "-o", log.path, "-i", url.path])
@@ -449,6 +475,26 @@ final class TransportMovie {
                               abs(t - start - (a - first) - Double((i - 1) * 1024) / rate) < 0.001
                         else { throw Failure.preview }
                     }
+                } else if let hls {
+                    let tolerance = picture ? 0.000012 : 0.001
+                    var startPTS = Double.infinity, endPTS = -Double.infinity
+                    for index in 0..<track.count {
+                        if index % 1024 == 0 && task.isCancelled { throw VMAFJob.Failure.cancelled }
+                        let key = picture && index == 0
+                        guard let a = try left.timedPacket(requireKey: key, tolerance: tolerance),
+                              let b = try right.timedPacket(requireKey: key, tolerance: tolerance),
+                              abs((a.pts - first) - (b.pts - start)) <= tolerance,
+                              abs((a.dts - first) - (b.dts - start)) <= tolerance,
+                              abs(a.duration - b.duration) <= tolerance
+                        else { throw Failure.remux }
+                        startPTS = min(startPTS, a.pts)
+                        endPTS = max(endPTS, a.pts + a.duration)
+                    }
+                    guard try left.row() == nil, try right.row() == nil else { throw Failure.remux }
+                    // A packet-aligned truncation can still decode cleanly.
+                    guard !picture || abs(endPTS - startPTS - hls.duration) <= 0.002 else { throw Failure.remux }
+                    guard source.current, copied.current else { throw Failure.remux }
+                    return
                 } else {
                     for index in 0..<track.count {
                         if index % 1024 == 0 && task.isCancelled { throw VMAFJob.Failure.cancelled }
@@ -538,7 +584,7 @@ final class TransportMovie {
         // Leave every readable stream copy untouched. A proxy is playback-only.
         let readable = Self.readable(output)
         if task.isCancelled { throw VMAFJob.Failure.cancelled }
-        guard source.current, !(fullTake || review) || pick.current else { throw Failure.input }
+        guard source.current, !(completeCopy || review) || pick.current else { throw Failure.input }
         if readable { return pick }
         if review { throw Failure.preview }
         guard !fullTake, pick.size <= Self.limit else { throw Failure.decoder }
@@ -610,6 +656,7 @@ final class TransportMovie {
 
         private let continuousAudio: Bool
         private var nextAudioTime: Double?
+        private var nextDecodeTime: Double?
 
         init(_ url: URL, continuousAudio: Bool = false) throws {
             file = try FileHandle(forReadingFrom: url)
@@ -628,6 +675,18 @@ final class TransportMovie {
                 nextAudioTime = time + duration
             }
             return time
+        }
+
+        mutating func timedPacket(requireKey: Bool, tolerance: Double) throws -> (pts: Double, dts: Double, duration: Double)? {
+            guard let fields = try row() else { return nil }
+            guard fields.count >= 4, fields.dropFirst(4).allSatisfy(\.isEmpty),
+                  let pts = Double(fields[0]), pts.isFinite,
+                  let dts = Double(fields[1]), dts.isFinite,
+                  let duration = Double(fields[2]), duration.isFinite, duration > 0,
+                  !fields[3].contains("C"), !requireKey || fields[3].contains("K"),
+                  abs(dts - (nextDecodeTime ?? dts)) <= tolerance else { throw Failure.remux }
+            nextDecodeTime = dts + duration
+            return (pts, dts, duration)
         }
 
         mutating func row() throws -> [Substring]? {
