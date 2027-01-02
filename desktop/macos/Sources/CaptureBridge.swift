@@ -999,8 +999,9 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
 
     func prepareTape(_ tape: Tape.Opened, playback: [Pick]) -> Bool {
-        take = nil
-        guard canSwitchToLive, decks.isEmpty, pending.isEmpty, variants.isEmpty,
+        // Opening a saved tape must never discard a recording in progress.
+        guard take == nil, !writingTake, canSwitchToLive,
+              decks.isEmpty, pending.isEmpty, variants.isEmpty,
               let grants = tape.grants, playback.count == tape.picks.count,
               zip(playback, tape.picks).allSatisfy({ $0.current && $0.source.identity == $1.identity })
         else { return false }
