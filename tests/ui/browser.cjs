@@ -43,7 +43,7 @@ const files = [
   'engine/decoder.wasm', 'engine/DECODER-NOTICE.txt', 'engine/decoder-source.zip', 'engine/framealign.wasm',
   'candle-web.js', 'candle-answers.js', 'candle-mac.js',
   'local-choice.js', 'candle-store.js', 'engine/transport-pcm.js', 'tape-order.js', 'tape-recipe.js',
-  'capture-store.js', 'capture-parts.js', 'recover.js', 'first-clock.js',
+  'capture-store.js', 'capture-parts.js', 'review-fragment-prefix.js', 'recover.js', 'first-clock.js',
   'packet-finding.js', 'gsi-browser.js', 'engine/gsi-inference.js', 'engine/gsi-gpu.js', 'engine/gsi-worker.js',
   'engine/gsi.wasm', 'engine/gsi-v1.bin', 'engine/GSI-NOTICE.txt',
 ];

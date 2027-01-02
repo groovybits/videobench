@@ -742,72 +742,122 @@ function scoreRows(map) {
 
 // Independent media readers can round a timestamp a microsecond apart. Never
 // snap to the nearest frame, or resolve shared timestamps by order.
-function timedFrame(times,us,stamp=i=>times[i]) {
+function timedFrame(times,us) {
   if (!Number.isSafeInteger(us)) return -1;
   let lo=0,hi=times.length;
   while (lo<hi) {
     const mid=(lo+hi)>>>1;
-    if (stamp(mid)<us) lo=mid+1;
+    if (times[mid]<us) lo=mid+1;
     else hi=mid;
   }
-  if (stamp(lo)===us) return stamp(lo+1)===us ? -1 : lo;
-  const left=stamp(lo-1)===us-1, right=stamp(lo)===us+1;
+  if (times[lo]===us) return times[lo+1]===us ? -1 : lo;
+  const left=times[lo-1]===us-1, right=times[lo]===us+1;
   if (left===right) return -1;
-  if (left) return stamp(lo-2)===us-1 ? -1 : lo-1;
-  return stamp(lo+1)===us+1 ? -1 : lo;
+  if (left) return times[lo-2]===us-1 ? -1 : lo-1;
+  return times[lo+1]===us+1 ? -1 : lo;
+}
+
+// Preview clocks can step backward. Check every sample before treating a
+// timestamp as unique, keeping the original sample indices for the pair map.
+function previewFrame(sequence,us) {
+  if (!Number.isSafeInteger(us)) return {index:-1};
+  let exact=-1, rounded=-1, exactCount=0, roundedCount=0;
+  let first=Infinity, last=-Infinity;
+  for (const [i,{timeUs}] of sequence.entries()) {
+    first=Math.min(first,timeUs);
+    last=Math.max(last,timeUs);
+    if (timeUs===us) {
+      exact=i;
+      exactCount++;
+    } else if (Math.abs(timeUs-us)===1) {
+      rounded=i;
+      roundedCount++;
+    }
+  }
+  return {index:exactCount===1 ? exact : !exactCount && roundedCount===1 ? rounded : -1,
+    outside:us<first-1 || us>last+1};
 }
 
 export function visitPreviewPair(preview,times,visit) {
-  if (!preview?.pairs.length) return 'No current verified preview pair';
+  if (!preview?.pairs.length || preview.sequences.some(seq=>!seq.length))
+    return 'No current verified preview pair';
   const {sequences,pairs}=preview;
-  if (sequences.some((seq,i)=>times[i]<seq[0].timeUs-1 || times[i]>seq.at(-1).timeUs+1))
-    return 'Outside preview range';
-  const [a,b]=sequences.map((seq,i)=>timedFrame(seq,times[i],j=>seq[j]?.timeUs));
-  const row=pairs.findIndex(p=>p.reference===a && p.candidate===b);
+  const [a,b]=sequences.map((seq,i)=>previewFrame(seq,times[i]));
+  if (a.outside || b.outside) return 'Outside preview range';
+  if (a.index<0 || b.index<0) return 'No matching verified preview pair';
+  const row=pairs.findIndex(p=>p.reference===a.index && p.candidate===b.index);
   if (row<0) return 'No matching verified preview pair';
   visit(row);
   return null;
 }
 
+const unscoredFrame = (map,a) => (map.provenance?'Encoder skipped A frame ':'Unpaired A frame ')+a+' · No score';
+
 // Both the plots and the review picture require the same two clocks.
 function locateScore(map, rows, current) {
   const [ta,tb,paired]=current;
+  if (ta===null && tb===null) return [-1,-1,'No preview picture · No score'];
   const [left,right]=map.times_us;
   const a=timedFrame(left,ta), b=timedFrame(right,tb);
   const i=rows[a]??-1;
-  if (!paired || ta===null || tb===null || (a>=0 && i<0))
-    return [a,-1,'Preview gap · No score'];
+  if (!paired || ta===null || tb===null)
+    return [a,-1,a>=0 && i<0 ? unscoredFrame(map,a) : 'Preview gap · No score'];
+  if (a>=0 && i<0) return [a,-1,'Preview pair · No score mapped to A frame '+a];
   if (i<0 || map.pairs[i][1]!==b) return [a,-1,'No matching score for this preview pair'];
   return [a,i,ta===left[a] && tb===right[b]?'Preview':'Preview · Within 1 µs'];
 }
 
 // The two VMAF plots use reference-frame coordinates, including unpaired
 // pictures. Only an explicit user selection is allowed to drive the player.
-function scoreCursor(entry,plot,link,paint) {
+function scoreCursor(entry,plot,link,paint,canSelect=()=>true) {
   const {map}=entry.data, rows=scoreRows(map);
-  let frame=-1,row=-1,message='';
+  let frame=-1,row=-1,message='',availability;
+  function scoredFrame(a,step) {
+    do { a+=step; } while (rows[a]===-1);
+    return a;
+  }
   function show(a,i,note,remember=false) {
     frame=a; row=i; message=note;
+    if (entry.archived) availability=link.unavailable(entry,map.pairs[i]);
+    if (i<0 && rows[a]===-1) {
+      const before=scoredFrame(a,-1), after=scoredFrame(a,1);
+      if (before>=0) note+=' · ← Nearest scored A frame '+before;
+      if (after<rows.length) note+=' · → Nearest scored A frame '+after;
+    }
     const text=paint(a,i,note,remember);
     plot.setAttribute('aria-valuenow',String(Math.max(0,a)));
     plot.setAttribute('aria-valuetext',text);
   }
+  const sourceTime=([a,b])=>' · Source time (µs) · A '+(a??'—')+' / B '+(b??'—');
   function position() {
     const current=link.current(entry);
     if (!current) return null;
-    return locateScore(map, rows, current);
+    const [a,i,note]=locateScore(map,rows,current.times);
+    return [a,i,note+sourceTime(current.source)];
   }
   function follow() {
     const point=position();
     if (point) show(...point);
     return !!point;
   }
-  function select(i) {
+  const scoredNote=i=>['Scored pair',link.unavailable(entry,map.pairs[i])].filter(Boolean).join(' · ');
+  const savedGapNote=a=>unscoredFrame(map,a)+' · '+
+    (link.unavailable(entry) ?? 'Saved graph has no preview time for this frame');
+  function select(i,showPicture=!entry.archived) {
+    if (!canSelect()) return;
     const a=map.pairs[i][0];
+    if (!showPicture) return show(a,i,scoredNote(i));
+    const before=entry.archived ? link.preview() : null;
     const missed=link.seek(entry,map.pairs[i]);
+    if (entry.archived) {
+      // Use the picture reported by the player, including reader rounding.
+      const opened=link.preview();
+      const clock=opened!==before && opened?.[2] ? sourceTime(opened) : '';
+      return show(a,i,missed ?? 'Picture opened'+clock);
+    }
     const point=!missed && position();
     if (point?.[1]===i) return show(...point,true);
-    show(a,i,'Scored pair · '+(missed ?? 'No matching verified preview pair'),true);
+    show(a,i,'Scored pair · '+(missed ?? 'No matching verified preview pair'),!link.sourcesChanged(entry));
   }
   plot.tabIndex=0;
   plot.setAttribute('role','slider');
@@ -815,32 +865,105 @@ function scoreCursor(entry,plot,link,paint) {
   plot.setAttribute('aria-valuemax',String(rows.length-1));
   plot.title='Choose a reference frame or use the arrow keys to step through scored pairs.';
   plot.onclick=e=>{
+    if (!canSelect()) return;
     const {left,width}=plot.getBoundingClientRect();
     if (!width) return;
     const a=Math.max(0,Math.min(rows.length-1,Math.floor((e.clientX-left)/width*rows.length)));
-    if (rows[a]<0) show(a,-1,'Unpaired A frame '+a+' · No score');
+    if (rows[a]<0) {
+      if (entry.archived) return show(a,-1,savedGapNote(a));
+      const {timeUs,reason}=link.gap(entry,a);
+      const point=!reason && position();
+      if (point?.[0]===a && point[1]<0) return show(...point);
+      const clock=timeUs==null ? '' : ' · Source time (µs) · A '+timeUs+' / B —';
+      show(a,-1,unscoredFrame(map,a)+(reason?' · '+reason:clock));
+    }
     else select(rows[a]);
   };
   plot.onkeydown=e=>{
+    if (!canSelect()) return;
     const step={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[e.key];
     if (!step && e.key!=='Home' && e.key!=='End') return;
     e.preventDefault();
     e.stopPropagation();
     if (!step) return select(e.key==='Home'?0:map.pairs.length-1);
-    let a=frame+step;
-    while (rows[a]===-1) a+=step;
+    // An unmapped preview picture still has a source clock for navigation.
+    const [time,candidateTime,paired]=frame<0 ? link.current(entry)?.times ?? [] : [];
+    if (!paired && time===null && map.provenance?.repeated) {
+      const b=timedFrame(map.times_us[1],candidateTime);
+      const sources=map.provenance.sources;
+      if (b>0 && sources[b]===sources[b-1]) {
+        // The scored copy precedes this repeat on B's clock.
+        const i=rows[sources[b]]+(step>0?1:0);
+        if (i<map.pairs.length) select(i);
+        return;
+      }
+    }
+    const side=time===null?1:0, stamp=time??candidateTime;
+    if (Number.isSafeInteger(stamp)) {
+      const clock=map.times_us[side];
+      const i=step>0 ? map.pairs.findIndex(pair=>clock[pair[side]]>stamp) :
+        map.pairs.findLastIndex(pair=>clock[pair[side]]<stamp);
+      if (i>=0) select(i);
+      return;
+    }
+    const a=scoredFrame(frame,step);
+    // At an unscored edge, an outward arrow has no scored destination.
+    if (rows[a]===undefined && rows[frame]===-1) return;
     select(rows[a]??(a<0?0:map.pairs.length-1));
   };
-  return {follow,select,refresh(initial) {
-    if (initial!==undefined) {
-      if (!follow()) show(map.pairs[initial][0],initial,'Scored pair');
-    } else show(frame,row,message,true);
-  }};
+  return {follow,select,selectedRow:()=>row,
+    showPicture() { if (row>=0) select(row,true); },
+    refreshAvailability(onlyIfChanged=false) {
+      if (onlyIfChanged && (!entry.archived || availability===link.unavailable(entry,map.pairs[row]))) return;
+      if (row>=0) show(frame,row,scoredNote(row));
+      else if (entry.archived) show(frame,row,savedGapNote(frame));
+      else show(frame,row,['Unpaired A frame '+frame,'No score',link.unavailable(entry)].filter(Boolean).join(' · '));
+    },
+    refresh(initial,followPreview=true) {
+      if (initial!==undefined) {
+        if (!followPreview || !follow()) show(map.pairs[initial][0],initial,scoredNote(initial));
+      } else show(frame,row,message,true);
+    }};
 }
 
-function drawQuality(container, entry, link) {
+const frameSpan=(side,start,end)=>'AB'[side]+' frame'+(start===end?' '+start:'s '+start+'–'+end);
+const consecutive=(a,b)=>b[0]===a[0]+1 && b[1]===a[1]+1;
+
+function scoreCoverage(container,{map,count}) {
+  const totals=[map.reference_count,map.candidate_count];
+  if (map.provenance || totals.every(total=>total===count)) return;
+  const first=map.pairs[0], last=map.pairs.at(-1);
+  const interval=totals.map((_,side)=>frameSpan(side,first[side],last[side]));
+  const tail=totals.flatMap((total,side)=>last[side]+1<total ? [frameSpan(side,last[side]+1,total-1)] : []);
+  add(container,'p','vm-score-interval','Scored-pair interval · '+interval.join(' / ')+
+    (tail.length?' · Unscored tail · '+tail.join(' / '):''));
+}
+
+function selectedScoreInterval(container,{pairs,provenance}) {
+  if (provenance || !pairs.some((pair,i)=>i>0 && !consecutive(pairs[i-1],pair))) return;
+  const label=add(container,'p','vm-selected-interval');
+  let first=-1,last=-1;
+  return row=>{
+    label.hidden=row<0;
+    if (row<0 || (row>=first && row<=last)) return;
+    first=last=row;
+    while (first>0 && consecutive(pairs[first-1],pairs[first])) first--;
+    while (last+1<pairs.length && consecutive(pairs[last],pairs[last+1])) last++;
+    label.textContent='Selected scored interval · '+[0,1].map(side=>
+      frameSpan(side,pairs[first][side],pairs[last][side])).join(' / ');
+  };
+}
+
+function comparisonArea(working) {
+  if (!working?.active_picture_b) return;
+  const [x,y,w,h]=working.active_picture_b;
+  return 'B active picture '+w+' × '+h+' at '+x+', '+y+' from the top left · Bars excluded from comparison, retained in the file.';
+}
+
+function drawQuality(container, entry, link, canSelect, relinkedSelection) {
   container.replaceChildren();
-  const {data,selection}=entry;
+  const {data}=entry;
+  const selection=relinkedSelection ?? entry.selection;
   const {map,series,count}=data;
   if (data.working?.sources) {
     const {sources,target,kernel,assumed709}=data.working;
@@ -849,6 +972,8 @@ function drawQuality(container, entry, link) {
     add(container,'p','vm-working','A '+source(0)+' · B '+source(1)+
       ' → '+target.join('×')+' · '+(kernel==='identity'?'Direct · No scaling':kernel)+(assumed?' · Limited BT.709 assumed for '+assumed:''));
   }
+  const area=comparisonArea(data.working);
+  if (area) add(container,'p','vm-working vm-comparison-area',area).id='vmaf-comparison-area';
   if (data.engine==='videobench-mac-vmaf/2' && Array.isArray(data.working?.decks)) {
     const converted=['A','B'].filter((_,i)=>data.working.decks[i]?.transfer==='iec61966-2-1');
     if (converted.length) add(container,'p','vm-working','sRGB transfer converted to BT.709 on '+converted.join(' and ')+'.');
@@ -861,9 +986,10 @@ function drawQuality(container, entry, link) {
     add(container,'p','vm-working','Scoring format · '+data.working.scoring_format);
   const coverage=add(container,'div','vm-coverage');
   for (const [label,n] of [['A',map.reference_count],['B',map.candidate_count]]) {
-    const remainder=map.provenance?(label==='A'?' skipped inputs':' repeated outputs'):' unpaired';
+    const remainder=map.provenance?(label==='A'?' skipped inputs':' repeated outputs'):' unscored';
     add(coverage,'span','',label+' · '+count+'/'+n+' scored · '+(n-count)+remainder);
   }
+  scoreCoverage(container,data);
   const buttons=add(container,'div','vm-models');
   const tabs=series.slice(0,3).map((r,k)=>{
     const btn=add(buttons,'button','console-key');
@@ -878,6 +1004,7 @@ function drawQuality(container, entry, link) {
   metric.setAttribute('aria-label','Quality metric');
   series.forEach((r,i)=>add(metric,'option','',r.label).value=String(i));
   const worst=add(row,'button','console-key','Worst pair');
+  const pictureAction=entry.archived?add(row,'button','console-key vm-picture','Show picture'):null;
   const stats=add(container,'div','vm-stats');
   const plot=add(container,'canvas','vm-trace');
   plot.width=1000;
@@ -886,6 +1013,10 @@ function drawQuality(container, entry, link) {
   const slider=add(container,'input','vm-position');
   slider.type='range';slider.min='0';slider.max=String(count-1);slider.value='0';
   slider.setAttribute('aria-label','Scored pair');
+  if (area) {
+    plot.setAttribute('aria-describedby','vmaf-comparison-area');
+    slider.setAttribute('aria-describedby','vmaf-comparison-area');
+  }
   const readout=add(container,'div','vm-readout');
   const cells=['Pair','A frame','B frame','Value'].map(name=>{
     const part=add(readout,'span','');
@@ -893,21 +1024,29 @@ function drawQuality(container, entry, link) {
     return add(part,'b','');
   });
   const clock=add(container,'p','vm-clock');
+  const showInterval=selectedScoreInterval(container,map);
   if (map.provenance) add(container,'p','',map.pairs.length+' unique source pictures scored · '+
     map.provenance.repeated+' repeated outputs · '+map.provenance.dropped+' skipped inputs. '+
     'Only the first encoded copy of each source picture is scored.');
-  add(container,'p','', 'Frame indices start at 0. Dark orange columns mark unpaired reference frames. Breaks in the trace indicate a gap in either file. Means cover scored pairs only.');
+  add(container,'p','', 'Frame indices start at 0. Dark orange columns mark reference frames without a mapped score. Breaks in the trace indicate missing scores. Means cover scored pairs only.');
   add(container,'p','', 'NEG limits credit for enhancement. V1 uses a three-picture-height viewing distance. Compare runs with the same model. Lower CAMBI means less banding. ADM, AIM, VIF and motion are model inputs, not quality grades.');
   const scored=new Set(map.pairs.map(([a])=>a));
   const cursor=scoreCursor(entry,plot,link,(a,i,note,remember)=>{
+    showInterval?.(i);
     const r=series[Number(metric.value)], b=map.pairs[i]?.[1];
     // Keep the cursor with this result, separate from its measurements.
     if (i>=0 && remember && entry.generated) entry.selection={row:i,metric:r.key};
     if (i>=0) slider.value=String(i);
     [i>=0?i:'—',a>=0?a:'—',b??'—',i>=0?r.values[i].toFixed(r.precision):'—']
       .forEach((v,k)=>cells[k].textContent=v);
-    clock.textContent=note;
-    const text=i<0?note:'Pair '+i+', A '+a+', B '+b+', '+r.label+' '+cells[3].textContent+', '+note;
+    const timeA=map.times_us?.[0][a], timeB=map.times_us?.[1][b];
+    const status=timeA===undefined ? note : note+' · Report time (µs) · A '+timeA+' / B '+(timeB??'—');
+    clock.textContent=status;
+    if (pictureAction) {
+      pictureAction.disabled=i<0 || !!link.unavailable(entry,map.pairs[i]);
+      pictureAction.setAttribute('aria-describedby',clock.id);
+    }
+    const text=i<0?status:'Pair '+i+', A '+a+', B '+b+', '+r.label+' '+cells[3].textContent+', '+status;
     slider.setAttribute('aria-valuetext',text);
     const ctx=plot.getContext('2d'), w=plot.width, h=plot.height;
     const y=v=>r.low===r.high ? h/2 : 17+(h-34)*(r.high-v)/(r.high-r.low);
@@ -918,9 +1057,10 @@ function drawQuality(container, entry, link) {
     ctx.fillStyle='#613728';
     for(let j=0;j<map.reference_count;j++) if(!scored.has(j)) ctx.fillRect(j*dx,0,dx,h);
     ctx.strokeStyle='#77eacc';ctx.lineWidth=3;ctx.beginPath();
-    map.pairs.forEach(([left,right],j)=>{
+    map.pairs.forEach((pair,j)=>{
+      const [left]=pair;
       const prev=map.pairs[j-1], px=x(left), py=y(r.values[j]);
-      if(prev && left===prev[0]+1 && right===prev[1]+1)ctx.lineTo(px,py);
+      if(prev && consecutive(prev,pair))ctx.lineTo(px,py);
       else ctx.moveTo(px,py);
       ctx.fillStyle='#77eacc';ctx.fillRect(px-3,py-3,6,6);
     });
@@ -931,7 +1071,11 @@ function drawQuality(container, entry, link) {
       ctx.beginPath();ctx.arc(x(a),y(r.values[i]),7,0,2*Math.PI);ctx.fill();
     }
     return text;
-  });
+  },canSelect);
+  if (pictureAction) {
+    clock.id='vmaf-saved-picture-status';
+    pictureAction.onclick=()=>{if (!pictureAction.disabled) cursor.showPicture();};
+  }
   function choose(k,initialRow) {
     const r=series[k], fmt=v=>v.toFixed(r.precision);
     metric.value=String(k);
@@ -941,7 +1085,7 @@ function drawQuality(container, entry, link) {
     const pct=r.key.startsWith('cambi') ? 95 : 5;
     const tail=sorted[Math.ceil(count*pct/100)-1];
     stats.textContent='Mean '+fmt(r.mean)+' · P'+pct+' '+fmt(tail)+' · Range '+fmt(r.low)+' to '+fmt(r.high);
-    cursor.refresh(initialRow);
+    cursor.refresh(initialRow,!relinkedSelection);
   }
   metric.onchange=()=>choose(Number(metric.value));
   worst.onclick=()=>cursor.select(series[Number(metric.value)].worst);
@@ -953,7 +1097,7 @@ function drawQuality(container, entry, link) {
   const initial=series.findIndex(r=>r.key===selection?.metric);
   const restore=initial>=0 && Number.isInteger(selection.row) && selection.row>=0 && selection.row<count;
   choose(restore?initial:0,restore?selection.row:0);
-  return cursor;
+  return {...cursor,selection:()=>({row:cursor.selectedRow(),metric:series[Number(metric.value)].key})};
 }
 
 // The public sample encodes carry no color tags. Identify those exact bytes
@@ -990,9 +1134,13 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     if (item?.key===key()) return item;
     return !localFiles.a && !localFiles.b && !report?.archived ? report : null;
   }
-  let report=null, operation=null, revision=0;
+  let report=null, heldReading=null, operation=null, revision=0;
   const bay=document.getElementById('bay-vmaf');
   let preview=null,overviewCursor=null,detailCursor=null;
+  function missingSources() {
+    const missing=['a','b'].filter(side=>!localFiles[side]).map(side=>side.toUpperCase());
+    if (missing.length) return 'Missing source '+missing.join(' and ');
+  }
   function offsets(entry) {
     const data=entry?.data, times=data?.map.times_us;
     if (!times || !complete() || hasScan() || !ready() || cached()!==entry) return null;
@@ -1003,23 +1151,63 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
       Number.isSafeInteger(times[i].at(-1)+us)) ? starts : null;
   }
   const link={
+    preview:()=>preview,
+    unavailable(entry,frames) {
+      const missing=missingSources();
+      if (missing) return missing;
+      if (entry.detached || heldReading===entry) return 'Relink and verify both source files';
+      if (entry.archived) {
+        const verified=cached();
+        if (!verified?.files || !entry.hashes?.every((hash,i)=>hash===verified.data.hashes[i]))
+          return 'Relink and verify both source files';
+        if (!offsets(verified) || !seekPair) return 'No current verified preview pair';
+        if (frames) {
+          const {map}=verified.data;
+          if (!byReference.has(map)) byReference.set(map,scoreRows(map));
+          if (map.pairs[byReference.get(map)[frames[0]]]?.[1]!==frames[1])
+            return 'No matching verified preview pair';
+        }
+      }
+      return null;
+    },
+    sourcesChanged(entry) {
+      return entry.files?.some((file,side)=>file!==localFiles[side?'b':'a']);
+    },
     current(entry) {
       const starts=preview && offsets(entry);
       if (!starts) return null;
       const [a,b,paired]=preview;
-      return [a===null?null:a-starts[0],b===null?null:b-starts[1],paired];
+      return {times:[a===null?null:a-starts[0],b===null?null:b-starts[1],paired],source:[a,b]};
     },
-    seek(entry,frames) {
-      if (entry.files?.some((file,side)=>file!==localFiles[side?'b':'a'])) return 'Sources changed';
+    seek(entry,frames,graphStarts) {
+      const unavailable=link.unavailable(entry,frames);
+      if (unavailable) return unavailable;
+      if (entry.archived) return link.seek(cached(),frames);
+      if (link.sourcesChanged(entry)) return 'Sources changed';
       const starts=offsets(entry);
       if (!starts || !seekPair) return 'No current verified preview pair';
+      if (graphStarts && starts.some((start,side)=>start!==graphStarts[side]))
+        return 'Preview clocks changed';
       return seekPair(starts.map((start,side)=>entry.data.map.times_us[side][frames[side]]+start));
+    },
+    gap(entry,a,graphStarts) {
+      const unavailable=link.unavailable(entry);
+      if (unavailable) return {reason:unavailable};
+      const starts=offsets(entry), stamp=entry.data.map.times_us?.[0][a];
+      if (!starts || !Number.isSafeInteger(stamp) || !seekGap) return {reason:'No current preview gap'};
+      if (graphStarts && starts.some((start,side)=>start!==graphStarts[side]))
+        return {reason:'Preview clocks changed'};
+      const timeUs=stamp+starts[0];
+      return {timeUs,reason:seekGap(timeUs)};
     }
   };
   function track(a,b,paired=true) {
     preview=[a,b,paired];
     if (!bay.hidden) overviewCursor?.follow();
-    if (view.open) detailCursor?.follow();
+    if (view.open) {
+      detailCursor?.follow();
+      detailCursor?.refreshAvailability(true);
+    }
   }
   const byReference=new WeakMap();
   function frameScores(a,b) {
@@ -1038,18 +1226,21 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
   function traces() {
     const entry=cached(), starts=offsets(entry);
     if (!starts) return [];
+    // Returning to a take restores its report, but not its former graph actions.
+    const graphRevision=revision;
     const {map,series}=entry.data, rows=scoreRows(map);
     return series.map(({key,label,values})=>({
       name:/^(VMAF|PSNR) /.test(label)?label.split(' · ')[0]:label,
       side:0,unit:key.startsWith('psnr_')?'dB':key==='float_ssim'?'ratio':'points',
       quality:true,scoreKey:key,candidateCount:map.candidate_count,
       seekPicture(a) {
+        const missing=missingSources();
+        if (missing) return missing;
+        if (revision!==graphRevision)
+          return link.sourcesChanged(entry)?'Sources changed':'Score belongs to an earlier comparison';
         const pair=map.pairs[rows[a]];
-        if (pair) return link.seek(entry,pair);
-        const current=offsets(entry), timeUs=map.times_us[0][a];
-        if (!current || current[0]!==starts[0] || !Number.isSafeInteger(timeUs) || !seekGap)
-          return 'No current preview gap';
-        return seekGap(timeUs+current[0]);
+        if (pair) return link.seek(entry,pair,starts);
+        return link.gap(entry,a,starts).reason;
       },
       points:map.times_us[0].map((us,a)=>{
         const row=rows[a], b=map.pairs[row]?.[1];
@@ -1111,10 +1302,11 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     el('cancel').hidden=kind!=='busy';
     el('details').title=msg;
     const done=kind==='success', uncertain=kind==='busy' && !pair;
+    const scored=done?(cached() ?? report).data:null;
     const stopped=/missing.*tag|tag.*missing|confirm.*709|untagged/i.test(msg)?'Missing color tags':'Stopped · See details';
-    phase.textContent=done?'NEG · '+report.data.count+' pairs':
+    phase.textContent=done?'NEG · '+scored.count+' pairs':
       pair?'Scoring':kind==='error'?stopped:msg;
-    value.textContent=done?report.data.series.find(r=>r.key==='neg').mean.toFixed(2):
+    value.textContent=done?scored.series.find(r=>r.key==='neg').mean.toFixed(2):
       pair?(Number(pair[1])-1)+'/'+pair[2]:kind==='error'?'Retry ↗':'';
     level.classList.toggle('waiting',uncertain);
     const ratio=done?1:pair?(Number(pair[1])-1)/Number(pair[2]):0;
@@ -1133,8 +1325,11 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     tab.focus({preventScroll:true});
     tab.scrollIntoView({block:'nearest'});
   };
+  function savedGraphStatus(entry) {
+    return 'Saved VMAF · '+(link.unavailable(entry) ?? 'Sources verified for picture review');
+  }
   function confirmedText(entry) {
-    if (!complete()) return 'Report only · No source files verified';
+    if (entry.detached || heldReading===entry) return 'Report only · '+link.unavailable(entry);
     const {map,count}=entry.data;
     const verification=entry.verifiedCopies?.length?
       'Originals verified for scoring. Displayed playback '+(entry.verifiedCopies.length===1?'copy':'copies')+
@@ -1178,6 +1373,7 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
   }
   const scanLimit='VMAF measures progressive originals. Set both deinterlace controls to Off in Cadence.';
   const inspect=el('inspect');
+  let returnFocus;
   function overview() {
     overviewCursor=null;
     onSummary?.(summary());
@@ -1197,14 +1393,14 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     }
     const {map,count,series,working}=saved.data;
     if(working?.diagnostic==='hlg-code-values') add(box,'p','','HLG signal only · No HDR viewing prediction.');
-    if (working?.active_picture_b) {
-      const [x,y,w,h]=working.active_picture_b;
-      add(box,'p','','B active picture '+w+' × '+h+' at '+x+', '+y+' · Bars excluded from comparison, retained in the file.');
-    }
+    const area=comparisonArea(working);
+    if (area) add(box,'p','',area);
     if(working?.scaled_for_budget || working?.fit_hd) add(box,'p','','Scored at '+working.target.join(' × ')+'.');
     if (map.provenance) add(box,'p','','Encoder order · '+count+' unique source pictures · '+map.provenance.repeated+
       ' repeated outputs · '+map.provenance.dropped+' skipped inputs. Save the report separately. Tape graphs require a different format.');
-    else add(box,'p','',(!complete()?'Report only · ':'')+count+' scored pairs · Unpaired A '+(map.reference_count-count)+' / B '+(map.candidate_count-count));
+    else add(box,'p','',(!complete()?'Report only · ':'')+count+' scored pairs · A '+count+'/'+map.reference_count+
+      ' · B '+count+'/'+map.candidate_count+' frames scored');
+    scoreCoverage(box,saved.data);
     const metrics=add(box,'div','instrument-models');
     for (const r of series.slice(0,3)) {
       const model=add(metrics,'div','');
@@ -1216,6 +1412,7 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     plot.setAttribute('aria-label','VMAF NEG per reference frame. Gaps indicate unscored frames.');
     const ctx=plot.getContext('2d'), dx=plot.width/map.reference_count;
     const clock=add(box,'p','vm-clock');
+    const showInterval=selectedScoreInterval(box,map);
     add(box,'small','','NEG by A frame · 0–100 · Click or use arrows to inspect scored pairs.');
     // Cache the bars once per view. Playback only moves the marker.
     const bars=document.createElement('canvas');
@@ -1228,7 +1425,8 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
       const h=Math.max(1,1.62*Math.min(100,series[0].values[i]));
       bg.fillRect(a*dx+Math.min(1,dx/4),plot.height-h,Math.max(1,dx-2),h);
     });
-    overviewCursor=scoreCursor(saved,plot,link,(a,i,note,remember)=>{
+    const cursor=scoreCursor(saved,plot,link,(a,i,note,remember)=>{
+      showInterval?.(i);
       ctx.clearRect(0,0,plot.width,plot.height);
       ctx.drawImage?.(bars,0,0);
       if (a>=0) {
@@ -1238,14 +1436,15 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
       if (remember && i>=0 && saved.generated) saved.selection={row:i,metric:'neg'};
       clock.textContent=i<0?note:note+' · A '+a+' / B '+map.pairs[i][1]+' · NEG '+series[0].values[i].toFixed(2);
       return clock.textContent;
-    });
-    overviewCursor.refresh(saved.selection?.row??0);
+    },()=>overviewCursor===cursor && !bay.hidden);
+    overviewCursor=cursor;
+    cursor.refresh(saved.selection?.row??0);
   }
   bay.addEventListener('benchactive',overview);
-  view.addEventListener('close',overview);
   // Let the operator check the inputs and color settings before starting a manual score.
-  inspect.onclick=()=>open();
-  function present(entry) {
+  inspect.onclick=()=>open(false,undefined,inspect);
+  function present(entry,relinkedSelection) {
+    heldReading=null;
     report=entry;
     el('browser').hidden=!!desktop || !!entry;
     view.classList.toggle('scored',!!entry);
@@ -1258,7 +1457,8 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     el('help').open=false;
     el('help').hidden=el('sources').hidden=false;
     readings.replaceChildren();
-    detailCursor=entry?drawQuality(readings,entry,link):null;
+    const cursor=entry?drawQuality(readings,entry,link,()=>view.open && detailCursor===cursor,relinkedSelection):null;
+    detailCursor=cursor;
     overview();
   }
   const complete=()=>!!(localFiles.a && localFiles.b);
@@ -1305,12 +1505,23 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     sync();
   };
   function changed() {
+    const reading=view.open && report;
+    const focused=document.activeElement;
+    if (focused && (el('overview').contains(focused) || readings.contains(focused))) focused.blur();
     preview=null;
     revision++;
     cancel();
     hideStrip();
     assume.checked=false;
     el('options').open=false;
+    if (reading?.archived || reading?.detached || (reading && (heldReading===reading || missingSources()))) {
+      if (!reading.archived) heldReading=reading;
+      detailCursor?.refreshAvailability();
+      overview();
+      note(reading.archived ? savedGraphStatus(reading) : confirmedText(reading));
+      sync();
+      return;
+    }
     present(null);
     describeReview();
     // Replacing a take also invalidates the previous result in a closed dialog.
@@ -1329,8 +1540,15 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     if (assume709) assume.checked=true;
     const entry=cached();
     if (!entry) { assume.checked=before; return; }
-    present(entry);
-    note('Saved score for these files','success');
+    if (view.open && report?.archived) {
+      detailCursor?.refreshAvailability();
+      overview();
+    } else if (view.open && report===entry && !heldReading) {
+      // The same score can follow a new preview without replacing its focused controls.
+      detailCursor?.follow();
+      overview();
+    } else present(entry);
+    note(view.open && report?.archived ? savedGraphStatus(report) : 'Saved score for these files','success');
     sync();
   }
   async function evaluate(input,guard) {
@@ -1349,7 +1567,7 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     const problem=message=>{throw new Error(message);};
     try {
       if (hasScan()) problem(scanLimit);
-      if (!ready() || !!pair[0]!==!!pair[1]) problem('Select both local files, or clear both decks to read a report separately.');
+      if ((!input || complete()) && !ready()) problem('Wait for the current comparison before verifying sources.');
       let text, playbackChecks;
       if(input) {
         note('Checking the local report…');
@@ -1440,13 +1658,20 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
         }
       }
       if (!current()) return;
-      const entry={data,text,key:key(),generated:!input,verifiedCopies,reviewEvidence,files:complete()?pair:null};
+      const entry={data,text,key:key(),generated:!input,verifiedCopies,reviewEvidence,
+        files:complete()?pair:null,detached:!complete()};
       if (complete()) {
         if (!cache.has(pair[0])) cache.set(pair[0],new WeakMap());
         cache.get(pair[0]).set(pair[1],entry);
       }
-      present(entry);
-      note(confirmedText(entry),'success');
+      if (report?.archived) detailCursor?.refreshAvailability();
+      else {
+        // Verifying the same report keeps its reading without seeking either deck.
+        const selection=entry.files && report?.text===text &&
+          (report.detached || report===heldReading) ? detailCursor?.selection() : undefined;
+        present(entry,selection?.row>=0 ? selection : undefined);
+      }
+      note(report?.archived ? savedGraphStatus(report) : confirmedText(entry),'success');
     } catch (err) {
       if (!current()) return;
       let reason=String(err?.message||err||'Could not score these files.').slice(0,280);
@@ -1476,22 +1701,27 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     'Choose '+(!localFiles.a && !localFiles.b?'a reference and an encode':(!localFiles.a?'a reference in A':'an encode in B'))+' above.';
   for (const side of ['a','b']) el(side).onclick=()=>document.getElementById(side).click();
   el('browser').textContent='Local decoding · MOV, MP4, MKV, WebM, MXF, AVI and supported TS programs. Your videos stay on this device.';
-  function open(start=false,guard) {
+  function rememberFocus(opener) {
+    const previous=document.activeElement;
+    returnFocus={previous,opener:opener??previous,reading:!opener &&
+      previous?.className==='vm-playhead' && el('overview').contains(previous)};
+  }
+  function open(start=false,guard,opener) {
     if(view.open)return;
-    if(operation?.inline) {
-      el('strip').scrollIntoView({block:'nearest'});
-      el('cancel').focus({preventScroll:true});
-      return;
-    }
-    pause();
+    rememberFocus(opener);
+    const inline=operation?.inline;
     const entry=hasScan()?null:cached();
-    present(entry);
-    const retry=strip.dataset.state==='error' && !strip.hidden;
-    if(retry) el('options').open=/missing.*tag|tag.*missing|confirm.*709|untagged/i.test(el('state').textContent);
-    else if (!queued()) note(entry ? confirmedText(entry) : helpText());
+    if (!inline) {
+      pause();
+      present(entry);
+      const retry=strip.dataset.state==='error' && !strip.hidden;
+      if(retry) el('options').open=/missing.*tag|tag.*missing|confirm.*709|untagged/i.test(el('state').textContent);
+      else if (!queued()) note(entry ? confirmedText(entry) : helpText());
+    }
     sync();
     view.showModal();
     view.scrollTop=0;
+    if (inline) feedback.scrollIntoView({block:'nearest'});
     if(start && !entry && !run.disabled) return evaluate(null,guard);
   }
   // Called after an offline comparison releases its decoders, or after
@@ -1516,10 +1746,14 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
       if (grants && cached() && !(await Promise.all(grants)).every(Boolean)) return false;
       if (!guard() || operation) return false;
       const entry=cached();
-      present(entry);
-      if (entry) note('Saved score for these files','success');
+      // Keep the saved graph's controls available during automatic verification.
+      if (view.open && report?.archived) {
+        detailCursor?.refreshAvailability();
+        overview();
+      } else present(entry);
+      if (entry) note(view.open && report?.archived ? savedGraphStatus(report) : 'Saved score for these files','success');
       else await evaluate(null,guard);
-      return guard() && !!report && report===cached();
+      return guard() && !!cached();
     } catch {
       return false;
     }
@@ -1530,7 +1764,22 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
   el('close').onclick=()=>{closeManual();view.close();};
   el('cancel').onclick=el('stop').onclick=cancel;
   view.oncancel=closeManual;
-  view.addEventListener('close',()=>{if (!view.open && !operation?.inline) cancel();});
+  view.addEventListener('close',()=>{
+    if (view.open) return;
+    const saved=returnFocus;
+    returnFocus=null;
+    const active=document.activeElement;
+    overview();
+    if (!operation?.inline) cancel();
+    if (!saved || (active!==document.body && active!==saved.previous && active!==saved.opener &&
+        !view.contains(active))) return;
+    const target=saved.reading?el('overview').querySelector('.vm-playhead'):saved.opener;
+    for (const item of [target,inspect,document.querySelector('.selector [aria-selected="true"]')]) {
+      if (!item?.isConnected || item.disabled || item.closest('[hidden]')) continue;
+      item.focus({preventScroll:true});
+      if (document.activeElement===item) break;
+    }
+  });
   window.addEventListener('pagehide',changed);
   run.onclick=()=>evaluate(null);
   el('choose').onclick=()=>file.click();
@@ -1589,9 +1838,10 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
 
   // Called only for a verified, validated revision. Keep historical results
   // out of the scoring cache, live progress strip and new comparison settings.
-  function openTapeGraph(v,graph,selection) {
+  function openTapeGraph(v,graph,selection,opener) {
     if (view.open) return;
-    if (operation) return open();
+    if (operation) return open(false,undefined,opener);
+    rememberFocus(opener);
     pause();
     const {columns,rows}=graph;
     const data={
@@ -1602,9 +1852,9 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
         fields.find(([key])=>key===name) || diagnostics.find(([key])=>key===name),
         rows.map(row=>row[i+3])))
     };
-    present({data,archived:true,selection});
+    present({data,archived:true,selection,hashes:v.source_sha256});
     sync();
-    el('sources').hidden=el('help').hidden=el('json').hidden=true;
+    el('json').hidden=true;
     note('Saved VMAF · '+v.target.join(' × ')+' · '+(v.kernel==='identity'?'No scaling':v.kernel)+
       (v.signal==='bt709'?' · BT.709':' · HLG signal only')+
       (v.assumed709.some(Boolean)?' · BT.709 assumed on '+['A','B'].filter((_,i)=>v.assumed709[i]).join(' and '):''));

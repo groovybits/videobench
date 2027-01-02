@@ -1,9 +1,135 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-// Offline graph dialog with scalar samples only. No player or media files.
+// Offline graph dialog checks and generated player checks.
 const assert=require('node:assert/strict');
-const {readFileSync}=require('node:fs');
+const {execFileSync}=require('node:child_process');
+const {readFileSync,mkdtempSync,rmSync}=require('node:fs');
 const {join}=require('node:path');
-const {chromium}=require('playwright');
+const {tmpdir}=require('node:os');
+
+function generateSoloClip(path) {
+    execFileSync('ffmpeg',['-nostdin','-loglevel','error','-n',
+        '-f','lavfi','-i','testsrc2=size=160x96:rate=10:duration=1.2',
+        '-vf','select=not(eq(n\\,5))','-fps_mode','vfr','-an',
+        '-c:v','libx264','-threads','1',path]);
+}
+
+async function checkSoloFixture() {
+    const dir=mkdtempSync(join(tmpdir(),'videobench-graph-'));
+    try {
+        const path=join(dir,'single-b.mp4');
+        generateSoloClip(path);
+        const frames=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','v:0',
+            '-show_entries','frame=best_effort_timestamp_time','-of','json',path])).frames;
+        const b=frames.map(frame=>({timeUs:Math.round(Number(frame.best_effort_timestamp_time)*1e6)}));
+        assert.deepEqual(b.map(s=>s.timeUs),[0,1,2,3,4,6,7,8,9,10,11].map(n=>n*100000));
+        const {cadenceReport,cadenceRows}=await import('../../lab/videobench/cadence.js');
+        const source={sequences:[[],b],pairs:[],side:1};
+        const report=cadenceReport(source);
+        assert.equal(report.ranges.length,0);
+        assert.equal(report.clocks[1].outliers,1);
+        const rows=cadenceRows(report,source).slice(1).map(row=>row.split(','));
+        assert.deepEqual(rows.map(row=>row.slice(0,11)),b.map(({timeUs},i)=>
+            ['','solo','','','','','','',String(i+1),String(timeUs),i?String(timeUs-b[i-1].timeUs):'']));
+        console.log('PASS generated Deck B clock, irregular interval and independent cadence CSV');
+    } finally {
+        rmSync(dir,{recursive:true,force:true});
+    }
+}
+
+function checkSoloPlayer() {
+    return require('./browser.cjs')(async ({p,click,text,done,fixture,requests})=>{
+        const q=id=>p.locator('#'+id);
+        const clip=fixture('single-b.mp4');
+        generateSoloClip(clip);
+        await q('b').setInputFiles(clip);
+        // Default single-deck analysis starts after loading the clip.
+        await q('results').waitFor({timeout:16000});
+        assert(await q('inspect-b').isHidden());
+        await done();
+        const timeline=q('timeline');
+        assert.equal(await timeline.getAttribute('aria-label'),'Deck B sample');
+        assert.match(await text('details'),/No comparative score/);
+        await click('tab-cadence');
+        const cadence=q('cadence-panel'), cursor=cadence.locator('.cd-slider');
+        assert.equal(await cadence.locator('.cd-clock.cd-a').count(),0);
+        assert.equal(await cadence.locator('.cd-clock.cd-b').count(),1);
+        assert(await cadence.locator('.cd-nav').isHidden());
+        assert(Number(await cursor.getAttribute('max'))>=3);
+        await cursor.press('Home');
+        await p.keyboard.press('ArrowRight');
+        await p.keyboard.press('ArrowRight');
+        assert.equal(await timeline.inputValue(),'3');
+        assert.equal(await q('graphs-view').isVisible(),false);
+        const opener=q('graphs-open');
+        await opener.press('Enter');
+        assert.deepEqual(await p.locator('dialog[open]').evaluateAll(dialogs=>dialogs.map(dialog=>dialog.id)),['graphs-view']);
+        const metrics=await q('graphs-metric').locator('option').allTextContents();
+        assert(metrics.length>0 && metrics.every(label=>label.startsWith('B · ')),metrics.join(', '));
+        await q('graphs-metric').selectOption('B · Mean luma');
+        assert.equal(await q('graphs-position').inputValue(),'2');
+        await q('graphs-plots').locator('canvas').press('ArrowRight');
+        assert.equal(await timeline.inputValue(),'4');
+        assert.equal(await cursor.inputValue(),'3');
+        const sampleTime=(await cursor.getAttribute('aria-valuetext')).match(/\d+\.\d{6} s/)[0];
+        assert.match(await text('graphs-clock'),/^A —\s+B /);
+        assert.equal((await text('graphs-clock')).match(/\d+\.\d{6} s/)[0],sampleTime);
+        assert.equal(await text('graphs-picture'),'Preview · B');
+        assert.equal(await text('graphs-region'),'Independent deck');
+        assert.equal(await q('graphs-a').getAttribute('aria-label'),'A No preview picture');
+        await p.keyboard.press('Escape');
+        await q('graphs-view').waitFor({state:'hidden'});
+        assert.equal(await p.locator('dialog[open]').count(),0);
+        assert(await opener.evaluate(button=>button===document.activeElement));
+        assert.equal(await q('tab-cadence').getAttribute('aria-selected'),'true');
+        assert.equal(await p.locator('#cadence-panel .cadence').count(),1);
+        assert.equal(await timeline.inputValue(),'4');
+        assert.equal(await cursor.inputValue(),'3');
+        assert.deepEqual(requests,[]);
+        console.log('PASS Deck B auto-analysis → Cadence → Graphs → keyboard seek on the original clock');
+    },{reels:true});
+}
+
+function checkMissingSample() {
+    return require('./browser.cjs')(async ({p,click,text,requests})=>{
+        const q=id=>p.locator('#'+id);
+        await click('tab-cadence');
+        await click('graphs-open');
+        await q('graphs-metric').selectOption('A · Hash distance');
+        await q('graphs-position').fill('8');
+        const plot=q('graphs-plots').locator('canvas');
+        await plot.press('ArrowRight');
+        assert.equal(await q('graphs-position').inputValue(),'9');
+        assert.match(await plot.getAttribute('aria-valuetext'),/^1\.125000 s · No reading/);
+        assert.equal(await text('graphs-picture'),'Unpaired · A');
+        assert.equal(await text('graphs-region'),'No verified partner');
+        assert.equal(await q('graphs-b').getAttribute('aria-label'),'B No preview picture');
+
+        if (await q('graphs-range').getAttribute('open')===null)
+            await q('graphs-range').locator('summary').click();
+        const [csv]=await Promise.all([p.waitForEvent('download'),click('graphs-export')]);
+        assert.equal(csv.suggestedFilename(),'VideoBench-A-hash-distance-range.csv');
+        const rows=readFileSync(await csv.path(),'utf8').trimEnd().split(/\r?\n/);
+        assert.equal(rows.length,25);
+        assert.deepEqual(rows[10].split(',').slice(0,5),['A','10','1125000','','']);
+        const resumed=rows[11].split(',');
+        assert.equal(resumed[2],'1250000');
+        assert.notEqual(resumed[3],'');
+        assert.equal(resumed[5],'1');
+
+        await click('graphs-close');
+        assert.equal(await text('position'),'Unpaired A');
+        assert.equal(await text('clock-b'),'B —');
+        assert.equal(await q('review-timeline').inputValue(),'10');
+        const cadence=q('cadence-panel');
+        assert.match(await cadence.locator('.cd-slider').getAttribute('aria-valuetext'),/B · — No paired sample/);
+        await cadence.locator('.cd-after').click();
+        assert.equal(await text('position'),'Pair 10 / 23');
+        assert.match(await text('clock-a'),/1\.250 s$/);
+        assert.match(await text('clock-b'),/1\.125 s$/);
+        assert.deepEqual(requests,[]);
+        console.log('PASS Quick test card gap remains unpaired in Graphs and CSV, then Cadence resumes a verified pair');
+    });
+}
 
 async function check(browser,width) {
     const file=name=>readFileSync(join(__dirname,'../../lab/videobench',name),'utf8');
@@ -142,7 +268,7 @@ async function check(browser,width) {
 // The same reference is compared against two generated picture sequences.
 async function sceneBoundary(page,width) {
     await page.reload();
-    await page.evaluate(async()=>{
+    await page.evaluate(async testFailedJump=>{
         const {mountGraphViewer}=await import('./console.js');
         const {mount}=await import('./seek-time.js');
         const points=(times,cut)=>times.map(timeUs=>({timeUs,value:1,
@@ -155,19 +281,29 @@ async function sceneBoundary(page,width) {
                 {side:1,name:'Luma',pictureMetric:'luma',points:result.sequences[1]},
                 {side:1,name:'Sparse reading',points:points([0,520000,600000,680000])}
             ],
-            seekTime:(...args)=>seek(...args)});
+            seekTime:(side,timeUs,...args)=>{
+                const found=seek(side,timeUs,...args);
+                window.lastSeek={side,timeUs,found};
+                return found;
+            }});
         window.selectTake=slot=>{
             viewer.clear();
             window.take=slot;
+            window.visited=[];
             const cut=slot?640000:560000;
             const b=points([520000,560000,600000,640000,660000],cut);
             const pairs=(slot?[0,1,2]:[0,2,3]).map((candidate,reference)=>({reference,candidate}));
             result={sequences:[a,b],pairs,gaps:[{side:1,timeUs:cut,label:'B'}]};
-            seek=mount(result,{stop(){}},(i,j)=>viewer.track(a[i]?.timeUs??null,b[j]?.timeUs??null,i!=null && j!=null));
+            if (slot && testFailedJump) result.gaps.push({side:0,timeUs:120000,label:'A'});
+            seek=mount(result,{stop(){}},(i,j)=>{
+                const clocks=[a[i]?.timeUs??null,b[j]?.timeUs??null];
+                visited.push(clocks);
+                viewer.track(...clocks,i!=null && j!=null);
+            });
             viewer.track(a[0].timeUs,b[0].timeUs);
         };
         selectTake(0);
-    });
+    },width===1200);
     const q=id=>page.locator('#graphs-'+id);
     const close=async()=>{
         await q('close').click();
@@ -178,7 +314,23 @@ async function sceneBoundary(page,width) {
         await q('open').click();
         await q('metric').selectOption('B · Luma');
         assert.equal(await q('picture').textContent(),'Pair 1 / 3 · B'+(slot+1));
+        // Use the second matched point on each take, at a different B clock.
+        const plot=q('plots').locator('canvas');
+        await plot.press('ArrowRight');
+        if (!slot) await plot.press('ArrowRight');
+        assert.deepEqual(await page.evaluate(()=>visited.at(-1)),[40000,slot?560000:600000]);
         await q('range').locator('summary').click();
+        if (slot && width===1200) {
+            // The finding outlives A's available preview. Keep the current B2 pair.
+            const clock=await q('clock').textContent();
+            const visits=await page.evaluate(()=>visited.length);
+            await q('jump').selectOption({label:'Unpaired A · 0.120000 s'});
+            assert.deepEqual(await page.evaluate(()=>lastSeek),{side:0,timeUs:120000,found:false});
+            await q('fit').click();
+            assert.equal(await q('picture').textContent(),'Pair 2 / 3 · B2');
+            assert.equal(await q('clock').textContent(),clock);
+            assert.equal(await page.evaluate(()=>visited.length),visits);
+        }
         await q('scenes').selectOption({label:'Scene 2 · '+time});
         assert.equal(await q('picture').textContent(),'Unpaired · B');
         assert.match(await q('clock').textContent(),new RegExp('^A —\\s+B '+time));
@@ -298,11 +450,20 @@ async function peakLinks(page,width) {
     console.log(width,'Missing and inconsistent waveforms stay on panel. Wrong-deck question flagged. Non-finite peak omitted.');
 }
 
-(async()=>{
+async function main() {
+    if (process.argv.includes('--single-deck-fixture')) return checkSoloFixture();
+    if (process.argv.includes('--single-deck')) return checkSoloPlayer();
+    if (process.argv.includes('--missing-sample')) return checkMissingSample();
+    const {chromium}=require('playwright');
     const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,
         args:['--disable-background-networking','--host-resolver-rules=MAP * ~NOTFOUND']});
     try {
         console.log('Chromium',browser.version());
         for (const width of [1200,390]) await check(browser,width);
     } finally { await browser.close(); }
-})().catch(error=>{console.error(error);process.exitCode=1;});
+    for (const exercise of [checkSoloPlayer,checkMissingSample,require('./report-quality.cjs')]) {
+        await exercise();
+        if (process.exitCode) return;
+    }
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});
