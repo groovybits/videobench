@@ -188,6 +188,8 @@ final class LiveInput: ObservableObject {
     @Published private(set) var clientKind: String?
     @Published private(set) var started = Date()
     var isClient: Bool { mode != "udp" && mode != "rtp" }
+    var canRecordToDisk: Bool { continuous && (!isClient || mode == "hls") }
+    var usesSeparateSample: Bool { report?.recording != nil || (clientKind == "hls" && monitoring) }
     var sampleURL: URL? { hlsSample?.interval.url ?? (clientKind == nil ? receiver.sampleURL : stream.sampleURL) }
     var sampleLease: AnyObject? {
         if let hlsSample { return hlsSample.interval }
@@ -460,17 +462,22 @@ final class LiveInput: ObservableObject {
     }
 
     func recordToDisk() {
-        guard continuous, !isClient, !running, let window = owner?.tuner,
+        guard canRecordToDisk, !running, let window = owner?.tuner,
               window.attachedSheet == nil else { return }
         let selection = runID, options = arguments, pid = ratePID
+        let selectedEndpoint = endpoint, selectedRetry = retryOnce
         let panel = NSSavePanel()
         panel.title = "Record incoming TS to a new file"
         panel.nameFieldStringValue = "Live-\(side.uppercased())-\(UUID().uuidString.prefix(8)).ts"
         panel.prompt = "Record"
-        panel.message = "Choose a new local .ts file. Recording stops early to keep 72 MiB free on that volume. The monitor keeps running and its sample stays separate."
+        panel.message = mode == "hls" ?
+            "Choose a new local .ts file. Record saves every verified whole HLS TS segment received until Stop or low disk space. Monitoring and its rolling sample are separate. Record only a feed you have permission to save." :
+            "Choose a new local .ts file. Recording stops early to keep 72 MiB free on that volume. The monitor keeps running and its sample stays separate."
         panel.beginSheetModal(for: window) { [weak self] result in
             guard result == .OK, let url = panel.url, let self,
-                  self.runID == selection, self.arguments == options, self.ratePID == pid else { return }
+                  self.owner?.tuner === window, self.runID == selection,
+                  self.arguments == options, self.ratePID == pid,
+                  self.endpoint == selectedEndpoint, self.retryOnce == selectedRetry else { return }
             self.start(recordTo: url)
         }
     }
@@ -506,11 +513,11 @@ final class LiveInput: ObservableObject {
     func start(test: Bool = false, allowLAN: Bool = false, recordTo: URL? = nil) {
         guard owner?.isLive == true, !running, !test || !isClient else { return }
         let monitor = !test && continuous
-        guard recordTo == nil || (monitor && !isClient) else { return }
+        guard recordTo == nil || (monitor && canRecordToDisk) else { return }
         let window = monitor ? 30 : test ? LiveSignal.captureSeconds : seconds
         do {
             if mode == "hls" {
-                try startHLSCapture(seconds: window, monitor: monitor)
+                try startHLSCapture(seconds: window, monitor: monitor, recordTo: recordTo)
                 return
             } else if isClient {
                 try stream.start(protocolName: mode, endpoint: endpoint.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -557,25 +564,30 @@ final class LiveInput: ObservableObject {
         duration = seconds
         setReport(nil)
         running = true
-        message = test ? "Opening receiver before sending the test tape…" :
+        message = kind == "hls" && recordTo != nil ? "Waiting for whole HLS TS segments to record…" :
+            test ? "Opening receiver before sending the test tape…" :
             kind != nil ? "Receiving and checking the stream…" : "Opening receiver…"
         warning = false
     }
 
-    private func startHLSCapture(seconds: Int, monitor: Bool) throws {
+    private func startHLSCapture(seconds: Int, monitor: Bool, recordTo: URL?) throws {
         let script = Bundle.main.bundleURL.resolvingSymlinksInPath()
             .appendingPathComponent("Contents/Resources/Receivers/sample.py")
-        try launchHLS(seconds: seconds, monitor: monitor, script: script)
+        try launchHLS(seconds: seconds, monitor: monitor, script: script, recordTo: recordTo)
     }
 
 #if VB_HLS_TEST
-    func startHLSCapture(seconds: Int, monitor: Bool, script: URL) throws {
-        try launchHLS(seconds: seconds, monitor: monitor, script: script)
+    func startHLSCapture(seconds: Int, monitor: Bool, script: URL, recordTo: URL? = nil) throws {
+        try launchHLS(seconds: seconds, monitor: monitor, script: script, recordTo: recordTo)
     }
 #endif
 
-    private func launchHLS(seconds: Int, monitor: Bool, script: URL) throws {
+    private func launchHLS(seconds: Int, monitor: Bool, script: URL, recordTo: URL?) throws {
         guard !running else { return }
+        if let recordTo {
+            guard monitor else { throw StreamFailure("HLS recording requires continuous monitoring.") }
+            try WholeTake.validateNew(recordTo)
+        }
         guard script.resolvingSymlinksInPath().path == script.path,
               let details = try? script.resourceValues(forKeys: [.isRegularFileKey, .volumeIsLocalKey]),
               details.isRegularFile == true, details.volumeIsLocal == true,
@@ -590,6 +602,8 @@ final class LiveInput: ObservableObject {
         }
         // The lease has an immutable path and removes the directory on last release.
         nonisolated(unsafe) let staging = try ArrivalFolder()
+        // After initialization the archive belongs to the receive queue.
+        nonisolated(unsafe) let archive = try recordTo.map { try HLSArchive(destination: $0) }
         let capture = try HLSReceiptCapture(python: python, script: script,
             endpoint: endpoint.trimmingCharacters(in: .whitespacesAndNewlines), seconds: seconds,
             directory: staging.url.deletingLastPathComponent(), monitor: monitor, retry: retryOnce)
@@ -598,25 +612,44 @@ final class LiveInput: ObservableObject {
         hlsPlaybackJob = job
         stream.discard()
         receiver.discard()
-        beginRun(kind: "hls", monitor: monitor, seconds: seconds)
+        beginRun(kind: "hls", monitor: monitor, seconds: seconds, recordTo: recordTo)
         // The monitor drains continuously while the review queue prepares playback.
         let captureQueue = monitor ? DispatchQueue.global(qos: .userInitiated) : reviewQueue
         captureQueue.async { [weak self] in
-            let result = Result<(PreviousInterval, PreviousInterval.Playback?), Error> {
-                let committed: HLSSegmentReceipts.Interval
+            let received = Result {
                 if monitor {
-                    committed = try capture.receiveRolling { metrics, retained in
+                    return try capture.receiveRolling(archive: archive) { metrics, retained in
+                        let stoppedForSpace = archive?.stoppedForSpace == true
                         DispatchQueue.main.sync { [weak self] in
                             guard let self, self.hlsCapture === capture else { return }
                             self.update(StreamProgress(schema: "live-monitor/1", stop: "progress",
                                 elapsed_ms: metrics[0], packets: metrics[1], sample_bytes: retained,
                                 pids: metrics[2], bitrate_bps: metrics[3], continuity_errors: metrics[4],
                                 transport_errors: metrics[5]))
+                            if !self.stopping, recordTo != nil {
+                                self.warning = stoppedForSpace
+                                self.message = stoppedForSpace ?
+                                    "Low disk space ended recording early. The rolling sample continues. Stop to save the recorded part." :
+                                    "Recording whole HLS TS segments."
+                            }
                         }
                     }
-                } else {
-                    committed = try capture.receive(file: staging.url, seconds: seconds)
                 }
+                return try capture.receive(file: staging.url, seconds: seconds)
+            }
+            let recording: Result<WholeTake, Error>? = recordTo.flatMap { target in
+                guard let archive, case .success = received else { return nil }
+                // Finalize the disk recording before probing the independent rolling sample.
+                return Result {
+                    let bytes = try archive.finish()
+                    guard let take = WholeTake(target, completeBytes: bytes, early: archive.stoppedForSpace) else {
+                        throw StreamFailure("Could not verify a saved HLS recording.")
+                    }
+                    return take
+                }
+            }
+            let result = Result<(PreviousInterval, PreviousInterval.Playback?), Error> {
+                let committed = try received.get()
                 guard !job.isCancelled else { throw CocoaError(.userCancelled) }
                 let interval = try PreviousInterval(packets: 0..<(committed.length / OpenLiveTake.packetSize))
                 try committed.data.write(to: interval.url, options: .withoutOverwriting)
@@ -636,21 +669,49 @@ final class LiveInput: ObservableObject {
                 if monitor { self.returnLive() }
                 self.hlsCapture = nil
                 self.hlsPlaybackJob = nil
+                self.destination = nil
                 self.running = false
                 self.stopping = false
                 switch result {
                 case .success(let sample):
                     self.hlsSample = sample
-                    self.message = "Whole HLS TS segments verified. Ready to review or load."
+                    self.message = monitor ? "Rolling HLS sample verified. Ready to load." :
+                        "Whole HLS TS segments verified. Ready to review or load."
                 case .failure(let error):
                     self.warning = true
-                    self.message = (error as? HLSReceiptCapture.Failure)?.localizedDescription ??
+                    self.message = (recordTo != nil && recording == nil ? error.localizedDescription : nil) ??
+                        (error as? HLSReceiptCapture.Failure)?.localizedDescription ??
                         (error as? HLSSegmentReceipts.Failure)?.localizedDescription ??
                         (error as? StreamFailure)?.localizedDescription ??
                         "Could not prepare playback from the received HLS TS segments."
                 }
+                if let recordTo {
+                    self.finishHLSRecording(recording, target: recordTo)
+                }
                 self.publishStatus()
             }
+        }
+    }
+
+    private func finishHLSRecording(_ result: Result<WholeTake, Error>?, target: URL) {
+        let sample = hlsSample == nil ? "Rolling sample unavailable. " + message :
+            "The verified rolling sample is separate."
+        switch result {
+        case .success(let take) where take.current:
+            wholeTake = take
+            warning = warning || take.early
+            let saved = take.early ? "Low disk space ended recording early. Saved the recorded part to" :
+                "Saved the whole HLS recording to"
+            message = "\(saved) \(target.lastPathComponent). \(sample)"
+        case .success:
+            warning = true
+            message = "The saved HLS recording changed. Choose the file again in MPEG-TS. \(sample)"
+        case .failure(let error):
+            warning = true
+            message = "Could not finalize the HLS recording. \(error.localizedDescription) Check the destination for any partial file. \(sample)"
+        case nil:
+            warning = true
+            message += " HLS recording was interrupted. Check the destination for any partial file."
         }
     }
 
@@ -924,6 +985,7 @@ final class LiveInput: ObservableObject {
 
     func cancel() {
         guard running else { return }
+        let recordingHLS = clientKind == "hls" && destination != nil
         returnLive()
         openTake = nil
         stopSignal()
@@ -938,7 +1000,8 @@ final class LiveInput: ObservableObject {
         rates = []
         setReport(nil)
         warning = false
-        message = destination == nil ? "Cancelled. No partial recording was kept." :
+        message = recordingHLS ? "HLS recording interrupted. Check the destination for saved or partial media." :
+            destination == nil ? "Cancelled. No partial recording was kept." :
             "Recording interrupted. Check for a .partial file at the destination."
         destination = nil
         wholeTake = nil
@@ -947,6 +1010,7 @@ final class LiveInput: ObservableObject {
 
     func clear() {
         returnLive()
+        runID = UUID()
         cancelIntervalEncode()
         encodedIntervalB = nil
         intervalEncodeMessage = nil
@@ -1425,9 +1489,11 @@ private struct LivePanel: View {
                         .foregroundStyle(ink).disabled(live.stopping)
                 }
             } else {
-                if live.continuous && !live.isClient {
+                if live.canRecordToDisk {
                     Button("Record to disk…") { live.recordToDisk() }
-                        .help("Record all accepted TS packets while monitoring. The 32 MiB limit applies only to the rolling sample. Recording reserves 72 MiB of free space.")
+                        .help(live.mode == "hls" ?
+                              "Save verified whole TS segments from a direct HLS media playlist. The rolling sample stays separate." :
+                              "Record all accepted TS packets while monitoring. The 32 MiB limit applies only to the rolling sample. Recording reserves 72 MiB of free space.")
                         .controlSize(.large)
                 }
                 Button { live.start() } label: {
@@ -1567,7 +1633,7 @@ private struct LivePanel: View {
                 status
                 if let destination = live.destination {
                     RecordingDestination(destination: destination).id(destination)
-                    previousReview
+                    if live.clientKind != "hls" { previousReview }
                 } else if let take = live.wholeTake {
                     let run = live.runID
                     Text(take.url.path).textSelection(.enabled)
@@ -1609,7 +1675,7 @@ private struct LivePanel: View {
                 }
                 intervalEncode
                 Divider()
-                if live.report?.recording != nil {
+                if live.usesSeparateSample {
                     Text("Sample controls below use the separate sample, up to 32 MiB.").foregroundStyle(quiet)
                 }
                 HStack(spacing: 10) {
@@ -1624,13 +1690,14 @@ private struct LivePanel: View {
                         Button("Save IAT…") { live.saveTiming() }
                             .help("Save the arrival measurements for this recording.")
                     }
-                    Button(live.report?.recording == nil ? "Save TS…" : "Save sample…") { live.save() }
+                    Button(live.usesSeparateSample ? "Save sample…" : "Save TS…") { live.save() }
                 }
                 .controlSize(.large).disabled(!live.hasSample)
                 .padding(.trailing, 85)
                 .overlay(alignment: .trailing) {
                     Button("Clear") { live.clear() }.controlSize(.large)
-                        .disabled(live.running || (live.receipt == nil && live.report == nil && live.progress == nil && !live.hasSample && !live.warning))
+                        .disabled(live.running || (live.wholeTake == nil && live.receipt == nil && live.report == nil &&
+                                                  live.progress == nil && !live.hasSample && !live.warning))
                 }
                 Text(live.destination != nil ? "Stopping keeps the disk take and rolling sample separate." :
                      live.continuous ? "Save the rolling sample before starting another capture on this tuner." :

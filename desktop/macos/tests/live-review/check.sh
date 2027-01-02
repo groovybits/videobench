@@ -27,8 +27,12 @@ xcrun swiftc -D VB_HLS_TEST -target "$(uname -m)-apple-macos14.0" -module-cache-
 ffmpeg -v error -nostdin -n -f lavfi -i testsrc2=size=160x90:rate=25:duration=18 \
     -c:v libx264 -bf 0 -g 25 -sc_threshold 0 -threads 1 -f hls -hls_time 1 -hls_list_size 0 \
     -hls_segment_filename "$temp/segment-%02d.ts" "$temp/generated.m3u8"
+check_hls_archive() {
+    ffmpeg -v error -xerror -nostdin -i "$temp/HLS-whole.ts" -map 0:v:0 -f null -
+}
 if [ "$hls_only" = "--hls-only" ]; then
     "$temp/check" --hls-only "$temp"
+    check_hls_archive
     exit
 fi
 ffmpeg -v error -nostdin -n -f lavfi -i testsrc2=size=320x180:rate=25:duration=3 \
@@ -39,3 +43,4 @@ ffmpeg -v error -nostdin -n -f lavfi -i testsrc2=size=320x180:rate=25:duration=3
     -f lavfi -i sine=frequency=997:sample_rate=48000:duration=3 \
     -c:v libx264 -bf 0 -g 12 -threads 1 -c:a aac -f mpegts "$temp/Encode.ts"
 "$temp/check" "$temp" "$temp/AVC.ts" "$temp/MPEG-2.ts" "$here/../../../../lab/videobench/bench.js" "$temp/Encode.ts"
+check_hls_archive

@@ -134,6 +134,14 @@ def receive():
     generated = sorted(tmp.glob('generated-*.ts'))
     assert len(generated) == 20
     expected = hashlib.sha256(generated[0].read_bytes() + generated[1].read_bytes()).digest()
+    packet_limit = 9500
+    null_packet = bytes([0x47, 0x1f, 0xff, 0x10]) + bytes([0xff]) * 184
+    archive_expected = hashlib.sha256()
+    for asset in generated:
+        data = asset.read_bytes()
+        assert len(data) % 188 == 0 and len(data) < packet_limit * 188
+        archive_expected.update(data)
+        archive_expected.update(null_packet * (packet_limit - len(data) // 188))
     (tmp / 'rolling-media.py').write_text(f"""
 import http.client
 from pathlib import Path
@@ -149,19 +157,31 @@ def getresponse(self):
         end = '#EXT-X-ENDLIST\\n' if seq == 59 else ''
         return Response(f'#EXTM3U\\n#EXT-X-MEDIA-SEQUENCE:{{seq}}\\n#EXTINF:1,\\n{{seq}}.ts\\n{{end}}'.encode())
     seq = int(self.path[1:-3])
-    return Response((Path(__file__).parent / f'generated-{{seq - 40:02d}}.ts').read_bytes())
+    data = (Path(__file__).parent / f'generated-{{seq - 40:02d}}.ts').read_bytes()
+    if Path(__file__).stem == 'rolling-large':
+        data += {null_packet!r} * ({packet_limit} - len(data) // 188)
+    return Response(data)
 def receive():
     Connection.getresponse = getresponse
     http.client.HTTPSConnection = Connection
     time.sleep = lambda _: None
     return fixture['M']['receive']()
 """)
+    (tmp / 'rolling-large.py').write_bytes((tmp / 'rolling-media.py').read_bytes())
     combined = tmp / 'main.swift'
     combined.write_text((mac / 'Sources/HLSSegmentReceipts.swift').read_text() +
                         (mac / 'tests/hls-receipts/main.swift').read_text())
     arch = subprocess.check_output(['uname', '-m'], text=True).strip()
     subprocess.run(['xcrun', 'swift', '-target', arch + '-apple-macos14.0',
                     '-module-cache-path', str(tmp / 'cache'), str(combined), str(tmp), sys.executable], check=True)
+    archive = tmp / 'large.ts'
+    assert archive.stat().st_size == len(generated) * packet_limit * 188 > 32 * 1024 * 1024
+    with archive.open('rb') as stream:
+        actual = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            actual.update(chunk)
+    assert actual.digest() == archive_expected.digest()
+    print('Full generated HLS archive: exact bytes past 32 MiB')
     # The worker has exited and its source assets are gone before independent decode.
     for asset in generated:
         asset.unlink()

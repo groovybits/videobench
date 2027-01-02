@@ -209,6 +209,135 @@ final class HLSRollingWindow: @unchecked Sendable {
     }
 }
 
+/// One archive per receive run. Append and finish on the serial receive queue.
+/// An unfinished recording stays beside the destination with a .partial suffix.
+final class HLSArchive {
+    private static let reserve: UInt64 = 72 * 1024 * 1024
+    private let destination: URL
+    private let partial: String
+    private let availableSpace: (Int32) throws -> UInt64
+    private var directory: Int32
+    private var output: Int32
+    private var bytes: Int64 = 0
+    private(set) var stoppedForSpace = false
+
+    convenience init(destination: URL) throws {
+        try self.init(destination: destination) { fd in
+            var volume = statfs()
+            guard fstatfs(fd, &volume) == 0 else { throw Self.posixError() }
+            let block = UInt64(volume.f_bsize)
+            guard block > 0 else { throw Self.posixError(EIO) }
+            let (available, overflow) = volume.f_bavail.multipliedReportingOverflow(by: block)
+            return overflow ? UInt64.max : available
+        }
+    }
+
+    fileprivate init(destination: URL, availableSpace: @escaping (Int32) throws -> UInt64) throws {
+        let name = destination.lastPathComponent
+        guard destination.isFileURL, !name.isEmpty, name != "/", name != ".", name != "..",
+              !destination.path.utf8.contains(0) else { throw Self.posixError(EINVAL) }
+        let directory = open(destination.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
+        guard directory >= 0 else { throw Self.posixError() }
+        let partial = name + ".partial"
+        var existing = stat()
+        do {
+            guard fstatat(directory, name, &existing, AT_SYMLINK_NOFOLLOW) != 0
+            else { throw Self.posixError(EEXIST) }
+            guard errno == ENOENT else { throw Self.posixError() }
+            let output = openat(directory, partial, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+            guard output >= 0 else { throw Self.posixError() }
+            self.output = output
+        } catch {
+            close(directory)
+            throw error
+        }
+        self.directory = directory
+        self.destination = destination
+        self.partial = partial
+        self.availableSpace = availableSpace
+    }
+
+    deinit { closeFiles() }
+
+    func append(_ data: Data, offset: UInt64) throws {
+        guard output >= 0 else { throw Self.posixError(EBADF) }
+        guard !stoppedForSpace else { return }
+        guard offset == UInt64(bytes), !data.isEmpty, data.count % 188 == 0,
+              data.count <= Int64.max - bytes else { throw Self.posixError(EINVAL) }
+        var info = stat()
+        guard fstat(output, &info) == 0 else { throw Self.posixError() }
+        guard info.st_size == bytes, info.st_nlink == 1 else { throw Self.posixError(ESTALE) }
+        guard try availableSpace(output) >= Self.reserve + UInt64(data.count) else {
+            stoppedForSpace = true
+            return
+        }
+        do {
+            try data.withUnsafeBytes { raw in
+                var written = 0
+                while written < raw.count {
+                    let n = pwrite(output, raw.baseAddress!.advanced(by: written),
+                                   raw.count - written, bytes + Int64(written))
+                    if n < 0 && errno == EINTR { continue }
+                    guard n > 0 else { throw Self.posixError(n == 0 ? EIO : errno) }
+                    written += n
+                }
+            }
+        } catch {
+            // Keep the committed prefix if a write fails partway through a segment.
+            while ftruncate(output, bytes) != 0 && errno == EINTR {}
+            closeFiles()
+            throw error
+        }
+        bytes += Int64(data.count)
+    }
+
+    func finish() throws -> Int64 {
+        guard output >= 0 else { throw Self.posixError(EBADF) }
+        defer { closeFiles() }
+        guard bytes > 0 else { throw Self.posixError(stoppedForSpace ? ENOSPC : ENODATA) }
+        while fsync(output) != 0 {
+            guard errno == EINTR else { throw Self.posixError() }
+        }
+        var opened = stat(), staged = stat(), parent = stat(), currentParent = stat()
+        guard fstat(output, &opened) == 0,
+              fstatat(directory, partial, &staged, AT_SYMLINK_NOFOLLOW) == 0,
+              fstat(directory, &parent) == 0,
+              stat(destination.deletingLastPathComponent().path, &currentParent) == 0
+        else { throw Self.posixError() }
+        guard matches(staged, opened), parent.st_dev == currentParent.st_dev,
+              parent.st_ino == currentParent.st_ino else { throw Self.posixError(ESTALE) }
+        guard renameatx_np(directory, partial, directory, destination.lastPathComponent, UInt32(RENAME_EXCL)) == 0
+        else { throw Self.posixError() }
+        var finalized = stat()
+        guard lstat(destination.path, &finalized) == 0 else { throw Self.posixError() }
+        guard matches(finalized, opened) else { throw Self.posixError(ESTALE) }
+        let fd = output
+        output = -1
+        guard close(fd) == 0 else { throw Self.posixError() }
+        return bytes
+    }
+
+    private func matches(_ item: stat, _ opened: stat) -> Bool {
+        (item.st_mode & S_IFMT) == S_IFREG && item.st_dev == opened.st_dev &&
+            item.st_ino == opened.st_ino && item.st_size == bytes && item.st_nlink == 1
+    }
+
+    fileprivate func closeFiles() {
+        if output >= 0 {
+            close(output)
+            output = -1
+        }
+        if directory >= 0 {
+            close(directory)
+            directory = -1
+        }
+    }
+
+    private static func posixError(_ code: Int32 = errno) -> NSError {
+        NSError(domain: NSPOSIXErrorDomain, code: Int(code))
+    }
+}
+
 /// The worker and both pipes belong to one capture.
 final class HLSReceiptCapture: @unchecked Sendable {
     enum Failure: LocalizedError {
@@ -330,12 +459,15 @@ final class HLSReceiptCapture: @unchecked Sendable {
 
     /// Pair each receipt with its complete stdout payload before publishing it.
     /// At stop, an in-flight segment is discarded and the committed tail kept.
-    func receiveRolling(update: ([Int], Int) -> Void) throws -> HLSSegmentReceipts.Interval {
-        guard let rolling else { throw Failure.invalid }
+    /// The caller finishes the archive once after this method returns normally.
+    func receiveRolling(archive: HLSArchive? = nil, update: ([Int], Int) -> Void) throws -> HLSSegmentReceipts.Interval {
+        var completed = false
         defer {
-            rolling.invalidate()
+            if !completed { archive?.closeFiles() }
+            rolling?.invalidate()
             reap()
         }
+        guard let rolling else { throw Failure.invalid }
         var mediaBytes = Data(), evidenceBytes = Data()
         var pending: [HLSSegmentReceipts.Receipt] = []
         var last: HLSSegmentReceipts.Receipt?
@@ -359,6 +491,7 @@ final class HLSReceiptCapture: @unchecked Sendable {
                 let start = mediaBytes.startIndex
                 let data = mediaBytes.subdata(in: start..<(start + length))
                 let retained = try rolling.append(receipt, data: data)
+                try archive?.append(data, offset: receipt.offset)
                 mediaBytes = mediaBytes.subdata(in: (start + length)..<mediaBytes.endIndex)
                 pending.removeFirst()
                 update(metrics, retained)
@@ -366,7 +499,9 @@ final class HLSReceiptCapture: @unchecked Sendable {
         }
         guard stopped || (pending.isEmpty && evidenceBytes.isEmpty && mediaBytes.isEmpty)
         else { throw Failure.invalid }
-        return try rolling.committedTail()
+        let tail = try rolling.committedTail()
+        completed = true
+        return tail
     }
 
     private static func lines(in pending: inout Data, adding chunk: Data, accept: (Data) throws -> Void) throws {

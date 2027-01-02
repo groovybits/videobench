@@ -38,9 +38,17 @@ func checkHLSSelection(in folder: URL) throws {
     }
 
     let live = LiveInput(side: "a")
+    let savedURL = folder.appendingPathComponent("HLS-whole.ts")
+    let partialURL = savedURL.appendingPathExtension("partial")
+    let expectedWhole = segments.reduce(into: Data()) { $0.append($1) }
+    func checkArchivePrefix(_ count: Int) throws {
+        let expected = segments.prefix(count).reduce(into: Data()) { $0.append($1) }
+        let actual = try Data(contentsOf: partialURL)
+        precondition(actual == expected, "HLS archive prefix changed or missed a segment")
+    }
     live.endpoint = "https://fixture.invalid/live.m3u8"
     defer { live.cancel() }
-    try live.startHLSCapture(seconds: 30, monitor: true, script: script)
+    try live.startHLSCapture(seconds: 30, monitor: true, script: script, recordTo: savedURL)
     let run = live.runID
     waitFor("initial HLS segments") { live.hlsSelections.last?.sequences.upperBound == 1 }
     live.selectHLSReview(at: 0, from: live.hlsSelections)
@@ -48,6 +56,7 @@ func checkHLSSelection(in folder: URL) throws {
     waitFor("HLS ingest advanced before Review") { live.hlsSelections.last?.sequences.upperBound == 2 }
     let selection = live.hlsPinnedSelection!
     precondition(selection.sequences == 0...1 && live.hlsSelections.first?.sequences == 0...2)
+    try checkArchivePrefix(3)
 
     let evicted = DispatchSemaphore(value: 0)
     live.reviewHLSSegments(selection, prepare: { interval, job in
@@ -77,6 +86,7 @@ func checkHLSSelection(in folder: URL) throws {
     try signal("returned")
     waitFor("HLS ingest continued after Return live") { live.hlsSelections.last?.sequences.upperBound == 17 }
     precondition(live.runID == run && live.showingHLSMonitor)
+    try checkArchivePrefix(18)
 
     // Hold a successful result until Stop has saved the tail and a new capture has started.
     let preparing = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
@@ -93,12 +103,21 @@ func checkHLSSelection(in folder: URL) throws {
     let sample = try Data(contentsOf: sampleURL)
     let expectedTail = segments.suffix(16).reduce(into: Data()) { $0.append($1) }
     precondition(sample == expectedTail)
+    guard let wholeTake = live.wholeTake else { preconditionFailure("Missing saved HLS whole take: \(live.message)") }
+    precondition(wholeTake.url == savedURL && wholeTake.current && sampleURL != savedURL)
+    let saved = try Data(contentsOf: savedURL)
+    precondition(saved == expectedWhole)
+    precondition(!FileManager.default.fileExists(atPath: partialURL.path))
+    guard let reopened = Pick(savedURL) else { preconditionFailure("Saved HLS take could not be reopened") }
+    precondition(reopened.current && reopened.url == savedURL.resolvingSymlinksInPath())
     try FileManager.default.removeItem(at: folder.appendingPathComponent("advance"))
     try live.startHLSCapture(seconds: 30, monitor: true, script: script)
     precondition(live.runID != run && live.hlsPinnedSelection == nil)
     release.signal()
     waitFor("stale HLS review drained") { !live.hlsReviewBusy }
     precondition(live.review == nil && live.showingHLSMonitor)
+    let afterCancellation = try Data(contentsOf: savedURL)
+    precondition(afterCancellation == expectedWhole && wholeTake.current && reopened.current)
     waitFor("new HLS capture reused the sequence range") { live.hlsSelections.first?.sequences == selection.sequences }
     live.reviewHLSSegments(selection)
     guard case .failed = live.review else { preconditionFailure("Accepted a selection from a previous capture") }

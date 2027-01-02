@@ -84,12 +84,27 @@ func rollingCapture(_ name: String) throws -> HLSReceiptCapture {
 func segmentNumbers(_ data: Data) -> [UInt8] {
     stride(from: 4, to: data.count, by: segmentBytes).map { data[$0] }
 }
+func partialFiles() throws -> Set<URL> {
+    Set(try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
+        .filter { $0.lastPathComponent.hasSuffix(".ts.partial") })
+}
+
+let limitedDestination = dir.appendingPathComponent("limited.ts")
+let reserve = UInt64(72 * 1024 * 1024)
+var probes = 0
+let limited = try HLSArchive(destination: limitedDestination) { _ in
+    probes += 1
+    return reserve + UInt64(segmentBytes) - (probes == 1 ? 0 : 1)
+}
+let limitedPartial = try partialFiles().first!
 let monitor = try rollingCapture("rolling")
 let window = monitor.rolling!
 var earlier: HLSRollingWindow.Selection?
 var review: HLSSegmentReceipts.Interval?
-let saved = try monitor.receiveRolling { metrics, retained in
+let saved = try monitor.receiveRolling(archive: limited) { metrics, retained in
     let seq = UInt64(39 + metrics[1] / 128)
+    precondition(try! Data(contentsOf: limitedPartial).count == segmentBytes)
+    precondition(limited.stoppedForSpace == (seq > 40))
     let choices = window.selections()
     precondition(choices.last?.sequences == seq...seq)
     precondition(retained == min(Int(seq - 39), 15) * segmentBytes)
@@ -117,6 +132,35 @@ precondition(saved.offset == UInt64(6 * segmentBytes))
 precondition(segmentNumbers(saved.data) == Array(46...60))
 precondition(window.selections().isEmpty)
 expectFailure { _ = try window.read(earlier!) }
+let limitedSize = try limited.finish()
+precondition(limitedSize == segmentBytes && probes == 2)
+precondition(segmentNumbers(try! Data(contentsOf: limitedDestination)) == [40])
+expectFailure { _ = try limited.finish() }
+
+let collision = dir.appendingPathComponent("collision.ts")
+let collisionArchive = try HLSArchive(destination: collision)
+expectFailure { try collisionArchive.append(media, offset: 188) }
+try collisionArchive.append(media, offset: 0)
+expectFailure { try collisionArchive.append(media, offset: 0) }
+let collisionPartial = try partialFiles().first!
+let marker = Data([42])
+try marker.write(to: collision, options: .withoutOverwriting)
+expectFailure { _ = try collisionArchive.finish() }
+expectFailure { _ = try HLSArchive(destination: collision) }
+precondition(try! Data(contentsOf: collision) == marker)
+precondition(try! Data(contentsOf: collisionPartial) == media)
+
+let swapped = dir.appendingPathComponent("swapped.ts")
+let oldPartials = try partialFiles()
+let swappedArchive = try HLSArchive(destination: swapped)
+try swappedArchive.append(media, offset: 0)
+let staging = try partialFiles().subtracting(oldPartials).first!
+let moved = dir.appendingPathComponent("moved.ts")
+try FileManager.default.moveItem(at: staging, to: moved)
+try media.write(to: staging, options: .withoutOverwriting)
+expectFailure { _ = try swappedArchive.finish() }
+precondition(!FileManager.default.fileExists(atPath: swapped.path))
+precondition(try! Data(contentsOf: moved) == media)
 
 // Evict after the selected bytes are pinned, before the copy starts. The
 // append runs synchronously here, proving the window lock is not held.
@@ -148,9 +192,13 @@ precondition(onlyWhole.offset == 564 && onlyWhole.data == media.dropFirst(564))
 
 let gap = try rollingCapture("rolling-gap")
 let gapWindow = gap.rolling!
+let gapDestination = dir.appendingPathComponent("gap-archive.ts")
+let existingPartials = try partialFiles()
+let gapArchive = try HLSArchive(destination: gapDestination)
+let gapPartial = try partialFiles().subtracting(existingPartials).first!
 var beforeGap: HLSRollingWindow.Selection?
 expectFailure {
-    _ = try gap.receiveRolling { metrics, _ in
+    _ = try gap.receiveRolling(archive: gapArchive) { metrics, _ in
         if metrics[1] == 256 {
             beforeGap = gapWindow.selections().last!
             precondition(segmentNumbers(try! gapWindow.read(beforeGap!).data) == [41])
@@ -158,14 +206,33 @@ expectFailure {
         }
     }
 }
+expectFailure { _ = try gapArchive.finish() }
+precondition(!FileManager.default.fileExists(atPath: gapDestination.path))
+precondition(segmentNumbers(try! Data(contentsOf: gapPartial)) == [40, 41])
 expectFailure { _ = try gapWindow.read(beforeGap!) }
 precondition(gapWindow.selections().isEmpty)
 let stoppable = try rollingCapture("rolling-stop")
-let stopped = try stoppable.receiveRolling { metrics, _ in
+let stopDestination = dir.appendingPathComponent("stopped.ts")
+let stopArchive = try HLSArchive(destination: stopDestination)
+let stopped = try stoppable.receiveRolling(archive: stopArchive) { metrics, _ in
     if metrics[1] == 256 { stoppable.stop() }
 }
 precondition(segmentNumbers(stopped.data) == [40, 41])
+let stopSize = try stopArchive.finish()
+precondition(stopSize == stopped.length && (try! Data(contentsOf: stopDestination)) == stopped.data)
 print("Rolling HLS review, expiry, discontinuity and stop: passed")
+
+let large = try rollingCapture("rolling-large")
+let largeArchive = try HLSArchive(destination: dir.appendingPathComponent("large.ts"))
+var largeUpdates = 0
+let largeTail = try large.receiveRolling(archive: largeArchive) { _, retained in
+    largeUpdates += 1
+    precondition(retained <= 32 * 1024 * 1024)
+}
+let largeSize = try largeArchive.finish()
+precondition(largeUpdates == 20 && largeSize > 32 * 1024 * 1024)
+precondition(largeTail.offset > 0 && !largeArchive.stoppedForSpace)
+print("HLS archive: reserve cutoff, exclusive finalization and partial evidence passed")
 
 // Keep a receipt-backed copy while the real worker advances beyond its window.
 let realMedia = try rollingCapture("rolling-media")
@@ -190,3 +257,13 @@ precondition(count == 20 && realWindow.selections().isEmpty)
 expectFailure { _ = try realWindow.read(selected!) }
 try retained!.data.write(to: dir.appendingPathComponent("retained.ts"))
 print("Receipt retained across rolling eviction and ingest completion: passed")
+
+
+// A reserve stop before the first complete segment must not publish an empty tape.
+let noRoomURL = dir.appendingPathComponent("no-room.ts")
+let noRoom = try HLSArchive(destination: noRoomURL, availableSpace: { _ in 0 })
+try noRoom.append(media, offset: 0)
+precondition(noRoom.stoppedForSpace)
+expectFailure { _ = try noRoom.finish() }
+precondition(!FileManager.default.fileExists(atPath: noRoomURL.path))
+expectFailure { _ = try HLSArchive(destination: noRoomURL) }
