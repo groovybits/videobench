@@ -199,6 +199,16 @@ final class LiveInput: ObservableObject {
     var hlsSelections: [HLSRollingWindow.Selection] {
         showingHLSMonitor ? hlsCapture?.rolling?.selections() ?? [] : []
     }
+    @Published private(set) var hlsPinnedSelection: HLSRollingWindow.Selection?
+
+    func selectHLSReview(at position: Int, from choices: [HLSRollingWindow.Selection]) {
+        guard !choices.isEmpty, (0..<OpenLiveTake.latestPosition).contains(position) else {
+            hlsPinnedSelection = nil
+            return
+        }
+        let index = (choices.count - 1) * position / OpenLiveTake.latestPosition
+        hlsPinnedSelection = choices[index]
+    }
     private var hlsSample: (interval: PreviousInterval, playback: PreviousInterval.Playback?)?
     private var hlsCapture: HLSReceiptCapture?
     private var hlsPlaybackJob: VMAFJob?
@@ -374,6 +384,7 @@ final class LiveInput: ObservableObject {
     func returnLive() {
         reviewJob?.cancel()
         reviewJob = nil
+        hlsPinnedSelection = nil
         if case .ready(_, _, let player) = review {
             player.pause()
             player.replaceCurrentItem(with: nil)
@@ -500,8 +511,7 @@ final class LiveInput: ObservableObject {
         do {
             if mode == "hls" {
                 try startHLSCapture(seconds: window, monitor: monitor)
-                stream.discard()
-                receiver.discard()
+                return
             } else if isClient {
                 try stream.start(protocolName: mode, endpoint: endpoint.trimmingCharacters(in: .whitespacesAndNewlines),
                                  seconds: window, retry: retryOnce, monitor: monitor,
@@ -524,33 +534,48 @@ final class LiveInput: ObservableObject {
                 signal = source
                 stream.discard()
             }
-            returnLive()
-            hlsSample = nil
-            receipt = nil
-            progress = nil
-            rates = []
-            destination = recordTo
-            wholeTake = nil
-            monitoring = monitor
-            stopping = false
-            started = Date()
-            clientKind = isClient ? mode : nil
-            runID = UUID()
-            duration = window
-            setReport(nil)
-            running = true
-            message = test ? "Opening receiver before sending the test tape…" :
-                isClient ? "Receiving and checking the stream…" : "Opening receiver…"
-            warning = false
+            beginRun(kind: isClient ? mode : nil, monitor: monitor, seconds: window, recordTo: recordTo, test: test)
         } catch {
             warning = true
             message = error.localizedDescription
         }
     }
 
+    private func beginRun(kind: String?, monitor: Bool, seconds: Int, recordTo: URL? = nil, test: Bool = false) {
+        returnLive()
+        hlsSample = nil
+        receipt = nil
+        progress = nil
+        rates = []
+        destination = recordTo
+        wholeTake = nil
+        monitoring = monitor
+        stopping = false
+        started = Date()
+        clientKind = kind
+        runID = UUID()
+        duration = seconds
+        setReport(nil)
+        running = true
+        message = test ? "Opening receiver before sending the test tape…" :
+            kind != nil ? "Receiving and checking the stream…" : "Opening receiver…"
+        warning = false
+    }
+
     private func startHLSCapture(seconds: Int, monitor: Bool) throws {
         let script = Bundle.main.bundleURL.resolvingSymlinksInPath()
             .appendingPathComponent("Contents/Resources/Receivers/sample.py")
+        try launchHLS(seconds: seconds, monitor: monitor, script: script)
+    }
+
+#if VB_HLS_TEST
+    func startHLSCapture(seconds: Int, monitor: Bool, script: URL) throws {
+        try launchHLS(seconds: seconds, monitor: monitor, script: script)
+    }
+#endif
+
+    private func launchHLS(seconds: Int, monitor: Bool, script: URL) throws {
+        guard !running else { return }
         guard script.resolvingSymlinksInPath().path == script.path,
               let details = try? script.resourceValues(forKeys: [.isRegularFileKey, .volumeIsLocalKey]),
               details.isRegularFile == true, details.volumeIsLocal == true,
@@ -571,6 +596,9 @@ final class LiveInput: ObservableObject {
         let job = VMAFJob()
         hlsCapture = capture
         hlsPlaybackJob = job
+        stream.discard()
+        receiver.discard()
+        beginRun(kind: "hls", monitor: monitor, seconds: seconds)
         // The monitor drains continuously while the review queue prepares playback.
         let captureQueue = monitor ? DispatchQueue.global(qos: .userInitiated) : reviewQueue
         captureQueue.async { [weak self] in
@@ -658,20 +686,12 @@ final class LiveInput: ObservableObject {
         else { throw StreamFailure("Could not verify the latest whole HLS TS segments within the sample limit.") }
     }
 
-    func reviewHLSSegments(_ selection: HLSRollingWindow.Selection) {
-        guard owner?.isLive == true, showingHLSMonitor, review == nil, !hlsReviewBusy, let capture = hlsCapture,
+    func reviewHLSSegments(_ selection: HLSRollingWindow.Selection,
+                           prepare: @escaping (PreviousInterval, VMAFJob) throws -> PreviousInterval.Playback = {
+                               try $0.playback(task: $1, allowDamagedPreview: false)
+                           }) {
+        guard showingHLSMonitor, review == nil, !hlsReviewBusy, let capture = hlsCapture,
               let rolling = capture.rolling else { return }
-        beginHLSReview(selection, rolling: rolling) { [weak self, weak capture] in
-            guard let self, let capture else { return false }
-            return self.hlsCapture === capture
-        }
-    }
-
-    func beginHLSReview(_ selection: HLSRollingWindow.Selection, rolling: HLSRollingWindow,
-                        prepare: @escaping (PreviousInterval, VMAFJob) throws -> PreviousInterval.Playback = {
-                            try $0.playback(task: $1, allowDamagedPreview: false)
-                        }, isCurrent: @escaping () -> Bool) {
-        guard review == nil, !hlsReviewBusy else { return }
         guard let committed = try? rolling.read(selection) else {
             review = .failed("The selected HLS segments expired. Return live and choose a newer interval.")
             return
@@ -691,7 +711,7 @@ final class LiveInput: ObservableObject {
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.hlsReviewBusy = false
-                guard self.reviewJob === job, isCurrent() else { return }
+                guard self.reviewJob === job, self.hlsCapture === capture, self.showingHLSMonitor else { return }
                 self.reviewJob = nil
                 switch result {
                 case .success(let (interval, playback)):
@@ -1465,19 +1485,21 @@ private struct LivePanel: View {
                 .disabled(!live.hlsReviewAvailable)
         } else if live.showingHLSMonitor {
             let choices = live.hlsSelections
-            let last = max(0, choices.count - 1)
-            let index = last * Int(reviewPosition) / OpenLiveTake.latestPosition
-            let selection = choices.indices.contains(index) ? choices[index] : nil
+            let selection = live.hlsPinnedSelection ?? choices.last
+            let position = Binding(get: { reviewPosition }, set: { position in
+                reviewPosition = position
+                live.selectHLSReview(at: Int(position), from: choices)
+            })
             HStack {
                 Text("Earlier")
-                Slider(value: $reviewPosition, in: 0...Double(OpenLiveTake.latestPosition), step: 1) {
+                Slider(value: position, in: 0...Double(OpenLiveTake.latestPosition), step: 1) {
                     Text("HLS review position")
                 }
                 .labelsHidden()
-                .disabled(last == 0)
+                .disabled(choices.count < 2 && live.hlsPinnedSelection == nil)
                 Text("Latest")
                 Button("Review HLS") {
-                    if let selection { live.reviewHLSSegments(selection) }
+                    if live.owner?.isLive == true, let selection { live.reviewHLSSegments(selection) }
                 }.disabled(selection == nil || live.hlsReviewBusy)
                 if let selection {
                     Text("Segments \(selection.sequences.lowerBound)–\(selection.sequences.upperBound)")

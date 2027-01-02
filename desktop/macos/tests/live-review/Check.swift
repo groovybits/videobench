@@ -2,68 +2,108 @@
 import Foundation
 
 @MainActor
-func checkHLSSelection(in folder: URL, media: URL) throws {
-    let script = folder.appendingPathComponent("hls-review-fixture.py")
-    let source = try Data(contentsOf: media)
-    let fixture = folder.appendingPathComponent("hls-segment.ts")
-    try source.write(to: fixture)
+func checkHLSSelection(in folder: URL) throws {
+    let script = folder.appendingPathComponent("hls-review-fixture.py").resolvingSymlinksInPath()
+    let segments = try (0..<18).map { index in
+        try Data(contentsOf: folder.appendingPathComponent(String(format: "segment-%02d.ts", index)))
+    }
     let program = """
     import json, os, time
+    from pathlib import Path
     def receive():
-        data = open('hls-segment.ts', 'rb').read()
+        folder = Path(__file__).parent
+        offset = 0
         for i in range(18):
-            if i == 1:
-                while not os.path.exists('advance'): time.sleep(0.01)
-            if i == 17:
-                while not os.path.exists('returned'): time.sleep(0.01)
-            os.write(1, data)
-            receipt = dict(schema='hls-segment/1', offset=i*len(data), length=len(data), sequence=i,
-                           duration='2', discontinuity=False, discontinuity_sequence=0,
-                           metrics=[0, (i+1)*len(data)//188, 0, 0, 0, 0])
+            marker = {2: 'advance', 3: 'evict', 17: 'returned'}.get(i)
+            while marker and not (folder / marker).exists(): time.sleep(0.01)
+            segment = (folder / f'segment-{i:02d}.ts').read_bytes()
+            os.write(1, segment)
+            receipt = dict(schema='hls-segment/1', offset=offset, length=len(segment), sequence=i,
+                           duration='1', discontinuity=False, discontinuity_sequence=0,
+                           metrics=[0, (offset+len(segment))//188, 0, 0, 0, 0])
             os.write(3, (json.dumps(receipt)+'\\n').encode())
-        while not os.path.exists('finish'): time.sleep(0.01)
-        return 0
+            offset += len(segment)
+        while True: time.sleep(0.01)
     """
     try program.write(to: script, atomically: true, encoding: .utf8)
-    let python = try VMAFJob.Tools.resolve("bin/python3", "python")
-    let capture = try HLSReceiptCapture(python: python, script: script,
-        endpoint: "https://fixture.invalid/live.m3u8", seconds: 30, directory: folder, monitor: true)
-    defer { capture.cancel() }
-    let rolling = capture.rolling!
-    let first = DispatchSemaphore(value: 0), advanced = DispatchSemaphore(value: 0)
-    let resumed = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
-    DispatchQueue.global().async {
-        defer { done.signal() }
-        _ = try? capture.receiveRolling { metrics, _ in
-            if metrics[1] == source.count / 188 { first.signal() }
-            if metrics[1] == 17 * source.count / 188 { advanced.signal() }
-            if metrics[1] == 18 * source.count / 188 { resumed.signal() }
+    func waitFor(_ description: String, _ ready: () -> Bool) {
+        let deadline = Date().addingTimeInterval(20)
+        while !ready() && Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
         }
+        precondition(ready(), description)
     }
-    precondition(first.wait(timeout: .now() + 10) == .success)
-    let selection = rolling.selections().first!
+    func signal(_ marker: String) throws {
+        try Data().write(to: folder.appendingPathComponent(marker))
+    }
+
     let live = LiveInput(side: "a")
-    live.beginHLSReview(selection, rolling: rolling, prepare: { try $0.playback(task: $1) }) { true }
-    try Data().write(to: folder.appendingPathComponent("advance"))
-    precondition(advanced.wait(timeout: .now() + 15) == .success)
-    precondition(!rolling.contains(selection))
-    let deadline = Date().addingTimeInterval(30)
-    while live.hlsReviewBusy && Date() < deadline {
-        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    live.endpoint = "https://fixture.invalid/live.m3u8"
+    defer { live.cancel() }
+    try live.startHLSCapture(seconds: 30, monitor: true, script: script)
+    let run = live.runID
+    waitFor("initial HLS segments") { live.hlsSelections.last?.sequences.upperBound == 1 }
+    live.selectHLSReview(at: 0, from: live.hlsSelections)
+    try signal("advance")
+    waitFor("HLS ingest advanced before Review") { live.hlsSelections.last?.sequences.upperBound == 2 }
+    let selection = live.hlsPinnedSelection!
+    precondition(selection.sequences == 0...1 && live.hlsSelections.first?.sequences == 0...2)
+
+    let evicted = DispatchSemaphore(value: 0)
+    live.reviewHLSSegments(selection, prepare: { interval, job in
+        precondition(evicted.wait(timeout: .now() + 20) == .success)
+        // Use the same complete-segment policy as the live HLS control.
+        do { return try interval.playback(task: job, allowDamagedPreview: false) }
+        catch {
+            FileHandle.standardError.write(Data("Generated HLS playback: \(error.localizedDescription)\n".utf8))
+            throw error
+        }
+    })
+    try signal("evict")
+    waitFor("HLS selection evicted during preparation") { live.hlsSelections.first?.sequences.lowerBound == 1 }
+    evicted.signal()
+    waitFor("pinned HLS playback prepared") { !live.hlsReviewBusy }
+    if case .failed(let message) = live.review {
+        throw NSError(domain: "HLSReview", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
     }
-    if case .failed(let message) = live.review { throw NSError(domain: "HLSReview", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
-    guard case .ready(let interval, _, _) = live.review else {
+    guard case .ready(let interval, let playback, let player) = live.review else {
         preconditionFailure("Pinned HLS review did not complete after eviction")
     }
     let pinned = try Data(contentsOf: interval.url)
-    precondition(pinned == source)
+    let source = segments[0] + segments[1]
+    precondition(pinned == source && interval.packets == 0..<(source.count / 188))
     live.returnLive()
-    precondition(live.review == nil && !rolling.selections().isEmpty)
-    try Data().write(to: folder.appendingPathComponent("returned"))
-    precondition(resumed.wait(timeout: .now() + 10) == .success)
-    try Data().write(to: folder.appendingPathComponent("finish"))
-    precondition(done.wait(timeout: .now() + 10) == .success)
-    print("PASS HLS selection pins bytes before eviction and returns live while capture continues")
+    precondition(live.review == nil && live.hlsPinnedSelection == nil && player.currentItem == nil)
+    try signal("returned")
+    waitFor("HLS ingest continued after Return live") { live.hlsSelections.last?.sequences.upperBound == 17 }
+    precondition(live.runID == run && live.showingHLSMonitor)
+
+    // Hold a successful result until Stop has saved the tail and a new capture has started.
+    let preparing = DispatchSemaphore(value: 0), release = DispatchSemaphore(value: 0)
+    live.reviewHLSSegments(live.hlsSelections.last!, prepare: { _, job in
+        preparing.signal()
+        precondition(release.wait(timeout: .now() + 20) == .success && job.isCancelled)
+        return playback
+    })
+    precondition(preparing.wait(timeout: .now() + 10) == .success)
+    live.stop()
+    precondition(live.stopping && live.review == nil)
+    waitFor("Stop finished while HLS review was blocked") { !live.running }
+    guard let sampleURL = live.sampleURL else { preconditionFailure(live.message) }
+    let sample = try Data(contentsOf: sampleURL)
+    let expectedTail = segments.suffix(16).reduce(into: Data()) { $0.append($1) }
+    precondition(sample == expectedTail)
+    try FileManager.default.removeItem(at: folder.appendingPathComponent("advance"))
+    try live.startHLSCapture(seconds: 30, monitor: true, script: script)
+    precondition(live.runID != run && live.hlsPinnedSelection == nil)
+    release.signal()
+    waitFor("stale HLS review drained") { !live.hlsReviewBusy }
+    precondition(live.review == nil && live.showingHLSMonitor)
+    waitFor("new HLS capture reused the sequence range") { live.hlsSelections.first?.sequences == selection.sequences }
+    live.reviewHLSSegments(selection)
+    guard case .failed = live.review else { preconditionFailure("Accepted a selection from a previous capture") }
+    live.returnLive()
+    print("PASS HLS tuner pins review across ingest and eviction, returns live, and saves independently of stale review")
 }
 
 func checkEarlierPosition(in folder: URL) throws {
@@ -373,11 +413,18 @@ func checkIntervalEncode(in folder: URL, avc: URL, player: Data) throws -> URL {
     return urlB
 }
 
-let reviewTestInputs = CommandLine.arguments.dropFirst().map { URL(fileURLWithPath: $0) }
+let hlsOnly = CommandLine.arguments.dropFirst().first == "--hls-only"
+let reviewTestInputs = CommandLine.arguments.dropFirst(hlsOnly ? 2 : 1).map { URL(fileURLWithPath: $0) }
 do {
+    if hlsOnly {
+        try MainActor.assumeIsolated {
+            try checkHLSSelection(in: reviewTestInputs[0])
+        }
+        exit(0)
+    }
     try checkLiveReview(in: reviewTestInputs[0], media: Array(reviewTestInputs[1...2]))
     let encoded = try MainActor.assumeIsolated {
-        try checkHLSSelection(in: reviewTestInputs[0], media: reviewTestInputs[4])
+        try checkHLSSelection(in: reviewTestInputs[0])
         return try checkIntervalEncode(in: reviewTestInputs[0], avc: reviewTestInputs[4],
                                 player: Data(contentsOf: reviewTestInputs[3]))
     }
