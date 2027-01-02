@@ -57,6 +57,9 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
         let actual = try Data(contentsOf: partialURL)
         precondition(actual == expected, "HLS archive prefix changed or missed a segment")
     }
+    func packetCount(_ count: Int) -> Int {
+        segments.prefix(count).reduce(0) { $0 + $1.count } / 188
+    }
     live.endpoint = "https://fixture.invalid/live.m3u8"
     defer { live.cancel() }
     try live.startHLSCapture(seconds: 30, monitor: true, script: script, recordTo: savedURL)
@@ -68,10 +71,15 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     }
     precondition(live.hlsSelections.last?.sequences.upperBound == 1)
     try checkArchivePrefix(2)
+    waitFor("displayed HLS packets through segment 1") { live.progress?.packets == packetCount(2) }
     try signal("advance")
     waitFor("HLS ingest advanced before Review") { live.hlsSelections.last?.sequences.upperBound == 2 }
     let selection = live.hlsPinnedSelection!
     precondition(selection.sequences == 0...1 && live.hlsSelections.first?.sequences == 0...2)
+    waitFor("displayed HLS packets advance while selection is pinned") {
+        live.progress?.packets == packetCount(3)
+    }
+    precondition(live.hlsPinnedSelection?.sequences == selection.sequences)
     try checkArchivePrefix(3)
 
     let evicted = DispatchSemaphore(value: 0)
@@ -98,17 +106,28 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     let source = segments[0] + segments[1]
     precondition(pinned == source && interval.packets == 0..<(source.count / 188))
     precondition(playback.canEncode && playback.program == 1 && playback.file.recording?.audioPID == 257)
+    waitFor("displayed HLS packets through segment 16 during review") {
+        live.progress?.packets == packetCount(17)
+    }
+    let reviewedPackets = live.progress!.packets
     live.encodeReviewedIntervalB(player: deliveryPlayer)
     precondition(live.intervalEncodeBusy)
     try signal("encoding")
     waitFor("HLS ingest and recording continued after Encode to B") { live.hlsSelections.last?.sequences.upperBound == 17 }
+    waitFor("displayed HLS packets advance during pinned playback") {
+        live.progress?.packets == packetCount(18)
+    }
+    precondition(live.progress!.packets > reviewedPackets && live.hlsPinnedSelection?.sequences == selection.sequences)
+    guard case .ready(let stillPinned, _, _) = live.review else {
+        preconditionFailure("Live updates interrupted pinned HLS playback")
+    }
+    let stillPinnedBytes = try Data(contentsOf: stillPinned.url)
+    precondition(stillPinned === interval && stillPinnedBytes == source)
     try checkArchivePrefix(18)
     waitFor("HLS Encode to B completed", timeout: 60) { !live.intervalEncodeBusy }
     guard let encoded = live.encodedIntervalB, encoded.current else {
         preconditionFailure(live.intervalEncodeMessage ?? "Missing encoded HLS take")
     }
-    // Preserve the exact B bytes for the independent decode after Stop saves the archive.
-    try FileManager.default.copyItem(at: encoded.url, to: folder.appendingPathComponent("HLS-B.mp4"))
     precondition(live.prepareEncodedIntervalB(for: LiveRecording()))
 
     // Hold a real replacement at the worker boundary before it can publish B.
@@ -205,6 +224,11 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     precondition(saved == expectedWhole)
     let retainedB = try Data(contentsOf: encoded.url)
     precondition(retainedB == verifiedB && live.encodedIntervalB?.isCurrentTake(encoded) == true)
+    precondition(live.prepareEncodedIntervalB(for: LiveRecording()))
+    // Export only after Stop, while the cancelled review worker is still held.
+    try FileManager.default.copyItem(at: encoded.url, to: folder.appendingPathComponent("HLS-B.mp4"))
+    let exportedB = try Data(contentsOf: folder.appendingPathComponent("HLS-B.mp4"))
+    precondition(exportedB == verifiedB)
     precondition(!FileManager.default.fileExists(atPath: partialURL.path))
     guard let reopened = Pick(savedURL) else { preconditionFailure("Saved HLS take could not be reopened") }
     precondition(reopened.current && reopened.url == savedURL.resolvingSymlinksInPath())

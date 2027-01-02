@@ -1883,13 +1883,20 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
             video.play().catch(()=>{if(video.srcObject===stream)video.onerror?.();});
         } else if (state==='recording') {
             const began=performance.now();
+            const initialQuality=video.getVideoPlaybackQuality?.();
             const tick=()=>{
                 const t=Math.floor((performance.now()-began)/1000);
                 const time=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':');
                 const stored=storage.checked||settings.directory;
                 const wait=capture.pendingMs;
                 const suffix=stored?' bytes confirmed'+(wait===null?'':' · New data pending'):' bytes / 256 MiB';
-                el('elapsed').textContent=time+' · '+capture.bytes.toLocaleString()+suffix;
+                const quality=video.getVideoPlaybackQuality?.();
+                const total=quality?.totalVideoFrames-initialQuality?.totalVideoFrames;
+                const dropped=quality?.droppedVideoFrames-initialQuality?.droppedVideoFrames;
+                const preview=total>0&&dropped>=0&&dropped<=total?
+                    ' · '+(total-dropped).toLocaleString()+' preview frames shown'+
+                    (dropped?' · '+dropped.toLocaleString()+' preview frames dropped':''):'';
+                el('elapsed').textContent=time+' · '+capture.bytes.toLocaleString()+suffix+preview;
                 // Only update the live status on transitions. Never stop a healthy slow writer here.
                 const status=wait!==null&&wait>=2000?
                     text+' Storage has not confirmed recent data. If this continues, press Stop and check the recording.':text;

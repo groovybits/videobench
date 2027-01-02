@@ -16478,8 +16478,9 @@ function mountTapes() {
         if (recipe) {
             const earlierB=outputs || (!desktop && members?.some(t=>t.role==='encode' && t.file!==restored.b));
             status('Opened '+card.title+'. '+(priorB ? (restored.b ? 'Replaced' : 'Cleared')+' the previous deck B. ' : '')+
-                (earlierB ? 'Other B takes are available in the tape controls. ' : '')+
-                deliveryNote+'Choose Analyze for fresh measurements.');
+                (outputs ? 'B'+(run.active+1)+' selected. Switch B1/B2 in the take selector. ' :
+                    earlierB ? 'Other B takes are available in the tape controls. ' : '')+
+                deliveryNote+'Saved cues restored. No archived scores or ratings loaded. Use Compare clips for fresh measurements at these cues.');
             return true;
         }
         if (run) {
@@ -16746,7 +16747,7 @@ function mountTapes() {
             row.append(details);
         }
         if (card.reviewCopy) row.append(el('small','Annotated MP4 settings · Analyze again to restore'));
-        if (card.report) row.append(el('small',card.report.pairs.length+' pairs · '+card.report.samples.join(' / ')+' samples · saved preview'));
+        if (card.report) row.append(el('small','Archived comparison · '+card.report.pairs.length+' pairs · '+card.report.samples.join(' / ')+' samples'));
         if (card.ratings?.length) row.append(el('small',card.ratings.length+' personal ratings in this saved revision'));
         if (typeof card.ratingKey==='string' && /^[a-f0-9]{64}$/.test(card.ratingKey)) {
             // The saved revision stays immutable. The shelf also links to
@@ -16813,9 +16814,9 @@ function mountTapes() {
                     row.append(el('small',slot+(i===run.active?' selected':'')+' · '+track.targetKbps+
                         ' kb/s target · '+track.width+' × '+track.height+' · '+track.codec+' · '+
                         (track.copiedAudio===true?'Original AAC':'Video only')+' · '+track.bytes+' bytes · '+track.frames+' frames · Start '+track.cue+' s · '+
-                        (measured ? coverageLine(report) : 'No saved comparison')+
-                        (track.measurement?.vmaf?' · Saved VMAF, load to verify':' · No saved VMAF')+
-                        (track.measurement?.ratings?.length?' · Ratings saved':'')));
+                        (measured ? 'Archived comparison at saved cues · '+coverageLine(report) : 'No saved comparison')+
+                        (track.measurement?.vmaf?' · Archived VMAF, load to verify':' · No saved VMAF')+
+                        (track.measurement?.ratings?.length?' · Archived ratings':'')));
                     if (measured) {
                         const notes=reportNotes(report);
                         if (notes.length) row.append(el('small',slot+' · '+notes.join(' ')));

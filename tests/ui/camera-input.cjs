@@ -85,7 +85,7 @@ async function run() {
         const q=id=>page.locator('#'+id);
         const click=id=>q(id).click();
         const text=id=>q(id).textContent();
-        const firstChunk=()=>page.waitForFunction(()=>/^00:00:0[1-9] · [1-9].*bytes \/ 256 MiB$/.test(
+        const firstChunk=()=>page.waitForFunction(()=>/^00:00:0[1-9] · [1-9].*bytes \/ 256 MiB(?: · |$)/.test(
             document.getElementById('camera-elapsed').textContent));
         const allReleased=async()=>assert(await page.evaluate(()=>
             fixture.streams.every(s=>s.getTracks().every(t=>t.readyState==='ended'))));
@@ -129,6 +129,13 @@ async function run() {
         await click('camera-preview');
         await click('camera-record');
         await firstChunk();
+        if (!apple) {
+            const shown=await page.waitForFunction(()=>Number(document.getElementById('camera-elapsed')
+                .textContent.match(/ · (\d+) preview frames shown/)?.[1])||0);
+            await page.waitForFunction(previous=>Number(document.getElementById('camera-elapsed')
+                .textContent.match(/ · (\d+) preview frames shown/)?.[1])>previous,await shown.jsonValue());
+            assert(await q('camera-stop').isVisible());
+        }
         // Shift only the UI clock. The finalized clip must still have its
         // actual media duration, not the hour reported by this simulated timer.
         await page.evaluate(()=>{
@@ -140,6 +147,7 @@ async function run() {
         await click('camera-stop');
         await q('camera-load').waitFor();
         await page.waitForFunction(()=>!document.getElementById('camera-load').disabled);
+        assert.equal(await text('camera-elapsed'),'');
         const check=await page.evaluate(async()=>{
             const clips=fixture.clips;
             fixture.webm=false;
@@ -390,10 +398,21 @@ async function run() {
             await q('tuner-a').tap();
             await q('camera-audio').check();
             await q('camera-preview').tap();
-            await q('camera-record').tap();
-            await page.waitForTimeout(corrupt?1800:5500);
-            await q('camera-stop').tap();
-            await page.waitForFunction(()=>!document.getElementById('camera-load').disabled);
+            try {
+                await q('camera-record').tap();
+                await page.waitForTimeout(corrupt?1800:5500);
+                await q('camera-stop').tap();
+                await page.waitForFunction(()=>!document.getElementById('camera-load').disabled);
+            } catch (error) {
+                const status=await page.evaluate(()=>({
+                    note:document.getElementById('camera-note').textContent,
+                    elapsed:document.getElementById('camera-elapsed').textContent,
+                    stopHidden:document.getElementById('camera-stop').hidden,
+                    tracks:fixture.streams.at(-1)?.getTracks().map(t=>({kind:t.kind,state:t.readyState,muted:t.muted})),
+                    clipTypes:fixture.clips.map(clip=>clip.type)
+                }));
+                throw Error('microphoneTake('+corrupt+') '+JSON.stringify({...status,pageErrors:errors}),{cause:error});
+            }
             if (corrupt) await page.evaluate(async()=>{
                 // Keep the playable preview intact, but present an unsupported
                 // sound description to the encoder when it reads this take.

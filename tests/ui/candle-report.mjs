@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {candleAnswers,candleContext} from '../../lab/videobench/candle-answers.js';
 import {webChoice,webReceipt} from '../../lab/videobench/candle-web.js';
+import {createPacketMeter} from '../../lab/videobench/transport-picture.js';
 
 const question='How many continuity errors and TEI flags are in Tape B?';
 const good='Tape B contains 2 continuity errors and 3 TEI flags.';
@@ -312,10 +313,16 @@ test('a writer cannot turn observed counts into missing network packets',async()
 
 test('partial final packet bytes describe the file, not network loss',async()=>{
     const {ui,b,bridge}=fixture();
-    Object.assign(b,{tail:77,scanBytes:297*188+77,packetBytes:188});
+    const bytes=new Uint8Array(297*188+77).fill(255);
+    for(let i=0;i<297;i++) bytes.set([0x47,1,0,16+i%16],i*188);
+    bytes[297*188]=0x47;
+    const meter=createPacketMeter(bytes.length);
+    meter.push(bytes);
+    const {packets,tail_bytes:tail}=meter.finish();
+    Object.assign(b,{packets,tail,scanBytes:bytes.length,packetBytes:188});
     bridge.inspect=()=>assert.fail('partial packet needs no writer');
     const result=await ui.ask('How many bytes are present and missing in the final TS packet on Tape B?').settled;
     assert.equal(result.state,'measured');
-    assert.match(result.text,/77 bytes present.*111 bytes needed.*297 complete packets/);
-    assert.match(result.text,/does not establish network loss/);
+    assert.equal(result.text,'Tape B · 77 bytes present in the final 188-byte packet. '+
+        '111 bytes needed to complete it. 297 complete packets. This does not establish network loss.');
 });

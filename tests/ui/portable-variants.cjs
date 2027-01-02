@@ -60,6 +60,28 @@ async function relink(page,files) {
     await picker.setFiles(files);
 }
 
+async function mobileReachable(page,ids,dialog=false) {
+    assert.deepEqual(page.viewportSize(),{width:390,height:844});
+    for (const item of ids) {
+        const id=typeof item==='string' ? item : 'Save recipe';
+        const control=typeof item==='string' ? q(page,item) : item;
+        assert(await control.isVisible(),`${id} is hidden`);
+        await control.scrollIntoViewIfNeeded();
+        const state=await control.evaluate((el,dialog)=>{
+            const r=el.getBoundingClientRect();
+            const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+            const panel=document.querySelector('#tape-window');
+            return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,
+                hit:!!hit && (hit===el || el.contains(hit)),
+                pageWidth:document.documentElement.scrollWidth,
+                panelOverflow:dialog && panel.scrollWidth>panel.clientWidth};
+        },dialog);
+        assert(state.left>=0 && state.right<=390 && state.top>=0 && state.bottom<=844 && state.hit,
+            `${id} is not reachable: ${JSON.stringify(state)}`);
+        assert(state.pageWidth<=390 && !state.panelOverflow,`${id} horizontal overflow: ${JSON.stringify(state)}`);
+    }
+}
+
 require('./local-player.cjs')(async(page,fixture)=>{
     const url=page.url();
     await page.goto(url+'#avc-preview');
@@ -102,11 +124,16 @@ require('./local-player.cjs')(async(page,fixture)=>{
     }
 
     const title='Portable measured bitrate pair';
+    await page.setViewportSize({width:390,height:844});
+    await mobileReachable(page,['variant','show-tapes']);
     await q(page,'show-tapes').click();
     await q(page,'tape-title').fill(title);
+    await mobileReachable(page,['save-pair','tape-relink-pick'],true);
     await q(page,'save-pair').click();
     const saved=q(page,'local-tapes').locator('article').filter({hasText:title});
     for (const i of [1,2]) await saved.getByRole('button',{name:`B${i} report ↓`,exact:true}).waitFor();
+    assert.match(await saved.innerText(),/B1 ·[^\n]*Start 0\.25 s · Archived comparison[\s\S]*B2 selected ·[^\n]*Start 0\.375 s · Archived comparison/);
+    await mobileReachable(page,[saved.getByRole('button',{name:'Save recipe',exact:true})],true);
     const exported=await download(page,saved.getByRole('button',{name:'Save recipe',exact:true}));
     const recipe={...exported,mimeType:'application/json'};
     const manifest=JSON.parse(recipe.buffer);
@@ -130,7 +157,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
     let context;
     try {
         context=await target.newContext({
-            viewport:mobileWebKit ? {width:390,height:844} : {width:1400,height:980},
+            viewport:{width:390,height:844},
             isMobile:mobileWebKit,hasTouch:mobileWebKit,serviceWorkers:'block'
         });
         const other=await context.newPage();
@@ -144,13 +171,15 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await manualPreview(other);
         await q(other,'show-tapes').click();
         await q(other,'local-tapes').getByText('No tapes saved yet.',{exact:true}).waitFor();
+        await mobileReachable(other,['tape-relink-pick'],true);
         await relink(other,[outputs[1],originalB,recipe,master,outputs[0]]);
         await q(other,'tape-window').waitFor({state:'hidden',timeout:15000}).catch(async cause=>{
             throw new Error('Portable relink did not open. '+await q(other,'tape-relink-status').textContent(),{cause});
         });
-        assert.match(await q(other,'status').textContent(),/fresh measurements/);
+        assert.match(await q(other,'status').textContent(),/B2 selected\. Switch B1\/B2 in the take selector\. Saved cues restored\. No archived scores or ratings loaded\. Use Compare clips for fresh measurements at these cues\./);
         assert.equal(await q(other,'variant').locator('option').count(),2);
         await q(other,'tape-take-b').locator('option').filter({hasText:originalB.name}).waitFor({state:'attached'});
+        await mobileReachable(other,['variant','tape-take-b','show-tapes']);
 
         const checkDecks=async i=>{
             assert.equal(await q(other,'variant').inputValue(),String(i));

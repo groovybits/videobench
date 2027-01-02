@@ -33,6 +33,7 @@ ffmpeg -v error -nostdin -n -f lavfi -i testsrc2=size=160x90:rate=25:duration=19
 check_hls_archive() {
     ffmpeg -v error -xerror -nostdin -i "$temp/HLS-whole.ts" -map 0:p:1:v:0 -map 0:p:1:a:0 -f null -
     python3 "$here/hls-content.py" "$temp/HLS-whole.ts" "$temp/HLS-B.mp4"
+    node "$here/hls-relink.mjs" "$temp/HLS-B.mp4"
 }
 if [ "$hls_only" = "--hls-only" ]; then
     "$temp/check" --hls-only "$temp" "$player"
