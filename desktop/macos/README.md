@@ -2,7 +2,7 @@
 
 [Downloads by platform](https://ensomnia.net/lab/downloads/) · [Install or upgrade](../../INSTALL.md#install-videobench-on-a-mac) · [Troubleshooting](../../SUPPORT.md)
 
-**Standalone Mac** · Get the [current signed disk image and its checksum](https://ensomnia.net/lab/downloads/#mac-download) for Intel and Apple silicon. This source tree builds VideoBench 2.1.0 (41.0). Confirm the published build on Downloads.
+**Standalone Mac** · Get the [current signed disk image and its checksum](https://ensomnia.net/lab/downloads/#mac-download) for Intel and Apple silicon. The signed download is **VideoBench 2.1.0 · Mac build 41.0**.
 
 The [Mac source and checksum](https://ensomnia.net/lab/downloads/#mac-source) correspond to the listed download. Check that the versions and revisions match.
 

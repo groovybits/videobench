@@ -6,14 +6,30 @@
 
 ## Available now
 
-[Perception Studio 2.0.0](https://github.com/groovybits/videobench/releases/tag/suite-v2.0.0) shipped on 1 January 2027. The hosted player, downloads and TestFlight update separately.
+[Perception Studio 2.1.0](https://github.com/groovybits/videobench/releases/tag/suite-v2.1.0) shipped on 1 January 2027. The hosted player, downloads and TestFlight update separately.
 
-- **[Web player 2.0.0+b1b9da70](https://ensomnia.net/lab/videobench/)** is verified live. The first MPEG-TS inspection tabs are available for selected TR 101 290 checks, SCTE-35 and SEI. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
-- **Direct Mac download 2.0.0 (40.0)** is the latest published [disk image](INSTALL.md#install-videobench-on-a-mac).
-- **[Source](https://github.com/groovybits/videobench/releases/tag/suite-v2.0.0) and [Linux container](INSTALL.md#run-the-player-in-a-container)** are available for 2.0.0. FrameAlign, FFmpeg PHAlign and TapeDeck retain their independent 1.1.0 versions.
-- **Internal TestFlight 2.0.0 (73)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight).
+- **[Web player 2.1.0+f929942c](https://ensomnia.net/lab/videobench/)** is verified live. The first MPEG-TS inspection tabs are available for selected TR 101 290 checks, SCTE-35 and SEI. [Install a shortcut](INSTALL.md#install-the-web-app) or open the player directly.
+- **Direct Mac download 2.1.0 (41.0)** is the latest published [disk image](INSTALL.md#install-videobench-on-a-mac).
+- **[Source](https://github.com/groovybits/videobench/releases/tag/suite-v2.1.0) and [Linux container](INSTALL.md#run-the-player-in-a-container)** are available for 2.1.0. FrameAlign, FFmpeg PHAlign and TapeDeck retain their independent 1.1.0 versions.
+- **Internal TestFlight 2.1.0 (74)** is available to existing testers on [iPhone and iPad](INSTALL.md#get-the-iphone-or-ipad-app) and [Mac Catalyst](INSTALL.md#test-the-mac-app-with-testflight).
 
 ## In progress and next
+
+Version 2.1 adds MPEG-2 transport playback, field handling and broadcast audio on supported programs. [Check playback limits and Catalyst audio](RELEASE-NOTES.md) before judging a recording.
+
+These are [roadmap targets](https://ensomnia.net/lab/roadmap/#studio-22). Only released builds appear above.
+
+| Target | Operator goal |
+| --- | --- |
+| 2.2 | Reopen saved comparisons with portable Tape Sets. |
+| 2.3 | Jump from an error or measurement to the relevant video. |
+| 2.4 | Rewind while recording and live analysis continue. |
+| 2.5 | Get explanations grounded in tape readings and simplify model setup. |
+| 2.6 | Reproduce encoding experiments. |
+| 2.7 | Compare optimized encodes and bitrate ladders. |
+| 2.8 | Deliver HLS with captions and alternate audio. |
+| 2.9 | Verify cross-platform integration and usability. |
+| 3.0 | Record, analyze, encode and verify a delivery from start to finish. |
 
 Version 2.0 delivers eight output choices, verified originals and review copies, dependable two-deck comparison and recording to storage while analysis advances on the standalone Mac. Follow the individual channel labels in [Downloads](https://ensomnia.net/lab/downloads/) for availability.
 

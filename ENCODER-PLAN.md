@@ -19,7 +19,7 @@ In the [standalone Mac app](RELEASE-NOTES.md), use **Encode B to folder** with a
 
 [Perception Studio 2.1.0](RELEASE-NOTES.md) offered each of these eight outputs to B in software checks with short, eligible sources. Choose a file and check the enabled presets on the actual device. The shared player on TestFlight offers options beyond the separate **On device** H.264 and HEVC encoder. Standalone Mac needs suitable FFmpeg encoders. Check [installed versions](ROADMAP.md#available-now) and [platform conditions](https://ensomnia.net/lab/formats/).
 
-| Output | [Web 2.0.0](https://ensomnia.net/lab/videobench/) | Internal TestFlight 73 | Standalone Mac 40.0 | Keep for delivery |
+| Output | [Web 2.1.0](https://ensomnia.net/lab/videobench/) | Internal TestFlight 74 | Standalone Mac 41.0 | Keep for delivery |
 | --- | --- | --- | --- | --- |
 | H.264 MP4 | B | B | B | MP4 |
 | HEVC MP4 | B | B | B | MP4 |
