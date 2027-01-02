@@ -65,7 +65,21 @@ def settings(path):
     return validate_settings(json.loads(path.read_text('utf-8'), object_pairs_hook=unique))
 
 
+def check_audio_choice(settings):
+    # Delivery presets store track choices in values. Never strip them to fit a sweep.
+    if type(settings) is not dict:
+        return
+    for fields in (settings, settings.get('values')):
+        if type(fields) is not dict:
+            continue
+        for key in ('audioIndex', 'trackLanguage'):
+            if key in fields:
+                raise Problem(f'Sweeps do not support {key}. AAC uses only the first audio track. '
+                              'In the standalone Mac app, choose Encode → Advanced settings → Audio & track selection.')
+
+
 def validate_settings(obj):
+    check_audio_choice(obj)
     keys = {'schema', 'seconds', 'variants'}
     if (type(obj) is not dict or set(obj) - {'start_seconds'} != keys or
             obj['schema'] != 'videobench.sweep.v1' or type(obj['variants']) is not list or
@@ -74,6 +88,7 @@ def validate_settings(obj):
     avc.validate_interval(obj.get('start_seconds', 0), obj['seconds'])
     recipes = []
     for v in obj['variants']:
+        check_audio_choice(v)
         if (type(v) is not dict or 'preset' not in v or set(v) - set(avc.Recipe._fields)
                 or None in v.values()):
             raise Problem('Use a preset and either crf or bitrate_kbps. Omit unused options.')

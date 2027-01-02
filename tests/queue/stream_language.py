@@ -89,6 +89,60 @@ class StreamLanguage(unittest.TestCase):
         self.assertIn(b'audio language', result.stderr)
         self.assertFalse(rejected.exists())
 
+    def test_queue_refuses_explicit_audio_choice_before_staging(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        master, reverse = root / 'master.mp4', root / 'reverse.mp4'
+        run('ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-f', 'lavfi', '-i', 'testsrc2=s=96x64:r=12:d=1',
+            '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:d=1',
+            '-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=48000:d=1',
+            '-map', '0:v', '-map', '1:a', '-map', '2:a', '-c:v', 'libx264', '-threads:v', '1',
+            '-c:a', 'aac', '-threads:a', '1', '-metadata:s:a:0', 'language=eng',
+            '-metadata:s:a:1', 'language=spa', '-n', master)
+        run('ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', master, '-map', '0:v',
+            '-map', '0:a:1', '-map', '0:a:0', '-c', 'copy', '-n', reverse)
+
+        cli = [sys.executable, '-IB', TOOLS / 'variant-queue.py']
+        recipe = root / 'recipe.json'
+        variant = dict(preset='fast', crf=22, audio_kbps=96)
+        sweep = dict(schema='videobench.sweep.v1', seconds='end', variants=[variant])
+        for source, order in [(master, ['eng', 'spa']), (reverse, ['spa', 'eng'])]:
+            self.assertEqual(languages(probe(source)), order)
+            choice = order.index('spa')
+            queue = root / source.stem
+            requests = [
+                ('audioIndex', dict(values=dict(audioIndex=str(choice)))),
+                ('audioIndex', dict(sweep, audioIndex=choice)),
+                ('audioIndex', dict(sweep, variants=[variant, dict(variant, audioIndex=choice)])),
+                ('trackLanguage', dict(sweep, variants=[dict(variant, trackLanguage='spa')])),
+            ]
+            for field, request in requests:
+                with self.subTest(source=source.name, request=request):
+                    recipe.write_text(json.dumps(request))
+                    result = subprocess.run([*cli, 'init', queue, source, recipe],
+                                            capture_output=True, text=True, timeout=10)
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(field, result.stderr)
+                    self.assertIn('first audio track', result.stderr)
+                    self.assertIn('Audio & track selection', result.stderr)
+                    self.assertFalse(queue.exists())
+
+            # A sweep with no explicit choice still encodes the first track.
+            recipe.write_text(json.dumps(sweep))
+            run(*cli, 'init', queue, source, recipe)
+            run(*cli, 'worker', queue, '--name', 'local')
+            report = json.loads(run(*cli, 'status', queue, '--verify'))
+            self.assertTrue(report['verified'])
+            job, = report['jobs']
+            output = queue / job['file']
+            self.assertEqual(languages(probe(output)), order[:1])
+            pcm = run('ffmpeg', '-nostdin', '-v', 'error', '-i', output, '-map', '0:a:0',
+                      '-ac', '1', '-ar', '48000', '-f', 'u8', '-')[12000:36000]
+            self.assertEqual(len(pcm), 24000)
+            cycles = sum(a < 128 <= b for a, b in zip(pcm, pcm[1:]))
+            self.assertAlmostEqual(cycles, 220 if order[0] == 'eng' else 440, delta=2)
+
     def test_selected_language(self):
         self.check_delivery('spa')
 
