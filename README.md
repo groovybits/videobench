@@ -8,6 +8,8 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 [Encoding guide](ENCODER-PLAN.md#delivery-editor) · [Formats by device](https://ensomnia.net/lab/formats/) · [Roadmap for 2.0–3.0](https://ensomnia.net/lab/roadmap/#road-to-2)
 
+[Web 2.2.0 release notes](releases/web-2.2.0.md) · [All releases](https://ensomnia.net/lab/releases/)
+
 ## Choose a way to run it
 
 **[Perception Studio 2.1.0](https://github.com/groovybits/videobench/releases/tag/suite-v2.1.0)** · [Release notes](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Review MPEG-2 transport streams, select a program and check field order, sound and picture timing.
