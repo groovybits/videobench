@@ -24,12 +24,12 @@ test('local pair, picker take ancestry, framing and delivery track indices', asy
         color: 'source', cropLeft: '24', cropRight: '0', cropTop: '0', cropBottom: '0',
         trimStart: '0', trimLength: '0'};
     const card = {...cardFor(), title: 'secret', localNotes: ['secret'], report: {pairs: [[11, 22]]},
-        selection: {quality: 'secret'}, url: 'https://invalid.example/private', poster: new ArrayBuffer(1),
+        vmaf: {mean: 99}, selection: {quality: 'secret'}, url: 'https://invalid.example/private', poster: new ArrayBuffer(1),
         delivery: {version: 1, preset: 0, values: {...values, captions: 'text', path: '/private/path'}}};
     packTapeSet(card, media, [{...item(a, 8), camera: true}, item(old, 19, 8), item(b, 24, 19)]);
     const recipe = await exportRecipe(card, media);
     const json = JSON.stringify(recipe);
-    assert.doesNotMatch(json, /private|secret|poster|pairs|report|quality|captions|path|camera/);
+    assert.doesNotMatch(json, /private|secret|poster|pairs|report|vmaf|quality|captions|path|camera/);
     assert.deepEqual(recipe.files[0], {bytes: 1, sha256: createHash('sha256').update('a').digest('hex'), ts: false});
     const a2 = rename(a, 'master.mp4'), b2 = rename(b, 'current.mp4'), old2 = rename(old, 'older.mp4');
     const restored = await resolveRecipe(ssl(recipe), [old2, b2, a2, movie('unused')]);
@@ -42,6 +42,7 @@ test('local pair, picker take ancestry, framing and delivery track indices', asy
     damaged.delivery.values.cropTop = '-4';
     await assert.rejects(resolveRecipe(damaged, [old2, b2, a2]), /cropTop/);
     assert(!('report' in restored.card));
+    assert(!('vmaf' in restored.card));
     assert.equal(card.delivery.values.captions, 'text');
 });
 
@@ -135,6 +136,7 @@ test('fail closed on unselected, changed, invalid or unsupported inputs', async 
     const a = movie('a'), b = movie('b'), media = {a, b, other: null}, card = cardFor();
     packTapeSet(card, media, [item(a, 1), item(b, 2, 1)]);
     const recipe = await exportRecipe(card, media);
+    await assert.rejects(resolveRecipe(recipe, [movie('x', a.name), b]), /slot a/);
     await assert.rejects(resolveRecipe(recipe, [a, movie('x', b.name)]), /slot b/);
     await assert.rejects(resolveRecipe(recipe, [a, movie('bb', b.name)]), /slot b/);
     await assert.rejects(resolveRecipe(recipe, [a, b.name]), /local File/);

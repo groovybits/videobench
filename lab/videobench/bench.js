@@ -2548,6 +2548,7 @@ function retainSegments(ts,zip) {
 }
 const tapeSet=(()=>{
     let items=[], serial=0, version=0;
+    let recipeB;
     function planTS(input,movie) {
         const source=forSide(input), b=forSide('b'), revision=version;
         if(!source || source.file!==movie || source.program || savedB || (deckOccupied('b') && !b) ||
@@ -2679,11 +2680,13 @@ const tapeSet=(()=>{
         if (source || savedVideoOnly(recordings[input]))
             for (const file of outputs) add({file,...program},'encode',source?.id ?? null);
     }
-    function restore(list) {
+    function restore(list,selection) {
         for(const t of items){
             if(!list?.some(u=>u.file===t.file))releaseTransfer(t.file);
         }
         items=list || [];
+        const item=selection && find({file:selection.file});
+        recipeB=item && {item,side:'b',cue:selection.cue};
         serial=Math.max(0,...items.map(t=>t.id));
         version++;
         for (const t of items) if (t.camera) deviceTakes.add(t.file);
@@ -2700,11 +2703,11 @@ const tapeSet=(()=>{
         }
         const slot=side==='b'?variants.findIndex(t=>t.file===item.file):-1;
         if (slot>=0) return void switchVariant(slot,true);
-        const restore=captureReturn.get(item);
+        const restore=side==='b' && recipeB?.item===item ? recipeB : captureReturn.get(item);
         if(!restore||restore.side!==side)return select(side,[item.file],{automatic:true});
         select(side,[item.file]);
         if(same(item,forSide(side))){
-            captureReturn.delete(item);
+            if (restore!==recipeB) captureReturn.delete(item);
             $('start-'+side).value=restore.cue;
             sync();
             previewOnLoad();
@@ -16393,7 +16396,9 @@ function mountTapes() {
             return true;
         }
         clear();
-        tapeSet.restore(members);
+        // The recipe carries a cue for its selected B, even outside a two-encode run.
+        tapeSet.restore(members,recipe && restored.b && !outputs && !card.transport?.b ?
+            {file:restored.b,cue:card.b} : undefined);
         for (const k of sides) if (restored[k]) {
             if (k==='b' && outputs) {
                 select('b',outputs,{dropped:!!desktop});
