@@ -347,9 +347,11 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
     private func presentPicker(in window: NSWindow, multiple: Bool, marker: String?, completionHandler: @escaping ([URL]?) -> Void) {
         let generation = pickerGeneration
         let delivery = marker == "delivery-files"
+        let recipe = marker == "tape-relink" && multiple
         let panel = NSOpenPanel()
         panel.title = delivery ? "Choose receipt.json and the delivered TS files" :
-            (multiple ? "Choose video clips" : "Choose a video clip or JSON report")
+            (recipe ? "Choose the recipe and its original recordings" :
+                (multiple ? "Choose video clips" : "Choose a video clip or JSON report"))
         panel.canChooseFiles = true
         panel.canChooseDirectories = false
         panel.allowsMultipleSelection = multiple
@@ -360,6 +362,16 @@ final class BenchWindow: NSWindowController, WKNavigationDelegate, WKUIDelegate,
                   marker == nil || self.server.localPath(current) == "lab/videobench/index.html"
             else { completionHandler(nil); return }
             let urls = panel.urls
+            if recipe {
+                // The recipe parser accepts at most 67 recordings and one JSON.
+                guard urls.count <= 68 else {
+                    self.rejectPicker("Choose up to 67 original recordings and one recipe JSON.", in: window, completionHandler)
+                    return
+                }
+                self.capture.authorizePanel(urls, recipe: true)
+                completionHandler(urls)
+                return
+            }
             if delivery {
                 guard let selection = DeliverySelection(urls) else {
                     self.rejectPicker("Select receipt.json and one to six TS files named VB01.ts through VB06.ts.", in: window, completionHandler)

@@ -1,6 +1,211 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import SwiftUI
 import WebKit
+import AVKit
+import Darwin
+
+// Pin the append-only take at its first writing report. Never reopen a
+// replacement by name or read beyond the writer's complete-byte watermark.
+final class OpenLiveTake: @unchecked Sendable {
+    static let packetSize = 188
+    static let maxPackets = 8 * 1024 * 1024 / packetSize
+    static let latestPosition = 1000
+    private let path: String
+    private let fd: Int32
+
+    init?(destination: URL) {
+        let path = destination.appendingPathExtension("partial").path
+        let fd = Darwin.open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { return nil }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1 else {
+            Darwin.close(fd)
+            return nil
+        }
+        self.path = path
+        self.fd = fd
+    }
+
+    deinit { Darwin.close(fd) }
+
+    func contains(_ end: Int) -> Bool {
+        var openFile = stat(), namedFile = stat()
+        return fstat(fd, &openFile) == 0 && lstat(path, &namedFile) == 0 &&
+            openFile.st_dev == namedFile.st_dev && openFile.st_ino == namedFile.st_ino &&
+            openFile.st_nlink == 1 && openFile.st_size >= end
+    }
+
+    static func reviewPackets(completeBytes: Int, position: Int) -> Range<Int>? {
+        let count = completeBytes / packetSize
+        guard count >= 3, completeBytes.isMultiple(of: packetSize),
+              (0...latestPosition).contains(position) else { return nil }
+        let lastStart = max(0, count - maxPackets)
+        // Scale without multiplying the full file position or rounding through Double.
+        let start = lastStart / latestPosition * position + lastStart % latestPosition * position / latestPosition
+        return start..<(start + min(count, maxPackets))
+    }
+
+    func copy(completeBytes: Int, position: Int = OpenLiveTake.latestPosition,
+              cancelled: () -> Bool) throws -> PreviousInterval {
+        guard !cancelled() else { throw CocoaError(.userCancelled) }
+        guard let packets = Self.reviewPackets(completeBytes: completeBytes, position: position),
+              contains(completeBytes) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let interval = try PreviousInterval(packets: packets)
+        let fd = Darwin.open(interval.url.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let output = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? output.close() }
+        let packet = Self.packetSize
+        let limit = packets.upperBound * packet
+        var offset = packets.lowerBound * packet
+        while offset < limit {
+            guard !cancelled() else { throw CocoaError(.userCancelled) }
+            let size = min(1024 * packet, limit - offset)
+            var data = Data(count: size)
+            let read = data.withUnsafeMutableBytes { bytes in
+                pread(self.fd, bytes.baseAddress, size, off_t(offset))
+            }
+            if read < 0 && errno == EINTR { continue }
+            guard read == size, stride(from: 0, to: size, by: packet).allSatisfy({ data[$0] == 0x47 }) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try output.write(contentsOf: data)
+            offset += size
+        }
+        try output.close()
+        guard !cancelled() else { throw CocoaError(.userCancelled) }
+        guard contains(completeBytes) else { throw CocoaError(.fileReadCorruptFile) }
+        return interval
+    }
+}
+
+final class PreviousInterval {
+    struct Playback {
+        let file: Pick
+        let program: Int?
+        fileprivate let snapshot: Pick
+        fileprivate let encodeSource: Pick?
+        fileprivate let pinnedHLS: Data?
+
+        var canEncode: Bool {
+            snapshot.current && encodeSource.map(DeliveryEncode.supported) == true
+        }
+
+        func encodeB(player: Data, task: VMAFJob) throws -> Pick {
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard let encodeSource, canEncode, pinnedBytesMatch else { throw DeliveryEncode.Failure.master }
+            let recipe = try DeliveryEncode(settings: [
+                "container": "mp4", "codec": "h264", "pixel": "yuv420p",
+                "size": "source", "fps": "source", "speed": "veryfast",
+                "mode": "crf", "crf": "20", "audio": "aac", "channels": "2"
+            ], player: player)
+            let (replacement, _) = try recipe.prepareDeckB(master: encodeSource, task: task,
+                                                          requireUndamagedInput: pinnedHLS != nil)
+            guard !task.isCancelled else { throw VMAFJob.Failure.cancelled }
+            guard canEncode, pinnedBytesMatch, replacement.file.current else { throw DeliveryEncode.Failure.output }
+            return replacement.file
+        }
+
+        private var pinnedBytesMatch: Bool {
+            guard let pinnedHLS else { return true }
+            return PreviousInterval.matches(pinnedHLS, source: snapshot)
+        }
+    }
+    let packets: Range<Int>
+    private let folder: URL
+    private let pinnedHLS: HLSSegmentReceipts.Interval?
+    var url: URL { folder.appendingPathComponent("Previous.ts") }
+
+    fileprivate init(packets: Range<Int>, pinnedHLS: HLSSegmentReceipts.Interval? = nil) throws {
+        self.packets = packets
+        self.pinnedHLS = pinnedHLS
+        let temporary = FileManager.default.temporaryDirectory.resolvingSymlinksInPath()
+        // Leave room for the recorder's reserve and a temporary playback copy.
+        let free = try FileManager.default.attributesOfFileSystem(forPath: temporary.path)[.systemFreeSize] as? NSNumber
+        guard (free?.int64Value ?? 0) >= 128 * 1024 * 1024 else { throw CocoaError(.fileWriteOutOfSpace) }
+        folder = temporary.appendingPathComponent("Studio-Previous-" + UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                               attributes: [.posixPermissions: 0o700])
+    }
+
+    func playback(task: VMAFJob, allowDamagedPreview: Bool = true) throws -> Playback {
+        guard let source = Pick(url, retaining: self) else { throw TransportMovie.Failure.input }
+        if let pinnedHLS {
+            guard let duration = pinnedHLS.selectedDuration, Self.matches(pinnedHLS.data, source: source)
+            else { throw TransportMovie.Failure.input }
+            do {
+                var verified: Pick?
+                let movie = try TransportMovie.prepare([url], task: task, recorded: source,
+                    hls: .init(duration: duration, verifyProgram: { service, pmt, video, videoCodec, audio, audioCodec in
+                        let program = DeliveryEncode.SavedTransport(hlsService: service, pmt: pmt,
+                            video: video, videoCodec: videoCodec, audio: audio, audioCodec: audioCodec)
+                        return try program.verify(source, task: task, hlsInterval: true)
+                    }),
+                    verifiedCopy: { verified = $0 }, allowPreview: { _, _ in true })[0]
+                guard Self.matches(pinnedHLS.data, source: source) else { throw TransportMovie.Failure.input }
+                return Playback(file: movie, program: movie.recording?.program, snapshot: source,
+                                encodeSource: verified, pinnedHLS: pinnedHLS.data)
+            } catch {
+                guard !task.isCancelled, source.current else { throw error }
+                // A segment that cannot be verified for encoding may still play.
+            }
+        }
+        let packetPreview = allowDamagedPreview && pinnedHLS == nil
+        var previewProgram: Int?
+        var encodeSource: Pick?
+        do {
+            let movie = try TransportMovie.prepare([url], task: task, recorded: source,
+                                                   packetWindow: packetPreview,
+                                                   verifiedCopy: packetPreview ? { encodeSource = $0 } : nil,
+                                                   allowPreview: { _, program in
+                                                       previewProgram = program
+                                                       return true
+                                                   },
+                                                   choose: { _, _ in 0 })[0]
+            if let pinnedHLS, !Self.matches(pinnedHLS.data, source: source) { throw TransportMovie.Failure.input }
+            return Playback(file: movie, program: movie.recording?.program, snapshot: source,
+                            encodeSource: encodeSource, pinnedHLS: nil)
+        } catch let error as TransportMovie.Failure {
+            guard packetPreview, let previewProgram, !task.isCancelled else { throw error }
+            let master = encodeSource.flatMap { $0.recording?.program == previewProgram ? $0 : nil }
+            let file = try preview(program: previewProgram, master: master, task: task)
+            return Playback(file: file, program: previewProgram, snapshot: source, encodeSource: master, pinnedHLS: nil)
+        }
+    }
+
+    private static func matches(_ bytes: Data, source: Pick) -> Bool {
+        guard source.size == bytes.count, source.current,
+              let handle = try? FileHandle(forReadingFrom: source.url) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: bytes.count + 1)) == bytes && source.current
+    }
+
+    private func preview(program: Int, master: Pick?, task: VMAFJob) throws -> Pick {
+        // A packet boundary can cut a PES or picture. Let the preview decoder
+        // discard corrupt pictures while keeping the exact TS interval intact.
+        let ffmpeg = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
+        let output = folder.appendingPathComponent("Preview.mp4")
+        let limit = 16 * 1024 * 1024
+        if let master, !master.current { throw TransportMovie.Failure.input }
+        let input = master.map { ["-f", "mov", "-enable_drefs", "0", "-use_absolute_path", "0",
+                                  "-i", $0.url.path, "-map", "0:v:0", "-map", "0:a:0?"] } ??
+            ["-f", "mpegts", "-i", url.path, "-map", "0:p:\(program):v:0", "-map", "0:p:\(program):a:0?"]
+        try task.invoke([ffmpeg.path, "-nostdin", "-n", "-v", "error", "-protocol_whitelist", "file",
+                         "-fflags", "+discardcorrupt", "-err_detect", "explode", "-threads", "2"] + input + [
+                         "-map_metadata", "-1", "-map_chapters", "-1", "-filter_threads", "2",
+                         "-vf", "bwdif=mode=send_frame:deint=interlaced", "-fps_mode", "passthrough",
+                         "-c:v", "libx264", "-threads:v", "2", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                         "-c:a", "aac", "-movflags", "+faststart", "-fs", String(limit), output.path],
+                        ["HOME=" + folder.path, "TMPDIR=" + folder.path, "LC_ALL=C"], folder, timeoutSeconds: 30)
+        guard let file = Pick(output, retaining: self), file.size < limit else { throw TransportMovie.Failure.preview }
+        _ = try MovieReader.inspect(url: output)
+        return file
+    }
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+}
 
 /// Only a native user action can start a socket. The page never sees receiver
 /// settings. Each tuner has its own socket, rolling buffer and recording.
@@ -22,8 +227,32 @@ final class LiveInput: ObservableObject {
     @Published private(set) var clientKind: String?
     @Published private(set) var started = Date()
     var isClient: Bool { mode != "udp" && mode != "rtp" }
-    var sampleURL: URL? { clientKind == nil ? receiver.sampleURL : stream.sampleURL }
-    var sampleLease: AnyObject? { clientKind == nil ? receiver.sampleLease : stream.sampleLease }
+    var canRecordToDisk: Bool { continuous && (!isClient || mode == "hls") }
+    var usesSeparateSample: Bool { report?.recording != nil || (clientKind == "hls" && monitoring) }
+    var sampleURL: URL? { hlsSample?.interval.url ?? (clientKind == nil ? receiver.sampleURL : stream.sampleURL) }
+    var sampleLease: AnyObject? {
+        if let hlsSample { return hlsSample.interval }
+        return clientKind == nil ? receiver.sampleLease : stream.sampleLease
+    }
+    var showingHLSCapture: Bool { clientKind == "hls" && !monitoring }
+    var showingHLSMonitor: Bool { clientKind == "hls" && monitoring && running && !stopping }
+    var hlsReviewAvailable: Bool { hlsSample?.playback != nil && !running }
+    var hlsSelections: [HLSRollingWindow.Selection] {
+        showingHLSMonitor ? hlsCapture?.rolling?.selections() ?? [] : []
+    }
+    @Published private(set) var hlsPinnedSelection: HLSRollingWindow.Selection?
+
+    func selectHLSReview(at position: Int, from choices: [HLSRollingWindow.Selection]) {
+        guard !choices.isEmpty, (0..<OpenLiveTake.latestPosition).contains(position) else {
+            hlsPinnedSelection = nil
+            return
+        }
+        let index = (choices.count - 1) * position / OpenLiveTake.latestPosition
+        hlsPinnedSelection = choices[index]
+    }
+    private var hlsSample: (interval: PreviousInterval, playback: PreviousInterval.Playback?)?
+    private var hlsCapture: HLSReceiptCapture?
+    private var hlsPlaybackJob: VMAFJob?
     var showingClient: Bool { running || report != nil || receipt != nil || progress != nil ? clientKind != nil : isClient }
 
     @Published var mode = "udp"
@@ -64,7 +293,7 @@ final class LiveInput: ObservableObject {
         return args
     }
     var hasSample: Bool { sampleURL != nil && !running }
-    var packets: Int { report?.ts_packets ?? progress?.packets ?? receipt?.packets ?? 0 }
+    var packets: Int { hlsSample?.interval.packets.count ?? report?.ts_packets ?? progress?.packets ?? receipt?.packets ?? 0 }
     var bitrate: Double { report?.bitrate ?? Double(progress?.bitrate_bps ?? 0) }
     private var publishing = false
     private var changed = false
@@ -141,19 +370,164 @@ final class LiveInput: ObservableObject {
 
     @Published private(set) var destination: URL?
     @Published private(set) var wholeTake: WholeTake?
+    enum Review {
+        case preparing
+        case ready(PreviousInterval, PreviousInterval.Playback, AVPlayer)
+        case failed(String)
+    }
+    @Published private(set) var review: Review?
+    @Published private(set) var intervalEncodeBusy = false
+    @Published private(set) var intervalEncodeMessage: String?
+    @Published private(set) var encodedIntervalB: Pick?
+    private var intervalEncodeJob: VMAFJob?
+    var hlsReviewBusy: Bool {
+        if clientKind == "hls", case .preparing = review { return true }
+        return false
+    }
+    private var openTake: OpenLiveTake?
+    private var reviewJob: VMAFJob?
+    private let reviewQueue = DispatchQueue(label: "net.ensomnia.videobench.live-review", qos: .utility)
+
+    func reviewPackets(at position: Int) -> Range<Int>? {
+        guard let completeBytes = reviewWatermark else { return nil }
+        return OpenLiveTake.reviewPackets(completeBytes: completeBytes, position: position)
+    }
+
+    private var reviewWatermark: Int? {
+        guard running, monitoring, !stopping, openTake != nil,
+              let take = report?.recording, take.state == "writing" else { return nil }
+        return take.complete_bytes
+    }
+
+    func reviewPrevious(at position: Int) {
+        guard owner?.isLive == true, review == nil, let openTake, let completeBytes = reviewWatermark,
+              OpenLiveTake.reviewPackets(completeBytes: completeBytes, position: position) != nil else { return }
+        let job = VMAFJob()
+        reviewJob = job
+        review = .preparing
+        reviewQueue.async { [weak self] in
+            let result = Result {
+                let interval = try openTake.copy(completeBytes: completeBytes, position: position) { job.isCancelled }
+                return try (interval, interval.playback(task: job))
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.reviewJob === job else { return }
+                self.reviewJob = nil
+                switch result {
+                case .success(let (interval, playback)) where openTake.contains(completeBytes):
+                    self.review = .ready(interval, playback, AVPlayer(url: playback.file.url))
+                case .success:
+                    self.review = .failed("The recording file changed while preparing the interval.")
+                case .failure(let error):
+                    self.review = .failed("Could not review the recorded interval. " + error.localizedDescription)
+                }
+            }
+        }
+    }
+
+    func returnLive() {
+        reviewJob?.cancel()
+        reviewJob = nil
+        hlsPinnedSelection = nil
+        if case .ready(_, _, let player) = review {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+        }
+        review = nil
+    }
+
+    func encodeReviewedIntervalB() {
+        guard let owner, owner.isLive else { return }
+        encodeReviewedIntervalB(player: owner.server.deliveryPlayer)
+    }
+
+    var offersReviewedIntervalEncode: Bool { clientKind != "hls" || showingHLSMonitor }
+
+    func encodeReviewedIntervalB(player: Data?) {
+        guard intervalEncodeJob == nil, offersReviewedIntervalEncode,
+              case .ready(_, let playback, _) = review, playback.canEncode,
+              clientKind != "hls" || playback.pinnedHLS != nil else {
+            intervalEncodeMessage = "B encoding needs a current interval with a lossless program copy."
+            return
+        }
+        guard let player else {
+            intervalEncodeMessage = "The local delivery settings are missing."
+            return
+        }
+        startIntervalEncode { try playback.encodeB(player: player, task: $0) }
+    }
+
+    func startIntervalEncode(_ encode: @escaping (VMAFJob) throws -> Pick) {
+        guard intervalEncodeJob == nil else { return }
+        let job = VMAFJob()
+        intervalEncodeJob = job
+        intervalEncodeBusy = true
+        intervalEncodeMessage = "Encoding the reviewed interval…"
+        if !job.start({ [weak self] in
+            let result = Result { try encode(job) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.intervalEncodeJob === job else { return }
+                self.intervalEncodeJob = nil
+                self.intervalEncodeBusy = false
+                switch result {
+                case .success(let file):
+                    self.encodedIntervalB = file
+                    self.intervalEncodeMessage = "Encoded B take ready."
+                case .failure(DeliveryEncode.Failure.master):
+                    self.intervalEncodeMessage = "The reviewed interval is missing or its program copy is unsupported."
+                case .failure(let error):
+                    self.intervalEncodeMessage = DeliveryEncode.Failure.message(error)
+                }
+            }
+        }) {
+            intervalEncodeJob = nil
+            intervalEncodeBusy = false
+            intervalEncodeMessage = "Another local job is running. Try again after it finishes."
+        }
+    }
+
+    func cancelIntervalEncode() {
+        guard let job = intervalEncodeJob else { return }
+        intervalEncodeJob = nil
+        intervalEncodeBusy = false
+        job.cancel()
+        intervalEncodeMessage = "Interval encode cancelled."
+    }
+
+    func loadEncodedIntervalB() {
+        guard let owner, owner.isLive, owner.tuner?.attachedSheet == nil,
+              prepareEncodedIntervalB(for: owner.recording) else { return }
+        owner.closeTuner(load: true)
+    }
+
+    func prepareEncodedIntervalB(for recording: LiveRecording) -> Bool {
+        guard intervalEncodeJob == nil, let file = encodedIntervalB else { return false }
+        guard file.current else {
+            encodedIntervalB = nil
+            intervalEncodeMessage = "The encoded interval is missing or changed. Encode it again."
+            return false
+        }
+        recording.prepareIntervalB(file)
+        return true
+    }
 
     func recordToDisk() {
-        guard continuous, !isClient, !running, let window = owner?.tuner,
+        guard canRecordToDisk, !running, let window = owner?.tuner,
               window.attachedSheet == nil else { return }
         let selection = runID, options = arguments, pid = ratePID
+        let selectedEndpoint = endpoint, selectedRetry = retryOnce
         let panel = NSSavePanel()
         panel.title = "Record incoming TS to a new file"
         panel.nameFieldStringValue = "Live-\(side.uppercased())-\(UUID().uuidString.prefix(8)).ts"
         panel.prompt = "Record"
-        panel.message = "Choose a new local .ts file. Recording stops early to keep 72 MiB free on that volume. The monitor keeps running and its sample stays separate."
+        panel.message = mode == "hls" ?
+            "Choose a new local .ts file. Record saves every verified whole HLS TS segment received until Stop or low disk space. Monitoring and its rolling sample are separate. Record only a feed you have permission to save." :
+            "Choose a new local .ts file. Recording stops early to keep 72 MiB free on that volume. The monitor keeps running and its sample stays separate."
         panel.beginSheetModal(for: window) { [weak self] result in
             guard result == .OK, let url = panel.url, let self,
-                  self.runID == selection, self.arguments == options, self.ratePID == pid else { return }
+                  self.owner?.tuner === window, self.runID == selection,
+                  self.arguments == options, self.ratePID == pid,
+                  self.endpoint == selectedEndpoint, self.retryOnce == selectedRetry else { return }
             self.start(recordTo: url)
         }
     }
@@ -189,10 +563,13 @@ final class LiveInput: ObservableObject {
     func start(test: Bool = false, allowLAN: Bool = false, recordTo: URL? = nil) {
         guard owner?.isLive == true, !running, !test || !isClient else { return }
         let monitor = !test && continuous
-        guard recordTo == nil || (monitor && !isClient) else { return }
+        guard recordTo == nil || (monitor && canRecordToDisk) else { return }
         let window = monitor ? 30 : test ? LiveSignal.captureSeconds : seconds
         do {
-            if isClient {
+            if mode == "hls" {
+                try startHLSCapture(seconds: window, monitor: monitor, recordTo: recordTo)
+                return
+            } else if isClient {
                 try stream.start(protocolName: mode, endpoint: endpoint.trimmingCharacters(in: .whitespacesAndNewlines),
                                  seconds: window, retry: retryOnce, monitor: monitor,
                                  onUpdate: { [weak self] stats in self?.update(stats) }) { [weak self] result in
@@ -214,26 +591,257 @@ final class LiveInput: ObservableObject {
                 signal = source
                 stream.discard()
             }
-            receipt = nil
-            progress = nil
-            rates = []
-            destination = recordTo
-            wholeTake = nil
-            monitoring = monitor
-            stopping = false
-            started = Date()
-            clientKind = isClient ? mode : nil
-            runID = UUID()
-            duration = window
-            setReport(nil)
-            running = true
-            message = test ? "Opening receiver before sending the test tape…" :
-                isClient ? "Receiving and checking the stream…" : "Opening receiver…"
-            warning = false
+            beginRun(kind: isClient ? mode : nil, monitor: monitor, seconds: window, recordTo: recordTo, test: test)
         } catch {
             warning = true
             message = error.localizedDescription
         }
+    }
+
+    private func beginRun(kind: String?, monitor: Bool, seconds: Int, recordTo: URL? = nil, test: Bool = false) {
+        returnLive()
+        hlsSample = nil
+        receipt = nil
+        progress = nil
+        rates = []
+        destination = recordTo
+        wholeTake = nil
+        monitoring = monitor
+        stopping = false
+        started = Date()
+        clientKind = kind
+        runID = UUID()
+        duration = seconds
+        setReport(nil)
+        running = true
+        message = kind == "hls" && recordTo != nil ? "Waiting for whole HLS TS segments to record…" :
+            test ? "Opening receiver before sending the test tape…" :
+            kind != nil ? "Receiving and checking the stream…" : "Opening receiver…"
+        warning = false
+    }
+
+    private func startHLSCapture(seconds: Int, monitor: Bool, recordTo: URL?) throws {
+        let script = Bundle.main.bundleURL.resolvingSymlinksInPath()
+            .appendingPathComponent("Contents/Resources/Receivers/sample.py")
+        try launchHLS(seconds: seconds, monitor: monitor, script: script, recordTo: recordTo)
+    }
+
+#if VB_HLS_TEST
+    func startHLSCapture(seconds: Int, monitor: Bool, script: URL, recordTo: URL? = nil) throws {
+        try launchHLS(seconds: seconds, monitor: monitor, script: script, recordTo: recordTo)
+    }
+#endif
+
+    private func launchHLS(seconds: Int, monitor: Bool, script: URL, recordTo: URL?) throws {
+        guard !running else { return }
+        if let recordTo {
+            guard monitor else { throw StreamFailure("HLS recording requires continuous monitoring.") }
+            try WholeTake.validateNew(recordTo)
+        }
+        guard script.resolvingSymlinksInPath().path == script.path,
+              let details = try? script.resourceValues(forKeys: [.isRegularFileKey, .volumeIsLocalKey]),
+              details.isRegularFile == true, details.volumeIsLocal == true,
+              let python = try? VMAFJob.Tools.resolve("bin/python3", "python") else {
+            throw HLSReceiptCapture.Failure.launch
+        }
+
+        let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
+        let ffmpeg = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
+        guard probe.deletingLastPathComponent() == ffmpeg.deletingLastPathComponent() else {
+            throw VMAFJob.Failure.missing
+        }
+        // The lease has an immutable path and removes the directory on last release.
+        nonisolated(unsafe) let staging = try ArrivalFolder()
+        // After initialization the archive belongs to the receive queue.
+        nonisolated(unsafe) let archive = try recordTo.map { try HLSArchive(destination: $0) }
+        let capture = try HLSReceiptCapture(python: python, script: script,
+            endpoint: endpoint.trimmingCharacters(in: .whitespacesAndNewlines), seconds: seconds,
+            directory: staging.url.deletingLastPathComponent(), monitor: monitor, retry: retryOnce)
+        let job = VMAFJob()
+        hlsCapture = capture
+        hlsPlaybackJob = job
+        stream.discard()
+        receiver.discard()
+        beginRun(kind: "hls", monitor: monitor, seconds: seconds, recordTo: recordTo)
+        // The monitor drains continuously while the review queue prepares playback.
+        let captureQueue = monitor ? DispatchQueue.global(qos: .userInitiated) : reviewQueue
+        captureQueue.async { [weak self] in
+            let received = Result {
+                if monitor {
+                    return try capture.receiveRolling(archive: archive) { metrics, retained in
+                        let stoppedForSpace = archive?.stoppedForSpace == true
+                        DispatchQueue.main.sync { [weak self] in
+                            guard let self, self.hlsCapture === capture else { return }
+                            self.update(StreamProgress(schema: "live-monitor/1", stop: "progress",
+                                elapsed_ms: metrics[0], packets: metrics[1], sample_bytes: retained,
+                                pids: metrics[2], bitrate_bps: metrics[3], continuity_errors: metrics[4],
+                                transport_errors: metrics[5]))
+                            if !self.stopping, recordTo != nil {
+                                self.warning = stoppedForSpace
+                                self.message = stoppedForSpace ?
+                                    "Low disk space ended recording early. The rolling sample continues. Stop to save the recorded part." :
+                                    "Recording whole HLS TS segments."
+                            }
+                        }
+                    }
+                }
+                return try capture.receive(file: staging.url, seconds: seconds)
+            }
+            let recording: Result<WholeTake, Error>? = recordTo.flatMap { target in
+                guard let archive, case .success = received else { return nil }
+                // Finalize the disk recording before probing the independent rolling sample.
+                return Result {
+                    let bytes = try archive.finish()
+                    guard let take = WholeTake(target, completeBytes: bytes, early: archive.stoppedForSpace) else {
+                        throw StreamFailure("Could not verify a saved HLS recording.")
+                    }
+                    return take
+                }
+            }
+            let result = Result<(PreviousInterval, PreviousInterval.Playback?), Error> {
+                let committed = try received.get()
+                guard !job.isCancelled else { throw CocoaError(.userCancelled) }
+                let interval = try PreviousInterval(packets: 0..<(committed.length / OpenLiveTake.packetSize))
+                try committed.data.write(to: interval.url, options: .withoutOverwriting)
+                if monitor {
+                    try Self.verifyHLSMonitorSample(interval.url, seconds: seconds, probe: probe, job: job)
+                    return (interval, nil)
+                }
+                let playback = try interval.playback(task: job, allowDamagedPreview: false)
+                let movie = try MovieReader.inspect(url: playback.file.url)
+                guard movie.durationUs > 0, movie.durationUs <= seconds * 1_000_000 else {
+                    throw StreamFailure("The whole HLS segments did not fit the capture window. Try a longer capture.")
+                }
+                return (interval, playback)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.hlsCapture === capture else { return }
+                if monitor { self.returnLive() }
+                self.hlsCapture = nil
+                self.hlsPlaybackJob = nil
+                self.destination = nil
+                self.running = false
+                self.stopping = false
+                switch result {
+                case .success(let sample):
+                    self.hlsSample = sample
+                    self.message = monitor ? "Rolling HLS sample verified. Ready to load." :
+                        "Whole HLS TS segments verified. Ready to review or load."
+                case .failure(let error):
+                    self.warning = true
+                    self.message = (recordTo != nil && recording == nil ? error.localizedDescription : nil) ??
+                        (error as? HLSReceiptCapture.Failure)?.localizedDescription ??
+                        (error as? HLSSegmentReceipts.Failure)?.localizedDescription ??
+                        (error as? StreamFailure)?.localizedDescription ??
+                        "Could not prepare playback from the received HLS TS segments."
+                }
+                if let recordTo {
+                    self.finishHLSRecording(recording, target: recordTo)
+                }
+                self.publishStatus()
+            }
+        }
+    }
+
+    private func finishHLSRecording(_ result: Result<WholeTake, Error>?, target: URL) {
+        let sample = hlsSample == nil ? "Rolling sample unavailable. " + message :
+            "The verified rolling sample is separate."
+        switch result {
+        case .success(let take) where take.current:
+            wholeTake = take
+            warning = warning || take.early
+            let saved = take.early ? "Low disk space ended recording early. Saved the recorded part to" :
+                "Saved the whole HLS recording to"
+            message = "\(saved) \(target.lastPathComponent). \(sample)"
+        case .success:
+            warning = true
+            message = "The saved HLS recording changed. Choose the file again in MPEG-TS. \(sample)"
+        case .failure(let error):
+            warning = true
+            message = "Could not finalize the HLS recording. \(error.localizedDescription) Check the destination for any partial file. \(sample)"
+        case nil:
+            warning = true
+            message += " HLS recording was interrupted. Check the destination for any partial file."
+        }
+    }
+
+    func reviewHLSCapture() {
+        guard owner?.isLive == true, hlsReviewAvailable, review == nil, let hlsSample,
+              let playback = hlsSample.playback else { return }
+        review = .ready(hlsSample.interval, playback, AVPlayer(url: playback.file.url))
+    }
+
+    nonisolated private static func verifyHLSMonitorSample(_ url: URL, seconds: Int, probe: URL, job: VMAFJob) throws {
+        struct Report: Decodable {
+            struct Track: Decodable { let codec_type: String? }
+            struct Format: Decodable { let duration: String? }
+            let streams: [Track]
+            let format: Format
+        }
+        let folder = url.deletingLastPathComponent()
+        let reportURL = folder.appendingPathComponent("Probe.json")
+        defer { try? FileManager.default.removeItem(at: reportURL) }
+        let input = try FileHandle(forReadingFrom: url)
+        defer { try? input.close() }
+        try job.invoke([probe.path, "-v", "quiet", "-protocol_whitelist", "fd", "-f", "mpegts",
+                        "-probesize", "1048576", "-analyzeduration", "1000000", "-i", "fd:",
+                        "-show_entries", "stream=codec_type:format=duration", "-of", "json", "-o", reportURL.path],
+                       ["HOME=" + folder.path, "TMPDIR=" + folder.path, "LC_ALL=C"], folder,
+                       timeoutSeconds: 4, standardInput: input)
+        let report = try FileHandle(forReadingFrom: reportURL)
+        defer { try? report.close() }
+        guard let data = try report.read(upToCount: 262_145), data.count <= 262_144,
+              let info = try? JSONDecoder().decode(Report.self, from: data),
+              info.streams.contains(where: { $0.codec_type == "video" || $0.codec_type == "audio" }),
+              let duration = info.format.duration.flatMap(Double.init), duration > 0, duration <= Double(seconds)
+        else { throw StreamFailure("Could not verify the latest whole HLS TS segments within the sample limit.") }
+    }
+
+    func reviewHLSSegments(_ selection: HLSRollingWindow.Selection,
+                           prepare: @escaping (PreviousInterval, VMAFJob) throws -> PreviousInterval.Playback = {
+                               try $0.playback(task: $1, allowDamagedPreview: false)
+                           }) {
+        guard showingHLSMonitor, review == nil, let capture = hlsCapture,
+              let rolling = capture.rolling else { return }
+        guard let committed = try? rolling.read(selection) else {
+            review = .failed("The selected HLS segments expired. Return live and choose a newer interval.")
+            return
+        }
+        let job = VMAFJob()
+        reviewJob = job
+        review = .preparing
+        reviewQueue.async { [weak self] in
+            let result = Result {
+                guard !job.isCancelled else { throw CocoaError(.userCancelled) }
+                let start = Int(committed.offset / 188)
+                let interval = try PreviousInterval(packets: start..<(start + committed.length / 188),
+                                                    pinnedHLS: committed)
+                try committed.data.write(to: interval.url, options: .withoutOverwriting)
+                let playback = try prepare(interval, job)
+                guard playback.snapshot.url == interval.url, playback.snapshot.current else {
+                    throw TransportMovie.Failure.input
+                }
+                return (interval, playback)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.reviewJob === job, self.hlsCapture === capture, self.showingHLSMonitor else { return }
+                self.reviewJob = nil
+                switch result {
+                case .success(let (interval, playback)):
+                    self.review = .ready(interval, playback, AVPlayer(url: playback.file.url))
+                case .failure:
+                    self.review = .failed("Could not play the selected whole HLS TS segments.")
+                }
+            }
+        }
+    }
+
+    private func discardHLSCapture() {
+        hlsCapture?.cancel()
+        hlsCapture = nil
+        hlsPlaybackJob?.cancel()
+        hlsPlaybackJob = nil
+        hlsSample = nil
     }
 
     private func update(_ data: StreamProgress) {
@@ -255,17 +863,24 @@ final class LiveInput: ObservableObject {
     }
 
     private func update(_ data: ArrivalReport) {
+        let wasWriting = report?.recording?.state == "writing"
         setReport(data)
         publishStatus()
         guard !stopping else { return }
-        if destination != nil {
+        if let destination {
+            let writing = data.recording?.state == "writing"
+            if writing && !wasWriting {
+                openTake = OpenLiveTake(destination: destination)
+            } else if !writing && wasWriting {
+                openTake = nil
+                returnLive()
+            }
             if let r = data.recording, let why = r.earlyMessage, ["saved", "empty"].contains(r.state) {
                 warning = true
                 let result = r.state == "saved" ? "Saved the recorded part." : "No recording was saved."
                 message = "\(why) \(result) Monitoring continues."
                 return
             }
-            let writing = data.recording?.state == "writing"
             warning = !writing
             message = writing ? "Recording incoming TS." :
                 "Recording interrupted. Check the partial file. The monitor is still running."
@@ -349,6 +964,8 @@ final class LiveInput: ObservableObject {
 
     private func finish(_ result: Result<ArrivalReport, Error>) {
         defer { publishStatus() }
+        returnLive()
+        openTake = nil
         let target = destination
         destination = nil
         let test = signal
@@ -410,16 +1027,23 @@ final class LiveInput: ObservableObject {
 
     func stop() {
         guard running, monitoring, !stopping else { return }
+        returnLive()
+        openTake = nil
         stopping = true
         message = destination == nil ? "Finishing the latest sample…" : "Finishing the recording and sample…"
-        if showingClient { stream.stop() } else { receiver.stop() }
+        if let hlsCapture, clientKind == "hls" { hlsCapture.stop() }
+        else if showingClient { stream.stop() } else { receiver.stop() }
     }
 
     func cancel() {
         guard running else { return }
+        let recordingHLS = clientKind == "hls" && destination != nil
+        returnLive()
+        openTake = nil
         stopSignal()
         receiver.cancel()
         stream.cancel()
+        discardHLSCapture()
         clientKind = nil
         running = false
         monitoring = false
@@ -428,7 +1052,8 @@ final class LiveInput: ObservableObject {
         rates = []
         setReport(nil)
         warning = false
-        message = destination == nil ? "Cancelled. No partial recording was kept." :
+        message = recordingHLS ? "HLS recording interrupted. Check the destination for saved or partial media." :
+            destination == nil ? "Cancelled. No partial recording was kept." :
             "Recording interrupted. Check for a .partial file at the destination."
         destination = nil
         wholeTake = nil
@@ -436,11 +1061,18 @@ final class LiveInput: ObservableObject {
     }
 
     func clear() {
+        returnLive()
+        runID = UUID()
+        cancelIntervalEncode()
+        encodedIntervalB = nil
+        intervalEncodeMessage = nil
+        openTake = nil
         destination = nil
         wholeTake = nil
         stopSignal()
         receiver.discard()
         stream.discard()
+        discardHLSCapture()
         receipt = nil
         progress = nil
         rates = []
@@ -518,6 +1150,16 @@ final class LiveRecording {
     private var pending: URL?
     private var pair: [Pick]?
     private var secondTiming: String?
+    private var intervalB: Pick?
+    func prepareIntervalB(_ file: Pick) {
+        prepare(file.url, lease: file as AnyObject, packetsOnly: false, side: "b")
+        intervalB = file
+    }
+    func routeIntervalB(to capture: CaptureBridge) -> [URL]? {
+        guard let file = intervalB else { return nil }
+        clear()
+        return capture.stageLiveIntervalB(file) ? [file.url] : nil
+    }
     func preparePair(_ a: Pick, _ b: Pick, timingA: String?, timingB: String?) {
         prepare(a.url, lease: a as AnyObject, packetsOnly: false, timing: timingA, side: "pair")
         pair = [a,b]
@@ -535,7 +1177,7 @@ final class LiveRecording {
         self.pending = url
         self.packetsOnly = packetsOnly
     }
-    func clear() { selectionID = UUID(); waiting = false; pending = nil; lease = nil; timing = nil; pair = nil; secondTiming = nil }
+    func clear() { selectionID = UUID(); waiting = false; pending = nil; lease = nil; timing = nil; pair = nil; secondTiming = nil; intervalB = nil }
     func loaded(_ owner: BenchWindow) {
         guard pending != nil, !waiting, let url = owner.web.url,
               owner.server.localPath(url) == "lab/videobench/index.html" else { return }
@@ -564,7 +1206,8 @@ final class LiveRecording {
             self.waiting = true
             // Make a fresh native WebKit user gesture after the module is ready.
             let deck = self.side == "b" ? "b" : "a"
-            let id = self.pair != nil ? "live-pair" : self.packetsOnly ? "ts-scan-" + deck : self.side == "both" ? "live-both" : deck
+            let id = self.intervalB != nil ? "live-interval-b" : self.pair != nil ? "live-pair" :
+                self.packetsOnly ? "ts-scan-" + deck : self.side == "both" ? "live-both" : deck
             let action = "document.getElementById('\(id)').click()"
             owner.web.evaluateJavaScript(action) { _, error in
                 if error != nil, self.selectionID == selection, self.waiting { self.refused(owner) }
@@ -584,8 +1227,13 @@ final class LiveRecording {
         guard waiting, let sample = pending else { return false }
         waiting = false
         pending = nil
-        guard multiple == (pair != nil || (side == "b" && !packetsOnly)), let window = owner.window, let url = owner.web.url, !owner.isLive,
-              owner.server.localPath(url) == "lab/videobench/index.html" else { completion(nil); return true }
+        guard multiple == (intervalB == nil && (pair != nil || (side == "b" && !packetsOnly))),
+              let window = owner.window, let url = owner.web.url, !owner.isLive,
+              owner.server.localPath(url) == "lab/videobench/index.html" else { clear(); completion(nil); return true }
+        if intervalB != nil {
+            completion(routeIntervalB(to: owner.capture))
+            return true
+        }
         if let take = lease as? WholeTake, !take.current || take.url != sample {
             completion(nil)
             clear()
@@ -728,6 +1376,7 @@ private struct LivePanel: View {
     @ObservedObject var live: LiveInput
     @State private var confirmLAN = false
     @State private var pendingTake: WholeTake?
+    @State private var reviewPosition = Double(OpenLiveTake.latestPosition)
     private let mint = Color(red: 0.54, green: 0.92, blue: 0.81)
     private let quiet = Color(red: 0.70, green: 0.79, blue: 0.82)
     private let ink = Color(red: 0.04, green: 0.075, blue: 0.095)
@@ -768,8 +1417,10 @@ private struct LivePanel: View {
                 }
                 if live.isClient {
                     entry("Stream address · no sign-in or query parameters", placeholder, $live.endpoint)
-                    Toggle("Retry once", isOn: $live.retryOnce).toggleStyle(.checkbox)
-                        .help("Try once more after a disconnect, timeout or expired live segment. Attempts are never combined.")
+                    if live.mode != "hls" || live.continuous {
+                        Toggle("Retry once", isOn: $live.retryOnce).toggleStyle(.checkbox)
+                            .help("Try once more after a disconnect, timeout or expired live segment. Attempts are never combined.")
+                    }
                 } else {
                     entry(live.multicast ? "Multicast group · IPv4:port" : "Local or multicast IPv4:port",
                           live.side == "a" ? "127.0.0.1:5000" : "127.0.0.1:5001", $live.address)
@@ -890,9 +1541,11 @@ private struct LivePanel: View {
                         .foregroundStyle(ink).disabled(live.stopping)
                 }
             } else {
-                if live.continuous && !live.isClient {
+                if live.canRecordToDisk {
                     Button("Record to disk…") { live.recordToDisk() }
-                        .help("Record all accepted TS packets while monitoring. The 32 MiB limit applies only to the rolling sample. Recording reserves 72 MiB of free space.")
+                        .help(live.mode == "hls" ?
+                              "Save verified whole TS segments from a direct HLS media playlist. The rolling sample stays separate." :
+                              "Record all accepted TS packets while monitoring. The 32 MiB limit applies only to the rolling sample. Recording reserves 72 MiB of free space.")
                         .controlSize(.large)
                 }
                 Button { live.start() } label: {
@@ -912,6 +1565,119 @@ private struct LivePanel: View {
         let scope = r.continuous ? "Session totals" : "\(r.sample_limit_drops) over sample limit"
         return "\(r.mode.uppercased())  ·  \(r.invalid) invalid  ·  \(r.filtered) filtered  ·  \(scope)  ·  Socket drops unavailable"
     }
+
+    @ViewBuilder private var previousReview: some View {
+        if let review = live.review {
+            HStack(spacing: 12) {
+                Button(live.showingHLSCapture ? "Close review" : "Return live") {
+                    live.returnLive()
+                    if live.showingHLSMonitor { reviewPosition = Double(OpenLiveTake.latestPosition) }
+                }
+                    .help(live.showingHLSCapture ? "Close playback of the capture." :
+                          live.showingHLSMonitor ? "Close playback and keep receiving HLS." :
+                          "Close the recorded interval and keep monitoring.")
+                switch review {
+                case .preparing:
+                    ProgressView().controlSize(.small)
+                        .accessibilityLabel(live.clientKind == "hls" ? "Preparing HLS review" : "Preparing recorded interval")
+                    Text(live.clientKind == "hls" ? "Preparing HLS review…" : "Preparing recorded interval…")
+                case .failed(let message):
+                    Text(message).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                case .ready(let interval, let playback, _):
+                    let program = playback.program.map { " · Program \($0)" } ?? ""
+                    Text("\(live.clientKind == "hls" ? "HLS" : "Take") packets \(interval.packets.lowerBound + 1)–\(interval.packets.upperBound)" + program)
+                        .monospacedDigit()
+                }
+                Spacer()
+            }
+            if case .ready(_, _, let player) = review {
+                VideoPlayer(player: player).frame(height: 242)
+                    .accessibilityLabel(live.clientKind == "hls" ? "HLS segment playback" : "Recorded interval playback")
+                if live.clientKind != "hls" {
+                    Text("Playback starts at the first decodable picture and may skip damaged pictures.")
+                        .font(.callout).foregroundStyle(quiet)
+                }
+            }
+        } else if live.showingHLSCapture {
+            Button("Review HLS capture") { live.reviewHLSCapture() }
+                .disabled(!live.hlsReviewAvailable)
+        } else if live.showingHLSMonitor {
+            let choices = live.hlsSelections
+            let selection = live.hlsPinnedSelection ?? choices.last
+            let position = Binding(get: { reviewPosition }, set: { position in
+                reviewPosition = position
+                live.selectHLSReview(at: Int(position), from: choices)
+            })
+            HStack {
+                Text("Earlier")
+                Slider(value: position, in: 0...Double(OpenLiveTake.latestPosition), step: 1) {
+                    Text("HLS review position")
+                }
+                .labelsHidden()
+                .disabled(choices.count < 2 && live.hlsPinnedSelection == nil)
+                Text("Latest")
+                Button("Review HLS") {
+                    if live.owner?.isLive == true, let selection { live.reviewHLSSegments(selection) }
+                }.disabled(selection == nil || live.hlsReviewBusy)
+                if let selection {
+                    Text("Segments \(selection.sequences.lowerBound)–\(selection.sequences.upperBound)")
+                        .foregroundStyle(quiet).monospacedDigit()
+                }
+            }
+        } else {
+            let position = Int(reviewPosition)
+            let packets = live.reviewPackets(at: position)
+            let latestStart = live.reviewPackets(at: OpenLiveTake.latestPosition)?.lowerBound ?? 0
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Start of take")
+                    Slider(value: $reviewPosition, in: 0...Double(OpenLiveTake.latestPosition), step: 1) {
+                        Text("Review position in take")
+                    }
+                    .labelsHidden()
+                    .accessibilityValue(packets.map { Text("Starts at packet \($0.lowerBound + 1)") } ?? Text("Unavailable"))
+                    Text("Latest")
+                }
+                .disabled(latestStart == 0)
+                HStack {
+                    Button("Review previous") { live.reviewPrevious(at: position) }
+                        .disabled(packets == nil)
+                        .help("Play up to 8 MiB of complete packets from this position. Duration varies with the stream.")
+                    if let packets {
+                        Text("Take packets \(packets.lowerBound + 1)–\(packets.upperBound)")
+                            .foregroundStyle(quiet).monospacedDigit()
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var intervalEncode: some View {
+        if case .ready(_, let playback, _) = live.review, live.offersReviewedIntervalEncode {
+            if playback.canEncode {
+                Button("Encode reviewed interval for B") { live.encodeReviewedIntervalB() }
+                    .disabled(live.intervalEncodeBusy)
+                    .help("Make a source-size H.264 MP4 from this fixed interval. Load it on B separately.")
+            } else {
+                Text("B encoding needs a current interval with a verified program copy.")
+                    .font(.callout).foregroundStyle(quiet)
+            }
+        }
+        if live.intervalEncodeBusy || live.encodedIntervalB != nil || live.intervalEncodeMessage != nil {
+            HStack {
+                if let message = live.intervalEncodeMessage {
+                    Text(message).font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
+                if live.intervalEncodeBusy {
+                    Button("Cancel encode") { live.cancelIntervalEncode() }
+                } else if live.encodedIntervalB != nil {
+                    Button("Open encoded take on B") { live.loadEncodedIntervalB() }
+                        .help("Return to the decks and add the encoded take to B. The tuner keeps receiving.")
+                }
+            }
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 13) {
@@ -919,6 +1685,7 @@ private struct LivePanel: View {
                 status
                 if let destination = live.destination {
                     RecordingDestination(destination: destination).id(destination)
+                    if live.clientKind != "hls" { previousReview }
                 } else if let take = live.wholeTake {
                     let run = live.runID
                     Text(take.url.path).textSelection(.enabled)
@@ -943,8 +1710,13 @@ private struct LivePanel: View {
                              "Open program uses FFmpeg to copy the selected tracks to a temporary playback MP4 on disk. Your original TS stays on disk.")
                     }
                 }
-                if live.showingClient {
+                if live.showingHLSCapture {
+                    Text("Timed HLS review uses whole, unencrypted TS segments from one direct media playlist.")
+                        .foregroundStyle(quiet)
+                    previousReview
+                } else if live.showingClient {
                     DeliveryReadout(live: live)
+                    if live.showingHLSMonitor { previousReview }
                 } else {
                     if live.report != nil { ArrivalAlarmLog(alarms: live.alarms) }
                     ArrivalGraphs(display: live.arrivalDisplay, toggleFreeze: live.toggleFreeze,
@@ -953,8 +1725,9 @@ private struct LivePanel: View {
                                   isRTP: live.mode == "rtp").id(live.runID)
                     Text(diagnostic).font(.system(size: 12, design: .monospaced)).foregroundStyle(quiet)
                 }
+                intervalEncode
                 Divider()
-                if live.report?.recording != nil {
+                if live.usesSeparateSample {
                     Text("Sample controls below use the separate sample, up to 32 MiB.").foregroundStyle(quiet)
                 }
                 HStack(spacing: 10) {
@@ -969,13 +1742,14 @@ private struct LivePanel: View {
                         Button("Save IAT…") { live.saveTiming() }
                             .help("Save the arrival measurements for this recording.")
                     }
-                    Button(live.report?.recording == nil ? "Save TS…" : "Save sample…") { live.save() }
+                    Button(live.usesSeparateSample ? "Save sample…" : "Save TS…") { live.save() }
                 }
                 .controlSize(.large).disabled(!live.hasSample)
                 .padding(.trailing, 85)
                 .overlay(alignment: .trailing) {
                     Button("Clear") { live.clear() }.controlSize(.large)
-                        .disabled(live.running || (live.receipt == nil && live.report == nil && live.progress == nil && !live.warning))
+                        .disabled(live.running || (live.wholeTake == nil && live.receipt == nil && live.report == nil &&
+                                                  live.progress == nil && !live.hasSample && !live.warning))
                 }
                 Text(live.destination != nil ? "Stopping keeps the disk take and rolling sample separate." :
                      live.continuous ? "Save the rolling sample before starting another capture on this tuner." :
@@ -987,6 +1761,8 @@ private struct LivePanel: View {
         .foregroundStyle(Color.white).tint(mint)
         .background(LinearGradient(colors: [surface.opacity(0.45), ink], startPoint: .top, endPoint: .center).background(ink))
         .environment(\.colorScheme, .dark)
+        .onChange(of: live.runID) { reviewPosition = Double(OpenLiveTake.latestPosition) }
+        .onDisappear { live.returnLive() }
     }
 }
 

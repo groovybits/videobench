@@ -10,11 +10,20 @@ export async function reopenCapture(id,expected) {
         throw Error('Receipt changed.');
     return (await joinParts(dir,name,type,size,proof.partBytes)).file;
 }
-export function beginCaptureStore({name,type,directory,partBytes,onOpen,onReady,onError,onReserve,observe=()=>{},quota=free=>free}) {
+export function beginCaptureStore({name,type,directory,partBytes,onOpen,onReady,onError,onReserve,observe=()=>{},quota=free=>free,reviewSnapshot=false}) {
     const writer=new Worker(new URL('./capture-store-worker.js',import.meta.url),{type:'module'});
     let queued=0,pending=0,size=0,count=0,through=0,marks=0,opened=false,finished=false,cancelled=false,waiting=false,asked=false;
     let pendingSince=null;
     let owned,stopReason,takeID,retaining=false;
+    let previewRequest=null,previewSequence=0,previewFull=false;
+    const previewEnds=[0];
+    function endPreview(error){
+        if(!previewRequest)return;
+        const request=previewRequest;previewRequest=null;
+        clearTimeout(request.timer);request.signal?.removeEventListener('abort',request.abort);
+        request.reject(error);
+    }
+    const previewStopped=()=>endPreview(new DOMException('Preview no longer available.','AbortError'));
     // Discard acts only on this writer’s private reviewed file. An adopted take never uses this callback.
     const abandon=async()=>{
         if(directory||!owned)return;
@@ -35,12 +44,14 @@ export function beginCaptureStore({name,type,directory,partBytes,onOpen,onReady,
     function cancel(){
         if(cancelled||finished)return;
         cancelled=true;
+        previewStopped();
         writer.postMessage({op:'discard'});
         clearTimeout(timer);timer=setTimeout(terminate,2500);
     }
     function retain(){
         if(cancelled||finished)return;
         cancelled=retaining=true;
+        previewStopped();
         writer.postMessage({op:'retain'});
         clearTimeout(timer);timer=setTimeout(terminate,2500);
     }
@@ -62,6 +73,18 @@ export function beginCaptureStore({name,type,directory,partBytes,onOpen,onReady,
             if(data.kind==='sealed'){owned={id:data.id,parts:data.parts};terminate();void abandon();return}
             if(data.kind==='discarded'||data.kind==='failure'){report(data);terminate()}return}
         if(finished)return;
+        if(data.kind==='snapshot'){
+            const request=previewRequest;
+            if(!request || data.requestId!==request.id)return;
+            const valid=data.id===takeID && Number.isInteger(data.marks) && data.marks>=0 &&
+                data.marks<previewEnds.length && data.bytes===previewEnds[data.marks] &&
+                (data.bytes===0 ? data.blob===null : data.blob instanceof Blob &&
+                    data.blob.size===data.bytes && data.blob.type===type);
+            if(!valid){endPreview(Error('Invalid preview receipt.'));return}
+            previewRequest=null;clearTimeout(request.timer);
+            request.signal?.removeEventListener('abort',request.abort);
+            request.resolve(data.blob);return
+        }
         if(data.kind==='start'){
             clearTimeout(timer);opened=true;takeID=data.id;report(data);onOpen();return
         }
@@ -81,6 +104,11 @@ export function beginCaptureStore({name,type,directory,partBytes,onOpen,onReady,
         if(data.kind==='ack'){
             pending--;queued-=data.bytes;through+=data.bytes;marks++;
             if(queued<0||pending<0||data.total!==through||data.marks!==marks)return fail('Unexpected storage receipt.');
+            if(reviewSnapshot===true&&!previewFull){
+                const next=previewEnds[previewEnds.length-1]+data.bytes;
+                if(previewEnds.length>8||next>8*MiB)previewFull=true;
+                else previewEnds.push(next);
+            }
             // Warn only while data is outstanding. A confirmed block resets the
             // wait even if a slow destination still has a backlog.
             pendingSince=pending?performance.now():null;
@@ -104,7 +132,7 @@ export function beginCaptureStore({name,type,directory,partBytes,onOpen,onReady,
             }catch{terminate();fail('The completed recording could not be reopened. Both decks are unchanged.')}
         }
     };
-    writer.postMessage({op:'open',name,partBytes,directory});
+    writer.postMessage({op:'open',name,partBytes,directory,reviewSnapshot:reviewSnapshot===true});
     return {
         append(part){
             if(cancelled||finished||waiting||!opened||!part.size)return;
@@ -120,8 +148,24 @@ export function beginCaptureStore({name,type,directory,partBytes,onOpen,onReady,
         stop(reason='manual'){
             if(cancelled||finished||waiting)return;
             if(!opened||!size)return fail('No media reached storage. Both decks are unchanged.');
-            waiting=true;stopReason=reason;report({kind:'stop',stopReason});
+            waiting=true;previewStopped();stopReason=reason;report({kind:'stop',stopReason});
             writer.postMessage({op:'seal',size,count,type,stopReason})
+        },
+        // Explicit preview request; the caller owns and must release the returned Blob.
+        snapshot({signal}={}){
+            if(signal?.aborted)return Promise.reject(new DOMException('Preview cancelled.','AbortError'));
+            if(reviewSnapshot!==true||!opened||waiting||cancelled||finished)
+                return Promise.reject(Error('Preview is unavailable.'));
+            if(previewRequest)return Promise.reject(Error('A preview request is already pending.'));
+            return new Promise((resolve,reject)=>{
+                const id=++previewSequence;
+                const abort=()=>endPreview(new DOMException('Preview cancelled.','AbortError'));
+                const timer=setTimeout(()=>endPreview(Error('Preview request timed out.')),5000);
+                previewRequest={id,resolve,reject,signal,abort,timer};
+                signal?.addEventListener('abort',abort,{once:true});
+                try{writer.postMessage({op:'snapshot',id:takeID,requestId:id})}
+                catch(error){endPreview(error)}
+            });
         },
         cancel,retain,recovery,
         get written(){return through},

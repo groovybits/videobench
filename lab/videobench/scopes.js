@@ -1,4 +1,5 @@
 import {readTransportPCM} from './engine/transport-pcm.js';
+import {fragmentPrefix} from './review-fragment-prefix.js';
 
 function icon(button,path){
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -677,6 +678,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     // Keep at most one URL per deck for the current result. Eject, clear,
     // replacing a file or changing an in-point all reset the result.
     const audioURLs = new Map();
+    // Only the Catalyst shell installs the packet decoder bridge.
+    const catalyst=typeof globalThis.webkit?.messageHandlers?.videoBenchAAC?.postMessage==='function';
     function changeMonitor(side) {
         // Cancel any outstanding demux before releasing the previous track.
         // Muted and paused decks stay that way until explicitly played.
@@ -698,6 +701,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     function createChannel(sound){
         let audio=null, token=0, previous=-1, ctx, toneSource, gain, changes=0;
         let speakerTap=null, pendingAudio=null, notice='';
+        let openPCM=null, pcmTimer, pcmBuffer=null;
         function notify(message){notice=message;announce()}
         const idx=(position=current)=>{
             if(solo!==null)return position;
@@ -745,6 +749,13 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             audio.currentTime=target;
             audioStamp=Math.round(target*1e6);
         }
+        function releaseAudio() {
+            if(!audio)return;
+            const old=audio;
+            audio=null;
+            old.onloadedmetadata=old.onerror=null;
+            old.pause();old.removeAttribute('src');old.load();
+        }
         function silence() {
             notice='';
             changes=0;
@@ -752,14 +763,15 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             transportProgressAt=null;
             pendingAudio?.abort();
             pendingAudio=null;
+            openPCM=null;
+            clearTimeout(pcmTimer);
+            pcmTimer=undefined;
+            pcmBuffer=null;
             speakerTap?.controller.abort();
             speakerTap=null;
             token++;
             previous=-1;
-            if(audio) {
-                audio.onloadedmetadata=audio.onerror=null;
-                audio.pause();audio.removeAttribute('src');audio.load();audio=null;
-            }
+            releaseAudio();
             fadeTone();
             if(ctx){
                 const closing=ctx;
@@ -781,15 +793,22 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         }
         function cueTone(buffer) {
             fadeTone();
+            const target=sourceTime();
+            const end=Math.min(audioEnd,buffer.duration);
+            if(pcmBuffer && !(target>=0 && target<end))return;
             gain=ctx.createGain();
             gain.gain.setValueAtTime(0,ctx.currentTime);
-            gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.002);
+            gain.gain.setTargetAtTime(pcmBuffer?level():demoGain(),ctx.currentTime,.002);
             gain.connect(ctx.destination);
-            toneSource=ctx.createBufferSource();
-            toneSource.buffer=buffer;
-            toneSource.playbackRate.value=rate;
-            toneSource.connect(gain);
-            toneSource.start(0,sourceTime());
+            const node=ctx.createBufferSource();
+            node.buffer=buffer;
+            node.playbackRate.value=rate;
+            node.connect(gain);
+            if(pcmBuffer){
+                node.start(0,target,end-target);
+                cueOffset=mapOffset();
+            } else node.start(0,target);
+            toneSource=node;
         }
         function resumeAudio() {
             const active=audio, stamp=token;
@@ -836,6 +855,14 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                     if (!program || !info || !choice) return failed(Error('Could not verify the selected program and audio PID.'));
                 }
                 if (preview===null) return notify('This source has no audio track.');
+                let pcmReady;
+                if (catalyst && pcm && globalThis.AudioContext) {
+                    // Activate in Play/Listen, before awaiting the demuxer.
+                    try {
+                        ctx=new AudioContext();
+                        pcmReady=ctx.resume().then(()=>true,()=>false);
+                    } catch { /* Allow the ordinary media element to open. */ }
+                }
                 const a=audio=new Audio();
                 // Hold the cue while this decoder opens. A stalled speaker must
                 // not prevent picture playback indefinitely.
@@ -863,19 +890,56 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                         pendingAudio=null;
                         if (input===program.file) return failed(Error('Could not verify the selected AAC track and timing.'));
                     }
-                    audioURLs.set(sound,{url:URL.createObjectURL(input),sourceChannels});
+                    audioURLs.set(sound,{url:URL.createObjectURL(input),sourceChannels,
+                        wave:catalyst && pcm?input:null});
                 }
-                const {url,sourceChannels}=audioURLs.get(sound);
-                a.onerror=failed;
+                const {url,sourceChannels,wave}=audioURLs.get(sound);
+                const format=sourceChannels===6 ? 'AC-3 5.1 → stereo (LFE omitted)' : choice?.codec;
+                const trackNote=()=> 'Source '+sound.toUpperCase()+' · Program '+program.program+' · '+format+
+                    ' · '+(choice.language?choice.language+' · ':'')+'PID '+choice.pid;
+                if(pcmReady && wave)openPCM=async()=>{
+                    openPCM=null;
+                    clearTimeout(pcmTimer);
+                    const context=ctx;
+                    try {
+                        transportProgressAt=null;
+                        releaseAudio();
+                        pcmTimer=setTimeout(()=>failed(Error('PCM playback timed out.')),2000);
+                        if(!await pcmReady)throw Error('PCM playback could not start.');
+                        if(!currentTrack())return;
+                        const bytes=await wave.arrayBuffer();
+                        if(!currentTrack())return;
+                        // The monitor produces PCM16 WAV on the picture origin.
+                        // Check that Web Audio preserved its duration and layout.
+                        const header=new DataView(bytes);
+                        const channels=header.getUint16(22,true), hz=header.getUint32(24,true);
+                        const frames=header.getUint32(40,true)/(2*channels);
+                        const buffer=await context.decodeAudioData(bytes);
+                        if(!currentTrack())return;
+                        if(context.state!=='running' || buffer.numberOfChannels!==channels ||
+                           !(Math.abs(buffer.duration-frames/hz)<=1/buffer.sampleRate+1/hz))
+                            throw Error('Could not verify the PCM playback clock.');
+                        const target=sourceTime();
+                        if(!(target>=0 && target<Math.min(buffer.duration,audioEnd)))
+                            throw Error('The selected audio PID has ended at this picture cue.');
+                        pcmBuffer=buffer;
+                        cueTone(buffer);
+                        clearTimeout(pcmTimer);
+                        pcmTimer=undefined;
+                        notify(trackNote()+' · PCM');
+                    } catch(error) { failed(error) }
+                };
+                a.onerror=()=>{if(!openPCM && audio===a)failed(a.error)};
                 a.onloadedmetadata=()=>{
-                    if (!currentTrack()) return;
+                    if (!currentTrack() || audio!==a) return;
+                    openPCM=null;
+                    clearTimeout(pcmTimer);
+                    pcmTimer=undefined;
+                    ctx?.close().catch(()=>{});
+                    ctx=null;
                     const target=sourceTime();
                     if (ts && target>=a.duration) return failed(Error('The selected audio PID has ended at this picture cue.'));
-                    if (program) {
-                        const format=sourceChannels===6 ? 'AC-3 5.1 → stereo (LFE omitted)' : choice.codec;
-                        notify('Source '+sound.toUpperCase()+' · Program '+program.program+' · '+format+
-                            ' · '+(choice.language?choice.language+' · ':'')+'PID '+choice.pid);
-                    }
+                    if (program) notify(trackNote());
                     if (!getResult()?.audioTracks?.[sound==='a'?0:1] && (a.captureStream || a.mozCaptureStream)) {
                         const controller=new AbortController();
                         speakerTap={controller,meter:levels.source([{video:a}],controller.signal)};
@@ -896,6 +960,9 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                 if(ts){
                     openingUntil=0;
                     transportProgressAt=performance.now();
+                    if(openPCM)pcmTimer=setTimeout(()=>{
+                        if(currentTrack() && a.readyState===0)openPCM?.();
+                    },2000);
                 }
                 a.src=url;
                 // WebKit can defer blob metadata until explicitly asked to load.
@@ -918,6 +985,11 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             // The review map includes every picture. Rejoining a pair may put its
             // PTS behind the speaker. Do not replay or skip sound to chase it.
             if(reviewOffset!==null)return;
+            if(pcmBuffer){
+                const offset=mapOffset();
+                if(Math.abs(offset-cueOffset)>105000 && !briefLag(offset))cueTone(pcmBuffer);
+                return;
+            }
             if(toneSource && shift>15000)cueTone(toneSource.buffer);
             // Keep reporting every map jump, but don't flush the audio decoder
             // for cadence jitter or while a previous correction is still settling.
@@ -932,6 +1004,10 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         }
         function advanceUs(){
             let advance=null;
+            if(pcmBuffer && ctx.state!=='running'){
+                silence();
+                notify('Picture only. PCM playback stopped.');
+            }
             // With native sound, follow decoded media time. During buffering the
             // picture holds instead of forcing the speaker to skip ahead. The
             // media clock already reflects the playback rate. Re-anchor after a
@@ -961,6 +1037,10 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                 if(advance>0)transportProgressAt=now;
                 else if(now-transportProgressAt<2000)return advance??'opening';
                 else {
+                    if(openPCM && audio.readyState===0){
+                        openPCM();
+                        return null;
+                    }
                     silence();
                     notify('Picture only. The selected audio clock stopped advancing.');
                     return null;
@@ -971,16 +1051,16 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         function replay(){
             // Reuse the decoder or tone buffer across loops.
             anchorAudio();
-            if (toneSource) cueTone(toneSource.buffer);
+            if (pcmBuffer || toneSource) cueTone(pcmBuffer??toneSource.buffer);
             else if (audio && audio.readyState>=1) {
                 cueAudio(sourceTime());
                 if(transportProgressAt!==null)transportProgressAt=performance.now();
                 if(audio.paused)resumeAudio();
-            } else startAudio();
+            } else if(pcmTimer===undefined)startAudio();
         }
         function setLevel(){
             if(audio)setMediaLevel(audio);
-            if(toneSource)gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.012);
+            if(toneSource)gain.gain.setTargetAtTime(pcmBuffer?level():demoGain(),ctx.currentTime,.012);
         }
         function setRate(){
             if(audio)audio.playbackRate=rate;
@@ -1372,6 +1452,7 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
         const s=current;
         current=null;
         if (!s) return;
+        s.snapshotAbort?.abort();
         clear(s);
         const r=s.recorder;
         if (r) {
@@ -1457,6 +1538,7 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
             };
             r.onstop=()=>{
                 if (s!==current) return;
+                s.snapshotAbort?.abort();
                 if(s.store){
                     if(!s.note){
                         s.note='Input interrupted. Check the partial take.';
@@ -1514,6 +1596,7 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
         const s=current;
         if (!s?.recorder || s.note) return;
         if(s.store && s.recorder.state==='inactive')return fail(s,'Recording was interrupted before it started.');
+        s.snapshotAbort?.abort();
         s.note=note;s.stopReason=reason;
         clear(s);
         report({state:'stopping',note:s.store?'Waiting for storage to confirm the file…':'Finishing the file…'});
@@ -1522,7 +1605,26 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
         try { if (s.recorder.state!=='inactive') s.recorder.stop(); }
         catch { fail(s,'Could not finish the recording. Try a shorter clip.'); }
     }
-    return {preview,record,stop,cancel,interrupt:()=>current?.ended?.(),get bytes(){return current?.store?.written??current?.bytes??0;},
+    async function snapshot({signal}={}) {
+        if(signal?.aborted)throw new DOMException('Preview cancelled.','AbortError');
+        const s=current;
+        if(storage?.reviewSnapshot!==true || !s?.store || s.note || s.recorder?.state!=='recording')
+            throw Error('Preview is unavailable.');
+        if(s.snapshotAbort)throw Error('A preview request is already pending.');
+        const controller=s.snapshotAbort=new AbortController();
+        const abort=()=>controller.abort();
+        signal?.addEventListener('abort',abort,{once:true});
+        try {
+            const blob=await s.store.snapshot({signal:controller.signal});
+            if(controller.signal.aborted || current!==s || s.note || s.recorder?.state!=='recording')
+                throw new DOMException('Preview no longer available.','AbortError');
+            return blob;
+        } finally {
+            signal?.removeEventListener('abort',abort);
+            if(s.snapshotAbort===controller)s.snapshotAbort=null;
+        }
+    }
+    return {preview,record,stop,cancel,snapshot,interrupt:()=>current?.ended?.(),get bytes(){return current?.store?.written??current?.bytes??0;},
         get pendingMs(){return current?.store?.pendingMs??null;}};
 }
 
@@ -1568,6 +1670,49 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
     const cancel=el('cancel'), retry=el('retry'), keep=el('keep');
     let file, url, timer, reviewTimer, transfer, committing=false;
     const storage=el('store'), storageLabel=el('store-label');
+    const reviewOpt=el('review-opt'), reviewOptLabel=el('review-opt-label');
+    const reviewButton=el('review'), returnButton=el('return'), reviewVideo=el('review-video'), reviewNote=el('review-note');
+    let snapshotRequest, snapshotURL, recordingReview=false;
+    reviewOpt.checked=false;reviewOptLabel.hidden=true;
+    function clearSnapshot() {
+        snapshotRequest?.abort();snapshotRequest=null;
+        reviewVideo.pause();reviewVideo.removeAttribute('src');reviewVideo.load();
+        if(snapshotURL) URL.revokeObjectURL(snapshotURL);
+        snapshotURL=null;reviewVideo.hidden=true;returnButton.hidden=true;
+        reviewNote.textContent='';
+        if(recordingReview) { video.hidden=false;reviewButton.hidden=false; }
+    }
+    reviewButton.onclick=async()=>{
+        if(!recordingReview || snapshotRequest) return;
+        const request=snapshotRequest=new AbortController();
+        reviewButton.hidden=true;returnButton.hidden=false;
+        reviewNote.textContent='Preparing recorded start…';
+        try {
+            const blob=await capture.snapshot({signal:request.signal});
+            if(snapshotRequest!==request || !recordingReview) return;
+            if(!blob) { reviewNote.textContent='No recorded start is available yet. Try again shortly.';returnButton.hidden=true;reviewButton.hidden=false;return; }
+            if(blob.type!=='video/mp4' || blob.size>8*1024*1024 ||
+                fragmentPrefix(new Uint8Array(await blob.arrayBuffer()))!==blob.size) throw Error('Incomplete review');
+            if(snapshotRequest!==request || !recordingReview) return;
+            snapshotURL=URL.createObjectURL(blob);
+            reviewVideo.src=snapshotURL;reviewVideo.load();
+        } catch(error) {
+            if(snapshotRequest!==request || !recordingReview) return;
+            reviewNote.textContent='Review unavailable. Recording continues.';
+            returnButton.hidden=true;reviewButton.hidden=false;
+        } finally { if(snapshotRequest===request) snapshotRequest=null; }
+    };
+    returnButton.onclick=clearSnapshot;
+    reviewVideo.oncanplay=()=>{
+        if(!recordingReview || !snapshotURL) return;
+        reviewVideo.hidden=false;video.hidden=true;
+        reviewNote.textContent='Recorded start · playback is muted. Recording continues.';
+    };
+    reviewVideo.onerror=()=>{
+        if(!recordingReview || !snapshotURL) return;
+        clearSnapshot();
+        reviewNote.textContent='Review playback unavailable. Recording continues.';
+    };
     const canStore=!desktop && !!navigator.storage?.getDirectory && !!navigator.storage?.estimate &&
         typeof Worker==='function';
     const bitrate=el('bitrate'),rateLabel=el('bitrate-label');
@@ -1591,6 +1736,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
         destination.textContent='Choose folder to record';
         place.hidden=true;
         rateLabel.hidden=bitrate.disabled=true;
+        reviewOptLabel.hidden=true;reviewOpt.checked=false;
         help.textContent=originalHelp;
         start.disabled=false;
     }
@@ -1609,6 +1755,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
         opening=true;needsDestination=true;settings.directory=null;
         destination.disabled=storage.disabled=start.disabled=true;
         rateLabel.hidden=bitrate.disabled=true;
+        reviewOptLabel.hidden=true;reviewOpt.checked=false;
         storage.checked=false;place.hidden=false;
         help.textContent=originalHelp;
         destination.textContent='Return to clip settings';
@@ -1629,6 +1776,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
             }
             settings.directory=dir;needsDestination=false;
             rateLabel.hidden=bitrate.disabled=false;
+            reviewOptLabel.hidden=false;
             place.textContent='Recording folder · '+dir.name+'. A new folder will hold this take. Disk space is unknown. Stop early to finish.';
             help.textContent='Files stay in the folder even when you close this panel. Reopen the individual recording folder to check a saved take.';
         }catch{
@@ -1645,6 +1793,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
     }
     let endRecovery;
     function detach() {
+        recordingReview=false;clearSnapshot();reviewButton.hidden=true;
         clearInterval(timer);
         clearTimeout(reviewTimer);
         retry.hidden=true;
@@ -1803,14 +1952,23 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
             video.onerror=()=>{if (video.srcObject===stream) capture.interrupt();};
             video.play().catch(()=>{if(video.srcObject===stream)video.onerror?.();});
         } else if (state==='recording') {
+            recordingReview=settings.reviewSnapshot===true && !!(storage.checked||settings.directory);
+            reviewButton.hidden=!recordingReview;
             const began=performance.now();
+            const initialQuality=video.getVideoPlaybackQuality?.();
             const tick=()=>{
                 const t=Math.floor((performance.now()-began)/1000);
                 const time=[Math.floor(t/3600),Math.floor(t/60)%60,t%60].map(pad).join(':');
                 const stored=storage.checked||settings.directory;
                 const wait=capture.pendingMs;
                 const suffix=stored?' bytes confirmed'+(wait===null?'':' · New data pending'):' bytes / 256 MiB';
-                el('elapsed').textContent=time+' · '+capture.bytes.toLocaleString()+suffix;
+                const quality=video.getVideoPlaybackQuality?.();
+                const total=quality?.totalVideoFrames-initialQuality?.totalVideoFrames;
+                const dropped=quality?.droppedVideoFrames-initialQuality?.droppedVideoFrames;
+                const preview=total>0&&dropped>=0&&dropped<=total?
+                    ' · '+(total-dropped).toLocaleString()+' preview frames shown'+
+                    (dropped?' · '+dropped.toLocaleString()+' preview frames dropped':''):'';
+                el('elapsed').textContent=time+' · '+capture.bytes.toLocaleString()+suffix+preview;
                 // Only update the live status on transitions. Never stop a healthy slow writer here.
                 const status=wait!==null&&wait>=2000?
                     text+' Storage has not confirmed recent data. If this continues, press Stop and check the recording.':text;
@@ -1853,12 +2011,14 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
     audio.onchange=reset;
     storage.onchange=()=>{
         rateLabel.hidden=bitrate.disabled=!storage.checked;
+        reviewOptLabel.hidden=!storage.checked;
+        if(!storage.checked)reviewOpt.checked=false;
         help.textContent=storage.checked?'Uses this site’s browser quota, not a chosen disk folder. Stops early if quota is low or unknown. Stop before closing. Interrupted recordings may be partial.':originalHelp;
     };
     el('title').textContent='Tuner · Deck '+deck;
     use.textContent='Use recording on '+deck;
     start.onclick=e=>{if (e.isTrusted&&!opening&&!needsDestination){endRecovery?.();void capture.preview(source.value,audio.checked)}};
-    record.onclick=e=>{if (e.isTrusted) capture.record(canStore && (storage.checked||!!settings.directory),Number(bitrate.value));};
+    record.onclick=e=>{if (e.isTrusted) { settings.reviewSnapshot=reviewOpt.checked && canStore && !!(storage.checked||settings.directory);capture.record(canStore && (storage.checked||!!settings.directory),Number(bitrate.value)); }};
     stop.onclick=()=>capture.stop();
     cancel.disabled=false;
     use.onclick=async event=>{

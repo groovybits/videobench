@@ -2520,7 +2520,7 @@ function checkHEVCSample(data) {
 }
 
 async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,bitrateMode,container='mp4',profile='auto',codec='h264',
-    onSchedule,onVerified,onPlayback,copyAudio=true,onAudio,onTransportAudio,transportOutput=false,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review, rendered=false) {
+    onSchedule,onVerified,onTransportTrack,onPlayback,copyAudio=true,onAudio,onTransportAudio,transportOutput=false,transport=false,deviceTake=false}, signal, onProgress, onStage, originalPlanes, review, rendered=false) {
     signal?.throwIfAborted();
     checkRecordingSource(file,deviceTake,review,codec);
     checkRecordingBitrate(kbps);
@@ -3095,6 +3095,9 @@ async function encodeAttempt(file, {kbps,width,height,sourceSize=false,gop,fps,b
             ...(info.hasAudio?{audioHz:info.audioHz,channels:info.channels,audioPackets:info.audioPackets,
                 audioStartMs:info.audioStartMs,audioEndMs:info.audioEndMs}:{}),
             frames:verify.rows.length,bytes:output.size,...(gop===undefined?{}:{maxGop})});
+        // Packet navigation also needs the verified B track when no frame-rate
+        // conversion was requested. It does not establish A/B correspondence.
+        if (transportOutput && codec==='h264') onTransportTrack?.(output,verify);
         // The local TS path checks every copied access unit against this
         // exact sequence, including any deliberate cut made by the encoder.
         // Issue an in-memory receipt only for the exact movie just read back.

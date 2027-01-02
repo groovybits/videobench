@@ -454,6 +454,18 @@ struct DeliveryEncode {
         let requestedSize: String?
         #endif
 
+        init(hlsService service: Int, pmt: Int, video: Int, videoCodec: String, audio: Int?, audioCodec: String?) {
+            self.service = service
+            self.pmt = pmt
+            self.video = video
+            self.videoCodec = videoCodec
+            self.audio = audio
+            self.audioCodec = audioCodec
+            #if VB_LIBAV_CHECK
+            requestedSize = nil
+            #endif
+        }
+
         init?(_ plan: DeliveryEncode) {
             #if VB_LIBAV_CHECK
             requestedSize = plan.requestedSize
@@ -488,7 +500,7 @@ struct DeliveryEncode {
         // The local writer places a single complete section at pointer zero.
         // Reject split sections, discontinuities and changes, even when a later
         // repetition restores the original map.
-        func verify(_ file: Pick, task: VMAFJob) throws -> Bool {
+        func verify(_ file: Pick, task: VMAFJob, hlsInterval: Bool = false) throws -> Bool {
             guard file.size > 0, file.size % 188 == 0, file.current else { return false }
             let (reader, size) = try DeliveryEncode.reviewFile(file.url)
             defer { try? reader.close() }
@@ -503,10 +515,26 @@ struct DeliveryEncode {
                     for i in stride(from: 0, to: count, by: 188) {
                         guard p[i] == 0x47, p[i+1] & 0x80 == 0 else { return false }
                         let pid = Int(p[i+1] & 31) * 256 + Int(p[i+2])
-                        guard pid == 0 || pid == pmt else { continue }
                         let cc = Int(p[i+3] & 15)
+                        if hlsInterval {
+                            let control = (p[i+3] >> 4) & 3
+                            guard p[i+3] & 0xc0 == 0,
+                                  control == 1 || (control == 2 && p[i+4] == 183) ||
+                                    (control == 3 && p[i+4] <= 182),
+                                  control & 2 == 0 || p[i+4] == 0 || p[i+5] & 0x80 == 0
+                            else { return false }
+                            if pid == 8191 { continue }
+                            if let prior = counters[pid] {
+                                guard (prior + Int(control & 1)) % 16 == cc else { return false }
+                            } else if pid == video || pid == audio {
+                                guard tables.count == 2, control & 1 != 0, p[i+1] & 0x40 != 0 else { return false }
+                            }
+                            counters[pid] = cc
+                        }
+                        guard pid == 0 || pid == pmt else { continue }
                         guard p[i+1] & 0x40 != 0, p[i+3] & 0xf0 == 0x10, p[i+4] == 0,
-                              counters[pid].map({ ($0 + 1) % 16 == cc }) ?? true else { return false }
+                              hlsInterval || (counters[pid].map({ ($0 + 1) % 16 == cc }) ?? true)
+                        else { return false }
                         counters[pid] = cc
                         let payload = p[(i+5)..<(i+188)]
                         if let first = tables[pid] {
@@ -1500,7 +1528,7 @@ struct DeliveryEncode {
     #endif
 
     func prepareDeckB(master: Pick, task: VMAFJob, av1Review: Bool = false,
-                      verifier: AV1ReviewFile? = nil) throws -> (Replacement, [String:Any]) {
+                      verifier: AV1ReviewFile? = nil, requireUndamagedInput: Bool = false) throws -> (Replacement, [String:Any]) {
         guard supportsDeckB else { throw Failure.deckFormat }
         let ext = file == "output.mov" ? "mov" : "mp4"
         let name = "VideoBench-B-" + UUID().uuidString + "." + ext
@@ -1510,7 +1538,8 @@ struct DeliveryEncode {
         let allowLargeAV1 = false
         #endif
         let stage = try encode(master: master, parent: FileManager.default.temporaryDirectory,
-                               task: task, deckName: name, reviewToB: av1Review, allowLargeAV1: allowLargeAV1)
+                               task: task, deckName: name, reviewToB: av1Review, allowLargeAV1: allowLargeAV1,
+                               requireUndamagedInput: requireUndamagedInput)
         if let precisionCodec {
             let result = try preparedMovie(master: master, stage: stage, name: name, task: task)
             let copy = result.0.file
@@ -2147,7 +2176,7 @@ struct DeliveryEncode {
 
     private func encode(master: Pick, parent: URL, task: VMAFJob, deckName: String?,
                         stop: StopAndSave? = nil, reviewToB: Bool = false, checkedAV1: Bool = false,
-                        allowLargeAV1: Bool = false,
+                        allowLargeAV1: Bool = false, requireUndamagedInput: Bool = false,
                         validateSaved: ((URL) throws -> Void)? = nil) throws -> Staged {
         guard Self.supported(master) else { throw Failure.master }
         let tool = try Self.ffmpeg()
@@ -2251,7 +2280,8 @@ struct DeliveryEncode {
                 }
             }
         }
-        if uncappedDeckMP4 || precisionDeck { command.insert("-xerror", at: 1) }
+        if uncappedDeckMP4 || precisionDeck || requireUndamagedInput { command.insert("-xerror", at: 1) }
+        if requireUndamagedInput { command.insert(contentsOf: ["-err_detect", "explode"], at: 1) }
         // Ordinary complete local files only. Live program remuxes can have
         // a deliberate audio lead. Partial saves have their own stop clock.
         let sourceFolder = sourceCadence && directMP4 && deckName == nil && stop == nil && !av1Review &&

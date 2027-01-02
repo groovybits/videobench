@@ -244,6 +244,7 @@
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
   <input id="live-pair" type="file" accept="video/mp4" multiple hidden>
   <input id="live-both" type="file" accept="video/mp4" hidden>
+  <input id="live-interval-b" type="file" accept="video/mp4" hidden>
   <div class="bench">
     <section class="inputs" aria-labelledby="select-title">
       <div class="rack">
@@ -1288,6 +1289,7 @@
       <button type="button" class="key" id="camera-destination" aria-describedby="camera-destination-note" hidden>Choose folder to record</button>
       <small role="status" id="camera-destination-note" hidden></small>
       <label id="camera-store-label" hidden><input type="checkbox" id="camera-store" aria-describedby="camera-help"> Record MP4 in browser storage</label>
+      <label id="camera-review-opt-label" hidden><input type="checkbox" id="camera-review-opt"> Review the first few seconds while recording</label>
       <label id="camera-bitrate-label" hidden>Video target
         <select id="camera-bitrate">
           <option value="0">Browser default</option>
@@ -1299,6 +1301,8 @@
       <label><input type="checkbox" id="camera-audio"> <span id="camera-sound">Include microphone</span></label>
     </div>
     <video id="camera-video" muted playsinline preload="auto" aria-label="Local preview" hidden></video>
+    <video id="camera-review-video" muted playsinline controls preload="auto" aria-label="Review the beginning of the recording" hidden></video>
+    <p id="camera-review-note" role="status"></p>
     <p id="camera-note" role="status"></p>
     <p id="camera-elapsed"></p>
     <small id="camera-help">Clips stay on this device. Recording stops near 256 MiB. Using a recording replaces the selected tape.</small>
@@ -1306,6 +1310,8 @@
   <div class="capture-actions">
     <button type="button" class="key primary" id="camera-preview">Start preview</button>
     <button type="button" class="key primary" id="camera-record" hidden>Record</button>
+    <button type="button" class="key" id="camera-review" hidden>Review recorded start</button>
+    <button type="button" class="key" id="camera-return" hidden>Return live</button>
     <button type="button" class="key" id="camera-stop" hidden>Stop</button>
     <button type="button" class="key primary" id="camera-load" aria-describedby="camera-note" hidden>Use recording</button>
     <button type="button" class="key" id="camera-retry" hidden>Retry preview</button>
@@ -1541,8 +1547,21 @@
     <button type="button" id="mac-open-tape">Open local tape…</button>
     <button type="button" id="mac-save-pair" hidden>Save both encodes…</button>
     <button type="button" id="mac-save-tape">Save local tape…</button>
+    <button type="button" id="mac-save-recipe" aria-describedby="mac-save-recipe-help">Save recipe…</button>
+    <p id="mac-save-recipe-help">Save cues for the current A and B only. Use complete original MP4 or MOV files up to 256 MiB each. Keep both originals to open the recipe on the web.</p>
     <p>Find saved tapes in <b>File → Recent Local Tapes</b> on your Mac. Choose <b>Reopen</b> or <b>Show in Finder</b>. For older tapes, use <b>Open local tape…</b> and select the whole folder containing <b>Tape.json</b>. You can save your clips without a VMAF score. <b>Clear Recent List</b> forgets the locations and keeps your files.</p>
   </div>
+  <section aria-labelledby="tape-relink-heading">
+    <h3 id="tape-relink-heading">Open a recipe</h3>
+    <p id="tape-relink-help">In one file picker, select the recipe JSON and all its original recordings, including any earlier B take listed in the recipe. Select them in any order. On a phone, choose files from Files.</p>
+    <button type="button" id="tape-relink-pick" aria-describedby="tape-relink-help">Select recipe and recordings…</button>
+    <input type="file" id="tape-relink" multiple hidden>
+    <p id="tape-relink-status" role="status"></p>
+    <div id="tape-relink-group" hidden>
+      <label>Verified recipe takes <select id="tape-relink-take"></select></label>
+      <button type="button" id="tape-relink-reselect">Reselect original recordings…</button>
+    </div>
+  </section>
   <div id="browser-tapes">
   <div class="save-line">
     <input id="tape-title" placeholder="Name this tape" aria-label="Tape name" maxlength="80" autocomplete="off">

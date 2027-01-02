@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {readPictureWindow,drawTransportPicture} from '../lab/videobench/transport-picture.js';
+import {readPictureWindow,drawTransportPicture,copiedVideoClock,verifiedCopiedVideoMap} from '../lab/videobench/transport-picture.js';
+import {transportClock} from '../lab/videobench/transport.js';
 
 const wrap=2**33;
 const hex=s=>Buffer.from(s,'hex');
@@ -31,6 +32,52 @@ function fixture(count=4) {
     return {bytes,file:new Blob([bytes]),deck:{frames,pid:256,bytes:bytes.length}};
 }
 const {bytes,file,deck}=fixture();
+// Synthetic byte-identical AVC samples, including the muxer's inserted SPS/PPS.
+{
+    const sps=hex('6764000bacd9430f'), pps=hex('68ebe3'), nals=[hex('658884'),hex('419aa9')];
+    const config={description:Buffer.concat([hex('0164000bffe1'),Buffer.from([0,sps.length]),sps,
+        Buffer.from([1,0,pps.length]),pps])};
+    const samples=nals.map(nal=>Buffer.concat([Buffer.from([0,0,0,nal.length]),nal]));
+    const movie=new Blob(samples), rows=[{offset:0,size:samples[0].length,key:true,us:0},
+        {offset:samples[0].length,size:samples[1].length,key:false,us:33333}];
+    const packets=nals.map((nal,i)=>{
+        const es=Buffer.concat([hex('0000000109f0'),...(i?[]:[hex('00000001'),sps,hex('00000001'),pps]),
+            hex('00000001'),nal]);
+        const pes=Buffer.concat([hex('000001e00000808005'),clock(90000+i*3000,2),es]);
+        const ts=Buffer.alloc(188,255);
+        ts.set([0x47,0x41,0,0x30|i,183-pes.length,0]);
+        ts.set(pes,188-pes.length);
+        return ts;
+    });
+    const ts=new Blob(packets), signal=new AbortController().signal;
+    const map=await verifiedCopiedVideoMap(ts,movie,{config,rows},signal);
+    assert.deepEqual(map.picturePackets,[[0,90000,0],[3000,93000,188]]);
+    const mapped=transportClock({program:101,pid:256,size:ts.size,picturePackets:map.picturePackets});
+    assert.deepEqual(mapped.locate({timeUs:33333},{decoded:2}),{pts:93000,byte:188,packet:1});
+    assert.equal(mapped.locate({timeUs:33333},{decoded:0}),null);
+    assert.equal(mapped.locate({timeUs:33334},{decoded:2}),null);
+    const shifted=transportClock({program:101,pid:256,size:ts.size,
+        picturePackets:[[0,1920,0],[7500,9420,188]]},{rebaseAbsolutePTS:true});
+    assert.deepEqual(shifted.locate({timeUs:83334},{decoded:2}),{pts:9420,byte:188,packet:1});
+    assert.equal(shifted.locate({timeUs:83333},{decoded:2}),null);
+    assert.deepEqual(await copiedVideoClock(ts,movie,{config,rows},signal),[0,33333]);
+    const bad=Buffer.from(packets[1]); bad[187]^=1;
+    assert.equal(await verifiedCopiedVideoMap(new Blob([packets[0],bad]),movie,{config,rows},signal),null);
+    assert.equal(await verifiedCopiedVideoMap(ts,new Blob([samples[1],samples[0]]),{config,rows},signal),null);
+    const wrongPID=Buffer.from(packets[1]); wrongPID[2]=1;
+    assert.equal(await verifiedCopiedVideoMap(new Blob([packets[0],wrongPID]),movie,{config,rows},signal),null);
+    const selected=packets.map(packet=>{
+        const other=Buffer.from(packet);
+        other[1]=0x42; // PID 512
+        return other;
+    });
+    const multiplex=new Blob([bad,selected[0],packets[1],selected[1]]);
+    const selectedMap=await verifiedCopiedVideoMap(multiplex,movie,{config,rows},signal,512);
+    assert.deepEqual(selectedMap.picturePackets,[[0,90000,188],[3000,93000,564]]);
+    for (const pid of [256,513,8191])
+        assert.equal(await verifiedCopiedVideoMap(multiplex,movie,{config,rows},signal,pid),null);
+    await assert.rejects(verifiedCopiedVideoMap(ts,movie,{config,rows},AbortSignal.abort()),{name:'AbortError'});
+}
 const test=await readPictureWindow(file,deck,1);
 assert.deepEqual(test.track.config,{codec:'avc1.64000b',codedWidth:192,codedHeight:112});
 assert.deepEqual(test.track.rows.map(r=>[r.picture,r.us,r.key]),[[0,0,true],[3,100000,false],[1,33333,false]]);

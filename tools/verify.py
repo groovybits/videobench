@@ -18,8 +18,9 @@ ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobenc
 APP = [
     'studio-icon.png',
     'studio.webp',
+    'tape-recipe.js',
     'capture-parts.js', 'capture-store.js', 'capture-store-worker.js', 'first-clock.js', 'recover.js',
-    'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'local-choice.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'tape-order.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/transport-pcm.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'lab-card.webp', 'scopes.js', 'feed.js', 'quality.js',
+    'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'local-choice.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'tape-order.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/transport-pcm.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'lab-card.webp', 'review-fragment-prefix.js', 'scopes.js', 'feed.js', 'quality.js',
     'demo-hardcuts-master.js', 'demo-hardcuts.js', 'signal-hardcuts.webp',
     'demo-cutburst-master.js', 'demo-cutburst.js', 'signal-cutburst.webp',
     'demo-dissolve-master.js', 'demo-dissolve.js', 'signal-dissolve.webp',
@@ -60,7 +61,7 @@ APP = [
 CANDLE_FILES = {
     'CANDLE-NOTICE.txt': '9364f33a02b23cbc7c2d919420f60b8526cacf933200507772fa82869a9b27b7',
     'candle-check.js': 'b1dea462046427bcf8246f7043667b0365eb51e503456169cb3d01255194cd84',
-    'candle-answers.js': 'e49dd8bc9e813cd1d32513f1c43537ae6d2dfc9d896613cd882857625267c9b7',
+    'candle-answers.js': '6c5bed96f7a92d8eb49f1b85b44e02158cc927b8fd4595becb9aee08f9f71222',
     'candle-example-297.ts': '147bcfad86ee12d610a2ec13972616c90f1f419e5987251865cbb71a8342e791',
     'candle-mac.js': '2ebecebfd605b279c7c198ea19ba6161fa26244f6a4e9c6f438c44b9310a6207',
     'candle-source.zip': '7f70a8867cd719addf6e20d70260cca297a708bc1955a421fba04b8054175f33',

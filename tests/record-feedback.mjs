@@ -42,7 +42,7 @@ try {
     progress.show('encoding','',0.5);
     assert.equal(bar['aria-valuetext'],'50% · Encoding video');
     progress.show('checking','',0.5);
-    assert.equal(bar['aria-valuetext'],'50% · Checking the MP4');
+    assert.equal(bar['aria-valuetext'],'50% · Checking the movie');
     progress.show('loading');
     assert.equal(bar['aria-valuetext'],'50% · Loading deck A');
     progress.show('stopping');

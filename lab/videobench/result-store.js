@@ -611,9 +611,11 @@ export function validRemuxPackets(settings,decks,review=false) {
         });
 }
 
+export const tapeAudioFields=['listenPid','encoderAudioPid'];
 export function tapeProgram(p) {
-    return tapeKeys(p,['program','pid','kind','sourceBytes','sourceHash','playedBytes','playedHash']) &&
+    return tapeKeys(p,['program','pid','kind','sourceBytes','sourceHash','playedBytes','playedHash',...tapeAudioFields]) &&
         tsTrack(p) && tapeInteger(p.sourceBytes,188,256*1024**2) &&
+        tapeAudioFields.every(key=>!Object.hasOwn(p,key) || tapeInteger(p[key],16,8190) && p[key]!==p.pid) &&
         tapeInteger(p.playedBytes,188,256*1024**2) && tapeHash(p.sourceHash) && tapeHash(p.playedHash) &&
         (p.kind==='selected-video' && p.sourceHash!==p.playedHash || p.kind==='recording' &&
             p.sourceHash===p.playedHash && p.sourceBytes===p.playedBytes);
@@ -635,15 +637,20 @@ export async function saveProgram(recording,played) {
         !tsTrack(selection) || !recording.options?.some(t=>tsSame(t,selection)))
         throw Error('Choose a local TS program first.');
     const {program,pid}=selection, playedHash=await programHash(played);
+    let saved;
     if (archived) {
         if (file!==played || !tapeProgram(archived) || !tsSame(archived,selection) ||
             archived.playedHash!==playedHash || archived.playedBytes!==played.size)
             throw Error('Saved program changed.');
-        return archived;
+        const {listenPid,encoderAudioPid,...receipt}=archived;
+        saved=receipt;
+    } else {
+        saved={program,pid,kind:file===played?'recording':'selected-video',
+            sourceBytes:file.size,sourceHash:file===played?playedHash:await programHash(file),
+            playedBytes:played.size,playedHash};
     }
-    const saved={program,pid,kind:file===played?'recording':'selected-video',
-        sourceBytes:file.size,sourceHash:file===played?playedHash:await programHash(file),
-        playedBytes:played.size,playedHash};
+    for (const key of tapeAudioFields)
+        if (Object.hasOwn(recording,key)) saved[key]=recording[key];
     if (!tapeProgram(saved)) throw Error('Invalid transport selection.');
     return saved;
 }

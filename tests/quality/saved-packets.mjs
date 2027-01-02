@@ -18,7 +18,7 @@ class Node {
     getContext(){return {fillRect(){},strokeRect(){},fillText(){}};}
     after(){}
 }
-globalThis.document={createElement:t=>new Node(t),getElementById:id=>{
+globalThis.document={createElement:t=>new Node(t),addEventListener(){},getElementById:id=>{
  if(id==='ts-arrival-file')return null;
  if(!els.has(id))els.set(id,new Node(id));
  return els.get(id);

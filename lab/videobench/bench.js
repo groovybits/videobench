@@ -16,13 +16,15 @@ import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio187';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio1821';
 import { mountTapeText } from './tape-text.js?v=studio185';
-import { createPacketMeter, readTransportAAC, copiedVideoClock, summaryMaxBytes } from './transport-picture.js?v=studio1815';
+import { createPacketMeter, readTransportAAC, verifiedCopiedVideoMap, verifiedImportedAVCMap, summaryMaxBytes } from './transport-picture.js?v=studio1815';
 import {canMonitorTransport} from './engine/transport-pcm.js';
 import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio1815';
+import { setPacketPictureContext } from './packet-finding.js?v=studio023';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot, transportClock } from './transport.js?v=studio1815';
 import {tapePreview} from './tape-order.js';
-import { mountVmaf } from './quality.js?v=studio1815';
+import { mountVmaf, visitPreviewPair } from './quality.js?v=studio1815';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
+import {validPictureFit, programAudioPicks, verifyProgramAudio} from './tape-recipe.js';
 
 const $ = id => document.getElementById(id);
 const sides = ['a', 'b'];
@@ -304,7 +306,7 @@ function interruptPreview(action) {
     return true;
 }
 // Associate segment validation with the specific Blob, never a name or a deck.
-const hlsSegments = new WeakSet(), directClips = new WeakSet();
+const hlsSegments = new WeakSet(), directClips = new WeakSet(), liveIntervals = new WeakSet();
 const hasLiveInput=()=>sides.some(side=>hlsSegments.has(files[side]));
 // A direct download stays a URL preview until the operator confirms a local copy.
 // This never grants filesystem access or turns an HLS segment into a master.
@@ -489,7 +491,8 @@ $('auto-preview').onchange=()=>{
     sync();
 };
 const ratings=mountRatings($('ratings'),saveRows);
-const signals=mountPreview($('preview-panel'), saveSignals, saveRows);
+const signals=mountPreview($('preview-panel'), saveSignals, saveRows,
+    (side,timeUs,index)=>!task && seekTime(side,timeUs,index));
 // The review cursor is separate from the accepted pair map used by scores,
 // exports, ratings, saved evidence and the analyzer graphs.
 let review=null, gapStep=null, hiddenGap=null;
@@ -506,17 +509,25 @@ const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signa
 }});
 // Always navigate on the clock of the deck that owns the measurement.
 // A missing preview partner is a real review step, never a nearby scored pair.
-function seekTime(side,timeUs) {
+function seekTime(side,timeUs,sampleIndex,interval) {
     const seq=result?.sequences[side];
     if(!seq?.length || !Number.isFinite(timeUs) ||
         timeUs<seq[0].timeUs-1 || timeUs>seq.at(-1).timeUs+1)return false;
-    let lo=0,hi=seq.length-1;
-    while(lo<hi){
-        const mid=(lo+hi)>>>1;
-        if(seq[mid].timeUs<timeUs)lo=mid+1;
-        else hi=mid;
+    let index=sampleIndex;
+    if(index===undefined){
+        let lo=0,hi=seq.length-1;
+        while(lo<hi){
+            const mid=(lo+hi)>>>1;
+            if(seq[mid].timeUs<timeUs)lo=mid+1;
+            else hi=mid;
+        }
+        index=lo && timeUs-seq[lo-1].timeUs<=seq[lo].timeUs-timeUs?lo-1:lo;
+    }else if(seq[index]?.timeUs!==timeUs){
+        return false;
     }
-    const index=lo && timeUs-seq[lo-1].timeUs<=seq[lo].timeUs-timeUs?lo-1:lo;
+    // Audio bins cover a measured window. An adjacent picture can fall outside it.
+    if(interval && (timeUs<interval.startUs || timeUs>=interval.endUs ||
+        seq[index].timeUs<interval.startUs || seq[index].timeUs>=interval.endUs))return false;
     player.stop();
     if(!result.pairs.length){
         if(result.side!==side)selectDeck(side);
@@ -587,7 +598,17 @@ function mountTransportTabs() {
 }
 mountTransportTabs();
 
+function currentCadence(source) {
+    return !!source && source===result && !task && !movie;
+}
+function openCadenceFinding(source,index,side) {
+    if (!currentCadence(source) || !source.pairs.length) return;
+    const map=review ?? reviewSteps(source);
+    const sample=map.steps[map.gaps[index]]?.indices[side];
+    if (sample!=null && seekTime(side,source.sequences[side][sample].timeUs,sample)) viewer.openAt(side);
+}
 const desk = mountConsole({seekTime, reviewRate, files, av1Deliveries, deckFormat, saveRows, stop: () => player.stop(),
+    currentCadence, cueGap,
     seekStream:(side,us)=>{
         if (task) return;
         if (!movie) return seekTime(side,us);
@@ -601,12 +622,7 @@ const desk = mountConsole({seekTime, reviewRate, files, av1Deliveries, deckForma
         else refreshGuide();
     },
     inspectGap: (side,sample) => {
-        if(!result?.pairs.length)return;
-        player.stop();
-        if(!review) setReview(true);
-        reviewVisit(review.lookup[side][sample],side);
-        if(gapStep && (player.view()===sides[1-side] || player.view()==='delta'))
-            player.changeMode(sides[side]);
+        seekTime(side,result.sequences[side][sample]?.timeUs,sample);
     },
     seek: i => { player.stop(); visit(i); }});
 $('print').addEventListener('click',()=>{
@@ -705,7 +721,9 @@ function updateGuide(opening, available) {
         guide='Load an original in A and a copy in B. Each new selection replaces the current report.';
         control=$('a');
     }
-    const automatic=$('auto-preview').checked && !hasLiveInput();
+    // Saved queue reviews keep their original measurements until the operator
+    // asks to refresh them. Leave the existing Report action available.
+    const automatic=$('auto-preview').checked && !hasLiveInput() && !currentBatch()?.saved;
     if (automatic && (control===$('compare') || control===$('inspect')))
         guide=available.length===2 ? 'The report uses A as the reference and B as the copy.' :
             'One recording is loaded. Add another to compare.';
@@ -1094,14 +1112,14 @@ $('full').addEventListener('click', () => {
     status('Analysis will run from each start to the end.');
     previewAfterEdit();
 });
-function clear() {
+function clear(nativeCommitted=false) {
     tapeSet.restore(null);
     tsReport.clear();
     showTransportSummary();
     clearVariants();
     ratings.clear();
     setAnalysisLength();
-    for (const side of sides) choose(side, null);
+    for (const side of sides) choose(side,null,false,null,false,nativeCommitted);
     reset('Ready for a clip', 'Choose a file or open Test Tapes to try a sample.');
     sync();
     status('Load one clip to analyze it or both to compare.');
@@ -1121,6 +1139,9 @@ let retainedSchedule=null;
 // A take can outlive its current deck selection. Keep the encoder receipt
 // only for the two original in-memory tape entries, never a name or slot.
 const tapeSchedules=new WeakMap();
+// An exact B packet index can exist without an encoder-issued A/B schedule.
+// It is used only to navigate pairs the comparison already accepted.
+const packetIndexes=new WeakMap();
 function scheduleForTakes(save=null) {
     if (desktop || !localFiles.a || !localFiles.b) return null;
     const source=tapeSet.find({file:localFiles.a});
@@ -1554,7 +1575,8 @@ async function switchVariant(index,automatic=false,restored=null) {
     labelVariant(item,false);
     sync();
     status(files.a ? 'Reference A stays loaded.' : 'Load a reference to compare.');
-    if (automatic && !item.review && !item.outcome && !item.archived) previewOnLoad();
+    const freshQueue=item.review && currentBatch() && !currentBatch().saved;
+    if (automatic && (!item.review || freshQueue) && !item.outcome && !item.archived) previewOnLoad();
 }
 // Some native pickers update the visible option before committing change on blur.
 // switchVariant ignores a repeated index, including the subsequent change event.
@@ -1618,9 +1640,9 @@ function select(side, list, {remote=false,dropped=false,automatic=false,savedMov
     if (!files.a && !files.b) setAnalysisLength();
     const limit = remote ? URL_MIB : Infinity;
     const valid = list.length === 1 && file && file.size > 0 && file.size <= limit * 1024 * 1024;
-    for(const id of sides)if(id!==side && !files[id] && !packetOnly[id] && !(id==='b' && savedB) &&
+    for(const id of sides)if(!initialGrant && id!==side && !files[id] && !packetOnly[id] && !(id==='b' && savedB) &&
         !(savedMovie && side==='b' && savedTakes.some(t=>t.original)))choose(id,null);
-    choose(side, valid ? file : null, remote,null,savedMovie && valid);
+    choose(side, valid ? file : null, remote,null,savedMovie && valid,initialGrant);
     const ready = files.a && files.b;
     const local = !fromURL.a && !fromURL.b;
     reset(ready ? 'Ready to compare' : 'Deck loaded',
@@ -2403,6 +2425,34 @@ if (desktop) {
         select('a',[file]);
         select('b',[file],{automatic:true});
     };
+    $('live-interval-b').onchange=async event=>{
+        const input=event.currentTarget, file=input.files[0];
+        input.value='';
+        if (!file?.size) return;
+        liveIntervals.add(file);
+        const blocked=av1HistoryHold();
+        if (task || blocked) {
+            status(blocked || 'Finish the current task, then open the encoded interval again.',true);
+            return;
+        }
+        const prior=av1PriorFiles(), describe=f=>({name:f.name,size:f.size,modified:f.lastModified});
+        const hold=task={controller:new AbortController(),background:true,restoring:true};
+        sync();
+        let reply;
+        try {
+            reply=await nativeRequest(hold.controller.signal,{op:'select',side:'b',source:'liveInterval',...describe(file),
+                prior:prior.map(describe),active:Math.max(0,activeVariant)});
+        } catch {}
+        if (task!==hold) return;
+        task=null;
+        if (hold.controller.signal.aborted) sync();
+        else if (prior.length && typeof reply?.recall==='string' && reply.recall) appendMacReview(file,file.name,reply.recall);
+        else if (!prior.length && reply===true) select('b',[file],{initialGrant:true});
+        else {
+            sync();
+            status('Could not open the encoded interval. Open it again from the tuner.',true);
+        }
+    };
     window.addEventListener('studio-tuner',({detail})=>{
         if (!sides.includes(detail?.side)) return;
         const key=$('tuner-'+detail.side);
@@ -2514,6 +2564,7 @@ function retainSegments(ts,zip) {
 }
 const tapeSet=(()=>{
     let items=[], serial=0, version=0;
+    let recipeB;
     function planTS(input,movie) {
         const source=forSide(input), b=forSide('b'), revision=version;
         if(!source || source.file!==movie || source.program || savedB || (deckOccupied('b') && !b) ||
@@ -2645,11 +2696,13 @@ const tapeSet=(()=>{
         if (source || savedVideoOnly(recordings[input]))
             for (const file of outputs) add({file,...program},'encode',source?.id ?? null);
     }
-    function restore(list) {
+    function restore(list,selection) {
         for(const t of items){
             if(!list?.some(u=>u.file===t.file))releaseTransfer(t.file);
         }
         items=list || [];
+        const item=selection && find({file:selection.file});
+        recipeB=item && {item,side:'b',cue:selection.cue};
         serial=Math.max(0,...items.map(t=>t.id));
         version++;
         for (const t of items) if (t.camera) deviceTakes.add(t.file);
@@ -2666,11 +2719,11 @@ const tapeSet=(()=>{
         }
         const slot=side==='b'?variants.findIndex(t=>t.file===item.file):-1;
         if (slot>=0) return void switchVariant(slot,true);
-        const restore=captureReturn.get(item);
+        const restore=side==='b' && recipeB?.item===item ? recipeB : captureReturn.get(item);
         if(!restore||restore.side!==side)return select(side,[item.file],{automatic:true});
         select(side,[item.file]);
         if(same(item,forSide(side))){
-            captureReturn.delete(item);
+            if (restore!==recipeB) captureReturn.delete(item);
             $('start-'+side).value=restore.cue;
             sync();
             previewOnLoad();
@@ -2993,11 +3046,10 @@ function clearGapEvidence() {
     show('gap-result',false);
 }
 $('gap-analyze').onclick=()=>{
-    if (!result?.pairs.length || !result.gaps.length || task) return;
+    if (!currentCadence(result) || !result.pairs.length || !result.gaps.length) return;
     player.stop();
     clearGapEvidence();
-    if (!review) setReview(true);
-    if (!gapStep)reviewVisit(review.gaps.find(i=>i>review.matched[picturePosition])??review.gaps[0]);
+    if (!gapStep && !cueGap(false)) return;
     const evidence=gapEvidence(result,review,$('review-timeline').valueAsNumber-1);
     if(!evidence){ feedback('Choose a gap in Cadence to inspect its neighbors.');return; }
     drawGapSheet($('gap-grid'),evidence);
@@ -3247,8 +3299,10 @@ function playbackProxy(side) {
 function readings() {
     const proxyTapes=result && sides.filter(k=>recordings[k]?.video || isTransportPreview(files[k]) || playbackProxy(k));
     const timing=desk.timingFinding();
+    const audioEvents=Object.fromEntries(sides.map(side=>[side,
+        muxReadings[side]?.packets?meter.finding(side,'audio-discontinuity'):null]));
     return {result:proxyTapes?.length?{...result,proxy:true,proxyTapes}:result,quality:vmaf.summary(),mux:muxReadings,timing:timing?.text,drift:timing?.reading,
-        captions:{a:tapeText.counts('a'),b:tapeText.counts('b')},live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
+        audioEvents,captions:{a:tapeText.counts('a'),b:tapeText.counts('b')},live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
 }
 // Export allowlisted measurements, never an application snapshot. In particular,
 // file metadata, report IDs, paths, service names and audio samples stay here.
@@ -4716,20 +4770,21 @@ $('prompt-reset').onclick=()=>{
 
 function reportLine(id,text,tab,newReport=false) {
     const row=$(id);
-    row.replaceChildren();
     row.hidden=!text;
     if (text) {
-        const btn=document.createElement('button');
+        // Timing and scan updates can refresh a TS row while it has focus.
+        const btn=(tab==='ts' && row.firstElementChild) || document.createElement('button');
         btn.type='button';
         btn.textContent=text;
+        btn.setAttribute('aria-controls','bay-'+tab);
         btn.onclick=()=>{
             if (tab==='ts') {
                 const side=id.slice(-1);
                 openFinding({tab,side,kind:muxReadings[side]?.tail && !muxReadings[side].errors.some(Boolean)?'tail':'mux'});
             } else {$('tab-'+tab).click();$('tab-'+tab).focus();}
         };
-        row.append(btn);
-    }
+        if (btn.parentNode!==row) row.replaceChildren(btn);
+    } else row.replaceChildren();
     refreshGuide(newReport);
     $('extra-report').hidden=![...$('extra-report').children].some(el=>!el.hidden);
 }
@@ -5022,13 +5077,46 @@ const tapeText=mountTapeText({
         loadProgram(side,'0',true);
     }
 });
+const importedPacketClocks=new WeakMap();
+function importedPacketContext(data,side,i) {
+    const proof=importedPacketClocks.get(data.metadata?.[i]);
+    const r=recordings[side], samples=data.sequences[i];
+    if (proof && proof.side===side && r===proof.recording && r.selection===proof.selection &&
+        r.file===proof.file && r.video===proof.video && files[side]===proof.video &&
+        samples.length===proof.times.length &&
+        samples.every((sample,j)=>sample.timeUs===proof.times[j] && !sample.interrupted))
+        return proof;
+    return null;
+}
 const meter = mountPacketMonitor(desktop, {
     onReading:reportTransport,
     onTiming:()=>{
         for(const side of sides)if(muxReadings[side]?.packets)renderMuxLine(side,muxReadings[side]);
         refreshGuide();
     },
-    getResult: () => result,
+    getResult: () => {
+        const r=recordings.b, data=result;
+        const order=activeSchedule() ?? packetIndexes.get(localFiles.b);
+        const current=data && completed && !task && sameComparison(data,completed) &&
+            sides.every(side=>completed.files[side]===localFiles[side]);
+        const valid=current && order?.packetClock &&
+            order.file===localFiles.a && order.output===localFiles.b &&
+            r?.file===order.output && r.video===r.file && r.selection?.file===r.file &&
+            r.selection.program===101 && r.selection.pid===256 &&
+            order.times.every((times,i)=>{
+                if (i===0 && times===null) return true; // B-only packet index
+                const m=data.metadata?.[i], samples=data.sequences?.[i];
+                return m?.fileDecode && m.wholeMovie && !m.fileFallback && !m.overview && !m.seek &&
+                    samples?.length===times.length && m.decoded===times.length && m.retained===times.length &&
+                    samples.every((sample,j)=>sample.timeUs===times[j] && !sample.interrupted);
+            });
+        for (const [i,side] of sides.entries()) {
+            const context=side==='b' && valid ? {file:r.file,clock:order.packetClock} :
+                current && !data.seek ? importedPacketContext(data,side,i) : null;
+            setPacketPictureContext(data,context,side);
+        }
+        return data;
+    },
     seek: i => { player.stop(); visit(i); }
 });
 if (desktop) {
@@ -5072,7 +5160,7 @@ if (desktop) {
         const deck=sides.includes(input.id) ? input.id : '';
         window.groovyDeckPicker=input.dataset.savedReview ? 'saved-b-review-'+input.dataset.savedReview :
             input.id==='saved-b-picker' && savedB ? 'saved-b-'+savedB.token :
-            input.id==='delivery-files' ? input.id :
+            ['delivery-files','tape-relink'].includes(input.id) ? input.id :
             deck && pendingRendition ? 'delivery-'+deck+'-'+pendingRendition : deck;
     },true);
     $('limits').querySelector('span').textContent='Choose file opens compatible TS programs. Set fields, size and range in Cadence.';
@@ -5098,7 +5186,27 @@ function clockOrigin(side,origin) {
     }
     return null;
 }
-const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
+function scorePreviewIssue() {
+    if (task || movie || !result || !completed || !sameComparison(result,completed))
+        return 'No current verified preview pair';
+    if (sides.some(side=>completed.files[side]!==localFiles[side])) return 'Sources changed';
+}
+function seekScoreGap(timeUs) {
+    const issue=scorePreviewIssue();
+    if (issue) return issue;
+    const sequence=result.sequences[0];
+    const index=sequence.findIndex(sample=>sample.timeUs===timeUs);
+    if (!result.pairs.length || index<0 || sequence[index+1]?.timeUs===timeUs ||
+        result.pairs.some(pair=>pair.reference===index)) return 'No matching preview gap';
+    return seekTime(0,timeUs,index) ? null : 'No matching preview gap';
+}
+const vmaf = mountVmaf({clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
+    seekGap:seekScoreGap,
+    seekPair(times) {
+        const issue=scorePreviewIssue();
+        if (issue) return issue;
+        return visitPreviewPair(result,times,i=>{player.stop();visit(i);});
+    },
     scoreEvidence:file=>localPackages.get(file)?.scoreEvidence,
     isAV1Review:file=>av1Deliveries.has(file),
     isSavedOriginal:file=>!!file && file===savedB && file===scoreOnlyB,
@@ -5191,7 +5299,8 @@ for (const side of sides) $('ts-listen-'+side).onchange=event=>{
     if (!r?.selection || r.video!==files[side]) return;
     const id=event.target.value;
     const track=r.encodeAudio?.find(t=>canMonitorTransport(r.monitorVideo,t.codec) && String(t.pid)===id);
-    // Never transfer a monitoring preference into a recipe or a different source.
+    if (track) r.listenPid=track.pid;
+    else delete r.listenPid;
     r.monitorTrack=monitorSelection(track);
     player.changeMonitor(side);
 };
@@ -5216,7 +5325,7 @@ function programOptions(side,data) {
     for (const v of videos) select.add(new Option('Program '+v.program+' · PID '+v.pid+' · '+v.codec,v.program+':'+v.pid));
     show('ts-select-'+side,true);
     if (recording.preferred) {
-        const {program,pid,cue}=recording.preferred;
+        const {program,pid,cue,audio}=recording.preferred;
         recording.preferred=null;
         if (!videos.some(v=>v.program===program && v.pid===pid)) {
             select.value='';
@@ -5224,7 +5333,7 @@ function programOptions(side,data) {
             return sync();
         }
         select.value=program+':'+pid;
-        return void loadProgram(side,cue);
+        return void loadProgram(side,cue,false,audio);
     }
     if (recording.compareFrom && videos.length>1) {
         const other=videos.filter(v=>v.program+':'+v.pid!==recording.compareFrom);
@@ -5244,7 +5353,7 @@ function programOptions(side,data) {
         if (videos.length!==1 || videos[0].program!==pick.program || videos[0].pid!==pick.pid)
             return programNote(side,'Saved program changed. Choose the original recording.',true);
         recording.archived=pick;
-        return void loadProgram(side,cue);
+        return void loadProgram(side,cue,false,pick);
     }
     if (videos.length===1) return void loadProgram(side);
     programNote(side,videos.length?'Choose the picture for playback, comparison and VMAF.':'Check the program tables in MPEG-TS.',!videos.length);
@@ -5270,7 +5379,7 @@ function reviewMPEG2Selection(record) {
     }
     resume();
 }
-async function loadProgram(side,cue='0',explicit=false) {
+async function loadProgram(side,cue='0',explicit=false,audio={}) {
     if (explicit && interruptPreview(()=>loadProgram(side,cue,true))) return;
     const r=recordings[side], control=$('ts-video-'+side);
     if (!r?.options || desktop || task) return;
@@ -5281,6 +5390,8 @@ async function loadProgram(side,cue='0',explicit=false) {
     tapeText.select(side,'');
     r.video=r.selection=null;
     r.monitorVideo=r.monitorTrack=r.encodeAudio=undefined;
+    delete r.listenPid;
+    delete r.encoderAudioPid;
     monitorOptions(side);
     files[side]=null;
     scoredScan=null;
@@ -5301,13 +5412,19 @@ async function loadProgram(side,cue='0',explicit=false) {
         const isolate=r.options.length>1 || muxReadings[side]?.programs>1 || !!(r.file.size%188);
         const file=isolate ? await selectTransportVideo(r.file,track.program,track.pid,signal) : r.file;
         if (!active()) return;
+        const tracks=meter.audioTracks(side,r.file,track.program);
+        const {listen,encoder}=programAudioPicks(audio,tracks,track.codec);
         r.video=files[side]=file;
         r.selection={file:r.file,program:track.program,pid:track.pid};
-        r.encodeAudio=meter.audioTracks(side,r.file,track.program);
+        r.encodeAudio=tracks;
         r.monitorVideo=track.codec;
         const only=r.encodeAudio?.length===1 ? r.encodeAudio[0] : null;
-        if (only && canMonitorTransport(r.monitorVideo,only.codec)) r.monitorTrack=monitorSelection(only);
+        if (listen) r.listenPid=listen.pid;
+        if (encoder) r.encoderAudioPid=encoder.pid;
+        if (listen || only && canMonitorTransport(r.monitorVideo,only.codec))
+            r.monitorTrack=monitorSelection(listen ?? only);
         monitorOptions(side,r.encodeAudio,r.monitorVideo);
+        if (listen && tracks.length>1) $('ts-listen-'+side).value=String(listen.pid);
         if (side==='a') referenceSelection={file};
         selectLocal(side,file);
         const title='Program '+track.program+' · Video PID '+track.pid;
@@ -5758,6 +5875,24 @@ function pictureOptions(side, reference) {
     return {target,range:$('range-'+side).value,kernel:$('picture-kernel').value,
         crop:$('crop-'+side).value.split(',').map(v=>/^\d{1,4}$/.test(v.trim())?Number(v):null)};
 }
+function pictureFitSnapshot() {
+    const a=pictureOptions('a'), b=pictureOptions('b');
+    return {target:a.target,kernel:a.kernel,a:{range:a.range,crop:a.crop},b:{range:b.range,crop:b.crop}};
+}
+function restorePictureFit(fit) {
+    $('picture-on').checked=!!fit;
+    if (!fit) return;
+    $('picture-target').value=fit.target.length ? 'custom' : 'reference';
+    if (fit.target.length) {
+        $('picture-width').value=fit.target[0];
+        $('picture-height').value=fit.target[1];
+    }
+    $('picture-kernel').value=fit.kernel;
+    for (const side of sides) {
+        $('range-'+side).value=fit[side].range;
+        $('crop-'+side).value=fit[side].crop.join(',');
+    }
+}
 function pictureKey() {
     return pictureEnabled() ? JSON.stringify(sides.map(side=>pictureOptions(side))) : null;
 }
@@ -5799,6 +5934,8 @@ function retainReference(key, clip, signal, job) {
     // The B-dependent resize replaces sample.image. Share read-only pixels,
     // but store independent sample wrappers before any thinning or resizing.
     const snapshot = {...clip, metadata:{...m}, samples:clip.samples.map(s => ({...s}))};
+    const packetProof=importedPacketClocks.get(m);
+    if (packetProof) importedPacketClocks.set(snapshot.metadata,packetProof);
     const selection = referenceSelection;
     job.commitReference = () => {
         if (!signal.aborted && selection && selection === referenceSelection && files.a === key.blob)
@@ -6077,10 +6214,31 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
         if (fieldOrder) metadata.previewFieldOrder=fieldOrder;
         if (sdMatrix) metadata.previewMatrix=assumed601?'assumed':'tagged';
         if (area) metadata.encoderRectangle=framing.rect;
-        if (movie && frame.end && startUs===0 && span==null) metadata.wholeMovie=true;
+        if (frame.end && startUs===0 && span==null) {
+            if (movie) metadata.wholeMovie=true;
+            else if (!queue) completeTSDecodes.add(metadata);
+        }
         if (stoppedEarly) metadata.tsStopped=true;
         return {samples,metadata,aspect,startUs,durationUs,truncated,partial:stoppedEarly,skipped:false,missed:false,seek:false};
     } finally { worker.terminate(); }
+}
+
+const completeTSDecodes=new WeakSet();
+async function verifyImportedPacketClock(side,recording,selection,video,clip,signal) {
+    const file=selection?.file, trim=video.transportTrim;
+    if (!file || file!==recording.file || recording.archived?.kind==='selected-video' ||
+        !completeTSDecodes.has(clip.metadata) || trim?.skippedPackets || trim?.omittedSEI || trim?.tail)
+        return;
+    const {program,pid}=selection;
+    const current=()=>recordings[side]===recording && recording.selection===selection &&
+        recording.video===video && files[side]===video && recording.file===file;
+    if (!current()) return;
+    const decodedTimes=clip.samples.map(({timeUs})=>clip.metadata.originUs+timeUs);
+    const map=await verifiedImportedAVCMap(file,{program,pid,decodedTimes,singleVideoInput:video===file},signal);
+    if (!map || !current()) return;
+    const clock=transportClock(map,{rebaseAbsolutePTS:true});
+    if (clock) importedPacketClocks.set(clip.metadata,{side,recording,selection,video,file,clock,times:map.times,
+        audioDiscontinuity:map.audioDiscontinuity});
 }
 
 function appleMovieB() {
@@ -6121,7 +6279,9 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
     // On failure discard both partial clocks. Never combine unlike captures.
     // A selected TS and its new MP4 must use the same presentation clock
     // and picture sampling. Playback callbacks can miss 60 fps pictures.
-    const transportCopy=bounded && ((recordings.b && activeSchedule()) ||
+    const indexedB=packetIndexes.get(localFiles.b);
+    const transportCopy=bounded && ((recordings.b && (activeSchedule() ||
+        (indexedB && indexedB.file===localFiles.a && indexedB.output===localFiles.b))) ||
         sides.some(side=>recordings[side]?.video===localFiles[side] && hasLocalCopy(side)));
     const eligible=bounded && !queue && !inspect && ((!recordings.a && !recordings.b) || transportCopy) &&
         !(trustedPreview && $('avc-control').checked);
@@ -6187,6 +6347,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
             }
         }
         if (isTS || queue || movie) {
+            const selection=isTS && recording.selection;
             try {
                 if (queue && mime!=='video/mp4') throw new ClipError('Use browser playback for this file.');
                 if (hlgPair && mime!=='video/mp4') throw new ClipError('Expected an HLG MP4.');
@@ -6213,6 +6374,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
                 if (movie && isTS) clip.metadata.ts=true;
                 if (movie && side==='b' && clips[0] && clip.metadata.hlg!==clips[0].metadata.hlg)
                     throw new ClipError('The two files use different transfer functions.');
+                if (selection && job.comparing && !playbackOnly)
+                    await verifyImportedPacketClock(side,recording,selection,file,clip,signal);
                 clips.push(clip);
                 continue;
             } catch (error) {
@@ -7146,14 +7309,15 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     }
     show('gap-info', gaps.length > 0);
     show('jump', !!gaps.length && !!pairs.length);
-    for (const gap of gaps) {
+    const report=result;
+    for (const [index,gap] of gaps.entries()) {
         const item = document.createElement('li');
         const start=gap.start;
         const button=document.createElement('button');
         button.type='button';
         button.textContent = gap.label+(result.copyHints?.has(start)?' · Likely pairs · Unscored':'');
         button.title='Open this unpaired picture in Graphs';
-        button.onclick=()=>{if (!task && seekTime(gap.side,gap.timeUs)) viewer.openAt(gap.side);};
+        button.onclick=()=>openCadenceFinding(report,index,gap.side);
         item.append(button);
         $('gaps').append(item);
     }
@@ -8343,18 +8507,22 @@ monitorPanel.addEventListener('keydown',event=>{
     // Use the same capture-phase pause as a click, even during playback.
     if(!event.repeat && !key.disabled)key.click();
 });
-function cueGap(back){
-    if(!review?.gaps.length)return;
-    player.stop();
-    const pos=$('review-timeline').valueAsNumber-1;
+function cueGap(back,source=result){
+    if(!currentCadence(source) || !source.pairs.length)return false;
+    if(!review)setReview(true);
     const {gaps}=review;
-    const target=back ? gaps.findLast(i=>i<pos)??gaps.at(-1) : gaps.find(i=>i>pos)??gaps[0];
+    const cursor=gapStep ? $('review-timeline').valueAsNumber-1 : review.matched[picturePosition];
+    const start=gapStep ? gaps.findLast(i=>i<=cursor) : cursor;
+    const target=back ? gaps.findLast(i=>i<start)??gaps.at(-1) : gaps.find(i=>i>start)??gaps[0];
+    if(target==null)return false;
+    player.stop();
     reviewVisit(target);
+    return true;
 }
 $('gap-prev').onclick=()=>cueGap(true);
 $('gap-next').onclick=()=>cueGap(false);
 $('jump').addEventListener('click', () => {
-    if (!result?.pairs.length || !result.gaps.length) return;
+    if (!currentCadence(result) || !result.pairs.length || !result.gaps.length) return;
     if(review)return cueGap(false);
     const next = result.gaps.find(g => g.pos >= Number($('timeline').value)) || result.gaps[0];
     visit(next.pos);
@@ -8544,6 +8712,12 @@ const reels = {
 // Extra web reels have small, release-pinned descriptions in the page.
 // The regular offline library and the native file grants are independent.
 const hostedTapes=new Map();
+// Original generated AVC recordings, in deck order. The page must opt in
+// explicitly, and hostedFile still verifies each downloaded module.
+const hostedAVCPair=[
+    {sha256:'69650fb54d6ecddc34a2754c226865de35f484ada05dc2582ac8ad8c24115b89',bytes:36660},
+    {sha256:'c2b9ca606161f932f7d0e870bfc44bab703ed21980e81b71e448cdb40ed4dafa',bytes:70312}
+];
 function addWebReels() {
     const data=$('test-tapes-data');
     if (desktop || !data || !isSecureContext || !/^https?:$/.test(location.protocol)) return;
@@ -8559,12 +8733,15 @@ function addWebReels() {
             !groups.includes(item.group) || ![item.title,item.hint,item.recipe,item.source,item.format]
                 .every(s=>typeof s==='string' && s.trim())) continue;
         const media=item.media,ts=item.group==='ts';
-        if (!Array.isArray(media) || !(media.length===1 || (!ts && media.length===2)) ||
+        if (!Array.isArray(media) || (media.length!==1 && media.length!==2) ||
             !media.every(m=>m && typeof m.sha256==='string' && /^[0-9a-f]{64}$/.test(m.sha256) && Number.isSafeInteger(m.bytes) && m.bytes>0)) continue;
+        const pairedTS=ts && media.length===2;
+        if (pairedTS && !(item.id==='avc-packet-jump' && item.pairedTS===true &&
+            hostedAVCPair.every((m,i)=>m.sha256===media[i].sha256 && m.bytes===media[i].bytes))) continue;
         const bytes=media.reduce((sum,m)=>sum+m.bytes,0);
         const image=/^[0-9a-f]{64}$/.test(item.poster)?
             new URL('/lab/videobench/test-tapes/'+item.poster+'.webp',location.origin):null;
-        const reel={...item,image,size:(bytes/1048576).toFixed(2)+' MiB of media',single:media.length===1,ts};
+        const reel={...item,image,size:(bytes/1048576).toFixed(2)+' MiB of media',single:media.length===1,ts,pairedTS};
         hostedTapes.set(item.id,reel);
         reels[item.id]=reel;
         options.append(new Option(item.title,item.id));
@@ -8706,7 +8883,7 @@ function demoHint() {
         tile.setAttribute('aria-pressed',String(tile.value===kind));
     const ts=kind==='spts' || kind==='mpts', captions=kind==='captions';
     const hosted=hostedTapes.get(kind);
-    const movie=!ts && !captions && kind!=='card' && !hosted?.single;
+    const movie=!ts && !captions && kind!=='card' && !hosted?.single && !hosted?.pairedTS;
     show('demo-overview',movie || !!hosted);
     if (hosted) display('demo-overview',reel.format+' · '+reel.size+(reel.single?'':' per pair')+' · Downloads on request');
     else if (movie) display('demo-overview',reel.master ?
@@ -8725,7 +8902,7 @@ function demoHint() {
     if (ts) describeFeed();
     for (const k of ['spts','mpts']) {
         show('demo-'+k,kind===k);
-        show('save-'+k,kind===k || (k==='spts' && !!hosted?.ts));
+        show('save-'+k,kind===k || (k==='spts' && !!hosted?.ts && hosted.single));
     }
     display('broadcast-status','');
     display('demo-hint',hosted ? reel.hint : captions ? 'Compare A and B on CC1 and 708 S1. In the delay test B starts half a second later. '+
@@ -8858,7 +9035,7 @@ async function loadReel(kind,signal,single=false,copy=false) {
     });
 }
 async function startDemo(kind,encode=false,copy=false) {
-    if (task || (encode && kind==='card')) return;
+    if (task || hostedTapes.get(kind)?.pairedTS || (encode && kind==='card')) return;
     if (sides.some(k=>packetOnly[k] || (files[k] && !reelFiles.has(localFiles[k]))) &&
         !confirm('Replace the current decks and report with the demo? Save any new encodes first. Your original files stay unchanged.')) return;
     if ($('tape-window').open) $('tape-window').close();
@@ -13783,7 +13960,8 @@ function mountEncoderEditor(selectDeckFiles) {
                         transportOutput:spec.transportOutput===true,
                         onTransportAudio:(spec.transportOutput || privateOutput)?a=>{transportAudio=a;}:undefined,
                         onPlayback:(encoded,copy,readback)=>{guard();av1Playback.set(encoded,{file:copy,track:readback});},
-                        onSchedule:(r,t)=>{submittedSchedule=r;transportTrack=t;},displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
+                        onTransportTrack:(output,track)=>{transportTrack={output,track};},
+                        onSchedule:r=>{submittedSchedule=r;},displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
                         (n,total)=>meter.show('encoding','Frame '+n+' of '+total,n/total),
                         (stage,details)=>meter.show(stage,details));
                     guard();
@@ -13819,11 +13997,19 @@ function mountEncoderEditor(selectDeckFiles) {
                     }
                     guard();
                     let tsOrder;
-                    if (transportTrack && submittedSchedule?.output===movie && input==='a' && dest==='b') {
-                        const {file,times,provenance,rectangle}=submittedSchedule;
-                        const clock=await copiedVideoClock(ts,movie,transportTrack,control.signal);
+                    if (transportTrack?.output===movie && input==='a' && dest==='b') {
+                        const map=await verifiedCopiedVideoMap(ts,movie,transportTrack.track,control.signal);
                         guard();
-                        if (clock) tsOrder=Object.freeze({file,output:ts,times:Object.freeze([times[0],clock]),provenance,rectangle});
+                        const packetClock=map && transportClock({program:101,pid:256,size:ts.size,
+                            picturePackets:map.picturePackets},{rebaseAbsolutePTS:true});
+                        if (map && submittedSchedule?.output===movie) {
+                            const {file,times,provenance,rectangle}=submittedSchedule;
+                            tsOrder=Object.freeze({file,output:ts,times:Object.freeze([times[0],map.times]),
+                                provenance,rectangle,packetClock});
+                        } else if (packetClock && !submittedSchedule && master===localFiles.a) {
+                            packetIndexes.set(ts,Object.freeze({file:master,output:ts,packetClock,
+                                times:Object.freeze([null,map.times])}));
+                        }
                     }
                     checkRoom();
                     // No deck or tape writes before both the worker and the actual
@@ -14253,8 +14439,15 @@ function mountEncoderEditor(selectDeckFiles) {
     }
     restoreQuick.onclick=resetQuick;
     const selectedTS=()=>!!localFiles[from.value] && recordings[from.value]?.video===localFiles[from.value];
+    tsAudio.oninput=tsAudio.onchange=()=>{
+        const rec=selectedTS() && recordings[from.value];
+        if (!rec?.selection || rec.selection!==audioSource || tsAudio.disabled) return;
+        const track=rec.encodeAudio?.find(t=>t.codec==='AAC' && String(t.pid)===tsAudio.value);
+        if (track) rec.encoderAudioPid=track.pid;
+        else delete rec.encoderAudioPid;
+    };
     // An explicit PID belongs to one program selection on one immutable source.
-    // A deck change or program switch invalidates it even when PID numbers repeat.
+    // Reloading a program clears the choice before applying any verified saved PID.
     function chooseProgramAudio(active,delivery) {
         const rec=active && !desktop && selectedTS() && recordings[from.value];
         const tracks=rec?.encodeAudio;
@@ -14274,6 +14467,7 @@ function mountEncoderEditor(selectDeckFiles) {
                     option.disabled=t.codec!=='AAC';
                     tsAudio.add(option);
                 }
+                tsAudio.value=String(rec.encoderAudioPid ?? '');
             }
         }
         if (!source) {
@@ -14293,13 +14487,15 @@ function mountEncoderEditor(selectDeckFiles) {
         }
         if (!tracks.length) {
             // Quick copy allows video only. Advanced requires the requested AAC.
-            const blocked=!!delivery && keep;
+            const blocked=keep && (!!delivery || rec.encoderAudioPid!==undefined);
             tsNotice.textContent=prefix+'No audio tracks listed. '+(blocked?
                 'Choose No audio under Audio & track selection to copy video only.':
                 'This copy will be video only.');
             return {blocked};
         }
-        const selected=keep && (single?tracks[0]:tracks.find(t=>t.codec==='AAC' && String(t.pid)===tsAudio.value));
+        const selected=keep && (rec.encoderAudioPid!==undefined ?
+            tracks.find(t=>t.codec==='AAC' && t.pid===rec.encoderAudioPid) :
+            single ? tracks[0] : undefined);
         const omitted=tracks.filter(t=>t!==selected).map(describe).join(', ');
         if (keep && !selected) {
             tsNotice.textContent=prefix+(available?'Choose one AAC track to keep. Other tracks will be omitted. ':
@@ -15407,8 +15603,10 @@ mountEncoderEditor(select);
 function mountTapes() {
     const dialog = $('tape-window'), list = $('local-tapes'), info = $('tape-message');
     const recent = $('recent-tapes');
+    const relink = $('tape-relink'), relinkInfo = $('tape-relink-status');
     const title = $('tape-title'), save = $('save-tape'), open = $('show-tapes');
     const savePair = $('save-pair');
+    const saveMacRecipe = $('mac-save-recipe');
     const catalog = window.testTapes?.items || [];
     $('public-heading').hidden=!catalog.length;
     $('browser-tapes').hidden=!!desktop;
@@ -15562,31 +15760,45 @@ function mountTapes() {
     const hostedChoice=()=>hostedTapes.get($('demo-kind').value);
     let pendingTape=null;
     async function openHosted(side) {
-        const reel=hostedChoice();
-        if (!reel?.single || (side && deckOccupied(side) &&
+        const reel=hostedChoice(), pair=side==='pair';
+        if (pair) {
+            if (!reel?.pairedTS || (sides.some(deckOccupied) &&
+                !confirm('Replace both decks and the report with this test pair?'))) return;
+        } else if (!reel?.single || (side && deckOccupied(side) &&
             !confirm('Replace deck '+side.toUpperCase()+' with this example? The other deck stays loaded.'))) return;
         const id=selectionId,controller=new AbortController();
         pendingTape=controller;
         $('close-tapes').disabled=false;
         display('broadcast-status','Downloading '+reel.title+'…');
         try {
-            const file=await hostedFile(reel,0,controller.signal);
+            const media=pair ? await loadReel(reel.id,controller.signal) : await hostedFile(reel,0,controller.signal);
+            check(controller.signal);
             if (!dialog.open || task || id!==selectionId || reel!==hostedChoice()) {
                 display('broadcast-status','Selection changed. Choose the tape again.');
                 return;
             }
             display('broadcast-status','');
-            if (!side) return requestDownload(file.name,file,file.type);
+            if (!side) return requestDownload(media.name,media,media.type);
             dialog.close();
             showSetup(true);
-            if (reel.ts) return scanRecording(side,file,{manual:true});
-            return select(side,[file],{automatic:true});
+            if (pair) {
+                ratings.clear();
+                setAnalysisLength();
+                scanRecording('a',media[0],{manual:true});
+                return scanRecording('b',media[1],{manual:true,preferred:{program:202,pid:512}});
+            }
+            if (reel.ts) return scanRecording(side,media,{manual:true});
+            return select(side,[media],{automatic:true});
         } catch {
-            if (!controller.signal.aborted) display('broadcast-status','Could not download and verify this tape. Retry or choose another example.');
+            if (!controller.signal.aborted) {
+                display('broadcast-status',pair?'Could not download and verify this pair. Both decks are unchanged.':
+                    'Could not download and verify this tape. Retry or choose another example.');
+                if (pair) controller.abort();
+            }
         } finally { pendingTape=null; }
     }
     dialog.addEventListener('close',()=>pendingTape?.abort());
-    $('demo-run').onclick=()=>!busy && (hostedChoice()?.single?work(()=>openHosted('a')):
+    $('demo-run').onclick=()=>!busy && (hostedChoice()?.pairedTS?work(()=>openHosted('pair')):hostedChoice()?.single?work(()=>openHosted('a')):
         $('demo-kind').value==='captions'?work(()=>captionReel('flash')):startDemo($('demo-kind').value));
     $('demo-ts-b').addEventListener('click',()=>{if (hostedChoice()?.single) work(()=>openHosted('b'));});
     $('demo-teletext').onclick=()=>work(()=>captionReel('interrupted'));
@@ -15673,6 +15885,14 @@ function mountTapes() {
         sides.every(k=>!fromURL[k] && (desktop || !packetOnly[k] || !!recordings[k]?.video) && (!files[k] || localFiles[k] instanceof File));
     const canSavePair = () => encodePair && canSave() && !!localFiles.a && (desktop || fullFile(localFiles.a)) &&
         variants.length===2 && variants[activeVariant]?.file===localFiles.b;
+    const canSaveMacRecipe = () => desktop && !savedB && sides.every(k=>{
+        const file=localFiles[k];
+        return files[k]===file && !fromURL[k] && !packetOnly[k] && !recordings[k] &&
+            fullFile(file) && /\.(mp4|mov)$/i.test(file.name) &&
+            !playbackProxy(k) && !av1Deliveries.has(file) && !review422Originals.has(file) &&
+            !transportReviews.has(file) && !liveIntervals.has(file) &&
+            !/^VideoBench-(?:TS|HLS)-Review-/i.test(file.name);
+    });
     function controls() {
         $('demo-kind').disabled = busy;
         $('feed-format').disabled = busy;
@@ -15693,6 +15913,7 @@ function mountTapes() {
         $('queue-review').hidden=!b;
         $('queue-review-forget').disabled=busy || !b?.saved;
         $('mac-save-tape').disabled=busy || !canSave() || sides.some(k=>isTransportPreview(localFiles[k]));
+        saveMacRecipe.disabled=busy || !!task || !canSaveMacRecipe();
     }
     async function work(fn) {
         if (busy || task) return;
@@ -15871,7 +16092,13 @@ function mountTapes() {
         $('tab-report').click();
         if (restoreFailed) return status('Export verified. Saved review unavailable or stale. Showing original export settings.',true);
         if (settings.vmaf) return status('Verified both files. Saved full-file VMAF is in Report.');
-        if (saved) return status('Saved review reopened. Analyze to refresh pictures and resume at a matching pair.');
+        if (saved) {
+            sync();
+            return status('Saved review reopened. Compare clips to refresh pictures and resume at a matching pair.');
+        }
+        // The import restores both decks without ordinary picker events.
+        // Start only after verification, selection and saved cues are settled.
+        if (b && $('auto-preview').checked && !hasLiveInput()) return previewOnLoad();
         status(outputs.length>1?'Verified '+outputs.length+' encodes. Switch on deck B and compare each with the master.':
             'Reopened '+review.variant+' with verified files and saved cues. Open TapeDeck in Report for the recipe and previous measurements.');
     }
@@ -15974,6 +16201,67 @@ function mountTapes() {
         }
     };
     const picker=$('library-files'), folder=$('library-folder');
+    let recipeGroup, reselect;
+    const recipeTake=$('tape-relink-take');
+    const recipeMovie=file=>!/\.ts$/i.test(file.name);
+    function keepRecipeGroup(manifest,media,key) {
+        recipeGroup=manifest && {manifest,media};
+        $('tape-relink-group').hidden=!recipeGroup;
+        recipeTake.replaceChildren();
+        if (!recipeGroup) return;
+        if (!media.b) recipeTake.add(new Option('Original selection · empty B','b'));
+        for (const [slot,file] of Object.entries(media)) {
+            if (slot==='a' || (slot!=='b' && file===media.b)) continue;
+            const option=new Option((slot==='b'?'Original B · ':'')+file.name,slot);
+            option.disabled=!recipeMovie(file);
+            recipeTake.add(option);
+        }
+        recipeTake.value=key;
+    }
+    $('tape-relink-pick').onclick=()=>{ reselect=null; relink.click(); };
+    $('tape-relink-reselect').onclick=()=>{
+        reselect={manifest:recipeGroup.manifest,key:recipeTake.value};
+        relink.click();
+    };
+    relink.onchange=()=>{
+        const chosen=Array.from(relink.files);
+        const reopened=reselect;
+        reselect=null;
+        relink.value='';
+        if (!chosen.length || !dialog.open) return;
+        work(async()=>{
+            try {
+                const note=text=>{ relinkInfo.textContent=text; };
+                const recipes=chosen.filter(file=>/\.json$/i.test(file.name));
+                if (!reopened && (recipes.length!==1 || chosen.length<2))
+                    return note('Select one recipe JSON and its original recordings together.');
+                const deckState=()=>[...sides.flatMap(k=>[deckId[k],files[k],recordings[k],packetOnly[k]]),savedB];
+                const before=deckState();
+                const [file]=recipes;
+                let recipe;
+                try { recipe=reopened?.manifest || JSON.parse(await file.text()); }
+                catch { return note('This recipe could not be read. Choose a valid recipe JSON.'); }
+                note('Checking the selected recordings on this device…');
+                const module=await import('./tape-recipe.js').catch(()=>null);
+                if (!module) return note('Recipe support could not load. Reload VideoBench and try again.');
+                let linked;
+                try { linked=await module.resolveRecipe(recipe,chosen.filter(recording=>!recipes.includes(recording))); }
+                catch (error) {
+                    const detail=error?.message || 'Check that all original recordings were selected.';
+                    const retry=reopened ? 'Select all original recordings again, including earlier takes.' :
+                        'Select the recipe and all original recordings again, including earlier takes.';
+                    return note('Could not open the recipe. '+detail+' '+retry+' The current decks are unchanged.');
+                }
+                if (!dialog.open || task) return;
+                const decksChanged=()=>deckState().some((value,i)=>value!==before[i]);
+                note('Recordings verified. Confirm before replacing any loaded tapes.');
+                if (await restore(linked.media,linked.card,undefined,{decksChanged,manifest:recipe,key:reopened?.key})) note('');
+                else note(info.textContent);
+            } finally {
+                if (desktop) await desktop.postMessage({op:'selectRecipe',discard:true}).catch(()=>{});
+            }
+        });
+    };
     $('library-open').hidden=!!desktop;
     $('library-pick').onclick=()=>picker.click();
     $('library-browse').hidden=!('webkitdirectory' in folder);
@@ -16096,13 +16384,24 @@ function mountTapes() {
         if (card.vmaf && !tapeVmaf(card.vmaf,decks.map(d=>d.sha256))) return null;
         return {format:'groovy-tape/1',decks,settings};
     }
-    async function restore(media,card,queueOutputs) {
+    async function restore(media,card,queueOutputs,{decksChanged,manifest,key='b'}={}) {
+        const recipe=!!decksChanged;
         let members;
         try { members=unpackTapeSet(card,media); }
         catch { return message('Incomplete tape set. The current decks are unchanged.'); }
         const original={};
         // Reading a graph must not modify the card if the user cancels.
         const run=card.run && structuredClone(card.run);
+        const hasMeasurements=(media && 'quality' in media) ||
+            ['vmaf','quality','selection','ratings','audio','picture','likely','hasReadings','previewKey'].some(k=>k in card);
+        if (recipe && (hasMeasurements || 'quality1' in media || 'quality2' in media ||
+            card.report || card.packets || card.experiment ||
+            Array.isArray(run?.tracks) && run.tracks.some(t=>t?.report || t?.measurement || t?.graph)))
+            return message('This recipe contains saved measurements. Save a fresh recipe from the original tape.');
+        if ('pictureFit' in card && !validPictureFit(card.pictureFit))
+            return message('Invalid picture fit settings. The current decks are unchanged.');
+        if (recipe && !desktop && card.pictureFit)
+            return message('Picture fit recipes require the desktop player. The current decks are unchanged.');
         let outputs;
         if (run || media?.other) {
             if (!validBrowserPair(card)) return message('Incomplete experiment. The current decks are unchanged.');
@@ -16173,9 +16472,18 @@ function mountTapes() {
             }
             if (stamp!==generation || task) return;
             if (!ok) return message('The saved program or recording changed. The current decks are unchanged.');
+            if (!recipe) {
+                try {
+                    for (const k of sides) if (card.transport[k])
+                        await verifyProgramAudio(original[k]?.file ?? restored[k],card.transport[k]);
+                } catch (error) {
+                    return message(error.message+' The current decks are unchanged.');
+                }
+                if (stamp!==generation || task) return;
+            }
         }
         let measured;
-        if ('quality' in media || ['vmaf','quality','selection','ratings','audio','picture','likely','hasReadings','previewKey'].some(k=>k in card)) {
+        if (hasMeasurements) {
             const stamp=generation;
             message('Verifying both recordings for the saved measurements…');
             const pair=await measuredPair(card,media);
@@ -16183,11 +16491,69 @@ function mountTapes() {
             if (!pair) return message('The saved measurement does not match these recordings. The current decks are unchanged.');
             measured=pair.settings;
         }
-        if (tapeSet.items().length ?
+        const priorB=recipe && deckOccupied('b');
+        if (recipe) {
+            if (!dialog.open || task) return;
+            if (decksChanged()) return message('The decks changed while checking the recipe. Select the files again.');
+            const currentB=priorB ? (savedB?.name || $('name-b').textContent) : '';
+            if ((tapeSet.items().length || sides.some(deckOccupied) || result) &&
+                !confirm('Replace the working decks with this recipe?'+
+                    (currentB ? ' This replaces the current B take (“'+currentB+'”).' : '')+
+                    (tapeSet.items().length ? ' Unsaved takes will be removed from the working tape.' : '')))
+                return message('Recipe cancelled. The current decks are unchanged. Select the recipe and recordings again when ready.');
+        } else if (tapeSet.items().length ?
             !confirm('Replace the working tape and both decks? Unsaved copies will be lost. Saved tapes stay in your archive.') :
             (files.a || files.b || result) && !confirm('Replace the current decks and report? Saved tapes will stay in your archive.')) return;
+        if (recipe && desktop) {
+            const b=Object.hasOwn(restored,key) ? restored[key] : null;
+            const takes=b ? [...new Set([b,restored.b,restored.other,...Object.values(restored)])]
+                .filter(file=>file && (file===b || file!==restored.a) && recipeMovie(file)).slice(0,6) : [];
+            const describe=file=>({name:file.name,size:file.size,modified:file.lastModified});
+            const request={op:'selectRecipe',b:takes.map(describe)};
+            if (restored.a) request.a=describe(restored.a);
+            task={controller:new AbortController(),background:true,restoring:true};
+            sync();
+            const granted=await desktop.postMessage(request).catch(()=>false);
+            task=null;
+            if (granted!==true) {
+                sync();
+                return message('Could not grant access to these recordings. Select distinct original files again.');
+            }
+            clear(true);
+            tapeSet.restore(members);
+            if (restored.a) {
+                select('a',[restored.a],{initialGrant:true});
+                $('start-a').value=card.a;
+            }
+            if (takes.length) {
+                select('b',takes,{initialGrant:true});
+                const cue=file=>file===restored.b ? card.b : file===restored.other ? run.tracks[1-run.active].cue : '0';
+                $('start-b').value=cue(b);
+                for (const item of variants) {
+                    item.cue=cue(item.file);
+                    if (item.file===restored.b && card.pictureFit)
+                        item.levels=[card.pictureFit.b.range,card.pictureFit.b.crop.join(',')];
+                }
+            }
+            setAnalysisLength(card.span);
+            restorePictureFit(card.pictureFit);
+            if (b && b!==restored.b) {
+                $('range-b').value='auto';
+                $('crop-b').value='0,0,0,0';
+            }
+            const extra=Object.values(restored).some(file=>file!==restored.a && !takes.includes(file));
+            keepRecipeGroup(extra || key!=='b' ? manifest : null,restored,key);
+            sync();
+            dialog.close();
+            const deliveryNote=!run && card.delivery && restored.a ? deliveryEditor.restore(card.delivery)+' ' : '';
+            status('Opened '+card.title+'. '+(takes.length>1 ? 'Switch B takes in the take selector. ' : '')+
+                (extra ? 'Find the full verified group in TapeDeck. ' : '')+deliveryNote+'Choose Analyze for fresh measurements.');
+            return true;
+        }
         clear();
-        tapeSet.restore(members);
+        // The recipe carries a cue for its selected B, even outside a two-encode run.
+        tapeSet.restore(members,recipe && restored.b && !outputs && !card.transport?.b ?
+            {file:restored.b,cue:card.b} : undefined);
         for (const k of sides) if (restored[k]) {
             if (k==='b' && outputs) {
                 select('b',outputs,{dropped:!!desktop});
@@ -16195,6 +16561,7 @@ function mountTapes() {
                 variants[1].cue=run.tracks[1].cue;
                 if (run.active===1) await switchVariant(1);
                 encodePair={version:run.version,tracks:run.tracks.map(({report,cue,measurement,graph,sha256,...track},i)=>{
+                    if (recipe) return track;
                     variants[i].outcome=report;
                     const preview=report && {timesUs:report.sampleTimesUs,pairs:report.pairs.map(p=>p.slice(0,2)),
                         skipped:report.skipped,partial:report.partial,truncated:report.truncated,seek:report.seek};
@@ -16204,7 +16571,7 @@ function mountTapes() {
                     return track;
                 })};
             } else if (original[k]) {
-                scanRecording(k,original[k].file,{manual:true,preferred:{...original[k],cue:card[k]}});
+                scanRecording(k,original[k].file,{manual:true,preferred:{...original[k],cue:card[k],audio:card.transport[k]}});
             } else if (card.transport?.[k]) {
                 scanRecording(k,restored[k],{manual:true,replay:{
                     pick:card.transport[k],cue:card[k],packets:card.packets?.[k]}});
@@ -16215,8 +16582,18 @@ function mountTapes() {
             }
         }
         setAnalysisLength(card.span);
+        if (desktop && (recipe || card.pictureFit)) restorePictureFit(card.pictureFit);
         sync();
         dialog.close();
+        const deliveryNote=!run && card.delivery && restored.a && !queueOutputs && !card.transport?.a ?
+            deliveryEditor.restore(card.delivery)+' ' : '';
+        if (recipe) {
+            const earlierB=outputs || (!desktop && members?.some(t=>t.role==='encode' && t.file!==restored.b));
+            status('Opened '+card.title+'. '+(priorB ? (restored.b ? 'Replaced' : 'Cleared')+' the previous deck B. ' : '')+
+                (earlierB ? 'Other B takes are available in the tape controls. ' : '')+
+                deliveryNote+'Choose Analyze for fresh measurements.');
+            return true;
+        }
         if (run) {
             showArchivedTrack();
             $('tab-report').click();
@@ -16224,8 +16601,6 @@ function mountTapes() {
                 'Report shows the saved counts. Choose Analyze for a fresh preview.':'Analyze to measure this copy.'));
             return;
         }
-        const deliveryNote=card.delivery && restored.a && !queueOutputs && !card.transport?.a ?
-            deliveryEditor.restore(card.delivery)+' ' : '';
         if (!recovered.length) showArchivedTrial(savedReview(card));
         if (measured || card.packets) {
             const box=$('tape-review'), details=el('details','');
@@ -16505,6 +16880,18 @@ function mountTapes() {
             const media = await loadTapeMedia(card.id);
             await restore(media,card);
         })),newWindow('saved-'+card.id));
+        bar.append(action('Save recipe',()=>work(async()=>{
+            message('Preparing a recipe from the saved recordings…');
+            try {
+                const {exportRecipe}=await import('./tape-recipe.js');
+                const recipe=await exportRecipe(card,await loadTapeMedia(card.id),{originalTransport:true});
+                if (!dialog.open) return;
+                downloadReport(recipe,'tape-recipe.json');
+                message('Recipe saved without media. Keep it with the original recordings for relinking.');
+            } catch(error) {
+                message('Could not save the recipe. '+(error?.message || 'Check that the saved recordings are available.'));
+            }
+        })));
         if (card.report) bar.append(action('Report ↓',()=>exportReport(card)));
         if (card.picture || card.packets) row.append(el('small','Saved graphs · '+
             [card.picture && 'Picture',card.packets && 'Original TS'].filter(Boolean).join(' · ')));
@@ -16591,6 +16978,42 @@ function mountTapes() {
     }
     save.onclick = ()=>saveCurrent(false);
     savePair.onclick = ()=>saveCurrent(true);
+    saveMacRecipe.onclick = ()=>work(async()=>{
+        if (!dialog.open || !canSaveMacRecipe()) return;
+        const inputs=[$('start-a'),$('start-b'),$('span-seconds')];
+        if (!updateLength() || !inputs.slice(0,2).every(input=>input.checkValidity()))
+            return message('Check the start points and analysis length on the decks first.');
+        const [a,b,span]=inputs.map(input=>input.value);
+        const media={a:localFiles.a,b:localFiles.b}, grants={...selected}, ids={...deckId};
+        const controller=new AbortController();
+        const {signal}=controller;
+        const current=()=>dialog.open && !signal.aborted && !task && canSaveMacRecipe() &&
+            sides.every(k=>media[k]===localFiles[k] && grants[k]===selected[k] && ids[k]===deckId[k]) &&
+            inputs.every((input,i)=>input.value===[a,b,span][i]);
+        pendingTape=controller;
+        controls();
+        message('Checking the original recordings…');
+        try {
+            for (const k of sides) {
+                const allowed=await grants[k];
+                if (!current()) break;
+                if (allowed!==true || !(await trackBitrates(media[k],signal)).some(track=>track.kind==='video'))
+                    throw new Error('Choose the complete original MP4 or MOV for deck '+k.toUpperCase()+'.');
+            }
+            if (current()) {
+                const {exportRecipe}=await import('./tape-recipe.js');
+                if (!current()) return message('The decks changed. Try saving the current pair again.');
+                const recipe=await exportRecipe({originalFiles:true,decks:'ab',a,b,span},media);
+                if (current()) {
+                    downloadReport(recipe,'tape-recipe.json');
+                    return message('Save requested for the current A and B. Keep both originals for relinking.');
+                }
+            }
+            if (!signal.aborted) message('The decks changed. Try saving the current pair again.');
+        } catch (error) {
+            if (!signal.aborted) message('Could not save the recipe. '+(error?.message || 'Choose both originals again.'));
+        } finally { pendingTape=null; }
+    });
     const saveCurrent = both=>work(async()=>{
         if (!canSave() || (both && !canSavePair())) return;
         dialog.scrollTop=0;
@@ -16606,6 +17029,11 @@ function mountTapes() {
             ($('span-seconds').value?$('span-seconds').value+' s':'To end') :
             sides.filter(k=>media[k]).map(k=>k.toUpperCase()+' · '+media[k].name+' @ '+$('start-'+k).value+'s').join('   /   ');
         const card = {title:label,created,id,summary,originalFiles:true,decks:sides.filter(k=>media[k]).join(''),a:$('start-a').value,b:$('start-b').value,span:$('span-seconds').value,report};
+        if (pictureEnabled()) {
+            const fit=pictureFitSnapshot();
+            if (!validPictureFit(fit)) return message('Check the picture range, crop and target size before saving.');
+            card.pictureFit=fit;
+        }
         if ($('tape-notes').checked && !$('tape-notes-option').hidden) {
             const notes=tapeNotes(both);
             if (notes.length) card.localNotes=notes;
@@ -16668,6 +17096,7 @@ function mountTapes() {
                 try {
                     for (const k of Object.keys(saved)) {
                         const program=card.transport[k]=await saveProgram(saved[k],media[k]);
+                        await verifyProgramAudio(saved[k].file,program);
                         const graph=saved[k].graph;
                         if (graph && validPacketSnapshot(graph,program))
                             (card.packets??={})[k]={sourceHash:program.sourceHash,graph};
@@ -16771,6 +17200,7 @@ function mountTapes() {
     function showShelf(tests=false) {
         if (task || dialog.open) return;
         player.stop();
+        relinkInfo.textContent='';
         display('broadcast-status','');
         for(const side of sides) {
             const slot=$('shelf-'+side), pick=$(side);

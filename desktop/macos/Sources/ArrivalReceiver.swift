@@ -88,7 +88,7 @@ struct TakeStatus: Decodable, Sendable {
 
 // Local user-selected destinations only. A completed file is never removed by
 // a tuner lease. Recheck identity when the deferred WebKit picker is supplied.
-final class WholeTake {
+final class WholeTake: Sendable {
     let url: URL
     private let original: stat
 
@@ -106,7 +106,7 @@ final class WholeTake {
         try? freeBytes(in: destination.deletingLastPathComponent())
     }
 
-    static func validateNew(_ url: URL, remaining: (URL) throws -> Int64? = freeBytes(in:)) throws {
+    static func validateDestination(_ url: URL) throws {
         let folder = url.deletingLastPathComponent()
         let partial = url.appendingPathExtension("partial")
         var info = stat()
@@ -115,7 +115,11 @@ final class WholeTake {
               lstat(url.path, &info) != 0, errno == ENOENT,
               lstat(partial.path, &info) != 0, errno == ENOENT
         else { throw ArrivalFailure("Choose a new local .ts name without an existing recording or partial file.") }
-        guard let free = try? remaining(folder) else {
+    }
+
+    static func validateNew(_ url: URL, remaining: (URL) throws -> Int64? = freeBytes(in:)) throws {
+        try validateDestination(url)
+        guard let free = try? remaining(url.deletingLastPathComponent()) else {
             throw ArrivalFailure("Cannot check free space in that folder. Choose another local folder.")
         }
         guard free >= 72 * 1024 * 1024 + 188 else {
@@ -123,13 +127,18 @@ final class WholeTake {
         }
     }
 
-    init?(_ url: URL, report: ArrivalReport) {
+    convenience init?(_ url: URL, report: ArrivalReport) {
+        guard let r = report.recording, r.matches(report) else { return nil }
+        self.init(url, completeBytes: Int64(r.complete_bytes), early: r.early_finish != nil)
+    }
+
+    init?(_ url: URL, completeBytes: Int64, early: Bool) {
         var info = stat()
-        guard let r = report.recording, r.matches(report),
+        guard completeBytes > 0, completeBytes.isMultiple(of: 188),
               lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_nlink == 1, info.st_size == r.complete_bytes else { return nil }
+              info.st_nlink == 1, info.st_size == completeBytes else { return nil }
         self.url = url
-        self.early = r.early_finish != nil
+        self.early = early
         self.original = info
     }
 

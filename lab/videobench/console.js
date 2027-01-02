@@ -123,6 +123,7 @@ function trace(host, label, color, rows, limits, axes, clock, source, name, jump
     const gaps=rows.filter(p=>p.gap).length;
     const {side,seekTime}=source;
     const startUs=Math.round(clock(0)*1000), endUs=Math.round(clock(1)*1000);
+    const interval=wave || rms ? {startUs,endUs} : undefined;
     const seekable=!!seekTime && endUs>startUs;
     Object.assign(chart.dataset,{side,startUs,endUs});
     chart.setAttribute('role',seekable?'slider':'img');
@@ -267,7 +268,7 @@ function trace(host, label, color, rows, limits, axes, clock, source, name, jump
         chart.style.touchAction='pan-y pinch-zoom';
         chart.setAttribute('aria-valuemin',startUs);
         chart.setAttribute('aria-valuemax',endUs);
-        const scrub=e=>{if (width) seekTime(side,Math.round(clock(fraction(e))*1000));};
+        const scrub=e=>{if (width) seekTime(side,Math.round(clock(fraction(e))*1000),undefined,interval);};
         chart.addEventListener('pointerdown',e=>{
             if (!e.isPrimary || e.button!==0) return;
             chart.setPointerCapture(e.pointerId);
@@ -291,7 +292,7 @@ function trace(host, label, color, rows, limits, axes, clock, source, name, jump
                 time=index==null ? (step>0?startUs:endUs) : source.sequence[index+step]?.timeUs;
             } else return;
             e.preventDefault();
-            if (Number.isFinite(time)) seekTime(side,Math.max(startUs,Math.min(endUs,time)));
+            if (Number.isFinite(time)) seekTime(side,Math.max(startUs,Math.min(endUs,time)),undefined,interval);
         });
     } else if (jump) {
         chart.addEventListener('click',e=>{if (width) jump(nearest(fraction(e)).pair);});
@@ -333,7 +334,7 @@ function trace(host, label, color, rows, limits, axes, clock, source, name, jump
             if (p.gap || (i && !available(rows[i-1]))) point.gap=true;
             return point;
         });
-        return {name,side,unit,points,waveform:wave};
+        return {name,side,unit,points,waveform:wave,interval};
     }
     traces.set(chart,{render,move,series});
     traceSizes.observe(chart);
@@ -989,8 +990,8 @@ function handoffCard(panel,result,points,sound,seek) {
     confirm.addEventListener('change',refresh);
 }
 
-export function mountConsole({files,av1Deliveries,deckFormat,seekStream,seek,seekTime,stop,saveRows,inspectGap,reviewRate,audioChanged,ratesChanged,transportProgram}) {
-    const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap,reviewRate});
+export function mountConsole({files,av1Deliveries,deckFormat,seekStream,seek,seekTime,stop,saveRows,inspectGap,reviewRate,audioChanged,ratesChanged,transportProgram,currentCadence,cueGap}) {
+    const cadence=mountCadence(get('cadence-panel'),{seek,stop,saveRows,inspectGap,reviewRate,isCurrent:currentCadence,cueGap});
     selectBay();
     const sources=get('streams-panel'), sound=get('audio-panel'), sync=get('sync-panel');
     // Ratings has its own eligibility check. The test card and solo clips
@@ -1516,6 +1517,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         return t==null?null:nearest(line.points,t);
     }
     function cursorTime(line) {
+        if (selected?.state==='unlinked' && selected.line!==line) return null;
         if (selected?.side===line.side) return selected.timeUs;
         return selected?.state==='outside'?null:moment[line.side];
     }
@@ -1545,19 +1547,20 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     }
     function pictures() {
         const result=read(),line=primary();
-        const outside=selected?.state==='outside';
-        const indices=moment.map((us,side)=>outside || us==null?null:nearest(result.sequences[side],us));
+        const outside=selected?.state==='outside', unlinked=selected?.state==='unlinked';
+        const indices=moment.map((us,side)=>outside || unlinked || us==null?null:nearest(result.sequences[side],us));
         const frames=indices.map((index,side)=>index==null?null:result.sequences[side][index].image);
         const busy=line.pictureMetric==='peak',t=moment[line.side];
         const point=t==null?null:line.points[nearest(line.points,t)];
-        const tile=outside?null:busy?point?.region:matched?differenceTile(...frames):null;
+        const tile=outside || unlinked?null:busy?point?.region:matched?differenceTile(...frames):null;
         const deck=variants?' · B'+(variants.active+1):'';
-        ui('picture').textContent=outside?'Outside preview':matched?'Pair '+pairIds.get(indices[0])+' / '+result.pairs.length+deck:
+        ui('picture').textContent=unlinked?(Number.isFinite(selected.line.points[selected.index].value)?'Full-file score':'Unlinked observation'):
+            outside?'Outside preview':matched?'Pair '+pairIds.get(indices[0])+' / '+result.pairs.length+deck:
             (result.pairs.length?'Unpaired · ':'Preview · ')+frames.map((f,i)=>f?letter(i):'').filter(Boolean).join(' + ');
         const where=tile?['Top left','Top center','Top right','Middle left','Center','Middle right',
             'Bottom left','Bottom center','Bottom right'][tile-1]:'';
-        ui('region').textContent=outside?'No preview at this time':selected?.state==='nearest'?'Nearest preview picture':
-            selected?.state==='different'?'Preview and score differ':tile?where+' · '+(busy?letter(line.side)+' peak activity':'peak preview RGB error'):
+        ui('region').textContent=unlinked?selected.reason:outside?'No preview at this time':selected?.state==='nearest'?'Nearest preview picture':
+            tile?where+' · '+(busy?letter(line.side)+' peak activity':'peak preview RGB error'):
             matched?'Preview pictures':result.pairs.length?'No verified partner':'Independent deck';
         thumbs.forEach((canvas,i)=>{
             const image=frames[i];
@@ -1688,8 +1691,15 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
             });
         }
         for (const cue of cues[side]) {
-            if (cue.timeUs>=lo && cue.timeUs<=hi)
-                mark(cue.cue==='cut'?'Cut cue':'Flash cue',nearest(points,cue.timeUs));
+            if (cue.timeUs<lo || cue.timeUs>hi) continue;
+            if (cue.cue==='cut') {
+                mark('Cut cue · '+stamp(cue.timeUs),null,()=>{
+                    if (!seekTime(side,cue.timeUs)) return;
+                    selected=hiddenTime=null;
+                    help.textContent=guide();
+                    draw();
+                });
+            } else mark('Flash cue',nearest(points,cue.timeUs));
         }
         for (const {start,end} of runs)
             mark(start===end?'Isolated reading':'Outside for '+seconds(points[end].timeUs-points[start].timeUs),start);
@@ -1731,11 +1741,15 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         const point=line.points[index];
         hiddenTime=null;
         selected={line,index,side:line.side,timeUs:point.timeUs,otherUs:point.otherUs};
-        const found=seekTime(line.side,point.timeUs);
-        const exact=found && Math.abs(moment[line.side]-point.timeUs)<=1;
-        const pairOK=!line.quality || (matched && moment[1]!=null && point.otherUs!=null && Math.abs(point.otherUs-moment[1])<=1);
-        selected.state=!found?'outside':!exact?'nearest':!pairOK && Number.isFinite(point.value)?'different':'';
-        help.textContent=exact && !pairOK?'No corresponding scored preview pair. The full-file graph and preview are independent here.':guide();
+        if (line.quality || (line.variant && primary().quality)) {
+            const reason=line.seekPicture ? line.seekPicture(index) : 'Score belongs to another comparison';
+            if (reason) Object.assign(selected,{state:'unlinked',reason});
+        } else {
+            const found=seekTime(line.side,point.timeUs,undefined,line.interval);
+            const exact=found && Math.abs(moment[line.side]-point.timeUs)<=1;
+            selected.state=!found?'outside':!exact?'nearest':'';
+        }
+        help.textContent=guide();
         draw();
     }
     function makePlot(line) {
@@ -1932,7 +1946,8 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
     function draw() {
         if(!dialog.open || !plots.length)return;
         const line=primary(), index=focus(line)??0;
-        const times=selected?.state==='outside'?moment.map((_,i)=>i===selected.side?selected.timeUs:selected.otherUs):moment;
+        const times=selected?.state==='outside' || selected?.state==='unlinked'?
+            moment.map((_,i)=>i===selected.side?selected.timeUs:selected.otherUs):moment;
         clock.textContent='A '+stamp(times[0])+'   B '+stamp(times[1]);
         pictures();
         slider.max=line.points.length-1;
@@ -1946,6 +1961,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         slider.setAttribute('aria-valuetext',plots[0].canvas.getAttribute('aria-valuetext')??plots[0].value.textContent);
     }
     function guide() {
+        if (selected?.state==='unlinked') return selected.reason+'. The player stays on its current picture.';
         if (selected?.state==='outside') return 'Outside the preview range. The player stays on its current picture.';
         if (selected?.state==='nearest') return 'The player shows the nearest available preview. The selected measurement keeps its own time.';
         const other=secondary();
@@ -2030,7 +2046,7 @@ export function mountGraphViewer({read,stop,seekTime,saveRows,traces:measurement
         const lines=samplePeakDb==null?undefined:measurements();
         const peak=lines && samplePeak(lines,side,samplePeakDb);
         if (lines && !peak) return;
-        stop();
+        if (!peak) stop();
         series=collect(read(),lines);
         variants=alternatives?.();
         if(!series.length)return;

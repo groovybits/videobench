@@ -20,6 +20,7 @@ const code=[
   'const desktop = undefined, recordings = {a:null,b:null};',
   // Module workers require a real module URL. The transport UI test covers
   // their path. Keep the MP4 capture clock here in the classic-script VM.
+  section('const packetIndexes=', '\n'),
   section('let referenceSelection','async function tsPreview('),
   section('function playbackProxy(', 'function readings('),
   section('async function localClips(','// A canvas may ignore'),

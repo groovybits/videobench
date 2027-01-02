@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import { drawTransportPicture, packetCount, createPacketMeter, scanMetadata, selectTransportVideo } from './transport-picture.js?v=studio1815';
-import { packetFinding } from './packet-finding.js?v=studio023';
+import { audioDiscontinuityFinding, packetFinding, packetPictureClock, nearestPacketPicture } from './packet-finding.js?v=studio023';
 import { validPacketSnapshot } from './result-store.js?v=studio110';
 export { selectTransportVideo, validPacketSnapshot };
 
@@ -299,7 +299,7 @@ export function parseTransport(text) {
     return {decks,pairs,gaps};
 }
 
-export async function verifyTransport(report, files, current=()=>true) {
+export async function verifyTransport(report, files, current=()=>true, onVerified) {
     check(files.length===2 && files.every(Boolean),'Choose both original recordings in A and B order.');
     check(globalThis.crypto?.subtle,'File checks require HTTPS or localhost.');
     for (const [side,file] of files.entries()) {
@@ -313,6 +313,8 @@ export async function verifyTransport(report, files, current=()=>true) {
             'Recording '+letter+' has no sync byte at the start of the incomplete final packet.');
         const hash=await crypto.subtle.digest('SHA-256',bytes);
         check(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')===deck.sha256,error);
+        if (!current()) return false;
+        onVerified?.(side,new Uint8Array(bytes));
     }
     return current();
 }
@@ -848,7 +850,7 @@ function mountSei(panel,data,jump) {
             next.hidden=list.length<2;
             next.onclick=()=>{cursor=(cursor+1)%list.length;describe();};
             seek.hidden=!ids.length || (ids.length===1 && ids[0]===id);
-            seek.onclick=()=>jump(...targets[ids.find(k=>id===null || k>id)??ids[0]]);
+            seek.onclick=seek.hidden?null:()=>jump(...targets[ids.find(k=>id===null || k>id)??ids[0]]);
             describe();
             return id===null?null:list;
         };
@@ -1318,7 +1320,16 @@ function mountCaptions(panel,data,jump,files,initialService) {
     return draw;
 }
 
-function mountCues(panel,data) {
+// A scheduled cue can identify a picture only through the recorded PES clock.
+// Packet proximity does not establish when an immediate or untimed cue occurs.
+export function cuePicture(deck, row) {
+    const time=row[7];
+    if (!raw(time)) return null;
+    const id=deck.frames.findIndex(frame=>frame[5]==='Packet' && frame[3]===time);
+    return id<0?null:id;
+}
+
+function mountCues(panel,data,jump,evidence) {
     panel.replaceChildren();
     const reports=data.decks.map(d=>d.transport);
     panel.hidden=!reports.some(t=>t?.cues || t?.cue_errors);
@@ -1395,12 +1406,22 @@ function mountCues(panel,data) {
             return;
         }
         const location=add(card,'p'), timing=add(card,'p');
+        const go=button(card,'',null);
+        const targets=pictureTargets(data,s);
         let index=0;
         function show() {
             const [first,last,pid,kind,,pts,adjust,time,duration,auto]=rows[index];
             heading.textContent=letter+' · PID '+pid+(g.cancels[s]?' · Cancelled':'');
             location.textContent=(first===last?'Packet '+first:'Packets '+first+'–'+last)+
                 (rows.length>1?' · Record '+(index+1)+'/'+rows.length:'');
+            const candidate=g.kind==='Error'?null:cuePicture(data.decks[s],rows[index]);
+            const id=evidence?.[s]?.has(rows[index]) ? candidate : null;
+            go.disabled=id===null;
+            go.textContent=id!==null?'Go to picture '+id+' · Program '+data.decks[s].program+' · Exact PTS '+time:
+                g.kind==='Error'?'Section error · no cue time':
+                    time===null?'No scheduled cue time':candidate===null?'No picture with exact cue PTS':
+                        'Cue and picture program evidence unavailable';
+            go.onclick=id===null?null:()=>jump(...targets[id]);
             if (g.kind==='Error') { timing.textContent=cueErrors.get(kind); return; }
             let text=cueKinds.get(kind);
             if (time!==null) text+=' · PTS '+time+' ('+(time/90000).toFixed(3)+' s)'+
@@ -1490,6 +1511,8 @@ function reportObservations(el,data,verified) {
 
 export function mountTransport(pause) {
     const el=id=>document.getElementById('ts-'+id);
+    const inputKeys=['a','b'];
+    const sameInputs=files=>inputKeys.every((key,i)=>el(key).files[0]===files[i]);
     const view=el('view'), file=el('file'), knobs=el('selector'), slider=el('position');
     const mode=el('mode'), state=el('status'), verify=el('verify');
     const sei=document.createElement('details');
@@ -1533,10 +1556,6 @@ export function mountTransport(pause) {
             values.forEach((v,j)=>v.textContent=String(info[j]??'—'));
         }
     }
-    function jump(choice,index) {
-        mode.value=choice;
-        select(index);
-    }
     function select(index=0) {
         const choice=mode.value;
         range=choice==='pairs'?null:choice.split('/').map(Number);
@@ -1546,7 +1565,14 @@ export function mountTransport(pause) {
         slider.disabled=slider.max==='0';
         draw();
     }
-    function show(files=null,service,index=0) {
+    function show(files=null,service,index=0,cueEvidence) {
+        const id=ticket;
+        // The target indices belong to this render and its verified originals.
+        function jump(choice,index) {
+            if (id!==ticket || knobs.hidden || (files && !sample && !sameInputs(files))) return;
+            mode.value=choice;
+            select(index);
+        }
         showCaptions?.dispose();
         mode.replaceChildren();
         if (data.pairs.length) mode.add(new Option('Matched pictures','pairs'));
@@ -1565,7 +1591,7 @@ export function mountTransport(pause) {
         const available=!!data.decks[0].transport;
         el('counters').hidden=!available;
         el('carriage-note').hidden=!data.decks.some(d=>d.transport?.carriage?.length);
-        mountCues(cues,data);
+        mountCues(cues,data,jump,cueEvidence);
         showSei=mountSei(sei,data,jump);
         reportObservations(el,data,verified);
         showCaptions=mountCaptions(captions,data,jump,files,service);
@@ -1611,11 +1637,21 @@ export function mountTransport(pause) {
         knobs.hidden=true;
         note('Verifying both local recordings…');
         try {
-            const files=[el('a').files[0],el('b').files[0]];
-            if (!await verifyTransport(data,files,()=>id===ticket)) return;
+            const files=inputKeys.map(key=>el(key).files[0]);
+            const report=data, evidence=[];
+            const current=()=>id===ticket && sameInputs(files);
+            if (!await verifyTransport(report,files,current,(side,bytes)=>{
+                const deck=report.decks[side];
+                if (!deck.transport?.cues?.length || bytes.length>8*mib || bytes.length%188) return;
+                try {
+                    const meter=createPacketMeter(bytes.length);
+                    meter.push(bytes);
+                    evidence[side]=scanMetadata(bytes,meter.finish(),deck)?.cuePictures;
+                } catch { /* Keep report diagnostics when the evidence cannot be verified. */ }
+            }) || !current()) return;
             verified=true;
             note('Both recordings match the report digests.');
-            show(files);
+            show(files,undefined,0,evidence);
         } catch (e) { if (id===ticket) note(e.message); }
     }
     async function read(input) {
@@ -1661,7 +1697,7 @@ export function mountTransport(pause) {
     el('clear').onclick=clear;
     el('choose').onclick=()=>file.click();
     file.onchange=()=>{const input=file.files[0];if (input) read(input);};
-    for (const key of ['a','b']) el(key).onchange=()=>{
+    for (const key of inputKeys) el(key).onchange=()=>{
         if (!data) return;
         showCaptions?.dispose();
         showCaptions=null;
@@ -1700,7 +1736,7 @@ export function mountTransport(pause) {
 
 // Only the Mac bridge supplies verified packet offsets for a selected service.
 // A browser playback time or an inferred frame rate cannot establish a match.
-export function transportClock(chunk) {
+export function transportClock(chunk,{rebaseAbsolutePTS=false}={}) {
     const {program,pid,audioPID,picturePackets:rows,size,leadingBytes:head=0}=chunk;
     if(!int(program,1,65535) || !int(pid,1,8190) || !int(size,188,256*mib) || !int(head,0,187) ||
        (audioPID!=null && (!int(audioPID,1,8190) || audioPID===pid)) ||
@@ -1724,7 +1760,11 @@ export function transportClock(chunk) {
             ? pts.get(sample.origin.sourcePts)??null : null;
         if(metadata.scan || !int(sample.timeUs,0,7*86400e6)) return null;
         const tick=Math.round(sample.timeUs*9/100);
-        return Math.round(tick*100/9)===sample.timeUs ? pts.get(tick)??null : null;
+        // A verified browser TS rounds absolute packet timestamps to microseconds
+        // before subtracting its origin. These operations do not commute at 24 fps.
+        const expected=rebaseAbsolutePTS ?
+            Math.round((tick+shift)*100/9)-Math.round(shift*100/9) : Math.round(tick*100/9);
+        return expected===sample.timeUs ? pts.get(tick)??null : null;
     }};
 }
 
@@ -2332,27 +2372,31 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         map.append(node);
         return node;
     }
-    function rebuild(result) {
+    function rebuild(result,clocks) {
         map.replaceChildren();
         map.hidden=true;
+        el('traffic').title='';
         link=null;
-        if(!result || !sides.some(side=>jobs[side]?.original && jobs[side]?.data))return;
+        const programs=sides.map(side=>jobs[side]?.program);
+        const audio=sides.map(side=>audioDiscontinuityFinding(side,jobs[side],result));
         const rows=sides.map((side,i)=>{
-            const job=jobs[side], clock=job?.clock;
-            if(!job?.original || !job.data)return null;
+            const job=jobs[side], clock=clocks[i];
+            if(!result || (!clock && !(native && job?.original && job.data)))return null;
             const samples=result.sequences[i];
             const points=samples.map(sample=>clock?.locate(sample,result.metadata?.[i])??null);
             const found=points.filter(Boolean).length;
-            const title=side.toUpperCase()+' · Program '+job.service+' · Video PID '+job.videoPID+
+            const title=side.toUpperCase()+' · Program '+(clock?.program??job.service)+' · Video PID '+(clock?.pid??job.videoPID)+
                 (job.audioPID?' · Audio PID '+job.audioPID:'');
             return {points,found,title};
         });
+        const located=rows.some(Boolean);
+        if(!located && !audio.some(Boolean))return;
         map.hidden=false;
-        const pairs=result.pairs;
-        const heading=label('strong','Selected TS pictures');
+        const pairs=result?.pairs??[];
         const count=pairs.filter(p=>rows[0]?.points[p.reference] && rows[1]?.points[p.candidate]).length;
         let scrub;
-        if(pairs.length) {
+        const heading=located?label('strong','Selected TS pictures'):null;
+        if(located && pairs.length) {
             heading.textContent+=rows.every(Boolean)?' · '+count+'/'+pairs.length+' pairs located':'';
             scrub=document.createElement('input');
             map.append(scrub);
@@ -2361,28 +2405,53 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             scrub.min='1';scrub.max=String(pairs.length);
             scrub.disabled=pairs.length===1;
             scrub.setAttribute('aria-label','Seek matched TS pictures');
-            scrub.oninput=()=>{ if(getResult()===result)seek(scrub.valueAsNumber-1); };
+            scrub.oninput=()=>{
+                const index=scrub.valueAsNumber-1;
+                update(position);
+                if(link?.scrub===scrub)seek(index);
+            };
         }
         for(const row of rows)if(row) {
             label('p',row.title+' · '+row.found+'/'+row.points.length+' samples located');
             row.line=label('p','');
         }
-        label('p','Original PTS in 90 kHz ticks. Packet 0 starts at the first complete packet. '+
+        if(located) label('p','Original PTS in 90 kHz ticks. Packet 0 starts at the first complete packet. '+
             (pairs.length?'Click the selected video’s packet share plot to seek a located pair. ':'No matched pairs. ')+
             (rows.some(r=>r && !r.found)?'Use a continuous recording with unique timestamps and up to 4,096 video packets per service.':''));
-        link={result,rows,scrub};
+        for(const [i,reading] of audio.entries()) {
+            if(!reading)continue;
+            const side=sides[i], job=jobs[side];
+            const line=label('p',side.toUpperCase()+' · '+reading.text);
+            if(reading.pair==null)continue;
+            const button=document.createElement('button');
+            button.type='button';
+            button.textContent='Go to pair '+(reading.pair+1);
+            button.onclick=()=>{
+                const current=getResult();
+                if (button.isConnected && jobs[side]===job && current===result &&
+                    audioDiscontinuityFinding(side,job,current)?.pair===reading.pair) seek(reading.pair);
+                else update(position);
+            };
+            line.append(' ',button);
+        }
+        link={result,clocks,rows,scrub,programs};
     }
     function update(pos) {
         position=pos;
-        if(marked && getResult()!==markedResult) {
+        if(!link && !sides.some(side=>jobs[side]?.data))return;
+        const result=getResult();
+        if(marked && result!==markedResult) {
             unmark();
             if(jobs[active]?.data)draw(jobs[active]);
         }
-        if(!native || (!link && !jobs.a?.original && !jobs.b?.original))return;
-        const result=getResult();
-        if(link?.result!==result && (result || link))rebuild(result);
+        const clocks=sides.map(side=>packetPictureClock(side,jobs[side],result));
+        const available=clocks.some(Boolean) || sides.some(side=>jobs[side]?.data?.discontinuities ||
+            (result && native && jobs[side]?.original && jobs[side]?.data));
+        if(link ? link.result!==result || clocks.some((clock,i)=>clock!==link.clocks[i] ||
+            jobs[sides[i]]?.program!==link.programs[i]) : available)
+            rebuild(result,clocks);
         if(!link)return;
-        const {rows,scrub}=link, pair=result.pairs[pos];
+        const {rows,scrub}=link, pair=result?.pairs[pos];
         if(scrub) {
             scrub.value=String(pos+1);
             scrub.setAttribute('aria-valuetext','Pair '+(pos+1)+' of '+result.pairs.length);
@@ -2400,29 +2469,29 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         link=null;
         map.hidden=true;
         map.replaceChildren();
-        if(native && sides.some(side=>jobs[side]?.data))update(position);
+        el('traffic').title='';
+        update(position);
     }
+    // Browser verification becomes available after the comparison task clears.
+    if(!native)document.addEventListener('benchmeasured',()=>update(position));
     // Packet order differs from picture order with B frames. Locate the
     // closest verified packet inside the chosen bin without guessing new pairs.
     function binPair(fraction) {
-        const job=jobs[active], side=sides.indexOf(active);
-        if(!link || !link.result.pairs.length || link.result!==getResult() ||
-            !job?.clock || job.program!==job.service || job.pid!==job.videoPID)return null;
+        const job=jobs[active], side=sides.indexOf(active), clock=link?.clocks[side];
+        if(!clock || !link.result.pairs.length || job?.program!==clock.program || job.pid!==clock.pid ||
+            !Number.isFinite(fraction) || link.result!==getResult() ||
+            packetPictureClock(active,job,link.result)!==clock)return null;
         const count=job.data.packets, n=job.data.bins.length;
         const bin=Math.min(n-1,Math.floor(fraction*n));
-        let nearest=null, distance=Infinity;
-        for(const [index,pair] of link.result.pairs.entries()) {
-            const point=link.rows[side]?.points[side?pair.candidate:pair.reference];
-            if(!point || Math.floor(point.packet*n/count)!==bin)continue;
-            const d=Math.abs(point.packet-fraction*count);
-            if(d<distance) { nearest=index;distance=d; }
-        }
-        return nearest;
+        const nearest=nearestPacketPicture(link.rows[side].points,fraction*count,bin,count,n);
+        if(!nearest || nearest.tied)return null;
+        const index=link.result.pairs.findIndex(pair=>(side?pair.candidate:pair.reference)===nearest.i);
+        return index<0?null:index;
     }
     function chart(id,values,ceiling,description,unit) {
         const canvas=el(id), errors=jobs[active].data.errors;
         drawPacketChart(canvas,active,values,ceiling,errors,description,marked?.bin);
-        const interactive=id==='traffic' && native;
+        const interactive=id==='traffic';
         if(interactive)canvas.onclick=event=>{
             const index=binPair(event.offsetX/canvas.clientWidth);
             if(index!==null)seek(index);
@@ -2668,6 +2737,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         }));
         stream.value=String(job.pid);
         draw(job);
+        update(position);
     }
     function display() {
         const j=jobs[active];
@@ -2704,7 +2774,16 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     stream.onchange=()=>{unmark();const job=jobs[active];job.pid=Number(stream.value);draw(job);};
 
     function finding(side,kind) {
-        const job=jobs[side], event=packetFinding(side,job,getResult(),kind);
+        const job=jobs[side];
+        if(kind==='audio-discontinuity') {
+            if(!job?.data?.discontinuities) return null;
+            // Analysis follows the deck's program even when the monitor is inspecting another.
+            const selection=job.playback;
+            const event=audioDiscontinuityFinding(side,selection?
+                {...job,program:selection.program,videoPID:selection.pid}:job,getResult());
+            return event?.pair!=null?event:null;
+        }
+        const event=packetFinding(side,job,getResult(),kind);
         if(!event || event.bin==null) return event;
         const owners=job.data.programs.filter(p=>p.pcr===event.pid || p.pmt===event.pid ||
             p.streams.some(t=>t.pid===event.pid));
@@ -2721,12 +2800,12 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         active=side;
         marked=finding(side,kind);
         if(marked)markedResult=getResult();
-        // Follow a PID in the monitor only. Never change the playback program
-        // or invent a program association for a PID shared by several services.
-        if(marked && job.byPID.has(marked.pid)) {
+        // An unmapped fault marks its graph section within the current selection.
+        if(marked?.pair!=null && job.byPID.has(marked.pid)) {
             const belongs=job.data.programs.filter(p=>p.pcr===marked.pid || p.pmt===marked.pid ||
                 p.streams.some(t=>t.pid===marked.pid));
-            if(belongs.length===1)job.program=belongs[0].program;
+            if(kind==='audio-discontinuity' && job.playback)job.program=job.playback.program;
+            else if(belongs.length===1)job.program=belongs[0].program;
             job.pid=marked.pid;
         }
         display();
@@ -2805,6 +2884,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             jobs[side]=job;
             arrivals.sync();
             active=side;display();
+            refresh();
             onReading(side,{pending:true});
         }
         function current() {
@@ -2955,7 +3035,10 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         job.program=track.program;
         job.pid=track.pid;
         if (active===side) display();
-        else compareRates();
+        else {
+            compareRates();
+            update(position);
+        }
     },reset(side) {
         unmark();
         jobs[side]=null;

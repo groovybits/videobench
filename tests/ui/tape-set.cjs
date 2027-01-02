@@ -2,6 +2,7 @@
 // Three local encodes, including one made from an earlier copy. No scoring.
 'use strict';
 const assert=require('node:assert/strict');
+const {quick}=require('./encoder-panels.cjs');
 
 require('./local-player.cjs')(async(page,fixture)=>{
     const q=id=>page.locator('#'+id);
@@ -21,7 +22,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await q('encoder-open').click();
         await q('encoder-from').selectOption('a');
         await q('encoder-to').selectOption('b');
-        await q('encoder-view').getByRole('button',{name:profile}).click();
+        await quick(page);
+        await q('quick-panel').getByRole('button',{name:profile}).click();
         await q('encoder-preflight[data-state=ready]').waitFor();
         await q('encoder-run').click();
         await q('encoder-stop').waitFor({state:'hidden',timeout:90000});

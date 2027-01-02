@@ -302,6 +302,14 @@ struct Pick {
             slots.indices.allSatisfy { restored(picks, at: $0, for: slots[$0]) != nil }
     }
 
+    static func recipePick(_ picks: [Pick?], for data: [String: Any]) -> Pick? {
+        guard data.count == 3, let slot = picks.firstIndex(where: { $0?.matches(data) == true }),
+              let selection = restored(picks, at: slot, for: data), selection.ticket == nil,
+              selection.pick.url.pathExtension.lowercased() != "ts"
+        else { return nil }
+        return selection.pick
+    }
+
     static func canRetainForDelivery(_ picks: [Pick?], at index: Int, before: [String: Any],
                                      replacingWith request: [String: Any]) -> Bool {
         guard let prior = restored(picks, at: index, for: before),

@@ -219,7 +219,8 @@ require('./local-player.cjs')(async(page,fixture)=>{
                         if (data.transportClock instanceof File) seen.clocks++;
                         else if (data.encode instanceof File) seen.encodes++;
                         else if (data.next!==true) stop('Unexpected transport read');
-                    } else if(data.tsPreview instanceof File && Object.keys(data).sort().join(',')==='movie,tsPreview' &&
+                    } else if(data.tsPreview instanceof File && Object.keys(data).sort().join(',')==='av1Times,movie,tsMonitor,tsPreview' &&
+                        data.av1Times===undefined && data.tsMonitor===!!seen.recording &&
                         data.movie===false && data.tsPreview.type==='video/mp2t') {
                         if (!seen.recording) {
                             seen.candidate=data.tsPreview;
@@ -340,7 +341,7 @@ require('./local-player.cjs')(async(page,fixture)=>{
             await encode.click();
             await q('encoder-stop').waitFor({state:'hidden',timeout:60000});
             const sizeError=await q('encoder-status').innerText();
-            assert.match(sizeError,/67,108,865 bytes.*MP4 limit is 64 MiB.*B is unchanged.*Video kb\/s at [1-7]\d{3}/);
+            assert.match(sizeError,/67,108,865 bytes.*MP4 limit is 64 MiB.*Both decks are unchanged.*Video kb\/s at [1-7]\d{3}/);
             assert.equal(await q('out-bitrate').inputValue(),'8000');
             assert.equal(await q('name-b').textContent(),'prior.mp4');
             assert.equal(await q('start-b').inputValue(),'0.375');

@@ -5,6 +5,27 @@ let partBytes,piece=0;
 let queue=Promise.resolve();
 const check=(ok,reason)=>{if(!ok)throw Error(reason)};
 const MiB=1048576;
+// Optional worker protocol: open with reviewSnapshot:true, then send
+// {op:'snapshot',id,requestId}. The immediate response is {kind:'snapshot',
+// id,requestId,blob,bytes,marks}; blob is null until an append is acknowledged.
+// Only the initial contiguous prefix of at most 8 whole recorder blobs and
+// 8 MiB is retained. At 250 ms per blob this is at most about two seconds;
+// recorder timeslices are not exact, and a prefix may not be independently
+// playable. No files are opened or bytes copied for a request. The caller must
+// release returned blobs and must not reuse a response for another take.
+let reviewEnabled=false,reviewParts=[],reviewBytes=0,reviewMarks=0,reviewFull=false;
+function clearReview(){reviewEnabled=false;reviewParts=[];reviewBytes=0;reviewMarks=0;reviewFull=false}
+function acknowledgeReview(part){
+    if(!reviewEnabled||reviewFull)return;
+    if(reviewParts.length===8||reviewBytes+part.size>8*MiB){reviewFull=true;return}
+    reviewParts.push(part);reviewBytes+=part.size;reviewMarks++;
+}
+function reviewSnapshot(data){
+    const valid=reviewEnabled && !halted && !sealed && id && data.id===id;
+    self.postMessage({kind:'snapshot',id:data.id,requestId:data.requestId,
+        blob:valid&&reviewBytes?new Blob(reviewParts,{type:filename.endsWith('.webm')?'video/webm':'video/mp4'}):null,
+        bytes:valid?reviewBytes:0,marks:valid?reviewMarks:0});
+}
 // Two alternating receipts. Each describes all checked bytes to date, so the
 // journal never grows with time, number of writes, or media size. The other
 // 4 KiB slot remains untouched during each update. This is an integrity check
@@ -63,6 +84,7 @@ async function folderAppend(part,start,seq){
     await mark(seq,start);
     marks++;
     self.postMessage({kind:'ack',total,marks,bytes:part.size,free:null,sha,peakRead:Math.min(chunk,part.size),checkpointed:true,parts:piece+1});
+    acknowledgeReview(part);
 }
 function selectedFiles(files,paths){
     check(paths?.length===files.length,"Recording folder information was lost.");
@@ -234,6 +256,7 @@ function close(){
     if(access){const fd=access;access=null;fd.close()}
 }
 async function discard(){
+    clearReview();
     if(picked)return;
     close();closeLog();
     if(dir && !sealed){
@@ -259,6 +282,7 @@ async function nextPiece(){
 async function open(data){
     partBytes=partLength(data.partBytes??defaultPartBytes);
     check(!id && /^(camera|screen)-[0-9]{13}\.(mp4|webm)$/.test(data.name),'Invalid capture entry.');
+    reviewEnabled=data.reviewSnapshot===true;
     picked=!!data.directory;
     if(picked){
         root=data.directory;
@@ -320,8 +344,10 @@ async function append({part,start,seq}) {
     // The chunk is already durable. Report it even if the next quota check fails.
     const available=await space();
     self.postMessage({kind:'ack',total,marks,bytes:part.size,free:available,sha,peakRead:Math.min(chunk,part.size),checkpointed:!!log,parts:piece+1})
+    acknowledgeReview(part);
 }
 async function seal({size,count,type,stopReason}){
+    clearReview();
     check(knownStopReason(stopReason),'Missing or invalid recording stop reason.');
     check(size===total && size>0 && count===marks && (access||picked),'Incomplete recording.');
     if(!picked){access.flush(); close()}
@@ -378,6 +404,7 @@ async function inspectSealed(expected,progress,external){
     return {copy,count:expected.count,parts,ignored:0};
 }
 self.onmessage=({data})=>{
+    if(data.op==='snapshot'){reviewSnapshot(data);return}
     if(data.op==='inspect'||data.op==='reopen'||data.op==='folder'){
         const inspection=data.op==='folder'?folderInspect(data.selection,true):data.op==='inspect'?inspectPartial(data.id,data.progress===true,data.choice):inspectSealed(data.receipt,data.progress===true);
         inspection.then(result=>self.postMessage({kind:'inspected',...result})).catch(error=>{
@@ -391,6 +418,7 @@ self.onmessage=({data})=>{
         if(data.op==='retain'){
             // Unexpected recorder failure or page departure is never a Discard.
             halted=true;
+            clearReview();
             if(marks||sealed){close();closeLog()}else await discard();
             self.postMessage({kind:'retained',marks});return;
         }
@@ -401,6 +429,7 @@ self.onmessage=({data})=>{
     }).catch(async error=>{
         // A failed later write must not erase the last durable checkpoint.
         halted=true;
+        clearReview();
         if(marks){
             try{close()}catch{}
             try{closeLog()}catch{}

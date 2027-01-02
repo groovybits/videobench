@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {createPacketMeter}=require('../../lab/videobench/transport-picture.js');
 const {transportClock}=require('../../lab/videobench/transport.js');
-const {packetFinding}=require('../../lab/videobench/packet-finding.js');
+const {packetFinding,setPacketPictureContext}=require('../../lab/videobench/packet-finding.js');
 
 function packet(pid,cc,tei=false) {
     const p=Buffer.alloc(188,255);
@@ -77,9 +77,37 @@ assert.doesNotMatch(packetFinding('b',job,sound).text,/rendered RMS/);
 assert.doesNotMatch(packetFinding('b',{...job,audioPID:257},result).text,/rendered RMS/);
 assert.equal(b.byte,head+45*188);
 assert.match(b.text,/Program 202 .*sample 3 .*packet 44 .*PTS 97200/);
+// A monitor program change after the observation must not redirect the
+// original's verified picture map. A trimmed copy has its own byte origin.
+assert.equal(packetFinding('b',{...job,program:101,pid:512},result).pair,1);
+const copy=packetFinding('b',{data,selectedCopy:true},result);
+assert.equal(copy.byte,45*188);
+assert.equal(copy.pair,null);
+assert.match(copy.text,/Byte offset is relative to the selected video copy/);
+assert.doesNotMatch(b.text,/relative to the selected video copy/);
+const copyTail=packetFinding('b',{data:scan([...clean,packet(512,5).subarray(0,3)]),selectedCopy:true},result,'tail');
+assert.match(copyTail.text,/Byte offset is relative to the selected video copy/);
 assert.equal(packetFinding('a',job,result).pair,0);
 assert.equal(packetFinding('b',{...job,clock:map([44,46,48])},result).pair,null);
 assert.equal(packetFinding('b',{...job,clock:map([39,50,51])},result).pair,null);
+// The same selected PID and graph bin can contain packets beyond the
+// mapped PES starts. Only a bracketed event or an exact endpoint can link.
+const boundaryCases=[
+    [[46,42,43],0,46],
+    [[48,42,44],1,44],
+    [[48,47,46],null],
+    [[43,42,44],null],
+    [[48,47,45],1,45],
+    [[45,42,44],0,45],
+];
+const boundaryFindings=boundaryCases.map(([positions,,picture])=>{
+    const finding=packetFinding('b',{...job,clock:map(positions)},result);
+    assert.equal(finding.packet,45);
+    if(picture!=null) assert.match(finding.text,new RegExp(`at packet ${picture} · PTS`));
+    else assert.match(finding.text,/Outside the verified picture range/);
+    return finding.pair;
+});
+assert.deepEqual(boundaryFindings,boundaryCases.map(([,pair])=>pair),'Pairs within the verified PES range');
 for(const changes of [{original:false},{videoPID:512},{service:101},{head:0},{clock:null}])
     assert.equal(packetFinding('b',{...job,...changes},result).pair,null);
 assert.equal(packetFinding('b',job,{...result,metadata:[{}, {decoded:3,seek:true}]}).pair,null);
@@ -96,3 +124,18 @@ assert.equal(other.pid,257);
 assert.equal(other.pair,null);
 assert.match(other.text,/Outside the selected video PID/);
 console.log('PASS original packet offsets and PTS, both decks, B order, ties, unpaired samples and PID boundaries.');
+
+// Browser maps are tied to the scanned File and its verified program.
+const file={}, browserData={...data,programs:[{program:202,streams:[{kind:'video',pid:256}]}]};
+const browserJob={file,data:browserData,head};
+setPacketPictureContext(result,{file,clock:job.clock});
+assert.equal(packetFinding('b',browserJob,result).pair,1);
+assert.equal(packetFinding('a',browserJob,result).pair,null);
+assert.equal(packetFinding('b',{...browserJob,program:101},result).pair,null);
+assert.equal(packetFinding('b',{...browserJob,videoPID:512},result).pair,null);
+assert.equal(packetFinding('b',{...browserJob,file:{}},result).pair,null);
+assert.equal(packetFinding('b',{...browserJob,selectedCopy:true},result).pair,null);
+assert.equal(packetFinding('b',{...browserJob,data:{...browserData,programs:[]}},result).pair,null);
+setPacketPictureContext(result,null);
+assert.equal(packetFinding('b',browserJob,result).pair,null);
+console.log('PASS browser packet map identity, program and invalidation.');
