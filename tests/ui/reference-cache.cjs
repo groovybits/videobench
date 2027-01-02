@@ -3,9 +3,10 @@
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const {join} = require('node:path');
-const {runInNewContext} = require('node:vm');
+const {runInNewContext,constants} = require('node:vm');
 const {File} = require('node:buffer');
-const src = readFileSync(join(__dirname,'../../lab/videobench/bench.js'),'utf8');
+const filename = join(__dirname,'../../lab/videobench/bench.js');
+const src = readFileSync(filename,'utf8');
 function section(a,b) {
   const start = src.indexOf(a), end = src.indexOf(b,start);
   assert(start >= 0 && end > start,a);
@@ -18,6 +19,8 @@ const code = [
   section('class ClipError','\n\n'),
   section('function check(signal)','function grid('),
   section('function sparse(','// The macOS shell'),
+  section('const importedPacketClocks=', '\n'),
+  section('const packetIndexes=', '\n'),
   section('let referenceSelection','async function tsPreview('),
   section('function playbackProxy(', 'function readings('),
   section('async function localClips(','// A canvas may ignore'),
@@ -43,12 +46,13 @@ function bench(mac=false) {
   const {choose,localClips} = runInNewContext(code,{
     // Ordinary movie selections, with no Apple bridge, demo reel or saved review.
     nativeNotes:false, reelFiles:new WeakMap(), compareLamps:noop,
+    savedPictureCheck:null, savedReviewPlayer:null, savedB:null, scoreOnlyB:null,
     tsReport:{summary:()=>null}, batch:null, savedPair:null,
     packetOnly:{}, recordings:{}, scoredScan:null, forgetVideo:noop,
     meter:{reset:noop}, isTransportPreview:()=>false,
     File, setTimeout, clearTimeout, AbortController, sides:['a','b'], files:{}, localFiles, EQUALITY_BYTES:256*1024*1024, fromURL:{}, OVERVIEW_LIMIT:16000,
     SEEK_STEP_US:100000, document:{hidden:false,addEventListener:noop,removeEventListener:noop}, trustedPreview:true,
-    $:id => inputs[id] || {classList:{toggle:noop}}, feedState:{a:{input:{},box:{}},b:{input:{},box:{}}},
+    $:id => inputs[id] || {remove:noop,classList:{toggle:noop}}, feedState:{a:{input:{},box:{}},b:{input:{},box:{}}},
     display:noop,status:noop,selectLocal:(side,file)=>{localFiles[side]=file;}, desktop:mac?{}:null,
     readHeader:async (f,id)=>{state.headers.push(id);return 'video/mp4';},
     sameBytes:async (a,b)=>await a.text() === await b.text(),
@@ -56,7 +60,7 @@ function bench(mac=false) {
     macClip:async side => state.native ? read(side,true) : null,
     capture:async (_f,_mime,id)=>read(id.toLowerCase(),false),
     canvas:w=>({putImageData:noop,drawImage:noop,getImageData:()=>image(w)})
-  });
+  },{filename,importModuleDynamically:constants.USE_MAIN_CONTEXT_DEFAULT_LOADER});
   state.choose=choose;
   choose('a',file('a','')); // MIME correction must preserve original selection.
   choose('b',file('b'));
