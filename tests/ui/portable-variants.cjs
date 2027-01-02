@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+// Transfer a measured two-rate tape through the browser's save and relink controls.
+'use strict';
+const assert=require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {quick}=require('./encoder-panels.cjs');
+
+const q=(page,id)=>page.locator('#'+id);
+const rates=[750,4000];
+const cues=['0.25','0.375'];
+const aCue='0.125', span='1';
+
+async function manualPreview(page) {
+    await q(page,'options-open').click();
+    await q(page,'auto-preview').uncheck();
+    await q(page,'options-close').click();
+}
+
+async function download(page,button) {
+    const [file]=await Promise.all([page.waitForEvent('download'),button.click()]);
+    return {name:file.suggestedFilename(),buffer:readFileSync(await file.path())};
+}
+
+async function relink(page,files) {
+    const [picker]=await Promise.all([
+        page.waitForEvent('filechooser'),q(page,'tape-relink-pick').click()
+    ]);
+    assert(picker.isMultiple());
+    await picker.setFiles(files);
+}
+
+require('./local-player.cjs')(async(page,fixture)=>{
+    const url=page.url();
+    await page.goto(url+'#avc-preview');
+    await page.reload();
+    await q(page,'avc-control').check();
+    await manualPreview(page);
+
+    const movie=(name,buffer)=>({name,mimeType:'video/mp4',buffer});
+    const master=movie('Generated master.mp4',readFileSync(fixture('a.mp4')));
+    const originalB=movie('Generated original B.mp4',readFileSync(fixture('b.mp4')));
+    await q(page,'a').setInputFiles(master);
+    await q(page,'b').setInputFiles(originalB);
+    await q(page,'encoder-open').click();
+    await quick(page);
+    await q(page,'second-bitrate').fill(String(rates[0]));
+    await q(page,'encoder-run').click();
+    await page.getByRole('button',{name:'Save both in TapeDeck…',exact:true}).waitFor({timeout:30000})
+        .catch(async cause=>{
+            throw new Error('Two browser encodes unavailable. '+await q(page,'encoder-status').textContent(),{cause});
+        });
+    const outputs=[];
+    for (const [i,rate] of rates.entries()) {
+        const button=page.getByRole('button',{name:`Save B${i+1} · ${rate} kb/s`,exact:true});
+        const {name,buffer}=await download(page,button);
+        assert(name.endsWith(`-${rate}k.mp4`),name);
+        outputs.push(movie(name,buffer));
+    }
+    assert(!outputs[0].buffer.equals(outputs[1].buffer));
+    await q(page,'encoder-close').click();
+
+    await q(page,'start-a').fill(aCue);
+    await q(page,'span').fill(span);
+    await q(page,'span').blur();
+    for (const [i,cue] of cues.entries()) {
+        await q(page,'variant').selectOption(String(i));
+        await q(page,'start-b').fill(cue);
+        await q(page,'compare').click();
+        await q(page,'results').waitFor({timeout:30000});
+        assert.notEqual(await q(page,'quality').textContent(),'');
+    }
+
+    const title='Portable measured bitrate pair';
+    await q(page,'show-tapes').click();
+    await q(page,'tape-title').fill(title);
+    await q(page,'save-pair').click();
+    const saved=q(page,'local-tapes').locator('article').filter({hasText:title});
+    for (const i of [1,2]) await saved.getByRole('button',{name:`B${i} report ↓`,exact:true}).waitFor();
+    const exported=await download(page,saved.getByRole('button',{name:'Save recipe',exact:true}));
+    const recipe={...exported,mimeType:'application/json'};
+    const manifest=JSON.parse(recipe.buffer);
+    assert.equal(manifest.run.active,1);
+    assert.deepEqual(manifest.run.tracks.map(t=>[t.targetKbps,t.cue]),rates.map((rate,i)=>[rate,cues[i]]));
+    for (const entry of [manifest,manifest.run,...manifest.run.tracks]) {
+        for (const key of ['report','previewKey','vmaf','quality','measurement','graph']) {
+            assert(!Object.hasOwn(entry,key),`Recipe contains saved ${key}`);
+        }
+    }
+
+    const mobileWebKit=process.env.VIDEOBENCH_WEBKIT==='1';
+    const context=await page.context().browser().newContext({
+        viewport:page.viewportSize(),isMobile:mobileWebKit,hasTouch:mobileWebKit,serviceWorkers:'block'
+    });
+    try {
+        const other=await context.newPage();
+        other.setDefaultTimeout(6500);
+        const origin=new URL(url).origin;
+        await other.route('**/*',route=>new URL(route.request().url()).origin===origin ?
+            route.continue() : route.abort());
+        await other.goto(url);
+        await manualPreview(other);
+        await q(other,'show-tapes').click();
+        await q(other,'local-tapes').getByText('No tapes saved yet.',{exact:true}).waitFor();
+        await relink(other,[outputs[1],originalB,recipe,master,outputs[0]]);
+        await q(other,'tape-window').waitFor({state:'hidden',timeout:15000}).catch(async cause=>{
+            throw new Error('Portable relink did not open. '+await q(other,'tape-relink-status').textContent(),{cause});
+        });
+        assert.match(await q(other,'status').textContent(),/fresh measurements/);
+        assert.equal(await q(other,'variant').locator('option').count(),2);
+        await q(other,'tape-take-b').locator('option').filter({hasText:originalB.name}).waitFor({state:'attached'});
+
+        const checkDecks=async i=>{
+            assert.equal(await q(other,'variant').inputValue(),String(i));
+            assert.equal(await q(other,'name-a').textContent(),master.name);
+            assert.equal(await q(other,'name-b').textContent(),outputs[i].name);
+            assert.equal(await q(other,'start-a').inputValue(),aCue);
+            assert.equal(await q(other,'start-b').inputValue(),cues[i]);
+            for (const id of ['span','span-seconds']) assert.equal(await q(other,id).inputValue(),span);
+            for (const id of ['results','tape-review']) assert(await q(other,id).isHidden(),id);
+            for (const id of ['count','quality','quality-mean','report-quality']) {
+                assert.equal(await q(other,id).textContent(),'',id);
+            }
+            assert(await q(other,'blind-open').isDisabled());
+        };
+        await checkDecks(1);
+        await q(other,'variant').selectOption('0');
+        await checkDecks(0);
+        await q(other,'variant').selectOption('1');
+        await checkDecks(1);
+
+        // Keep B2's filename, MIME type and size while changing its bytes.
+        const wrong=Buffer.from(outputs[1].buffer);
+        wrong[Math.floor(wrong.length/2)]^=0xff;
+        await q(other,'show-tapes').click();
+        await relink(other,[outputs[0],master,recipe,{...outputs[1],buffer:wrong},originalB]);
+        await q(other,'tape-relink-status').filter({hasText:'Missing or mismatched selected file for tape slot b.'})
+            .waitFor({timeout:15000});
+        assert(await q(other,'tape-window').isVisible());
+        await checkDecks(1);
+    } finally {
+        await context.close();
+    }
+    console.log('PASS portable two-rate relink restores B2, both cues and source names without scores, and rejects changed B2 bytes');
+},'video');
