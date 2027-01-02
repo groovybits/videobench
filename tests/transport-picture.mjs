@@ -56,6 +56,10 @@ const {bytes,file,deck}=fixture();
     assert.deepEqual(mapped.locate({timeUs:33333},{decoded:2}),{pts:93000,byte:188,packet:1});
     assert.equal(mapped.locate({timeUs:33333},{decoded:0}),null);
     assert.equal(mapped.locate({timeUs:33334},{decoded:2}),null);
+    const shifted=transportClock({program:101,pid:256,size:ts.size,
+        picturePackets:[[0,1920,0],[7500,9420,188]]},{rebaseAbsolutePTS:true});
+    assert.deepEqual(shifted.locate({timeUs:83334},{decoded:2}),{pts:9420,byte:188,packet:1});
+    assert.equal(shifted.locate({timeUs:83333},{decoded:2}),null);
     assert.deepEqual(await copiedVideoClock(ts,movie,{config,rows},signal),[0,33333]);
     const bad=Buffer.from(packets[1]); bad[187]^=1;
     assert.equal(await verifiedCopiedVideoMap(new Blob([packets[0],bad]),movie,{config,rows},signal),null);

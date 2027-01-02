@@ -1129,6 +1129,9 @@ let retainedSchedule=null;
 // A take can outlive its current deck selection. Keep the encoder receipt
 // only for the two original in-memory tape entries, never a name or slot.
 const tapeSchedules=new WeakMap();
+// An exact B packet index can exist without an encoder-issued A/B schedule.
+// It is used only to navigate pairs the comparison already accepted.
+const packetIndexes=new WeakMap();
 function scheduleForTakes(save=null) {
     if (desktop || !localFiles.a || !localFiles.b) return null;
     const source=tapeSet.find({file:localFiles.a});
@@ -5067,12 +5070,15 @@ const meter = mountPacketMonitor(desktop, {
         refreshGuide();
     },
     getResult: () => {
-        const order=activeSchedule(), r=recordings.b, data=result;
+        const r=recordings.b, data=result;
+        const order=activeSchedule() ?? packetIndexes.get(localFiles.b);
         const valid=data && completed && !task && sameComparison(data,completed) &&
             sides.every(side=>completed.files[side]===localFiles[side]) && order?.packetClock &&
+            order.file===localFiles.a && order.output===localFiles.b &&
             r?.file===order.output && r.video===r.file && r.selection?.file===r.file &&
             r.selection.program===101 && r.selection.pid===256 &&
             order.times.every((times,i)=>{
+                if (i===0 && times===null) return true; // B-only packet index
                 const m=data.metadata?.[i], samples=data.sequences?.[i];
                 return m?.fileDecode && m.wholeMovie && !m.fileFallback && !m.overview && !m.seek &&
                     samples?.length===times.length && m.decoded===times.length && m.retained===times.length &&
@@ -6200,7 +6206,9 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
     // On failure discard both partial clocks. Never combine unlike captures.
     // A selected TS and its new MP4 must use the same presentation clock
     // and picture sampling. Playback callbacks can miss 60 fps pictures.
-    const transportCopy=bounded && ((recordings.b && activeSchedule()) ||
+    const indexedB=packetIndexes.get(localFiles.b);
+    const transportCopy=bounded && ((recordings.b && (activeSchedule() ||
+        (indexedB && indexedB.file===localFiles.a && indexedB.output===localFiles.b))) ||
         sides.some(side=>recordings[side]?.video===localFiles[side] && hasLocalCopy(side)));
     const eligible=bounded && !queue && !inspect && ((!recordings.a && !recordings.b) || transportCopy) &&
         !(trustedPreview && $('avc-control').checked);
@@ -13862,7 +13870,8 @@ function mountEncoderEditor(selectDeckFiles) {
                         transportOutput:spec.transportOutput===true,
                         onTransportAudio:(spec.transportOutput || privateOutput)?a=>{transportAudio=a;}:undefined,
                         onPlayback:(encoded,copy,readback)=>{guard();av1Playback.set(encoded,{file:copy,track:readback});},
-                        onSchedule:(r,t)=>{submittedSchedule=r;transportTrack=t;},displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
+                        onTransportTrack:(output,track)=>{transportTrack={output,track};},
+                        onSchedule:r=>{submittedSchedule=r;},displayFallback:true,onVerified:t=>{track=t;},onAudio:a=>{sound=a;}},control.signal,
                         (n,total)=>meter.show('encoding','Frame '+n+' of '+total,n/total),
                         (stage,details)=>meter.show(stage,details));
                     guard();
@@ -13898,14 +13907,19 @@ function mountEncoderEditor(selectDeckFiles) {
                     }
                     guard();
                     let tsOrder;
-                    if (transportTrack && submittedSchedule?.output===movie && input==='a' && dest==='b') {
-                        const {file,times,provenance,rectangle}=submittedSchedule;
-                        const map=await verifiedCopiedVideoMap(ts,movie,transportTrack,control.signal);
+                    if (transportTrack?.output===movie && input==='a' && dest==='b') {
+                        const map=await verifiedCopiedVideoMap(ts,movie,transportTrack.track,control.signal);
                         guard();
                         const packetClock=map && transportClock({program:101,pid:256,size:ts.size,
-                            picturePackets:map.picturePackets});
-                        if (map) tsOrder=Object.freeze({file,output:ts,times:Object.freeze([times[0],map.times]),
-                            provenance,rectangle,packetClock});
+                            picturePackets:map.picturePackets},{rebaseAbsolutePTS:true});
+                        if (map && submittedSchedule?.output===movie) {
+                            const {file,times,provenance,rectangle}=submittedSchedule;
+                            tsOrder=Object.freeze({file,output:ts,times:Object.freeze([times[0],map.times]),
+                                provenance,rectangle,packetClock});
+                        } else if (packetClock && !submittedSchedule && master===localFiles.a) {
+                            packetIndexes.set(ts,Object.freeze({file:master,output:ts,packetClock,
+                                times:Object.freeze([null,map.times])}));
+                        }
                     }
                     checkRoom();
                     // No deck or tape writes before both the worker and the actual

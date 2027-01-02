@@ -23,42 +23,50 @@ function audioContext(track,sample,pid) {
     return ' Audio PID '+pid+' · rendered RMS at '+(sample.timeUs/1e6).toFixed(3)+' s · '+values.map(db).join(' / ')+'.';
 }
 
-function nearby(event,job,result) {
-    const context=event.side==='b' && pictureContexts.get(result);
-    const browser=context && !job.selectedCopy && job.file===context.file &&
+export function packetPictureClock(side,job,result) {
+    if(!job?.data || job.selectedCopy) return null;
+    const context=side==='b' && pictureContexts.get(result);
+    const browser=context?.clock && job.file===context.file &&
         (job.program==null || job.program===context.clock.program) &&
         (job.videoPID==null || job.videoPID===context.clock.pid) &&
         job.data.programs?.some(p=>p.program===context.clock.program &&
             p.streams.some(t=>t.kind==='video' && t.pid===context.clock.pid));
     const clock=browser?context.clock:job.clock;
     const videoPID=browser?clock.pid:job.videoPID, service=browser?clock.program:job.service;
-    const side=event.side==='a'?0:1;
-    const samples=result?.sequences?.[side];
-    if(!(job.original || browser) || !clock || !samples?.length || clock.program!==service ||
-        clock.pid!==videoPID || clock.head!==(job.head??0))
-        return 'No verified picture map.';
-    if(event.pid!==videoPID) return 'Outside the selected video PID.';
-    const count=job.data.packets, bins=job.data.errors.length;
-    let nearest=null, distance=Infinity, tied=false;
+    return (job.original || browser) && clock && clock.program===service &&
+        clock.pid===videoPID && clock.head===(job.head??0) ? clock : null;
+}
+
+export function nearestPacketPicture(points,packet,bin,count,bins) {
+    let nearest=null, distance=Infinity;
     // Include unpaired samples. Silently stepping past one to reach a
     // matched pair would point at the wrong picture. Two fields can also
     // refer to the same PES and make the nearest sample ambiguous.
-    for(const [i,sample] of samples.entries()) {
-        const point=clock.locate(sample,result.metadata?.[side]);
-        if(!point || point.packet>=count || Math.floor(point.packet*bins/count)!==event.bin) continue;
-        const delta=Math.abs(point.packet-event.packet);
+    for(const [i,point] of points.entries()) {
+        if(!point || point.packet>=count || Math.floor(point.packet*bins/count)!==bin) continue;
+        const delta=Math.abs(point.packet-packet);
         if(delta<distance) {
             distance=delta;
-            nearest={i,point};
-            tied=false;
-        } else if(delta===distance) tied=true;
+            nearest={i,point,tied:false};
+        } else if(delta===distance) nearest.tied=true;
     }
+    return nearest;
+}
+
+function nearby(event,job,result) {
+    const clock=packetPictureClock(event.side,job,result);
+    const side=event.side==='a'?0:1;
+    const samples=result?.sequences?.[side];
+    if(!clock || !samples?.length) return 'No verified picture map.';
+    if(event.pid!==clock.pid) return 'Outside the selected video PID.';
+    const points=samples.map(sample=>clock.locate(sample,result.metadata?.[side]));
+    const nearest=nearestPacketPicture(points,event.packet,event.bin,job.data.packets,job.data.errors.length);
     if(!nearest) return 'No mapped picture in this interval.';
-    if(tied) return 'Several pictures are equally close.';
+    if(nearest.tied) return 'Several pictures are equally close.';
     const field=side?'candidate':'reference';
     const index=result.pairs.findIndex(pair=>pair[field]===nearest.i);
     const {packet,pts}=nearest.point;
-    const label='Program '+service+' · nearest mapped sample '+(nearest.i+1)+
+    const label='Program '+clock.program+' · nearest mapped sample '+(nearest.i+1)+
         ' in this interval at packet '+packet+' · PTS '+pts+' (90 kHz).'+
         audioContext(result.audioTracks?.[side],samples[nearest.i],job.audioPID);
     if(index<0) return label+' Unpaired.';
