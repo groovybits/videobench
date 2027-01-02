@@ -22,6 +22,10 @@ TRACKS = ["-map", "0:v:0", "-map", "0:a:0"]
 ENCODE = [
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "31",
     "-fps_mode:v", "passthrough", "-enc_time_base:v", "demux",
+    # Preserve the audio lead on the 90 kHz encoder clock. Signal two AVC
+    # timing ticks per picture for this 30 fps source. Otherwise ffprobe can
+    # omit video packet durations in the TS used for Mac review.
+    "-bsf:v", "h264_metadata=tick_rate=60/1",
     "-a53cc", "1", "-bf", "2", "-g", "30", "-keyint_min", "30",
     "-sc_threshold", "0", "-threads", "1",
 ]
@@ -41,7 +45,10 @@ def generate():
     data = {i: b[:3] for i, b in sorted(SAMPLES['pop_on'](0).items()) if i <= 67}
     assert all(len(b) == 3 and b[0] == 0xfc for b in data.values())
     cc['inject'](Path('master.ts'), Path('injected.ts'), False, data, steps=90)
-    run('-i', 'injected.ts', '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy', 'fixture.mp4')
+    # At 48 kHz the 1,024-sample AAC lead is 1,920 transport ticks (21 1/3 ms).
+    # Use the transport clock for both MP4 edit lists to avoid rounding to 21 ms.
+    run('-i', 'injected.ts', '-map', '0:v:0', '-map', '0:a:0', '-c', 'copy',
+        '-movie_timescale', '90000', 'fixture.mp4')
 
 
 def command(*args):
@@ -59,6 +66,18 @@ def digest(data):
 def ms(stamp):
     h, m, s, sub = map(int, re.split('[:,]', stamp))
     return ((h*60+m)*60+s)*1000+sub
+
+
+def check_ts_pictures(name):
+    probe = json.loads(command("ffprobe", "-v", "error", "-protocol_whitelist", "file",
+        "-select_streams", "v:0", "-show_entries", "stream=time_base:packet=pts,duration", "-of", "json", name))
+    stream, = probe["streams"]
+    packets = probe["packets"]
+    assert stream["time_base"] == "1/90000" and len(packets) == 90, name
+    # Check the reported durations separately from presentation order across B frames.
+    pts = sorted(p["pts"] for p in packets)
+    assert all(b - a == 3000 for a, b in zip(pts, pts[1:])), name
+    assert all(p.get("duration") == 3000 for p in packets), (name, "missing or wrong picture duration")
 
 
 def aac_clock(name, expected=()):
@@ -96,6 +115,8 @@ def examine(name, *, audio=True):
         '-of', 'json', name))['streams']
     assert [s['codec_name'] for s in streams] == (['h264', 'aac'] if audio else ['h264'])
     assert (streams[0]['width'], streams[0]['height'], streams[0]['avg_frame_rate']) == (640, 360, '30/1')
+    if str(name).endswith(".ts"):
+        check_ts_pictures(name)
     starts = [s['start_pts'] * Fraction(s['time_base']) for s in streams]
     # Use original cue timestamps to avoid confusing mux offsets with drift.
     srt = ff('-copyts', '-f', 'lavfi', '-i', f'movie={name}[out0+subcc]',
@@ -175,7 +196,7 @@ def round_trip(mode, segment, source):
                    "mpegts_service_id=101:mpegts_start_pid=256:mpegts_pmt_start_pid=4096", *SERVICE]
     else:
         # Repackage AAC from ADTS in the TS input for the MP4 fragments.
-        options = ["-bsf:a", "aac_adtstoasc"]
+        options = ["-bsf:a", "aac_adtstoasc", "-hls_segment_options", "movie_timescale=90000"]
     ff("-n", "-i", "pre.ts", *TRACKS, "-c", "copy", "-f", "hls", "-hls_time", "1",
        "-hls_playlist_type", "vod", "-hls_segment_type", segment, *options, "play.m3u8")
     playlist = Path("play.m3u8").read_text()
