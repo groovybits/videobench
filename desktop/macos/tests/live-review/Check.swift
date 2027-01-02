@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     let script = folder.appendingPathComponent("hls-review-fixture.py").resolvingSymlinksInPath()
-    let segments = try (0..<18).map { index in
+    let segments = try (0..<19).map { index in
         try Data(contentsOf: folder.appendingPathComponent(String(format: "segment-%02d.ts", index)))
     }
     let program = """
@@ -14,8 +14,8 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
         folder = Path(__file__).parent
         damaged = (folder / 'damaged').exists()
         offset = 0
-        for i in range(18):
-            marker = {3: 'evict', 17: 'returned'}.get(i)
+        for i in range(19):
+            marker = {3: 'evict', 17: 'encoding', 18: 'returned'}.get(i)
             if damaged and i == 1: marker = 'short'
             while marker and not (folder / marker).exists(): time.sleep(0.01)
             segment = bytearray((folder / f'segment-{i:02d}.ts').read_bytes())
@@ -100,7 +100,7 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     precondition(playback.canEncode && playback.program == 1 && playback.file.recording?.audioPID == 257)
     live.encodeReviewedIntervalB(player: deliveryPlayer)
     precondition(live.intervalEncodeBusy)
-    try signal("returned")
+    try signal("encoding")
     waitFor("HLS ingest and recording continued after Encode to B") { live.hlsSelections.last?.sequences.upperBound == 17 }
     try checkArchivePrefix(18)
     waitFor("HLS Encode to B completed", timeout: 60) { !live.intervalEncodeBusy }
@@ -110,6 +110,38 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     // Preserve the exact B bytes for the independent decode after Stop saves the archive.
     try FileManager.default.copyItem(at: encoded.url, to: folder.appendingPathComponent("HLS-B.mp4"))
     precondition(live.prepareEncodedIntervalB(for: LiveRecording()))
+
+    // Hold a real replacement at the worker boundary before it can publish B.
+    let verifiedB = try Data(contentsOf: encoded.url)
+    let replacementReady = DispatchGroup()
+    replacementReady.enter()
+    let publishReplacement = DispatchSemaphore(value: 0)
+    VMAFJob.drainOnQuit()
+    live.startIntervalEncode { job in
+        let replacement = try playback.encodeB(player: deliveryPlayer, task: job)
+        precondition(replacement.current && replacement.url != encoded.url)
+        replacementReady.leave()
+        precondition(publishReplacement.wait(timeout: .now() + 10) == .success && job.isCancelled)
+        return replacement
+    }
+    precondition(live.intervalEncodeBusy)
+    waitFor("replacement HLS encode reached the publication boundary", timeout: 60) {
+        replacementReady.wait(timeout: .now()) == .success
+    }
+    live.cancelIntervalEncode()
+    publishReplacement.signal()
+    var workerDrained = false
+    waitFor("cancelled HLS encode released the job slot") {
+        if !workerDrained { workerDrained = VMAFJob().start {} }
+        return workerDrained
+    }
+    var callbackDrained = false
+    DispatchQueue.main.async { callbackDrained = true }
+    waitFor("cancelled HLS encode callback drained") { callbackDrained }
+    precondition(!live.intervalEncodeBusy && live.intervalEncodeMessage == "Interval encode cancelled.")
+    precondition(live.encodedIntervalB?.isCurrentTake(encoded) == true)
+    precondition(live.prepareEncodedIntervalB(for: LiveRecording()))
+    try checkArchivePrefix(18)
 
     // Replacing the pinned bytes revokes the source even after successful review.
     try (segments[1] + segments[0]).write(to: interval.url, options: .atomic)
@@ -121,6 +153,9 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     live.returnLive()
     precondition(live.review == nil && live.hlsPinnedSelection == nil && player.currentItem == nil)
     precondition(live.runID == run && live.showingHLSMonitor)
+    try signal("returned")
+    waitFor("HLS recording advanced after cancellation and Return Live") { live.hlsSelections.last?.sequences.upperBound == 18 }
+    try checkArchivePrefix(19)
     live.reviewHLSSegments(selection)
     guard case .failed = live.review else { preconditionFailure("Accepted an evicted, unpinned request") }
     live.returnLive()
@@ -144,9 +179,12 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     precondition(wholeTake.url == savedURL && wholeTake.current && sampleURL != savedURL)
     let saved = try Data(contentsOf: savedURL)
     precondition(saved == expectedWhole)
+    let retainedB = try Data(contentsOf: encoded.url)
+    precondition(retainedB == verifiedB && live.encodedIntervalB?.isCurrentTake(encoded) == true)
     precondition(!FileManager.default.fileExists(atPath: partialURL.path))
     guard let reopened = Pick(savedURL) else { preconditionFailure("Saved HLS take could not be reopened") }
     precondition(reopened.current && reopened.url == savedURL.resolvingSymlinksInPath())
+    print("PASS cancelling HLS Encode to B preserves verified B and the archive through Return Live and Stop")
     try FileManager.default.removeItem(at: folder.appendingPathComponent("advance"))
     try signal("damaged")
     try live.startHLSCapture(seconds: 30, monitor: true, script: script)

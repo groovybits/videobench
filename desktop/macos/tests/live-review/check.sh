@@ -25,8 +25,8 @@ if [ -n "${LIVE_REVIEW_LIBAV_PREFIX:-}" ]; then
 fi
 xcrun swiftc -D VB_HLS_TEST -target "$(uname -m)-apple-macos14.0" -module-cache-path "$temp/modules" \
     "$@" "$temp/main.swift" -o "$temp/check"
-ffmpeg -v error -nostdin -n -f lavfi -i testsrc2=size=160x90:rate=25:duration=18 \
-    -f lavfi -i 'aevalsrc=0.125*sin(2*PI*t*if(lt(t\,1)\,440\,if(lt(t\,2)\,880\,1320))):s=48000:d=18' \
+ffmpeg -v error -nostdin -n -f lavfi -i testsrc2=size=160x90:rate=25:duration=19 \
+    -f lavfi -i 'aevalsrc=0.125*sin(2*PI*t*if(lt(t\,1)\,440\,if(lt(t\,2)\,880\,1320))):s=48000:d=19' \
     -vf 'drawbox=0:0:48:48:gray:t=fill,drawbox=0:0:48:48:white:t=fill:enable=lt(t\,1),drawbox=0:0:48:48:black:t=fill:enable=gte(t\,2)' \
     -c:v libx264 -bf 0 -g 25 -sc_threshold 0 -threads 1 -c:a aac -f hls -hls_time 1 -hls_list_size 0 \
     -hls_segment_filename "$temp/segment-%02d.ts" "$temp/generated.m3u8"
