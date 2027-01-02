@@ -87,12 +87,24 @@ require('./local-player.cjs')(async(page,fixture)=>{
         }
     }
 
-    const mobileWebKit=process.env.VIDEOBENCH_WEBKIT==='1';
-    const context=await page.context().browser().newContext({
-        viewport:page.viewportSize(),isMobile:mobileWebKit,hasTouch:mobileWebKit,serviceWorkers:'block'
-    });
+    const cross=process.env.VIDEOBENCH_CROSS_ENGINE==='1';
+    const sourceWebKit=process.env.VIDEOBENCH_WEBKIT==='1';
+    const mobileWebKit=cross ? !sourceWebKit : sourceWebKit;
+    const {webkit,chromium}=require('playwright');
+    const target=cross ? await (mobileWebKit ?
+        webkit.launch({executablePath:process.env.WEBKIT_PATH}) :
+        chromium.launch({executablePath:process.env.CHROME_PATH,args:['--mute-audio',
+            '--disable-background-networking','--disable-extensions','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']})) :
+        page.context().browser();
+    let context;
     try {
+        context=await target.newContext({
+            viewport:mobileWebKit ? {width:390,height:844} : {width:1400,height:980},
+            isMobile:mobileWebKit,hasTouch:mobileWebKit,serviceWorkers:'block'
+        });
         const other=await context.newPage();
+        const errors=[];
+        other.on('pageerror',e=>errors.push(e.message));
         other.setDefaultTimeout(6500);
         const origin=new URL(url).origin;
         await other.route('**/*',route=>new URL(route.request().url()).origin===origin ?
@@ -137,8 +149,10 @@ require('./local-player.cjs')(async(page,fixture)=>{
             .waitFor({timeout:15000});
         assert(await q(other,'tape-window').isVisible());
         await checkDecks(1);
+        assert.deepEqual(errors,[]);
     } finally {
-        await context.close();
+        if(cross) await target.close();
+        else await context?.close();
     }
     console.log('PASS portable two-rate relink restores B2, both cues and source names without scores, and rejects changed B2 bytes');
 },'video');
