@@ -6,6 +6,7 @@ const fixed = (value, places=2) => Number.isFinite(value) ? value.toFixed(places
 const stateLabel = {
     pair:'Paired', drop:'Possible B skip', insert:'Possible B insert',
     repeat:'Possible repeat', unknown:'Unpaired', solo:'Independent',
+    skipped:'Encoder skipped input', reused:'Encoder repeated output',
 };
 
 function clock(times) {
@@ -100,8 +101,12 @@ export function cadenceReport(result) {
             m?.overview || m?.warnings?.length);
     const evidence = sequences.map((seq,k) => decodeEvidence(metadata[k], seq.length,
         limited || result.truncated?.[k]));
-    const comparison = seekPreview ? 'Preview only · Up to 10 samples/s. Gaps here do not prove lost frames.' :
-        compare(clocks,pairs,limited,evidence);
+    // The preview attaches encoder order only after checking both full clocks.
+    const encoderOrder = result.encodeOrder?.schema==='videobench.encode-order.v1' && evidence.every(deck=>deck.full);
+    const comparison = encoderOrder ? 'Encoder order · '+result.encodeOrder.dropped+' skipped inputs · '+
+        result.encodeOrder.repeated+' repeated outputs.' :
+        seekPreview ? 'Preview only · Up to 10 samples/s. Gaps here do not prove lost frames.' :
+            compare(clocks,pairs,limited,evidence);
     const columns = [], ranges = [], matched = [];
     const solo = sequences.map((seq,k) => seq.map((s,i) =>
         ({state:'solo', samples:k ? [null,i] : [i,null]})));
@@ -113,7 +118,7 @@ export function cadenceReport(result) {
             const counts = end.map((v,k)=>v-start[k]);
             if (counts.some(Boolean)) {
                 const before = p>0 ? p-1 : null, after = pair ? p : null;
-                const reason = seekPreview ? 'preview' : limited ? 'capture' : !p || !pair ? 'edge' :
+                const reason = encoderOrder ? '' : seekPreview ? 'preview' : limited ? 'capture' : !p || !pair ? 'edge' :
                     counts.every(Boolean) ? 'both' : clocks.some(c=>!c.ordered || c.outliers) ? 'timing' : '';
                 const range = {index:ranges.length, first:columns.length, before, after, counts, reason};
                 ranges.push(range);
@@ -121,7 +126,9 @@ export function cadenceReport(result) {
                     const seq = sequences[k];
                     for (let i=start[k]; i<end[k]; i++) {
                         let state = 'unknown', neighbor = null;
-                        if (!reason) {
+                        if (encoderOrder) {
+                            state = k ? 'reused' : 'skipped';
+                        } else if (!reason) {
                             state = k ? 'insert' : 'drop';
                             for (const j of [i-1,i+1]) {
                                 if (samePicture(seq[i].image,seq[j]?.image)) {
@@ -143,7 +150,7 @@ export function cadenceReport(result) {
             }
         }
     }
-    return {clocks, columns, solo, ranges, matched, warnings, limited, comparison, evidence, seekPreview};
+    return {clocks, columns, solo, ranges, matched, warnings, limited, comparison, evidence, seekPreview, encoderOrder};
 }
 
 const one = index => index == null ? '' : index+1;
@@ -169,7 +176,8 @@ function add(parent, tag, cls, text) {
     return n;
 }
 
-const palette = {pair:'#7ce5c3', solo:'#80c9e8', drop:'#ffb16a', insert:'#80c9e8', repeat:'#c5acf9', unknown:'#9cacb9'};
+const palette = {pair:'#7ce5c3', solo:'#80c9e8', drop:'#ffb16a', insert:'#80c9e8',
+    repeat:'#c5acf9', unknown:'#9cacb9', skipped:'#ffb16a', reused:'#c5acf9'};
 const reasons = {
     edge:'Outside the paired span.',
     both:'Both decks have unpaired samples here. Their relative order is unknown.',
@@ -209,7 +217,7 @@ function strip(root,k,columns,clock,inspect,showIrregular) {
     }
     function jump(event) {
         const {left,width} = rail.getBoundingClientRect();
-        if (width>0) inspect(Math.floor((event.clientX-left)*columns.length/width));
+        if (width>0) inspect(Math.floor((event.clientX-left)*columns.length/width),k);
     }
     rail.onpointerdown = e => {
         if (e.isPrimary && e.button===0) {
@@ -298,15 +306,18 @@ export function readout(el,...parts) {
 }
 
 export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCurrent=()=>true,cueGap}) {
+    const bay = host.closest('[role="tabpanel"]');
     let follow = null, gap = null, review = null, activePanel = null;
     function clear() {
+        const focused = document.activeElement;
+        if (focused && activePanel?.contains(focused)) focused.blur();
         review?.abort();
         review = null;
         follow = gap = activePanel = null;
         for (const canvas of host.querySelectorAll('canvas')) canvas.width = 0;
         host.replaceChildren();
     }
-    function offerReview(root,result) {
+    function offerReview(root,result,canNavigate) {
         const plan = reviewRate?.(result);
         if (!plan) return;
         if (!plan.run) {
@@ -318,7 +329,7 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCu
         const button = add(area,'button','cd-review-rate','Review repeats');
         const status = add(area,'span','cd-rate-status');
         button.onclick = async () => {
-            if (button.disabled) return;
+            if (button.disabled || !canNavigate()) return;
             const controller = review = new AbortController();
             button.disabled = true;
             status.textContent = 'Checking for repeated samples…';
@@ -337,15 +348,19 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCu
     }
     function show(result) {
         clear();
-        if (!result.sequences.some(seq=>seq.length)) return;
+        if (!result.sequences.some(seq=>seq.length)) {
+            if (result.audioTracks?.some(Boolean))
+                add(host,'p','cd-index','No preview pictures for cadence.');
+            return;
+        }
         const report = cadenceReport(result);
-        const {clocks,columns,matched,ranges,solo,warnings,comparison,evidence,seekPreview} = report;
+        const {clocks,columns,matched,ranges,solo,warnings,comparison,evidence,seekPreview,encoderOrder} = report;
         const paired = columns.length>0;
         const decodedPair = paired && evidence.every(deck=>deck.full);
-        const rangeLabel = seekPreview ? 'unpaired range' : decodedPair && ranges.length ? 'pairing gap' : 'gap';
+        const rangeLabel = seekPreview ? 'unpaired range' : decodedPair && !encoderOrder ? 'pairing gap' : 'gap';
         const rangeCount = ranges.length+' '+rangeLabel+(ranges.length===1?'':'s');
         const root = activePanel = add(host,'div','cadence');
-        const canNavigate=()=>activePanel===root && isCurrent(result);
+        const canNavigate=()=>activePanel===root && !bay?.hidden && isCurrent(result);
         const header = add(root,'div','cd-head');
         add(header,'h2','',paired && !seekPreview ? 'Cadence & gaps' : 'Sample cadence');
         const save = add(header,'button','cd-save','Export CSV ↓');
@@ -361,7 +376,7 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCu
         ];
         if (notices.some(Boolean)) add(root,'p','cd-warning',notices.filter(Boolean).join(' '));
         if (ranges.length) {
-            if (decodedPair) add(root,'p','cd-verdict','A pairing gap means some decoded frames could not be matched. It does not prove a dropped frame.');
+            if (decodedPair && !encoderOrder) add(root,'p','cd-verdict','A pairing gap means some decoded frames could not be matched. It does not prove a dropped frame.');
             const unpaired=clocks.map(c=>c.times.length-matched.length);
             const patterns=new Map();
             for (const {counts:[a,b]} of ranges) {
@@ -405,19 +420,28 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCu
         add(details,'summary','','Reading the map');
         add(details,'p','','Indices count samples from 1 within each excerpt. Times use the original deck clocks. Rates use elapsed time between the first and last samples.'+
             (seekPreview ? '' : ' Red marks flag nonpositive steps or intervals off the median by more than 4% and 1.1 ms.'));
-        add(details,'p','',paired ? 'Each column holds a matched pair or a single unpaired sample. Select an unpaired picture to see it on the monitor. Jump to a verified pair with Before or After. Blank slots indicate no verified partner. Columns are equally spaced regardless of time.' :
+        add(details,'p','',paired ? 'Each column holds a matched pair or a single unpaired sample. Select an unpaired picture to see it on the monitor. Use the nearest pair before or after the gap to resume paired review. Blank slots indicate no verified partner. Columns are equally spaced regardless of time.' :
             'The map follows the active deck. Switch decks on the monitor to inspect the other clock.');
-        if (paired && !report.limited) add(details,'p','','With A as reference, a sample only in A can indicate a skip in B, and one only in B can indicate an insert. A repeat exactly matches an adjacent scaled image on the same deck. Still scenes, captures and matching errors can mimic these events. Confirm conversions and source frame numbers with a native decode.');
-        if (paired) offerReview(root,result);
+        if (paired && !report.limited && !encoderOrder) add(details,'p','','With A as reference, a sample only in A can indicate a skip in B, and one only in B can indicate an insert. A repeat exactly matches an adjacent scaled image on the same deck. Still scenes, captures and matching errors can mimic these events. Confirm conversions and source frame numbers with a native decode.');
+        if (paired) offerReview(root,result,canNavigate);
         let active, cells, values;
+        const activeDeck = () => result.side ?? (solo[0].length ? 0 : 1);
         function build() {
-            active = paired ? -1 : result.side ?? (solo[0].length ? 0 : 1);
+            active = paired ? -1 : activeDeck();
             cells = paired ? columns : solo[active];
             for (const screen of map.querySelectorAll('canvas')) screen.width = 0;
             map.replaceChildren();
-            values = clocks.map((c,k)=>paired || k===active ? strip(map,k,cells,c,inspect,!seekPreview) : null);
+            map.hidden = legend.hidden = !cells.length;
+            values = clocks.map((c,k)=>cells.length && (paired || k===active) ?
+                strip(map,k,cells,c,inspect,!seekPreview) : null);
             slider.max=String(Math.max(0,cells.length-1));
-            slider.disabled=cells.length<2;
+            slider.disabled=!cells.length;
+            if (!cells.length) {
+                slider.value='0';
+                note.textContent='Deck '+ids[active]+' · No preview pictures';
+                slider.setAttribute('aria-valuetext',note.textContent);
+                stripView.hidden=true;
+            }
         }
         function draw(i) {
             const col = cells[i];
@@ -429,7 +453,7 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCu
                 if (!clockLabel) continue;
                 const n = col.samples[k], c = clocks[k];
                 if (n==null) clockLabel.textContent=ids[k]+' · — No paired sample';
-                else readout(clockLabel,ids[k]+' #',[n+1,String(c.times.length).length],' · ',
+                else readout(clockLabel,ids[k]+' · Preview sample ',[n+1,String(c.times.length).length],' · Source time ',
                     [fixed(c.times[n]/1e6,6),fixed(c.times.at(-1)/1e6,6).length],' s',
                     [c.steps[n]==null?'':' · Δ ',6],[c.steps[n]==null?'':fixed(c.steps[n]/1000,3)+' ms',10]);
             }
@@ -446,8 +470,11 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCu
                     '/'+total+(paired?' · '+rangeCount:''));
             }
             slider.setAttribute('aria-valuetext',[detail,...values.filter(Boolean).map(n=>n.textContent)].join(' · '));
+            const focused = document.activeElement;
             before.hidden = gap?.before == null;
             after.hidden = gap?.after == null;
+            if (canNavigate() && ((focused===before && before.hidden) || (focused===after && after.hidden)))
+                slider.focus({preventScroll:true});
             stripView.hidden=!gap;
             if (gap) {
                 const k=col.samples[0]==null?1:0;
@@ -461,14 +488,14 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCu
                     canvas.height=sample?.image?.height || 1;
                     if (sample?.image) canvas.getContext('2d')?.putImageData(sample.image,0,0);
                 }
-                before.textContent = 'Before · Pair '+one(gap.before);
-                after.textContent = 'After · Pair '+one(gap.after);
+                before.textContent = 'Nearest before · Pair '+one(gap.before);
+                after.textContent = 'Nearest after · Pair '+one(gap.after);
             }
         }
-        function inspect(index) {
+        function inspect(index,side) {
             if (!canNavigate()) return;
             const i = Math.max(0, Math.min(cells.length-1,index));
-            if (!cells[i]) return;
+            if (!cells[i] || (side!=null && cells[i].samples[side]==null)) return;
             if (!paired) seek(i);
             else if (cells[i].pair!=null) seek(cells[i].pair);
             else if (inspectGap) {
@@ -479,7 +506,7 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCu
             draw(i);
         }
         function move(direction) {
-            if (!canNavigate()) return;
+            if (!ranges.length || !canNavigate()) return;
             if (cueGap) return cueGap(direction===-1,result);
             const i=Number(slider.value), selected=cells[i].range;
             const g = selected ? selected.index+direction : direction===1 ?
@@ -496,11 +523,18 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCu
         before.onclick=()=>jump('before');
         after.onclick=()=>jump('after');
         slider.oninput=()=>inspect(Number(slider.value));
+        slider.onkeydown=event=>{
+            if (event.key!=='Home' || slider.disabled || !canNavigate()) return;
+            // The native range emits no input event if it is already at zero.
+            event.preventDefault();
+            event.stopPropagation();
+            inspect(0);
+        };
         const sampleColumns=[[],[]];
         if(paired)columns.forEach((c,i)=>c.samples.forEach((n,k)=>{if(n!=null)sampleColumns[k][n]=i;}));
         gap=(side,n)=>draw(sampleColumns[side][n]);
         follow = index => {
-            if (!paired && active!==result.side && result.side!=null) build();
+            if (!paired && active!==activeDeck()) build();
             draw(paired ? matched[index] : index);
         };
         build();
