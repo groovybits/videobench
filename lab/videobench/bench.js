@@ -306,7 +306,7 @@ function interruptPreview(action) {
     return true;
 }
 // Associate segment validation with the specific Blob, never a name or a deck.
-const hlsSegments = new WeakSet(), directClips = new WeakSet();
+const hlsSegments = new WeakSet(), directClips = new WeakSet(), liveIntervals = new WeakSet();
 const hasLiveInput=()=>sides.some(side=>hlsSegments.has(files[side]));
 // A direct download stays a URL preview until the operator confirms a local copy.
 // This never grants filesystem access or turns an HLS segment into a master.
@@ -2418,6 +2418,7 @@ if (desktop) {
         const input=event.currentTarget, file=input.files[0];
         input.value='';
         if (!file?.size) return;
+        liveIntervals.add(file);
         const blocked=av1HistoryHold();
         if (task || blocked) {
             status(blocked || 'Finish the current task, then open the encoded interval again.',true);
@@ -15516,6 +15517,7 @@ function mountTapes() {
     const relink = $('tape-relink'), relinkInfo = $('tape-relink-status');
     const title = $('tape-title'), save = $('save-tape'), open = $('show-tapes');
     const savePair = $('save-pair');
+    const saveMacRecipe = $('mac-save-recipe');
     const catalog = window.testTapes?.items || [];
     $('public-heading').hidden=!catalog.length;
     $('browser-tapes').hidden=!!desktop;
@@ -15780,6 +15782,14 @@ function mountTapes() {
         sides.every(k=>!fromURL[k] && (desktop || !packetOnly[k] || !!recordings[k]?.video) && (!files[k] || localFiles[k] instanceof File));
     const canSavePair = () => encodePair && canSave() && !!localFiles.a && (desktop || fullFile(localFiles.a)) &&
         variants.length===2 && variants[activeVariant]?.file===localFiles.b;
+    const canSaveMacRecipe = () => desktop && !savedB && sides.every(k=>{
+        const file=localFiles[k];
+        return files[k]===file && !fromURL[k] && !packetOnly[k] && !recordings[k] &&
+            fullFile(file) && /\.(mp4|mov)$/i.test(file.name) &&
+            !playbackProxy(k) && !av1Deliveries.has(file) && !review422Originals.has(file) &&
+            !transportReviews.has(file) && !liveIntervals.has(file) &&
+            !/^VideoBench-(?:TS|HLS)-Review-/i.test(file.name);
+    });
     function controls() {
         $('demo-kind').disabled = busy;
         $('feed-format').disabled = busy;
@@ -15800,6 +15810,7 @@ function mountTapes() {
         $('queue-review').hidden=!b;
         $('queue-review-forget').disabled=busy || !b?.saved;
         $('mac-save-tape').disabled=busy || !canSave() || sides.some(k=>isTransportPreview(localFiles[k]));
+        saveMacRecipe.disabled=busy || !!task || !canSaveMacRecipe();
     }
     async function work(fn) {
         if (busy || task) return;
@@ -16855,6 +16866,42 @@ function mountTapes() {
     }
     save.onclick = ()=>saveCurrent(false);
     savePair.onclick = ()=>saveCurrent(true);
+    saveMacRecipe.onclick = ()=>work(async()=>{
+        if (!dialog.open || !canSaveMacRecipe()) return;
+        const inputs=[$('start-a'),$('start-b'),$('span-seconds')];
+        if (!updateLength() || !inputs.slice(0,2).every(input=>input.checkValidity()))
+            return message('Check the start points and analysis length on the decks first.');
+        const [a,b,span]=inputs.map(input=>input.value);
+        const media={a:localFiles.a,b:localFiles.b}, grants={...selected}, ids={...deckId};
+        const controller=new AbortController();
+        const {signal}=controller;
+        const current=()=>dialog.open && !signal.aborted && !task && canSaveMacRecipe() &&
+            sides.every(k=>media[k]===localFiles[k] && grants[k]===selected[k] && ids[k]===deckId[k]) &&
+            inputs.every((input,i)=>input.value===[a,b,span][i]);
+        pendingTape=controller;
+        controls();
+        message('Checking the original recordings…');
+        try {
+            for (const k of sides) {
+                const allowed=await grants[k];
+                if (!current()) break;
+                if (allowed!==true || !(await trackBitrates(media[k],signal)).some(track=>track.kind==='video'))
+                    throw new Error('Choose the complete original MP4 or MOV for deck '+k.toUpperCase()+'.');
+            }
+            if (current()) {
+                const {exportRecipe}=await import('./tape-recipe.js');
+                if (!current()) return message('The decks changed. Try saving the current pair again.');
+                const recipe=await exportRecipe({originalFiles:true,decks:'ab',a,b,span},media);
+                if (current()) {
+                    downloadReport(recipe,'tape-recipe.json');
+                    return message('Save requested for the current A and B. Keep both originals for relinking.');
+                }
+            }
+            if (!signal.aborted) message('The decks changed. Try saving the current pair again.');
+        } catch (error) {
+            if (!signal.aborted) message('Could not save the recipe. '+(error?.message || 'Choose both originals again.'));
+        } finally { pendingTape=null; }
+    });
     const saveCurrent = both=>work(async()=>{
         if (!canSave() || (both && !canSavePair())) return;
         dialog.scrollTop=0;
