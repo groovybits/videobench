@@ -47,7 +47,8 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     execFileSync('ffmpeg',['-nostdin','-v','error','-n','-i',selectedTake,
         '-vf','scale=320:180','-an','-c:v','libx264','-crf','36','-threads','1',reencoded]);
     await q('b').setInputFiles([
-        {name:'b.mp4',mimeType:'video/mp4',buffer:readFileSync(reencoded)},selectedTake
+        {name:'b.mp4',mimeType:'video/mp4',buffer:readFileSync(reencoded)},
+        {name:'b.mp4',mimeType:'video/mp4',buffer:readFileSync(selectedTake)}
     ]);
     await q('variant').selectOption('1');
     await q('span').fill('1');
