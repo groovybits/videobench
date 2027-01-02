@@ -182,8 +182,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             notifyMedia(changed: true)
             savingTransport?.cancel()
             for side in ["a", "b"] where oldValue[side]?.recording !== decks[side]?.recording ||
-                oldValue[side]?.playbackGrant != decks[side]?.playbackGrant {
+                oldValue[side]?.playbackGrant != decks[side]?.playbackGrant ||
+                oldValue[side]?.url != decks[side]?.url || oldValue[side]?.identity != decks[side]?.identity {
                 originalTickets[side] = nil
+                transportReads[side] = nil
             }
             pendingSavedB = nil
             savedHistory.removeAll()
@@ -769,7 +771,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         reply: @escaping (Any?, String?) -> Void) {
         guard canSwitchToLive else { reply(nil, "Another job is running."); return }
         guard let master = decks[from]?.source, master.current else { reply(nil, "Choose a local source movie."); return }
-        guard !master.isPreviewProxy else {
+        guard decks[from]?.isPreviewProxy == false, !master.isPreviewProxy else {
             reply(nil, "Choose the source movie instead of the TS playback preview.")
             return
         }
@@ -911,7 +913,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         guard let a = decks["a"], let b = decks["b"]
         else { reply(nil, "Choose a local file on both decks before running VMAF."); return }
         guard !a.isPreviewProxy && !b.isPreviewProxy else {
-            reply(nil, "VMAF cannot measure a TS playback preview. Choose original local video files.")
+            reply(nil, "VMAF cannot measure a converted TS playback preview. Use Choose file to load two supported progressive original movies.")
             return
         }
         if let saved = selectedSavedB, savedPlayback("saved-b-" + saved.token) == nil {
@@ -976,7 +978,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     }
     // Available only to an explicit File menu command in this window.
     var experimentMaster: Pick? {
-        guard let master = decks["a"]?.source, master.current, !master.isPreviewProxy else { return nil }
+        guard decks["a"]?.isPreviewProxy == false, let master = decks["a"]?.source, master.current, !master.isPreviewProxy else { return nil }
         return master
     }
 
@@ -1042,7 +1044,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             error.beginSheetModal(for: window)
         }
         let busy = "Wait for the current comparison, encode or import to finish, then choose the recording again."
-        guard !isActive, encoding == nil, quality == nil, transport == nil else { explain(busy); return }
+        // The deck picker stays available during automatic analysis. Prepare
+        // its TS copy independently; the page ends analysis before selecting it.
+        let pickerTS = hasTS && urls.count == 1 && demo == nil && pair == nil && recorded == nil && !both
+        guard (!isActive || pickerTS), encoding == nil, quality == nil, transport == nil else { explain(busy); return }
         let task = VMAFJob()
         let sheet = NSAlert()
         sheet.messageText = "Copying TS picture and audio to a temporary MP4…"
@@ -1069,7 +1074,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
                         let ask = NSAlert()
                         ask.messageText = "Make a playback preview for program \(program)?"
-                        ask.informativeText = "This Mac could not play the copied video from \(urls[number - 1].lastPathComponent). The temporary H.264 preview starts at the first decodable picture. It keeps the original timing and any selected audio. The recording stays unchanged. Encoding and VMAF are unavailable for previews."
+                        ask.informativeText = "This Mac needs a playback copy of \(urls[number - 1].lastPathComponent). The temporary H.264 preview starts at the first decodable picture. It keeps picture timing and selected audio. MPEG-2 interlaced pictures are deinterlaced and MP2 audio becomes AAC. The recording stays unchanged. Encoding and VMAF are unavailable for previews."
                         ask.addButton(withTitle: "Create preview")
                         ask.addButton(withTitle: "Cancel")
                         guard ask.runModal() == .alertFirstButtonReturn, self.transport === task else { return false }
@@ -1084,7 +1089,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                         if window.attachedSheet === sheet.window { window.endSheet(sheet.window, returnCode: .abort) }
                         let chooser = NSAlert()
                         chooser.messageText = "Choose a program for " + (pair == nil ? urls[number - 1].lastPathComponent : (number == 1 ? "deck A" : "deck B"))
-                        chooser.informativeText = "Video starts at the first keyframe. Earlier audio stays in place. Only H.264 and HEVC pictures are listed. Programs without compatible AAC, AC-3 or E-AC-3 audio open as video only."
+                        chooser.informativeText = "Video starts at the first keyframe. Earlier audio stays in place. MPEG-2 video uses an H.264 preview with MP2 audio converted to AAC. AAC, AC-3 and E-AC-3 audio are copied. Other programs may open as video only."
                         let menu = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 535, height: 28), pullsDown: false)
                         menu.addItems(withTitles: options)
                         chooser.accessoryView = menu
@@ -1861,13 +1866,13 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                       let restored = Pick.restored(choices, at: index, for: data)
                 else { reply(false,nil); return }
                 let transportRecall = choices.contains { $0?.isGeneratedTransportReview == true }
-                if transportRecall || data["previousSlot"] != nil {
+                let previewRecall = !opening && choices.contains { $0?.isPreviewProxy == true && $0?.original != nil }
+                if transportRecall || previewRecall || data["previousSlot"] != nil {
                     guard let previous = EncodeProgress.integer(data["previousSlot"], minimum: 0),
                           variants.indices.contains(previous), let prior = variants[previous],
                           previous != index, let current = decks[side],
                           prior.identity == current.identity, prior.recording === current.recording,
-                          !transportRecall || (prior.url == current.url && prior.current &&
-                                               prior.playbackGrant == current.playbackGrant)
+                          !(transportRecall || previewRecall) || prior.isCurrentTake(current)
                     else { reply(false,nil); return }
                 }
                 if restored.pick.isGeneratedTransportReview || data["originalSize"] != nil {
@@ -1899,7 +1904,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             // Validate its ticket before replacing the deck, as for variant recall.
             let matching = pending.indices.filter { pending[$0].matches(data) }
             var ticket: Pick.Download?
-            if data["name"] != nil && pending.contains(where: { $0.recording?.grantsOriginal == true && !$0.isPreviewProxy }) {
+            if data["name"] != nil && pending.contains(where: { $0.offersOriginalTS }) {
                 guard let index = matching.first, let verified = Pick.restored(pending, at: index, for: data)
                 else { reply(false,nil); return }
                 ticket = verified.ticket

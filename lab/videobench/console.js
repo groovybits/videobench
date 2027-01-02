@@ -2359,6 +2359,37 @@ export async function trackBitrates(file,signal,details=false,history=false,onAu
         }
         check(!left && (!ctts || at===ctts.byteLength));
     }
+    let reorderBudget=500000;
+    function fullReorderedSpan(trak,table,movieHz,hz,times,count,elapsed,ticks) {
+        const frame=times.getUint32(12);
+        check(Number.isSafeInteger(elapsed) && ticks-elapsed===frame &&
+            count<=reorderBudget && !table.some(b=>b.type==='cslg'));
+        const ctts=one(table,'ctts');
+        entries(ctts,8,count); // Unsigned offsets used by the regular FFmpeg MP4 muxer.
+        const edit=editClock(trak);
+        // Movie ticks may truncate or round a fractional media duration.
+        check(edit && !edit.start && Number.isSafeInteger(edit.media+elapsed) &&
+            BigInt(frame)*BigInt(movieHz)>BigInt(hz) && BigInt(edit.duration)*BigInt(hz)>BigInt(elapsed)*BigInt(movieHz)-BigInt(hz) &&
+            BigInt(edit.duration)*BigInt(hz)<BigInt(elapsed)*BigInt(movieHz)+BigInt(hz));
+
+        // The full edit must contain every frame position exactly once.
+        // The first decoded frame starts the edit and a later run moves back in PTS.
+        reorderBudget-=count;
+        const seen=new Uint8Array(count);
+        let next=0,reordered=false;
+        for (const {first,n,delta,pts} of spans(times,ctts,count)) {
+            const slot=(pts-edit.media)/frame;
+            check(delta===frame && Number.isSafeInteger(pts) && Number.isInteger(slot) &&
+                slot>=0 && slot+n<=count && (first!==0 || slot===0));
+            if (slot<next) reordered=true;
+            next=slot+n;
+            for (let i=slot;i<next;i++) {
+                check(!seen[i]);
+                seen[i]=1;
+            }
+        }
+        check(reordered);
+    }
     // The existing sample and index limits bound variable-size work.
     // Bound the entire file's retained history, including leading gaps.
     let binBudget=262144,workBudget=1000000;
@@ -2467,7 +2498,8 @@ export async function trackBitrates(file,signal,details=false,history=false,onAu
             check(!sizes.getUint32(0) && count && sizes.byteLength===12+(fixed?0:count*4));
             if (!fixed) { variableBudget-=count; check(variableBudget>=0); }
             const mdhd=one(media,'mdhd'), version=mdhd.getUint8(0);
-            const hz=mdhd.getUint32(version?20:12), ticks=version?wide(mdhd,24):mdhd.getUint32(16);
+            const hz=mdhd.getUint32(version?20:12);
+            let ticks=version?wide(mdhd,24):mdhd.getUint32(16);
             check(version<=1 && mdhd.byteLength>=(version?36:24) && hz && ticks && (version || ticks!==0xffffffff));
             const times=one(table,'stts'), runs=entries(times,8,Math.min(count,runBudget));
             runBudget-=runs;
@@ -2478,7 +2510,12 @@ export async function trackBitrates(file,signal,details=false,history=false,onAu
                 samples+=n;
                 elapsed+=n*delta;
             }
-            check(samples===count && elapsed===ticks);
+            check(samples===count);
+            if (elapsed!==ticks) {
+                check(details!=='export' && !onAudio && kind==='video' && codec==='avc1');
+                fullReorderedSpan(trak,table,mvhd.getUint32(mvhd.getUint8(0)?20:12),hz,times,count,elapsed,ticks);
+                ticks=elapsed;
+            }
 
             // Check each sample's storage against real local media extents.
             // PCM may have millions of fixed-size samples. Sum these per chunk.
@@ -3156,6 +3193,8 @@ export function mountTapeFormats(av1Deliveries,onHeader,bindDownload) {
             ['Video samples',video?.count?.toLocaleString('en-US')],['Profile',video?.profile],
             ['Bit depth',video?.depth?video.depth+' bit':''],['Color tags',video?.color],
             ['Video PID',rate(mux?.videoBps)],['Audio',header?.audio||mux?.audio]];
+        if (ts && kind==='MPEG-2' && s.file?.transportTrim)
+            rows.push(['Playback copy','Selected MPEG-2 video only.']);
         for (const t of header?.tracks||[]) {
             const timing=fps(t.fps);
             const tagged=t.taggedBps && (t.taggedBps<1000?t.taggedBps+' b/s':rate(t.taggedBps));

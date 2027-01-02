@@ -39,7 +39,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
                 if(window.expired)return {stalePickedAV1:true};
                 return {file:'output.mp4',folder:'Generated',files:1};
             }
-            if(msg.op==='deliveryCapabilities') return {deliveryFromB:true,
+            if(msg.op==='deliveryCapabilities') return {deliveryFromB:true,originalFileBVersion:1,
                 deliveryFromPickedAV1:!!window.pickerEnabled,
                 deliveryFromAV1Original:!window.noOriginal,encoders:['libx264','libsvtav1','aac'],
                 pixelFormats:{libx264:['yuv420p'],libsvtav1:['yuv420p']},...(window.legacy?{}:{av1Review:true}),
@@ -180,6 +180,7 @@ require('./local-player.cjs')(async(p,fixture)=>{
     assert.match(await q('delivery-reopen').innerText(),/AV1 original/);
     assert.match(await q('delivery-render').getAttribute('aria-describedby'),/delivery-reopen/);
     assert(await q('delivery-to-b').isHidden());
+    assert(await q('delivery-file-b').isHidden());
     assert.equal(await q('delivery-command').inputValue(),'');
     await q('delivery-mac-tracks').filter({hasText:'Audio 0'}).waitFor();
     await q('delivery-render').click();

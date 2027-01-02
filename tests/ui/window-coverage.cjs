@@ -28,15 +28,15 @@ async function check(a,b,count) {
     assert.equal(coverageNote({reason:'Independent inspection',pairs:[]}), 'No pairing attempted.');
     assert.equal(await check(clip(30),clip(30),30),'');
     // Picture 250 is inside two windows. Count its abstention just once.
-    assert.equal(await check(clip(700),clip(700),699),'Unresolved in matching windows · A 1 · B 1.');
+    assert.equal(await check(clip(700),clip(700),699),'Preview matching only · 699 matched pairs · Samples analyzed in matching windows · A 700 · B 700. Unresolved in matching windows · A 1 · B 1. Unresolved preview samples do not establish differences in the original files.');
     // After one complete window the shorter input ends. Keep the final 20
     // separate from the 200 that entered the matcher but had no partner.
     for (const reverse of [false,true]) {
         const seq=[clip(320),clip(100)];
         const note=await check(...(reverse?seq.reverse():seq),100);
         assert.equal(note, reverse ?
-            'Unresolved in matching windows · A 0 · B 200. Untested outside matching windows · A 0 · B 20.' :
-            'Unresolved in matching windows · A 200 · B 0. Untested outside matching windows · A 20 · B 0.');
+            'Preview matching only · 100 matched pairs · Samples analyzed in matching windows · A 100 · B 300. Unresolved in matching windows · A 0 · B 200. Unresolved preview samples do not establish differences in the original files. Untested outside matching windows · A 0 · B 20.' :
+            'Preview matching only · 100 matched pairs · Samples analyzed in matching windows · A 300 · B 100. Unresolved in matching windows · A 200 · B 0. Unresolved preview samples do not establish differences in the original files. Untested outside matching windows · A 20 · B 0.');
     }
     const disjoint=await check(clip(5),clip(5,70000000),0);
     assert.equal(disjoint,'Untested outside matching windows · A 5 · B 5.');

@@ -13,11 +13,25 @@ require('./local-player.cjs')(async(page,fixture)=>{
         '-program','program_num=101:st=0:st=1','-program','program_num=202:st=2:st=3',mux);
     ffmpeg('-i',mux,'-map','0:p:101','-c','copy','-mpegts_service_id','101',single);
     const a=q('ts-video-a'), b=q('ts-video-b');
+    const reportCompare=q('report-action').filter({hasText:/^Compare clips$/});
+    const loaded=(side,program,pid)=>page.waitForFunction(({side,title})=>
+        document.getElementById('ready-'+side).dataset.state==='loaded' &&
+        document.getElementById('name-'+side).title===title,
+        {side,title:'Program '+program+' · Video PID '+pid});
+
+    // Manual analysis lets us inspect the invalidated report before recomputing it.
+    await q('options-open').click();
+    await q('auto-preview').uncheck();
+    // Keep the default-off switch off when the TS pair would enable it.
+    assert(!(await q('auto-vmaf').isChecked()));
+    await q('auto-vmaf').dispatchEvent('change');
+    await q('auto-ai').uncheck();
+    await q('options-close').click();
     await q('a').setInputFiles(mux);
     await a.selectOption('202:512');
     await q('compare-programs').click();
-    await page.waitForFunction(()=>document.getElementById('ts-video-b').value==='101:256' &&
-        !document.getElementById('compare').disabled);
+    await loaded('b',101,256);
+    assert.equal(await b.inputValue(),'101:256');
     assert.equal(await a.inputValue(),'202:512','Selected reference should remain on deck A');
     await q('clear').click();
     for(const side of ['a','b']){
@@ -30,14 +44,24 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('choose-track').click();
     assert(await a.evaluate(el=>el===document.activeElement));
     await a.selectOption('101:256');
-    assert(await q('compare').isDisabled());
+    await loaded('a',101,256);
+    assert(await reportCompare.isHidden(),'Comparison offered before B has a selected video');
     await q('choose-track').click();
     assert(await b.evaluate(el=>el===document.activeElement));
     await b.selectOption('202:512');
+    await loaded('b',202,512);
     const compare=async()=>{
-        await q('compare').click();
-        await page.waitForFunction(()=>!document.getElementById('show-tapes').disabled,null,{timeout:30000});
+        if (await q('compare').isVisible()) await q('compare').click();
+        else {
+            await q('tab-report').click();
+            await reportCompare.click();
+        }
+        await page.waitForFunction(()=>!document.querySelector('#show-tapes').disabled &&
+            document.querySelector('#count').textContent.trim() !== '',null,{timeout:30000}).catch(async error=>{
+            throw Error('Comparison did not produce a report: '+await q('status').innerText(),{cause:error});
+        });
         await q('tab-report').click();
+        if (await q('show-gaps').isVisible() && await q('show-gaps').isChecked()) await q('show-gaps').uncheck();
         assert.equal(await q('count').textContent(),'47',await q('status').innerText());
     };
     await compare();
@@ -57,7 +81,10 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('vmaf-close').click();
 
     // Switching only A must invalidate both the pair report and its saved scores.
+    if (await q('deck-setup[aria-expanded=false]').isVisible()) await q('deck-setup').click();
+    await q('tab-ts').click();
     await a.selectOption('202:512');
+    await loaded('a',202,512);
     assert.equal(await b.inputValue(),'202:512');
     assert.equal(await q('count').textContent(),'');
     assert(await q('download').isDisabled());
@@ -68,8 +95,9 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.equal(await q('unpaired-a').textContent(),'0 of 47 unpaired');
     assert.equal(await q('quality').textContent(),'∞ dB');
     await q('a').setInputFiles(single);
-    await page.waitForFunction(()=>document.getElementById('ts-video-a').value==='101:256' &&
-        !document.getElementById('compare').disabled);
+    await loaded('a',101,256);
+    assert.equal(await a.inputValue(),'101:256');
     assert.equal(await b.inputValue(),'202:512');
+    await page.waitForFunction(()=>!document.querySelector('#compare').disabled);
     console.log('PASS TS program selection, paired pictures, VMAF, stale result reset and single-program auto-selection.');
 });

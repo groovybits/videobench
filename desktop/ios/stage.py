@@ -35,7 +35,7 @@ PACKAGE = {"transport.wasm", "transport-source.zip", "transport-player.zip",
            "TRANSPORT-NOTICE.txt", "TRANSPORT-REBUILD.txt", SUMS}
 CODEC_RELEASE = "VIDEOBENCH_APPLE_CODECS_TESTFLIGHT"
 SOURCE_PIN = "VIDEOBENCH_APPLE_SOURCE_SHA256"
-VERSION, BUILD = "2.0.0", "73"
+VERSION, BUILD = "2.1.0", "74"
 BUNDLE_ID = "net.ensomnia.videobench.ios"
 
 LINKS = b"""<details id="transport-materials">

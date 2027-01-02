@@ -1,5 +1,11 @@
 # Perception Studio changes
 
+## [VideoBench 2.1.0](https://github.com/groovybits/videobench/releases/tag/suite-v2.1.0) · 2 January 2027
+
+- Play eligible progressive and interlaced MPEG-2 transport recordings, choose program and audio tracks, and inspect the original multiplex.
+- Preserve earlier takes on empty imports, improve AV1 original downloads and distinguish preview coverage from scored frames.
+- Restore frame rates and encoding for verified reordered AVC clips with an extra frame in the duration header. See the [release notes](RELEASE-NOTES.md).
+
 ## [VideoBench 2.0.0](https://github.com/groovybits/videobench/releases/tag/suite-v2.0.0) · 1 January 2027
 
 - Encode eight delivery formats to B on eligible sources and monitor RTP while recording to disk on the standalone Mac. See [release notes](RELEASE-NOTES.md) for build numbers and test coverage.

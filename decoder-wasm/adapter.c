@@ -26,6 +26,9 @@ static uint8_t *pixels;
 static int bytes, pos, reads, failure, video, draining, frames, assume, assumed;
 static int w, h, chroma, depth, hlg, scale, source_fmt, packets;
 static int rotation, sd43;
+static int mpeg_preview, dar_num, dar_den, field_order, sd_matrix, pending, frame_ticks;
+static int64_t second_us, last_pts;
+static int preview_color[4];
 static const int32_t identity[] = {65536,0,0,0,65536,0,0,0,1073741824};
 static int32_t transform[9];
 static int64_t time_us;
@@ -68,6 +71,7 @@ EXPORT(video_close) void video_close(void) {
     avio_context_free(&io);
     av_freep(&pixels);
     track = NULL;
+    mpeg_preview = dar_num = dar_den = field_order = sd_matrix = pending = frame_ticks = 0;
     bytes = w = h = depth = chroma = hlg = assumed = rotation = sd43 = 0;
 }
 EXPORT(video_width) int video_width(void) {return rotation % 180 ? h : w;}
@@ -114,11 +118,26 @@ static int changed_matrix(const uint8_t *data, size_t length) {
 static int nonsquare(AVRational ratio) {
     return ratio.num && ratio.num != ratio.den;
 }
-// The only non-square preview here is a signalled 4:3 SD MPEG-2 TS.
-static int sar_8_9(AVRational sar) {
-    return sar.num > 0 && sar.den > 0 && 9LL*sar.num == 8LL*sar.den;
-}
 EXPORT(video_sd43) int video_sd43(void) { return sd43; }
+EXPORT(video_dar_num) int video_dar_num(void) { return dar_num; }
+EXPORT(video_dar_den) int video_dar_den(void) { return dar_den; }
+EXPORT(video_field_order) int video_field_order(void) { return field_order; }
+EXPORT(video_sd_matrix) int video_sd_matrix(void) { return sd_matrix; }
+
+static int sd_grid(void) {
+    return (w==720 || w==704) && (h==480 || h==576);
+}
+static int hd_grid(void) {
+    return (w==1920 || w==1440 || w==1280) && h==1080;
+}
+static int matches_dar(AVRational sar, int num, int den) {
+    return sar.num>0 && sar.den>0 && (int64_t)w*sar.num*den==(int64_t)h*sar.den*num;
+}
+static int display_order(enum AVFieldOrder order) {
+    if (order==AV_FIELD_TT || order==AV_FIELD_BT) return 1;
+    if (order==AV_FIELD_BB || order==AV_FIELD_TB) return 2;
+    return order==AV_FIELD_PROGRESSIVE ? 0 : -1;
+}
 static int start(int preview) {
     av_log_set_level(AV_LOG_QUIET);
     av_max_alloc(64*1024*1024);
@@ -156,21 +175,33 @@ static int start(int preview) {
     int small=FFMIN(w,h), large=FFMAX(w,h);
     if (small<180 || large<320 || small>2160 || large>3840 || (w|h)&1 || large>4*small) return -5;
     if (orientation(matrix)<0) return -13;
-    if (nonsquare(track->sample_aspect_ratio) || nonsquare(params->sample_aspect_ratio)) {
-        if (!preview || strcmp(fmt->iformat->name,"mpegts") || rotation ||
-            params->codec_id != AV_CODEC_ID_MPEG2VIDEO || w!=720 || h!=480 ||
-            (track->sample_aspect_ratio.num && !sar_8_9(track->sample_aspect_ratio)) ||
-            (params->sample_aspect_ratio.num && !sar_8_9(params->sample_aspect_ratio))) return -14;
-        sd43=1;
+    mpeg_preview=preview && !strcmp(fmt->iformat->name,"mpegts") &&
+                 params->codec_id==AV_CODEC_ID_MPEG2VIDEO;
+    if (mpeg_preview && (w>1920 || h>1080 || rotation)) return -5;
+    AVRational stream_sar=track->sample_aspect_ratio, sar=params->sample_aspect_ratio;
+    if (nonsquare(stream_sar) || nonsquare(sar)) {
+        if (!mpeg_preview) return -14;
+        if (!sar.num) sar=stream_sar;
+        if (sd_grid() && matches_dar(sar,4,3)) {
+            dar_num=4; dar_den=3;
+            sd43=w==720 && h==480;
+        } else if ((sd_grid() || hd_grid()) && matches_dar(sar,16,9)) {
+            dar_num=16; dar_den=9;
+        } else return -14;
+        if (stream_sar.num && !matches_dar(stream_sar,dar_num,dar_den)) return -14;
     }
-    if (params->field_order != AV_FIELD_UNKNOWN && params->field_order != AV_FIELD_PROGRESSIVE) return -6;
+    if (params->field_order != AV_FIELD_UNKNOWN && params->field_order != AV_FIELD_PROGRESSIVE) {
+        if (!mpeg_preview || (!sd_grid() && !hd_grid())) return -6;
+        field_order=display_order(params->field_order);
+        if (field_order<0) return -6;
+    }
     if (track->time_base.num<=0 || track->time_base.den<=0) return -9;
     codec = avcodec_alloc_context3(decoder);
     frame = av_frame_alloc();
     packet = av_packet_alloc();
     if (!codec || !frame || !packet || avcodec_parameters_to_context(codec,params)<0) return -11;
     codec->thread_count = 1;
-    codec->max_pixels = 4096*2304; // allow codec padding, check visible size on every frame
+    codec->max_pixels = mpeg_preview ? 1920*1088 : 4096*2304; // allow codec padding, check visible size on every frame
     codec->pkt_timebase = track->time_base;
     codec->err_recognition |= AV_EF_EXPLODE;
     if (avcodec_open2(codec,decoder,NULL)<0) return -4;
@@ -202,22 +233,72 @@ static int combine(int frame_value, int source_value, int unknown) {
     if (source_value == unknown || source_value == frame_value) return frame_value;
     return -1;
 }
+// MPEG-TS uses a 90 kHz clock. Keep half ticks until the final rounding
+// so a 3003-tick frame never accumulates field or microsecond drift.
+static int field_clock(void) {
+    AVRational rate=codec->framerate;
+    if (track->time_base.num!=1 || track->time_base.den!=90000 ||
+        rate.num<=0 || rate.den<=0 || frame->pts==AV_NOPTS_VALUE ||
+        frame->pts!=frame->best_effort_timestamp) return -9;
+    int ticks=rate.num==25LL*rate.den ? 3600 :
+              1001LL*rate.num==30000LL*rate.den ? 3003 : 0;
+    if (!ticks || (frame_ticks && ticks!=frame_ticks) ||
+        (h==480 && ticks!=3003) || (h==576 && ticks!=3600)) return -9;
+    int64_t pts=frame->pts;
+    // Limit ticks to the exact integer range of JS microseconds.
+    const int64_t max_ticks=9007199254740991LL*9/100;
+    if (pts < -max_ticks || pts > max_ticks || (frames && pts-last_pts<ticks)) return -9;
+    second_us=av_rescale(2*pts+ticks,50,9);
+    if (second_us>9007199254740991LL) return -9;
+    frame_ticks=ticks;
+    last_pts=pts;
+    time_us=av_rescale(pts,100,9);
+    return 0;
+}
 static int metadata(void) {
     const AVCodecParameters *par = track->codecpar;
     AVFrameSideData *matrix = av_frame_get_side_data(frame,AV_FRAME_DATA_DISPLAYMATRIX);
     if (frame->width!=w || frame->height!=h) return -5;
     if (matrix && changed_matrix(matrix->data,matrix->size)) return -13;
-    if (sd43 ? !sar_8_9(frame->sample_aspect_ratio) : nonsquare(frame->sample_aspect_ratio)) return -14;
-    if ((frame->flags & AV_FRAME_FLAG_INTERLACED) || frame->repeat_pict) return -6;
+    if (dar_num ? !matches_dar(frame->sample_aspect_ratio,dar_num,dar_den)
+                : nonsquare(frame->sample_aspect_ratio)) return -14;
+    int order=(frame->flags & AV_FRAME_FLAG_INTERLACED) ?
+              ((frame->flags & AV_FRAME_FLAG_TOP_FIELD_FIRST) ? 1 : 2) : 0;
+    if (frame->repeat_pict || (order && !mpeg_preview)) return -6;
+    if (mpeg_preview) {
+        if (codec->coded_width<w || codec->coded_width>1920 ||
+            codec->coded_height<h || codec->coded_height>1088) return -5;
+        if ((frames || par->field_order!=AV_FIELD_UNKNOWN) && order!=field_order) return -6;
+        if (order && !sd_grid() && !hd_grid()) return -6;
+        if (frame->format!=AV_PIX_FMT_YUV420P) return -4;
+        field_order=order;
+    }
     int r=combine(frame->color_range,par->color_range,AVCOL_RANGE_UNSPECIFIED);
     int m=combine(frame->colorspace,par->color_space,AVCOL_SPC_UNSPECIFIED);
     int p=combine(frame->color_primaries,par->color_primaries,AVCOL_PRI_UNSPECIFIED);
     int t=combine(frame->color_trc,par->color_trc,AVCOL_TRC_UNSPECIFIED);
     int is_hlg = r==AVCOL_RANGE_MPEG && m==AVCOL_SPC_BT2020_NCL &&
                  p==AVCOL_PRI_BT2020 && t==AVCOL_TRC_ARIB_STD_B67;
-    if (sd43) {
-        if (r!=AVCOL_RANGE_MPEG || m!=AVCOL_SPC_SMPTE170M ||
-            p!=AVCOL_PRI_SMPTE170M || t!=AVCOL_TRC_SMPTE170M) return -7;
+    if (mpeg_preview) {
+        int tags[]={r,m,p,t};
+        if (frames && memcmp(tags,preview_color,sizeof tags)) return -7;
+        memcpy(preview_color,tags,sizeof tags);
+        if (is_hlg) return -7;
+    }
+    // An explicit BT.601 matrix can also describe rescaled SD content.
+    // Infer a missing matrix only on the established SD playback grids.
+    int tagged_sd = m==AVCOL_SPC_SMPTE170M || m==AVCOL_SPC_BT470BG;
+    if (mpeg_preview && (sd_grid() || tagged_sd)) {
+        if ((r!=AVCOL_RANGE_MPEG && r!=AVCOL_RANGE_UNSPECIFIED) ||
+            (m!=AVCOL_SPC_SMPTE170M && m!=AVCOL_SPC_BT470BG &&
+             m!=AVCOL_SPC_BT709 && m!=AVCOL_SPC_UNSPECIFIED) ||
+            (p!=AVCOL_PRI_SMPTE170M && p!=AVCOL_PRI_BT470BG &&
+             p!=AVCOL_PRI_BT709 && p!=AVCOL_PRI_UNSPECIFIED) ||
+            (t!=AVCOL_TRC_SMPTE170M && t!=AVCOL_TRC_GAMMA28 &&
+             t!=AVCOL_TRC_BT709 && t!=AVCOL_TRC_UNSPECIFIED)) return -7;
+        sd_matrix=m!=AVCOL_SPC_BT709;
+        if (r==AVCOL_RANGE_UNSPECIFIED || m==AVCOL_SPC_UNSPECIFIED ||
+            p==AVCOL_PRI_UNSPECIFIED || t==AVCOL_TRC_UNSPECIFIED) assumed=1;
     } else if (!is_hlg) {
         if ((r!=AVCOL_RANGE_MPEG && r!=AVCOL_RANGE_UNSPECIFIED) ||
             (m!=AVCOL_SPC_BT709 && m!=AVCOL_SPC_UNSPECIFIED) ||
@@ -244,6 +325,7 @@ static int metadata(void) {
         if (!frame->data[c] || comp->plane!=c || depth<8 || depth>16 ||
             comp->depth!=depth || comp->step!=(depth>8?2:1) || comp->offset || comp->shift) return -4;
     }
+    if (field_order) return field_clock();
     int64_t when = frame->best_effort_timestamp;
     if (when==AV_NOPTS_VALUE) return -9;
     int64_t us = av_rescale_q(when,track->time_base,AV_TIME_BASE_Q);
@@ -281,14 +363,73 @@ static void plane(uint8_t *dest, const uint8_t *src, int stride, int dw, int dh,
         }
     }
 }
+// Bob each plane before box reduction. A native line has weight two,
+// a missing line uses its two same-field neighbours (clamped at edges).
+// Merge adjacent contributions to read each contributing row once per box.
+static void field_plane(uint8_t *dest, const uint8_t *src, int stride,
+                        int dw, int dh, int parity) {
+    const int n=scale, divisor=2*n*n, last=dh*n-2+parity;
+    if (n==1) {
+        for (int y=0; y<dh; ++y, dest+=dw) {
+            if ((y&1)==parity) {
+                memcpy(dest,src+y*stride,dw);
+                continue;
+            }
+            const uint8_t *a=src+FFMAX(parity,y-1)*stride;
+            const uint8_t *b=src+FFMIN(last,y+1)*stride;
+            for (int x=0; x<dw; ++x) dest[x]=(a[x]+b[x]+1)/2;
+        }
+        return;
+    }
+    for (int y=0; y<dh; ++y) {
+        // At most four unique same-parity rows span a six-line box.
+        const uint8_t *rows[4];
+        int weights[4], count=0;
+        for (int j=y*n; j<(y+1)*n; ++j) {
+            int missing=(j&1)!=parity;
+            for (int k=-missing; k<=missing; k+=2) {
+                int line=FFMAX(parity,FFMIN(last,j+k));
+                const uint8_t *row=src+line*stride;
+                if (!count || rows[count-1]!=row) {
+                    rows[count]=row;
+                    weights[count++]=0;
+                }
+                weights[count-1]+=2-missing;
+            }
+        }
+        for (int x=0; x<dw; ++x) {
+            unsigned sum=0;
+            for (int j=0; j<count; ++j) {
+                const uint8_t *p=rows[j]+x*n;
+                unsigned horizontal=0;
+                for (int i=0; i<n; ++i) horizontal+=p[i];
+                sum+=weights[j]*horizontal;
+            }
+            *dest++=(sum+divisor/2)/divisor;
+        }
+    }
+}
+static int output_field(int second) {
+    int dw=w/scale, dh=h/scale, area=dw*dh;
+    int parity=(field_order-1)^second;
+    for (int k=0; k<3; ++k)
+        field_plane(pixels+(k ? area+(k-1)*area/4 : 0),frame->data[k],frame->linesize[k],
+                    k ? dw/2 : dw,k ? dh/2 : dh,parity);
+    pending=!second;
+    if (second) time_us=second_us;
+    ++frames;
+    return (int)(uintptr_t)pixels;
+}
 static int output(void) {
     if (frames>=MAX_FRAMES) return -11;
     if ((frame->flags & AV_FRAME_FLAG_CORRUPT) || frame->decode_error_flags) return -10;
     int check=metadata();
     if (check<0) return check;
+    if (field_order && frames>MAX_FRAMES-2) return -11;
     int dw=w/scale, dh=h/scale, area=dw*dh;
     if (!pixels) pixels=av_malloc(area*3/2);
     if (!pixels) return -11;
+    if (field_order) return output_field(0);
     plane(pixels,frame->data[0],frame->linesize[0],dw,dh,scale,scale);
     for (int k=1; k<3; ++k)
         plane(pixels+area+(k-1)*area/4,frame->data[k],frame->linesize[k],dw/2,dh/2,
@@ -299,11 +440,16 @@ static int output(void) {
 EXPORT(video_next) int video_next(void) {
     if (!codec) return -1;
     if (failure) return failure;
+    if (pending) {
+        int result=output_field(1);
+        av_frame_unref(frame);
+        return result;
+    }
     for (;;) {
         int result=avcodec_receive_frame(codec,frame);
         if (result==0) {
             result=output();
-            av_frame_unref(frame);
+            if (!pending) av_frame_unref(frame);
             return result<0 ? (failure=result) : result;
         }
         if (result==AVERROR_EOF) return frames ? 0 : (failure=-10);
@@ -326,3 +472,5 @@ EXPORT(video_next) int video_next(void) {
         if (result<0) return failure=-10;
     }
 }
+
+#include "monitor-audio.c"

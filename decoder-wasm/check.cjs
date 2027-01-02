@@ -47,7 +47,7 @@ function read(file, {scale=1, assumed=1, short=false, monitor=false}={}) {
     const probe = JSON.parse(run("ffprobe", ["-select_streams", "v:0", "-show_entries",
       "frame=best_effort_timestamp_time", "-of", "json", file]));
     assert.deepEqual(times, probe.frames.map(f => Math.round(Number(f.best_effort_timestamp_time) * 1e6)));
-    return {result, first, times, hint, width, height, sd43:e.video_sd43(), rotation:e.video_rotation(),
+    return {result, first, times, hint, width, height, sd43:e.video_sd43(), dar:[e.video_dar_num(),e.video_dar_den()],sd:e.video_sd_matrix(),rotation:e.video_rotation(),
       hlg:e.video_hlg(), assumed:e.video_assumed(),
       depth:e.video_depth(), chroma:e.video_chroma()};
   } finally {
@@ -130,9 +130,13 @@ try {
   const bars=read("bars.ts",{monitor:true});
   assert.deepEqual([bars.result,bars.sd43,bars.width,bars.height,bars.times.length,bars.assumed],[0,1,720,480,6,0]);
   sd("wide.ts","32/27","smpte170m");
-  assert.equal(read("wide.ts",{monitor:true}).result,-14);
+  assert.equal(read("wide.ts").result,-14);
+  const wide=read("wide.ts",{monitor:true});
+  assert.deepEqual([wide.result,wide.dar,wide.sd,wide.times.length],[0,[16,9],1,6]);
   sd("other.ts","8/9","bt709");
-  assert.equal(read("other.ts",{monitor:true}).result,-7);
+  assert.equal(read("other.ts").result,-14);
+  const tagged=read("other.ts",{monitor:true});
+  assert.deepEqual([tagged.result,tagged.dar,tagged.sd,tagged.times.length],[0,[4,3],0,6]);
   generate("portrait.mov", ["-vf","transpose=clock",...avc]);
   const portrait = read("portrait.mov");
   assert.deepEqual([portrait.result,portrait.rotation,portrait.width,portrait.height],[0,0,360,640]);

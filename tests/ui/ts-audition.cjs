@@ -196,8 +196,10 @@ require('./local-player.cjs')(async(page,file)=>{
             const stream=codec==='none' ? ['-map','0:v','-an'] :
                 codec==='data' ? ['-f','data','-i',data,'-map','0:v','-map','1:0','-c:d','copy'] :
                 ['-map','0:v','-map','0:a:0','-c:a',codec];
-            ff('-i',master,...stream,'-c:v','mpeg2video','-bf','0','-g','12',
-                '-threads','1',...(pid===null?[]:['-streamid','1:'+pid]),'-mpegts_service_id','101',source);
+            // Keep AVC so this covers the picture-only path. The MPEG-2
+            // monitor accepts compatible AC-3 and MP2 tracks.
+            ff('-i',master,...stream,'-c:v','copy',
+                ...(pid===null?[]:['-streamid','1:'+pid]),'-mpegts_service_id','101',source);
             await open('normal.ts');
             await play('257');
             const old=await hear('257');

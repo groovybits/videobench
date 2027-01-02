@@ -199,6 +199,32 @@ try {
             await checkPlayback({...route,checks,file:'changed B',accepted:false});
         }
     }
+    for (const review of ['MP4 review','H.264 segment review']) {
+        for (const imported of [true,false]) {
+            elements.clear();
+            const files={a:new File(['a'],'a.mp4'),b:new File(['b'],'review')};
+            const marked=files.b;
+            const json=JSON.stringify({...direct,source_sha256:[hash('a'),hash('b')]});
+            const panel=mountVmaf({desktop:{postMessage:async()=>({json})},localFiles:files,
+                selected:{a:true,b:true},ready:()=>true,pause(){},
+                scoreEvidence:file=>file===marked?review:null});
+            panel.open();
+            if (imported) {
+                get('vmaf-file').files=[new File([json],'quality.json')];
+                get('vmaf-file').onchange();
+                for (let attempt=0;get('vmaf-feedback').dataset.state==='busy' && attempt<100;attempt++) await delay(5);
+            } else await get('vmaf-run').onclick();
+            assert.match(get('vmaf-state').textContent,new RegExp('Both file digests match · Scored B '+review));
+            close();
+            files.b=new File(['b'],'review');
+            panel.open();
+            assert.doesNotMatch(get('vmaf-state').textContent,/Scored B/);
+            await get('vmaf-run').onclick();
+            assert.match(get('vmaf-state').textContent,/^Both file digests match[.]/);
+            close();
+        }
+    }
+    console.log('PASS review evidence for live and imported scores and exact file switches');
     console.log('PASS imported and live playback bindings, ordinary files, and mismatched digests');
 } finally {
     if (doc===undefined) delete globalThis.document;

@@ -17,7 +17,12 @@ ffmpeg -nostdin -v error -i "$tmp/forward.ts" -map 0:v -map 0:a:1 -map 0:a:0 -c 
 ffmpeg -nostdin -v error -i "$tmp/forward.ts" -map 0:v -map 0:a -c copy \
     -metadata:s:a:0 language=eng,spa -metadata:s:a:1 language=mis \
     -program title=PrivateFixture:program_num=101:st=0:st=1:st=2 -f mpegts "$tmp/ambiguous.ts"
-ffmpeg -nostdin -v error -i "$tmp/deck.ts" -map 0:v -c:v mpeg2video -threads 2 -f mpegts "$tmp/unsupported.ts"
+ffmpeg -nostdin -v error -i "$tmp/deck.ts" -map 0:v -c:v mpeg1video -threads 2 -f mpegts "$tmp/unsupported.ts"
+ffmpeg -nostdin -v error -i "$tmp/deck.ts" -f lavfi -i testsrc2=size=352x288:rate=25:duration=1 \
+    -itsoffset 0.15 -f lavfi -i sine=frequency=660:sample_rate=48000:duration=1 \
+    -map 0:v -map 1:v -map 0:a -map 2:a -c copy -c:v:1 mpeg2video -bf:v:1 2 -flags:v:1 +ildct+ilme \
+    -filter:v:1 setsar=16/11 -threads:v:1 2 -c:a:1 mp2 -program program_num=77:st=0 \
+    -program program_num=92:st=1:st=2:st=3 -f mpegts "$tmp/mpeg2.ts"
 ffmpeg -nostdin -v error -i "$tmp/deck.ts" -map 0:v -c copy "$tmp/other.mp4"
 ffmpeg -nostdin -v error -f lavfi -i testsrc2=size=320x180:rate=24:duration=3 \
     -f lavfi -i sine=frequency=1000:duration=3:sample_rate=48000 \
@@ -49,6 +54,11 @@ python3 -IB - "$tmp" <<'PY'
 from pathlib import Path
 import array, json, subprocess, sys
 
+review = json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',
+    str(Path(sys.argv[1]) / 'review.mp4')]))['streams']
+assert [t['codec_name'] for t in review] == ['h264','aac']
+assert review[0]['sample_aspect_ratio'] == '16:11' and review[0]['field_order'] == 'progressive'
+assert 0.10 < float(review[1]['start_time']) - float(review[0]['start_time']) < 0.16
 for name, codes, tones in [('forward', ('eng', 'spa'), (440, 880)),
                            ('reverse', ('spa', 'eng'), (880, 440)),
                            ('ambiguous', ('und', 'und'), (440, 880))]:

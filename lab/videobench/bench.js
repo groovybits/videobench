@@ -17,6 +17,7 @@ import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColu
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio1821';
 import { mountTapeText } from './tape-text.js?v=studio185';
 import { createPacketMeter, readTransportAAC, copiedVideoClock, summaryMaxBytes } from './transport-picture.js?v=studio1815';
+import {canMonitorTransport} from './engine/transport-pcm.js';
 import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio1815';
 import {tapePreview} from './tape-order.js';
@@ -930,7 +931,7 @@ function choose(side, file, remote = false, disk=null, savedMovie=false, restore
                       : (side==='a'?'Add original':'Add encode');
     const preview=isTransportPreview(file);
     display('name-' + side, preview?'TS preview · '+name:name);
-    $('name-'+side).title=!file?(side==='a'?'Choose or drop original':'Choose or drop encode'):preview?'Temporary H.264 preview. Use the original for quality measurements.':name;
+    $('name-'+side).title=!file?(side==='a'?'Choose or drop original':'Choose or drop encode'):preview?'Temporary H.264 preview. VMAF requires supported progressive originals.':name;
     $('pick-' + side).classList.toggle('picked', !!file);
     $(side).value = '';
 }
@@ -1561,6 +1562,11 @@ for (const event of ['input','change'])
     $('variant').addEventListener(event,e=>switchVariant(Number(e.target.value),true));
 function select(side, list, {remote=false,dropped=false,automatic=false,savedMovie=false,initialGrant=null}={}) {
     if (!list.length) return;
+    // Reject a failed local pick before interrupting a valid comparison or changing takes.
+    if (!remote && !initialGrant && Array.from(list).some(f=>f instanceof File && f.size===0)) {
+        $(side).value='';
+        return status('Choose a nonempty video for each selected file.',true);
+    }
     const references=side==='a' && !remote && list.length>1;
     // Recheck room if this pick resumes after an automatic preview stops.
     if (references && !tapeSet.roomForSources(list.length)) return status(tapeSet.limit,true);
@@ -1626,7 +1632,7 @@ function select(side, list, {remote=false,dropped=false,automatic=false,savedMov
     else if (av1Playback.has(file)) status(av1PlaybackNote);
     else if (desktop && review422Originals.has(file)) status(review422Note);
     else if (desktop && file?.name.endsWith(' (AV1 playback).mp4')) status('AV1 · Playing an H.264 copy. Preview readings use this copy. Encoding and VMAF use the original.');
-    else if (isTransportPreview(file)) status('Temporary TS preview. Measurements describe this converted copy. Choose the original for VMAF or encoding.');
+    else if (isTransportPreview(file)) status('Temporary H.264 preview. Preview measurements describe the converted picture. For VMAF, load progressive original movies on both decks.');
     else status(local ? 'Play or analyze the loaded clips.' :
         ready ? 'Keep this tab visible during analysis.' : 'Analyze one deck or add a second clip to compare.');
     if (valid && automatic) previewOnLoad();
@@ -2499,12 +2505,12 @@ function retainReview(movie,delivery,hls) {
     else delivery.saveTS(movie,capture);
     if (delivery.reviewB!==movie || !(original instanceof File) || !original.size || original===movie)
         throw Error('Original unavailable. B is unchanged.');
-    localPackages.set(movie,{file:original,zip:hls,note:hls?
+    localPackages.set(movie,{file:original,zip:hls,scoreEvidence:'MP4 review',note:hls?
         'MP4 review · Download saves the original HEVC HLS ZIP.':
         'MP4 review · Download saves the original HEVC TS.'});
 }
 function retainSegments(ts,zip) {
-    localPackages.set(ts,{file:zip,zip:true,note:'H.264 segment review · Download saves the HLS ZIP.'});
+    localPackages.set(ts,{file:zip,zip:true,scoreEvidence:'H.264 segment review',note:'H.264 segment review · Download saves the HLS ZIP.'});
 }
 const tapeSet=(()=>{
     let items=[], serial=0, version=0;
@@ -5093,6 +5099,7 @@ function clockOrigin(side,origin) {
     return null;
 }
 const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
+    scoreEvidence:file=>localPackages.get(file)?.scoreEvidence,
     isAV1Review:file=>av1Deliveries.has(file),
     isSavedOriginal:file=>!!file && file===savedB && file===scoreOnlyB,
     onManual(){
@@ -5132,15 +5139,21 @@ function showTransportSummary() {
     });
 }
 if (desktop) $('ts-deck-guide').textContent='Choose a .ts on either deck for playback and graphs. Scan below for packets only, including unsupported video codecs.';
-// A program map describes the available choices. The AAC reader still has
-// to validate the selected stream before sound can start.
+// The selected program map limits the speaker choices. The decoder still
+// validates the original recording before sound can start.
+function monitorSelection(track) {
+    // A missing ISO language descriptor is valid. Do not treat an empty
+    // string as a language constraint when checking the selected AAC PID.
+    return track && {pid:track.pid,codec:track.codec,
+        ...(track.language?{language:track.language}:{})};
+}
 function monitorHelp(side) {
     const r=recordings[side];
     if (!r?.selection || r.video!==files[side]) return '';
     const tracks=r.encodeAudio;
-    if (!tracks) return 'Sound unavailable · audio map could not be verified.';
+    if (!tracks) return 'Picture only. Audio map could not be verified.';
     if (!tracks.length) return 'Picture only. No audio track is listed.';
-    if (!tracks.some(t=>t.codec==='AAC')) {
+    if (!tracks.some(t=>canMonitorTransport(r.monitorVideo,t.codec))) {
         if (tracks.length===1) {
             const {pid,codec}=tracks[0];
             if (!codec || codec==='Unknown private stream')
@@ -5148,23 +5161,25 @@ function monitorHelp(side) {
             const label=codec.endsWith(' audio')?codec:codec+' audio';
             return 'Picture only. '+label+' (PID '+pid+') can’t play here.';
         }
-        return 'Picture only. This player needs AAC. Detected '+tracks.map(programAudioLabel).join(', ')+'.';
+        return 'Picture only. Unsupported audio tracks: '+tracks.map(programAudioLabel).join(', ')+'.';
     }
-    if (tracks.length>1 && !r.monitorTrack && !$('ts-listen-'+side).closest('[hidden]'))
-        return 'Sound unavailable · select an AAC track under Listen '+side.toUpperCase()+'.';
+    if (!r.monitorTrack) {
+        const pick=tracks.some(t=>t.codec!=='AAC' && canMonitorTransport(r.monitorVideo,t.codec))?'an audio':'an AAC';
+        return 'Sound unavailable · select '+pick+' track under Listen '+side.toUpperCase()+'.';
+    }
     return '';
 }
 // The graph can inspect any PID without changing a picture already under
 // review. The deck alone owns the decoder selection and its cache identity.
-function monitorOptions(side,tracks=[]) {
-    const box=$('ts-listen-'+side), showChoice=tracks.length>1 && tracks.some(t=>t.codec==='AAC');
+function monitorOptions(side,tracks=[],video) {
+    const box=$('ts-listen-'+side), showChoice=tracks.length>1 && tracks.some(t=>canMonitorTransport(video,t.codec));
     box.replaceChildren();
     box.hidden=box.labels[0].hidden=$('ts-listen-note-'+side).hidden=!showChoice;
     if (!showChoice) return;
     box.add(new Option('Choose audio…',''));
     for (const t of tracks) {
         const entry=new Option(programAudioLabel(t),String(t.pid));
-        entry.disabled=t.codec!=='AAC';
+        entry.disabled=!canMonitorTransport(video,t.codec);
         box.add(entry);
     }
 }
@@ -5175,9 +5190,9 @@ for (const side of sides) $('ts-listen-'+side).onchange=event=>{
     const r=recordings[side];
     if (!r?.selection || r.video!==files[side]) return;
     const id=event.target.value;
-    const track=r.encodeAudio?.find(t=>t.codec==='AAC' && String(t.pid)===id);
+    const track=r.encodeAudio?.find(t=>canMonitorTransport(r.monitorVideo,t.codec) && String(t.pid)===id);
     // Never transfer a monitoring preference into a recipe or a different source.
-    r.monitorTrack=track?{pid:track.pid,...(track.language?{language:track.language}:{})}:undefined;
+    r.monitorTrack=monitorSelection(track);
     player.changeMonitor(side);
 };
 function forgetVideo(side) {
@@ -5265,7 +5280,7 @@ async function loadProgram(side,cue='0',explicit=false) {
     const active=()=>!signal.aborted && recordings[side]===r;
     tapeText.select(side,'');
     r.video=r.selection=null;
-    r.monitorTrack=r.encodeAudio=undefined;
+    r.monitorVideo=r.monitorTrack=r.encodeAudio=undefined;
     monitorOptions(side);
     files[side]=null;
     scoredScan=null;
@@ -5289,7 +5304,10 @@ async function loadProgram(side,cue='0',explicit=false) {
         r.video=files[side]=file;
         r.selection={file:r.file,program:track.program,pid:track.pid};
         r.encodeAudio=meter.audioTracks(side,r.file,track.program);
-        monitorOptions(side,r.encodeAudio);
+        r.monitorVideo=track.codec;
+        const only=r.encodeAudio?.length===1 ? r.encodeAudio[0] : null;
+        if (only && canMonitorTransport(r.monitorVideo,only.codec)) r.monitorTrack=monitorSelection(only);
+        monitorOptions(side,r.encodeAudio,r.monitorVideo);
         if (side==='a') referenceSelection={file};
         selectLocal(side,file);
         const title='Program '+track.program+' · Video PID '+track.pid;
@@ -5298,24 +5316,16 @@ async function loadProgram(side,cue='0',explicit=false) {
         const trim=file.transportTrim;
         tapeText.select(side,control.value,trim?.skippedPackets);
         const limits=trim ? [
-            'Selected video preview',
+            'Selected video playback copy',
             trim.skippedPackets ? trim.skippedPackets+' leading video packets before first access point skipped' : '',
             trim.head+trim.tail ? (trim.head+trim.tail)+' boundary bytes excluded' : '',
             trim.omittedSEI ? trim.omittedSEI+' empty bar-data messages replaced with filler' : '',
             'Meter uses original'
         ].filter(Boolean).join(' · ') : '';
-        const limitation=r.encodeAudio?.some(t=>t.codec==='AAC')?'':monitorHelp(side);
+        const limitation=r.encodeAudio?.some(t=>canMonitorTransport(r.monitorVideo,t.codec))?'':monitorHelp(side);
         programNote(side,r.archived?.kind==='selected-video'
             ? 'Saved video only · '+title+' · Meter reads the selected copy'
             : [isolate?limits:'Ready · '+title,limitation].filter(Boolean).join(' · '));
-        if (privateMPEG2Files.has(r.file)) {
-            const note=title+' · MPEG-2 packet analysis ready. Playback requires MPEG-2 decoder support.';
-            programNote(side,note);
-            display('placeholder','MPEG-2 TS selected');
-            display('help',note);
-            status('Deck '+side.toUpperCase()+' · '+note);
-            return;
-        }
         display('placeholder',files.a && files.b?'Ready to compare':'Ready to inspect');
         display('help',files.a && files.b?'Choose Play to review the pictures.':
             sides.some(s=>packetOnly[s] && !files[s])?'Check the other deck for a program to compare.':'Inspect this video or load the other deck.');
@@ -5902,7 +5912,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
 
     // FFmpeg box-filters large frames first. Average the available I420
     // cells into a limited-range preview, even without VideoFrame.
-    function render({width:w,height:h,bytes,hlg,sd43},width,height) {
+    function render({width:w,height:h,bytes,hlg,sdMatrix},width,height) {
         const image=new ImageData(width,height), rgba=image.data, size=w*h;
         let p=0;
         for (let y=0;y<height;y++) {
@@ -5921,10 +5931,10 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
                 v=v/n-128;
                 // BT.2020 non-constant luminance for HLG. This preview
                 // shows signal levels, without an HDR display transform.
-                // The 4:3 MPEG-2 preview requires verified limited SMPTE 170M.
-                rgba[p++]=level+(sd43?1.402:hlg?1.678674:1.792741)*v;
-                rgba[p++]=level-(sd43 ? .344136:hlg ? .187326:.213249)*u-(sd43 ? .714136:hlg ? .650424:.532909)*v;
-                rgba[p++]=level+(sd43?1.772:hlg?2.141772:2.112402)*u;
+                // The decoder reports the preview matrix separately from the pixel shape.
+                rgba[p++]=level+(sdMatrix?1.402:hlg?1.678674:1.792741)*v;
+                rgba[p++]=level-(sdMatrix ? .344136:hlg ? .187326:.213249)*u-(sdMatrix ? .714136:hlg ? .650424:.532909)*v;
+                rgba[p++]=level+(sdMatrix?1.772:hlg?2.141772:2.112402)*u;
                 rgba[p++]=255;
             }
         }
@@ -5952,9 +5962,10 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
     try {
         const tsMonitor=!movie && !queue && !verifyStart;
         let frame=await pull({tsPreview:file,movie,av1Times,tsMonitor});
-        const sd43=frame.sd43;
-        if (sd43 && (!tsMonitor || frame.sourceWidth!==720 || frame.sourceHeight!==480 || frame.assumed || frame.hlg))
-            throw new ClipError('Could not verify the 4:3 MPEG-2 preview.');
+        const {darNum=0,darDen=0,fieldOrder=0,sdMatrix=false}=frame;
+        if (!(darNum===0 && darDen===0 || darNum===4 && darDen===3 || darNum===16 && darDen===9) ||
+            ![0,1,2].includes(fieldOrder) || ((darNum || fieldOrder || sdMatrix) && (!tsMonitor || frame.hlg)))
+            throw new ClipError('Could not verify the MPEG-2 display format.');
         const {sourceWidth:width,sourceHeight:height,originUs,hlg}=frame;
         if (![width,height].every(n=>Number.isInteger(n) && n>=180 && n<=3840) ||
             !Number.isSafeInteger(originUs) || width/height>4 || width/height<.25)
@@ -5966,7 +5977,7 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             const {activePicture}=await import('./quick-encode.js?v=studio1815');
             area=activePicture(framing.rect,framing.a.width,framing.a.height,width,height);
         }
-        const aspect=sd43?4/3:area?area.width/area.height:width/height;
+        const aspect=darNum?darNum/darDen:area?area.width/area.height:width/height;
         const shape=expected && Math.abs(aspect/expected-1)<=.015 ? expected : aspect;
         // Reserve a stable grid up front on phones. An inaccurate count hint
         // never changes the timestamps or caps the actual number of pictures.
@@ -5978,20 +5989,22 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             ? transportReference.samples[0].image : null;
         // Keep the monitor at exact display aspect even after budget reduction.
         const previewGrid=pixels=>{
-            if (!sd43 || shape!==aspect) return grid(shape,pixels);
-            const n=Math.floor(Math.sqrt(pixels/12));
-            return [4*n,3*n];
+            if (!darNum || shape!==aspect) return grid(shape,pixels);
+            const n=Math.max(1,Math.floor(Math.sqrt(pixels/(darNum*darDen))));
+            return [darNum*n,darDen*n];
         };
         const [w,h]=shared ? [shared.width,shared.height] : previewGrid(Math.min(PREVIEW_PIXELS,pixelBudget/slots));
         const samples=[];
-        let previous=-1, lastStep=0, decoded=0, assumed709=false, reduced, stoppedEarly=false;
+        let previous=-1, lastStep=0, decoded=0, assumed709=false, assumed601=false, reduced, stoppedEarly=false;
         while (!frame.end) {
             check(signal);
             const {us:timeUs,bytes,width:fw,height:fh}=frame;
             if (++decoded>4096 || !Number.isSafeInteger(timeUs) || timeUs>=300000000 ||
                 (decoded===1 ? timeUs!==0 : timeUs-previous<8332) || originUs!==frame.originUs)
                 throw new ClipError('Choose a TS clip with increasing timestamps, up to 4,096 pictures and five minutes.');
-            if (sd43!==frame.sd43 || width!==frame.sourceWidth || height!==frame.sourceHeight || fw*height!==fh*width ||
+            if (darNum!==(frame.darNum??0) || darDen!==(frame.darDen??0) ||
+                fieldOrder!==(frame.fieldOrder??0) || sdMatrix!==(frame.sdMatrix??false) ||
+                width!==frame.sourceWidth || height!==frame.sourceHeight || fw*height!==fh*width ||
                 !(bytes instanceof Uint8Array) || bytes.length!==fw*fh*3/2)
                 throw new ClipError('The TS picture format changed during decoding.');
             if (hlgCount && (frame.hlg!==true || frame.assumed || decoded>hlgCount))
@@ -5999,7 +6012,8 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             if (frame.hlg && !movie) throw new ClipError('Use an SDR recording for preview. Check matched HLG recordings in VMAF.');
             if (movie && (frame.hlg!==hlg || !(frame.thumbnail instanceof Uint8Array) || frame.thumbnail.length!==3072))
                 throw new ClipError('The local decoder could not verify this picture.');
-            assumed709 ||= frame.assumed;
+            if (sdMatrix) assumed601 ||= frame.assumed;
+            else assumed709 ||= frame.assumed;
             if (decoded>1) lastStep=timeUs-previous;
             previous=timeUs;
             // Play B needs at least three pictures. Check its actual decoder
@@ -6059,7 +6073,9 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
             mime:movie?mime:queue?'video/mp4':'video/mp2t',bytes:file.size,remote:false,seek:false,overview:false,
             decoded,retained:samples.length};
         // Even a selected end beyond EOF is an explicit interval for audio.
-        if (sd43) metadata.sd43=true;
+        if (darNum) metadata.displayRatio=[darNum,darDen];
+        if (fieldOrder) metadata.previewFieldOrder=fieldOrder;
+        if (sdMatrix) metadata.previewMatrix=assumed601?'assumed':'tagged';
         if (area) metadata.encoderRectangle=framing.rect;
         if (movie && frame.end && startUs===0 && span==null) metadata.wholeMovie=true;
         if (stoppedEarly) metadata.tsStopped=true;
@@ -6146,7 +6162,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
         display('help', job.background ? 'Checking local video…' : 'Keep this tab visible');
         compareLamps('Reading deck '+id);
         status('Checking clip ' + id + '…');
-        const isTS=!desktop && !fromURL[side] && recordings[side]?.video===file;
+        const recording=recordings[side];
+        const isTS=!desktop && !fromURL[side] && recording?.video===file;
         const mime=isTS?'video/mp2t':await readHeader(file, id, signal);
         check(signal);
         if (!isTS && !queue && !movie && file.type !== mime) files[side] = file.slice(0, file.size, mime);
@@ -6200,7 +6217,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
                 continue;
             } catch (error) {
                 check(signal);
-                if (isTS && privateMPEG2Files.has(file)) {
+                if (isTS && recording.options?.some(track=>track.codec==='MPEG-2' &&
+                    track.program===recording.selection?.program && track.pid===recording.selection?.pid)) {
                     const detail=error instanceof ClipError ? error.message : 'The local decoder could not open this video.';
                     throw new ClipError(id+' · MPEG-2 preview unavailable. '+detail+' The TS file and packet analysis remain available.');
                 }
@@ -6520,7 +6538,9 @@ function coverageNote({reason,windowCoverage,pairs,copyHints}) {
     const outside=windowCoverage.map((mask,i)=>mask.length-checked[i]);
     const counts=([a,b])=>'A '+a+' · B '+b+'.';
     return [
+        unresolved.some(Boolean) ? 'Preview matching only · '+pairs.length+' matched pairs · Samples analyzed in matching windows · '+counts(checked) : '',
         unresolved.some(Boolean) ? 'Unresolved in matching windows · '+counts(unresolved) : '',
+        unresolved.some(Boolean) ? 'Unresolved preview samples do not establish differences in the original files.' : '',
         copyHints?.size ? copyHints.size+' likely pairs in this encode. Adjacent pictures look nearly identical. Timing and picture order agree. These remain unscored.' : '',
         outside.some(Boolean) ? 'Untested outside matching windows · '+counts(outside) : ''
     ].filter(Boolean).join(' ');
@@ -6937,6 +6957,7 @@ function frameRateSummary(result, videos=[]) {
     const {sequences, pairs}=result;
     if (sequences.length!==2 || sequences.some(seq=>!seq.length)) return '';
     const fmt=n=>String(Number(n.toFixed(3)));
+    const unresolved=result.windowCoverage?.some(mask=>mask.reduce((n,v)=>n+v,0)>pairs.length);
     const clocks=sequences.map((seq,i)=>{
         const m=result.metadata?.[result.identical?0:i]||{};
         const video=videos[i], header=video?.fps;
@@ -6953,13 +6974,14 @@ function frameRateSummary(result, videos=[]) {
         const stable=ordered && !limited && seq.length>=6 && seq.every((s,j)=>!j ||
             Math.abs(s.timeUs-seq[j-1].timeUs-step)<=Math.max(1100,.04*step));
         const label=i?'B ':'A ';
+        const sampling=unresolved && ordered ? ' · '+fmt(hz)+' preview samples/s (average)' : '';
         if (declared) {
             const source=video.timing==='track average'?'track average':'declared';
             return {rate:header, stable:stable && Math.abs(hz/header-1)<.005, step,
-                text:label+fmt(header)+' fps ('+source+')'};
+                text:label+fmt(header)+' fps ('+source+(unresolved?' source rate':'')+')'+sampling};
         }
-        if (measured) return {rate:hz, stable, step, text:label+fmt(hz)+' fps (measured average)'};
-        return {text:label+(ordered && !sampled ? fmt(hz)+' samples/s (preview estimate)' : 'fps unknown')};
+        if (measured) return {rate:hz, stable, step, text:label+fmt(hz)+' fps (measured average)'+sampling};
+        return {text:label+(ordered && !sampled ? fmt(hz)+' samples/s (preview estimate)' : (unresolved?'source fps unknown':'fps unknown')+sampling)};
     });
     const [a,b]=clocks;
     let text='Frame rate · '+a.text+' → '+b.text;
@@ -7040,7 +7062,10 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
         result.metadata?.[0]?.fileFallback ? result.metadata[0].fileFallback+' Both decks used browser playback.' : '',
         ...sides.map((side,i)=>result.metadata?.[i]?.ts || result.metadata?.[i]?.queue ?
             side.toUpperCase()+(result.metadata[i].ts?' · TS':' · TapeDeck')+' preview · Last picture duration estimated.'+
-            (result.metadata[i].sd43?' 8:9 pixels · 4:3 display · SMPTE 170M. Preview only.':'')+
+            (result.metadata[i].displayRatio?' '+result.metadata[i].displayRatio.join(':')+' display.':'')+
+            (result.metadata[i].previewFieldOrder?' Deinterlaced preview · '+(result.metadata[i].previewFieldOrder===1?'top':'bottom')+' field first.':'')+
+            (result.metadata[i].previewMatrix==='assumed'?' Incomplete color tags. Preview assumes limited BT.601.':
+                result.metadata[i].previewMatrix?' Preview uses limited BT.601.':'')+
             (result.metadata[i].assumed709?' Missing color tags. Preview assumes limited BT.709.':'') : ''),
         ...sides.map((side,i) => result.metadata?.[i]?.scan ? side.toUpperCase()+' · '+scanSummary(result.metadata[i])+'. See Cadence for field timing.' : ''),
         result.metadata?.[0]?.reused ? 'Reused local A preview.' : '',
@@ -8176,13 +8201,14 @@ function streamClip({side,source,file,selection,header,pending,cancel}) {
 }
 let downloadRevision=0;
 function selectedTransport({side,source,file,selection,ts,cancel}) {
+    // A preview name describes playback. The current native receipt grants the original.
     const r=recordings[side], original=originalTransports.get(selection);
     if (!desktop || !ts || !selection || !original || cancel.signal.aborted ||
         nativePrograms[side]!==selection || selected[side]!==selection ||
         fromURL[side] || original.file!==source || localFiles[side]!==source || source!==file ||
         r?.selection!==selection || r.file!==source || r.reviewOnly || r.loading ||
         source.transportTrim || hlsSegments.has(source) || (side==='b' && savedB) ||
-        isTransportPreview(source) || !/\(TS copy \d+ · P\d+(?: · video only)?\)\.mp4$/i.test(source.name)) return;
+        !(isTransportPreview(source) || /\(TS copy \d+ · P\d+(?: · video only)?\)\.mp4$/i.test(source.name))) return;
     return original;
 }
 async function bindStreamDownload(state) {
@@ -12038,7 +12064,8 @@ function mountBroadcastEncoder({node,button,field,select,number,container,output
         const {input,target,source,standard}=state, src=input.toUpperCase(), dst=target.toUpperCase();
         const fromB=folderB(), blockedMac=!!desktop && !standard;
         const hlsFromB=originalHLSB(active);
-        const fileRoute=fromB && fileBPlan(active);
+        // An AV1 playback copy with an original grant can only export to a folder.
+        const fileRoute=fromB && !playbackProxy('b') && fileBPlan(active);
         const fileHold=fileRoute && originalFileHold(active);
         const savedRoute=fileRoute && !fileHold;
         const expired=fromB && staleAV1Picks.has(selected.b);
@@ -13361,7 +13388,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 rememberRecording(file,ids[side],'b');
                 scanRecording('b',file,{manual:true,automatic:side==='a',preferred:{program:101,pid:256},
                     mpeg2Source:{file:movie,id:ids[side]}});
-                info.textContent='B · MPEG-2 TS · Program 101 · Video 256 · AAC 257. Packet analysis available. MPEG-2 playback depends on decoder support.';
+                info.textContent='B · MPEG-2 TS · Program 101 · Video 256 · AAC 257. Choose Play B to review the picture.';
             } catch(error) {
                 info.textContent=control.signal.aborted?'MPEG-2 encoding cancelled.':error.message;
             } finally {
@@ -15201,7 +15228,7 @@ function mountEncoderEditor(selectDeckFiles) {
                 const zip=appleHevcHLS.saveHLS(review,file=>new File([file],
                     file.name.replace(/^VideoBench-(?:HEVC-)?/,'VideoBench-HEVC-'),{type:file.type,lastModified:file.lastModified}));
                 stop.disabled=true;
-                localPackages.set(review,{file:zip,zip:true,note:'MP4 review · Download saves the original HEVC HLS ZIP.'});
+                localPackages.set(review,{file:zip,zip:true,scoreEvidence:'MP4 review',note:'MP4 review · Download saves the original HEVC HLS ZIP.'});
             } else if (appleHevcTS) retainReview(outputs[0],appleHevcTS,false);
             tapeSet.commit(input,outputs,output);
             for (const file of outputs) rememberRecording(file,previous[input],output);
@@ -16282,7 +16309,7 @@ function mountTapes() {
         // Preview grids can be rounded or shared. Prefer the prepared picture,
         // then the source dimensions. Never infer pixel shape from SD size.
         const info=result.metadata?.[result.identical?0:index];
-        fitStill(screen,src,info?.sd43 ? [4,3] : info?.picture?.target ?? [info?.width,info?.height]);
+        fitStill(screen,src,info?.displayRatio ?? info?.picture?.target ?? [info?.width,info?.height]);
         return screen;
     }
     // Older saves have no picture. Read just one visible tape at a time,

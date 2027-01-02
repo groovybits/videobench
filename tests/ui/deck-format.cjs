@@ -1,14 +1,14 @@
 // Read the source header on load. Never use presentation callbacks as source FPS.
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
-require('./browser.cjs')(async ({p,fixture,click})=>{
+require('./local-player.cjs')(async (p,fixture)=>{
     const q=id=>p.locator('#'+id);
+    const click=id=>q(id).click();
     const ff=(...args)=>execFileSync('ffmpeg',['-nostdin','-n','-v','error',...args]);
     const rotated=fixture('portrait.mov'), small=fixture('smaller.mp4'), webm=fixture('small.webm');
     ff('-display_rotation:v:0','90','-i',fixture('sound-a.mp4'),'-c','copy',rotated);
     ff('-i',fixture('a.mp4'),'-vf','scale=320:180,fps=30000/1001','-c:v','libx264','-threads','1',small);
     ff('-i',small,'-an','-c:v','libvpx-vp9','-threads','1','-speed','6',webm);
-    await click('clear');
     await click('options-open');
     await q('auto-preview').uncheck();
     await click('options-close');

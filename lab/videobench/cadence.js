@@ -229,6 +229,7 @@ function clockReadout(parent,clock,k,{full,coverage},seekPreview) {
         (seekPreview ? '' : ' · '+clock.outliers+' irregular') : 'No positive intervals';
     add(card,'span','',clock.times.length+(full ? ' decoded frames · ' : ' samples · ')+timing+
         (!full && coverage ? ' · '+coverage : ''));
+    if (!full) add(card,'span','','This measures preview sampling. See the tape label for video fps.');
 }
 
 // Count sample IDs within each deck. A second link to the same sample adds

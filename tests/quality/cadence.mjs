@@ -68,7 +68,7 @@ for (const override of [{seek:true}, {skipped:[true,false]}, {partial:[false,tru
     {sequences:[a,b.map((s,i)=>i===4?{...s,interrupted:true}:s)]}]) {
     const r = cadenceReport({...up,...override});
     assert.equal(r.limited,true);
-    assert.match(r.comparison,/Capture limited/);
+    assert.match(r.comparison,override.seek ? /Preview only/ : /Capture limited/);
     assert(r.columns.every(c=>['pair','unknown'].includes(c.state)));
 }
 assert.match(cadenceReport({...up,truncated:[true,true]}).comparison,/Possible rate conversion/);
@@ -122,6 +122,16 @@ try {
     let saved, stops=0;
     const panel = mountCadence(root,{seek:i=>{seeks.push(i);panel.update(i);},
         stop:()=>stops++,saveRows:rows=>{saved=rows;}});
+    const full = seq=>({fileDecode:true,wholeMovie:true,decoded:seq.length,retained:seq.length});
+    panel.show({...up,metadata:[full(a),{}]});
+    const cards=root.querySelectorAll('cd-clock cd-a').concat(root.querySelectorAll('cd-clock cd-b'));
+    assert.match(cards[0].children[0].textContent,/24\.000 decoded fps/);
+    assert.equal(cards[0].children.length,2);
+    assert.match(cards[1].children[0].textContent,/30\.000 preview samples\/s/);
+    assert.match(cards[1].children[2].textContent,/See the tape label for video fps/);
+    panel.show({...up,seek:true,metadata:[full(a),full(b)]});
+    for (const card of root.querySelectorAll('cd-clock cd-a').concat(root.querySelectorAll('cd-clock cd-b')))
+        assert.match(card.children[2].textContent,/See the tape label for video fps/);
     panel.show(cut);
     assert.equal(find('review-rate'),undefined);
     panel.update(0);

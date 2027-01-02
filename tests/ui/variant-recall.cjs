@@ -9,6 +9,13 @@ async function compare(p,fixture) {
     const text = id => el(id).innerText();
     const done = () => p.waitForFunction(()=>!document.getElementById('show-tapes').disabled,null,{timeout:70000});
     const el = id => p.locator('#'+id);
+    const compareNow = async () => {
+        if (await el('compare').isVisible()) await click('compare');
+        else {
+            await click('tab-report');
+            await click('repeat-compare');
+        }
+    };
     const master = fixture('sound-a.mp4');
     const encodes = ['sound-b.mp4','sound-a.mp4','b.mp4','a.mp4','black.mp4','portrait.webm'].map(fixture);
     const measured = () => p.evaluate(() => window.compared);
@@ -19,7 +26,7 @@ async function compare(p,fixture) {
     const input = (id,value) => p.evaluate(([id,value]) => {
         const box = document.getElementById(id);
         box.value=String(value);
-        box.dispatchEvent(new Event('input'));
+        box.dispatchEvent(new Event('input',{bubbles:true}));
     },[id,value]);
     const csv = async button => {
         const [download] = await Promise.all([p.waitForEvent('download'),button.click()]);
@@ -45,6 +52,9 @@ async function compare(p,fixture) {
         });
     };
     await done();
+    await click('options-open');
+    await el('auto-preview').uncheck();
+    await click('options-close');
     await p.evaluate(()=>{
         window.compared=0;
         document.addEventListener('benchmeasured',()=>++window.compared);
@@ -58,7 +68,7 @@ async function compare(p,fixture) {
         assert.equal(await text('count'),'');
         assert.equal(await el('report-sound').textContent(),'','no audio link from a previous encode');
         if (slot===2) await input('start-b',.125);
-        await click('compare');
+        await compareNow();
         await done();
         assert.equal(await measured(),slot+1,await text('status'));
         assert(await el('results').isVisible());
@@ -157,7 +167,7 @@ async function compare(p,fixture) {
     assert.equal(await text('count'),'');
     assert.equal(await el('variant').locator('option').filter({hasText:'✓'}).count(),0);
     for (const replace of ['start-a','a','b','avc-control']) {
-        await click('compare');
+        await compareNow();
         await done();
         assert(await el('results').isVisible(),await text('status'));
         await select(0);
@@ -168,7 +178,7 @@ async function compare(p,fixture) {
         assert.equal(await text('count'),'');
         assert.equal(await el('variant').locator('option').filter({hasText:'✓'}).count(),0);
     }
-    await click('compare');
+    await compareNow();
     await click('stop');
     await done();
     await select(0);

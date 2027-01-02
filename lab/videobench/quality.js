@@ -967,7 +967,7 @@ async function demoPair(pair) {
 
 const isNativePlaybackCopy=f=>f.name?.endsWith(' (AV1 playback).mp4') || f.name?.endsWith(' (4-2-2 playback).mp4');
 
-export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isSavedOriginal=()=>false,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,scheduleFor=()=>null,match,onSummary,onManual,seekTime,clockOrigin=()=>0}) {
+export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isSavedOriginal=()=>false,scoreEvidence=()=>null,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,scheduleFor=()=>null,match,onSummary,onManual,seekTime,clockOrigin=()=>0}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -1118,17 +1118,18 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
     const verification=entry.verifiedCopies?.length?
       'Originals verified for scoring. Displayed playback '+(entry.verifiedCopies.length===1?'copy':'copies')+
         ' verified on '+entry.verifiedCopies.join(' and '):'Both file digests match';
-    if (map.testTape) return verification+' · Test Tape frame order · '+count+
+    const evidence=entry.reviewEvidence?.length?' · Scored '+entry.reviewEvidence.join(' and '):'';
+    if (map.testTape) return verification+evidence+' · Test Tape frame order · '+count+
         '/120 pairs scored'+(map.testTape==='pan'?' · 80 held outputs excluded':'');
     if (!map.provenance) {
       const {reference_count:a,candidate_count:b}=map;
       const coverageKnown=Number.isSafeInteger(count) && count>0 &&
         [a,b].every(total=>Number.isSafeInteger(total) && total>=count);
-      return verification+'. '+(coverageKnown?
+      return verification+evidence+'. '+(coverageKnown?
         'Scored pairs cover '+count+'/'+a+' frames in A and '+count+'/'+b+' in B.':
         'Scored-pair coverage unavailable.');
     }
-    return verification+'. Encoder order · '+count+' distinct source pictures scored · '+
+    return verification+evidence+'. Encoder order · '+count+' distinct source pictures scored · '+
       map.provenance.repeated+' repeated outputs · '+map.provenance.dropped+' skipped inputs'+
       (entry.data.working?.active_picture_b?' · Active picture only':'');
   }
@@ -1384,7 +1385,7 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
       }
       if (!current()) return;
       const data=nativeQuality(text,complete()?{schedule,pair}:undefined);
-      const verifiedCopies=[];
+      const verifiedCopies=[], reviewEvidence=[];
       if (complete()) {
         note('Checking both local files against the report…');
         if (!globalThis.crypto?.subtle) problem('Use HTTPS or localhost for file verification.');
@@ -1411,10 +1412,14 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
             data.hashes[i]===hex;
           if (!matches) problem('Report does not match deck '+deck+'. Check the files and their order.');
           if (requiresBinding) verifiedCopies.push(deck);
+          else {
+            const label=scoreEvidence(f);
+            if (label) reviewEvidence.push(deck+' '+label);
+          }
         }
       }
       if (!current()) return;
-      const entry={data,text,key:key(),generated:!input,verifiedCopies};
+      const entry={data,text,key:key(),generated:!input,verifiedCopies,reviewEvidence};
       if (complete()) {
         if (!cache.has(pair[0])) cache.set(pair[0],new WeakMap());
         cache.get(pair[0]).set(pair[1],entry);
