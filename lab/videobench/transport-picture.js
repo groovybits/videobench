@@ -87,6 +87,13 @@ function unpack(bytes,pid,row,nextCC) {
 // Check every sample in order against the exact pre-mux movie. A different
 // layout can still be inspected but cannot inherit this encoder receipt.
 export async function copiedVideoClock(file,movie,{config,rows},signal) {
+    const map=await verifiedCopiedVideoMap(file,movie,{config,rows},signal);
+    return map?.times ?? null;
+}
+
+// This proves the PES positions against every byte of the supplied movie;
+// it does not establish program identity or bind the movie to a deck.
+export async function verifiedCopiedVideoMap(file,movie,{config,rows},signal) {
     try {
         const d=config.description, n=d[6]*256+d[7], p=9+n;
         check((d[4]&3)===3 && (d[5]&31)===1 && d[p-1]===1);
@@ -147,7 +154,9 @@ export async function copiedVideoClock(file,movie,{config,rows},signal) {
             }
             check(picture && j===data.length);
         }
-        return Object.freeze(times);
+        const origin=starts[0].raw;
+        return Object.freeze({times:Object.freeze(times),picturePackets:Object.freeze(starts.map(start=>
+            Object.freeze([start.raw-origin,start.raw,start.offset])))});
     } catch {
         signal.throwIfAborted();
         return null;
