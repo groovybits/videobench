@@ -2,7 +2,7 @@
 
 VideoBench 2.1.0 · Play MPEG-2 transport streams and keep the original recording
 
-[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Downloads by platform](https://ensomnia.net/lab/downloads/) · [Player guide](https://github.com/groovybits/videobench/blob/suite-v2.1.0/PLAYER.md) · [Mac setup](https://github.com/groovybits/videobench/blob/suite-v2.1.0/desktop/macos/README.md)
+[Open VideoBench](https://ensomnia.net/lab/videobench/) · [Downloads by platform](https://ensomnia.net/lab/downloads/) · [Full-file comparison guide](https://github.com/groovybits/videobench/blob/suite-v2.1.0/PLAYER.md#full-file) · [Mac setup](https://github.com/groovybits/videobench/blob/suite-v2.1.0/desktop/macos/README.md)
 
 ## Try a broadcast recording
 
