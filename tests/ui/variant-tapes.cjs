@@ -17,15 +17,15 @@ require('./local-player.cjs')(async(page,file)=>{
         catch { throw Error(await q('tape-message').textContent()); }
         await click('close-tapes');
     };
-    const measure=async (slot,grade)=>{
+    const measure=async (slot,grade,automatic=false)=>{
         await q('variant').selectOption(String(slot));
         // Restoring a worker export may already start comparison.
         await click('tab-report');
-        await page.locator('#compare:visible, #repeat-compare:visible, #report-action:visible').first()
-            .waitFor({timeout:45000});
-        if (await q('compare').isVisible()) await click('compare');
-        else if (!await q('repeat-compare').isVisible())
-            await q('report-action').filter({hasText:/^Compare clips$/}).click();
+        if (automatic) {
+            assert(await q('auto-preview').isChecked());
+            await q('repeat-compare').waitFor({timeout:45000});
+        } else if (await q('compare').isVisible()) await click('compare');
+        else await q('report-action').filter({hasText:/^Compare clips$/}).click();
         await ready();
         assert(Number(await q('count').textContent())>0,await q('status').textContent());
         await click('tab-vmaf');
@@ -225,7 +225,7 @@ require('./local-player.cjs')(async(page,file)=>{
         await q('tape-window').waitFor({state:'hidden'});
     };
     await reopen();
-    await measure(0,5);
+    await measure(0,5,true);
     await q('variant').selectOption('1');
     await click('show-tapes');
     await click('queue-review-save');
@@ -233,6 +233,7 @@ require('./local-player.cjs')(async(page,file)=>{
     await click('close-tapes');
     await reopen();
     assert.equal(await q('variant').inputValue(),'1');
+    await q('report-action').filter({hasText:/^Compare clips$/}).waitFor();
     assert.match(await q('tape-review').textContent(),/VB02 · No saved VMAF/);
     assert.equal(await q('tape-review').getByText('View saved graphs').count(),0);
     await q('variant').selectOption('0');

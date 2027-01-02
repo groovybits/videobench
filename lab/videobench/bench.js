@@ -721,7 +721,9 @@ function updateGuide(opening, available) {
         guide='Load an original in A and a copy in B. Each new selection replaces the current report.';
         control=$('a');
     }
-    const automatic=$('auto-preview').checked && !hasLiveInput();
+    // Saved queue reviews keep their original measurements until the operator
+    // asks to refresh them. Leave the existing Report action available.
+    const automatic=$('auto-preview').checked && !hasLiveInput() && !currentBatch()?.saved;
     if (automatic && (control===$('compare') || control===$('inspect')))
         guide=available.length===2 ? 'The report uses A as the reference and B as the copy.' :
             'One recording is loaded. Add another to compare.';
@@ -1573,7 +1575,8 @@ async function switchVariant(index,automatic=false,restored=null) {
     labelVariant(item,false);
     sync();
     status(files.a ? 'Reference A stays loaded.' : 'Load a reference to compare.');
-    if (automatic && !item.review && !item.outcome && !item.archived) previewOnLoad();
+    const freshQueue=item.review && currentBatch() && !currentBatch().saved;
+    if (automatic && (!item.review || freshQueue) && !item.outcome && !item.archived) previewOnLoad();
 }
 // Some native pickers update the visible option before committing change on blur.
 // switchVariant ignores a repeated index, including the subsequent change event.
@@ -16089,7 +16092,13 @@ function mountTapes() {
         $('tab-report').click();
         if (restoreFailed) return status('Export verified. Saved review unavailable or stale. Showing original export settings.',true);
         if (settings.vmaf) return status('Verified both files. Saved full-file VMAF is in Report.');
-        if (saved) return status('Saved review reopened. Analyze to refresh pictures and resume at a matching pair.');
+        if (saved) {
+            sync();
+            return status('Saved review reopened. Compare clips to refresh pictures and resume at a matching pair.');
+        }
+        // The import restores both decks without ordinary picker events.
+        // Start only after verification, selection and saved cues are settled.
+        if (b && $('auto-preview').checked && !hasLiveInput()) return previewOnLoad();
         status(outputs.length>1?'Verified '+outputs.length+' encodes. Switch on deck B and compare each with the master.':
             'Reopened '+review.variant+' with verified files and saved cues. Open TapeDeck in Report for the recipe and previous measurements.');
     }
