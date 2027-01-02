@@ -193,6 +193,58 @@ class Variants(unittest.TestCase):
                 '--attempts', str(kwargs.get('attempts', 2)))
         return obj
 
+    def test_audio_window_keeps_first_track_or_refuses(self):
+        movie = self.src.with_name('two-tracks.mp4')
+        subprocess.run(['ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-f', 'lavfi', '-i',
+                        'testsrc2=size=96x64:rate=12:duration=4', '-itsoffset', '1.5', '-f', 'lavfi', '-i',
+                        'sine=frequency=440:sample_rate=48000:duration=1', '-f', 'lavfi', '-i',
+                        'sine=frequency=880:sample_rate=48000:duration=4', '-map', '0:v', '-map', '1:a',
+                        '-map', '2:a', '-c:v', 'libx264', '-threads:v', '1', '-c:a', 'aac', '-threads:a', '1',
+                        '-metadata:s:a:0', 'language=eng', '-metadata:s:a:1', 'language=spa',
+                        '-disposition:a:0', '0', '-disposition:a:1', 'default', '-n', movie], check=True, timeout=10)
+        # Only the default Spanish track spans all three windows.
+        streams = json.loads(subprocess.check_output([
+            'ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries',
+            'stream=start_time,duration:stream_disposition=default:stream_tags=language',
+            '-of', 'json', movie], timeout=10))['streams']
+        self.assertEqual([(s['tags']['language'], s['disposition']['default']) for s in streams],
+                         [('eng', 0), ('spa', 1)])
+        for stream, start, duration in zip(streams, (1.5, 0), (1, 4)):
+            self.assertAlmostEqual(float(stream['start_time']), start, delta=0.05)
+            self.assertAlmostEqual(float(stream['duration']), duration, delta=0.05)
+
+        variant = dict(crf=22, preset='fast', audio_kbps=128)
+        for start, length, overlap in [(0, 1, False), (1, 2, True), (3, 1, False)]:
+            with self.subTest(start=start):
+                queue = self.root.with_name(f'window-{start}')
+                recipe = dict(schema='videobench.sweep.v1', start_seconds=start, seconds=length, variants=[variant])
+                self.cfg.write_text(json.dumps(recipe))
+                command('init', queue, movie, self.cfg, '--attempts', '1')
+                command('worker', queue, '--name', 'audio', ok=overlap)
+                report = command('status', queue, '--verify', ok=overlap)
+                self.assertEqual(report['verified'], overlap)
+                job, = report['jobs']
+                self.assertFalse(list(queue.glob('.part-*')))
+                if overlap:
+                    self.assertEqual(job['state'], 'done')
+                    row, = json.loads((queue/'VB01/manifest.json').read_bytes())['variants']
+                    self.assertEqual(row['audio_language'], 'eng')
+                    # Allow for AAC priming on both input and output.
+                    self.assertAlmostEqual(row['audio_start_us'], 500_000, delta=50_000)
+                    self.assertEqual(row['window_pictures'], 24)
+                    # Half a second of the English tone has 220 rising crossings. Spanish has 440.
+                    pcm = subprocess.check_output([
+                        'ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-i', queue/job['file'],
+                        '-map', '0:a:0', '-ar', '48000', '-ac', '1', '-f', 'u8', '-'],
+                        timeout=10)[12000:36000]
+                    self.assertEqual(len(pcm), 24000)
+                    cycles = sum(a < 128 <= b for a, b in zip(pcm, pcm[1:]))
+                    self.assertAlmostEqual(cycles, 220, delta=2)
+                else:
+                    self.assertEqual((job['state'], job['frame']), ('failed', 0))
+                    self.assertIn('No overlapping audio', job['error'])
+                    self.assertFalse((queue/'VB01').exists())
+
     def test_killed_worker_recovers_four_jobs_once(self):
         recipe = self.init(4)
         self.src.unlink()  # The original path need not be mounted on workers.
