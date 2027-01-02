@@ -60,9 +60,37 @@ function flaggedAudioPTS(a,offset) {
     return timestamp(a,pts,prefix);
 }
 
+// A report anchor must identify the selected video's actual PES timestamp.
+export function matchesPicturePTS(bytes,pid,frame) {
+    const [,,offset,pts,dts]=frame;
+    const a=bytes.subarray(offset,offset+packet);
+    const start=a[3]&32?5+a[4]:4, end=start+(dts===null?14:19);
+    if (a[0]!==0x47 || (a[1]&0xc0)!==0x40 || (word(a,1)&8191)!==pid ||
+        (a[3]&0xd0)!==0x10 || end>packet || word(a,start)!==0 || a[start+2]!==1 ||
+        (a[start+3]&0xf0)!==0xe0 || (a[start+6]&0xc0)!==0x80 ||
+        (a[start+7]&0xc0)!==(dts===null?0x80:0xc0) ||
+        a[start+8]<end-start-9 || start+9+a[start+8]>packet) return false;
+    try {
+        return timestamp(a,start+9,dts===null?2:3)===pts &&
+            (dts===null || timestamp(a,start+14,1)===dts);
+    } catch { return false; }
+}
+
+function pcrTicks(a) {
+    const ext=word(a,10)&511;
+    if (a[4]<7 || (a[10]&126)!==126 || ext>=300) return null;
+    return ((word(a,6)*65536+word(a,8))*2+(a[10]>>7))*300+ext;
+}
+
+export function matchesPCR(bytes,[packetIndex,pid,ticks]) {
+    const a=bytes.subarray(packetIndex*packet,(packetIndex+1)*packet);
+    return a[0]===0x47 && !(a[1]&128) && (word(a,1)&8191)===pid &&
+        (a[3]&32)!==0 && (a[5]&16)!==0 && pcrTicks(a)===ticks;
+}
+
 // Walk backwards from the requested PES to the nearest independent picture.
 // Continuity is checked both within each PES and at joins between them.
-function unpack(bytes,pid,row,nextCC) {
+function unpack(bytes,pid,row,nextCC,locations) {
     const data=new Uint8Array(bytes.length);
     let firstCC, cc, size=0;
     for (let i=0;i<bytes.length;i+=packet) {
@@ -81,6 +109,7 @@ function unpack(bytes,pid,row,nextCC) {
         firstCC??=flags&15;
         check(cc===undefined || (flags&15)===((cc+1)&15),'Video packet continuity gap.');
         cc=flags&15;
+        locations?.push([size,i+start]);
         data.set(b.subarray(start),size);
         size+=packet-start;
     }
@@ -91,7 +120,7 @@ function unpack(bytes,pid,row,nextCC) {
         (dts || data[7]===0x80) && data[8]===header-9,'Unsupported video PES header or size.');
     const raw=timestamp(data,9,dts?3:2), decode=dts?timestamp(data,14,1):null;
     check(!row || (raw===row.raw && decode===row.dts),'PES timestamp does not match the report.');
-    return {firstCC,data:data.subarray(header,size),raw,dts:decode,streamID:data[3]};
+    return {firstCC,data:data.subarray(header,size),raw,dts:decode,streamID:data[3],header};
 }
 
 // Only the browser writer's one-PES-per-picture AVC output qualifies.
@@ -236,7 +265,7 @@ function accessUnit(data,onSei) {
             key=type===5;
         } else if (type===7) { check(!sps); sps=nal; }
         else if (type===8) { check(sps && !pps); pps=true; }
-        else { check(type===6); onSei?.(nal); }
+        else { check(type===6); onSei?.(nal,start); }
     }
     check(key===!!sps && key===pps,'An IDR needs its own AVC parameter sets.');
     return key ? configuration(sps) : null;
@@ -427,10 +456,12 @@ function readPMT(a,end,carriers,audio) {
 }
 
 // A payload start can complete a previous section, then contain several new
-// sections. Never guess a section boundary after a missing packet.
-function feedTable(state,a,start,pusi,accept,invalid) {
+// sections. Never guess a section boundary after a missing packet. When a
+// packet index is supplied, report the section start even across packets.
+function feedTable(state,a,start,pusi,accept,invalid,packetIndex) {
     const data=state.section??=new Uint8Array(1024);
     function read(stop) {
+        if (!state.n && start<stop) state.firstPacket=packetIndex;
         while (start<stop && state.n<3) data[state.n++]=a[start++];
         if (state.n<3) return;
         const length=3+(word(data,1)&4095);
@@ -445,7 +476,7 @@ function feedTable(state,a,start,pusi,accept,invalid) {
         start+=count;
         state.n+=count;
         if (state.n===length) {
-            accept(state.pid,data.subarray(0,length));
+            accept(state.pid,data.subarray(0,length),state.firstPacket);
             state.n=0;
         }
     }
@@ -467,15 +498,22 @@ function feedTable(state,a,start,pusi,accept,invalid) {
     while (start<packet && a[start]!==255) read(packet);
 }
 
-// Small local, single-program recordings only. Reuse the original scan
-// buffer, PSI and AVC checks. Never persist payloads or alter packet totals.
-export function scanMetadata(bytes,scan,pictureDeck=null) {
-    if (!bytes || bytes.length>8*mib || bytes.length!==scan.packets*packet ||
-        scan.programs.length!==1 || scan.cc || scan.tei || scan.invalid || scan.crc ||
-        scan.duplicates || scan.discontinuities) return;
-    const service=scan.programs[0], pat={pid:0,n:0}, pmt={pid:service.pmt,n:0};
+export const metadataMaxBytes=8*mib;
+
+// Read metadata in original packet order, scoped to one service.
+export function scanMetadata(bytes,scan,pictureDeck=null,program=pictureDeck?.program) {
+    if (!bytes || bytes.length>metadataMaxBytes || bytes.length!==scan.packets*packet ||
+        scan.cc || scan.tei || scan.invalid || scan.crc ||
+        scan.duplicates) return;
+    const service=program==null && scan.programs.length===1 ? scan.programs[0] :
+        scan.programs.find(item=>item.program===program);
+    if (!service || scan.programs.some(item=>item!==service && item.pmt===service.pmt)) return;
+    const pat={pid:0,n:0}, pmt={pid:service.pmt,n:0};
     const single=f=>{const list=service.streams.filter(f);return list.length===1?list[0].pid:null;};
     const video=single(t=>t.codec==='H.264'), cue=single(t=>t.kind==='cue');
+    const cueClockDiscontinuity=scan.discontinuities && cue && pictureDeck?.pid===video &&
+        scan.pids.some(row=>row.discontinuities && (row.pid===video || row.pid===service.pcr));
+    if (scan.discontinuities && !cueClockDiscontinuity) return;
     const sections={pid:cue,n:0}, cues=[], rows=[];
     const invalid=()=>{throw Error('Incomplete metadata');};
     function table(pid,data) {
@@ -484,7 +522,7 @@ export function scanMetadata(bytes,scan,pictureDeck=null) {
         if (!state.first) state.first=data.slice();
         else check(state.first.length===data.length && state.first.every((v,i)=>v===data[i]));
     }
-    let picture=true, splice=true;
+    let picture=!scan.discontinuities, splice=true;
     for (let i=0;i<bytes.length;i+=packet) {
         const a=bytes.subarray(i,i+packet),pid=word(a,1)&8191;
         if (!(a[3]&16) || ![0,service.pmt,video,cue].includes(pid)) continue;
@@ -499,10 +537,10 @@ export function scanMetadata(bytes,scan,pictureDeck=null) {
         else if (pid===cue && splice) {
             try {
                 if (!sections.n && (!pusi || a[start]!==0)) invalid();
-                feedTable(sections,a,start,pusi,(_,data)=>{
+                feedTable(sections,a,start,pusi,(_,data,firstPacket)=>{
                     check(cues.length<128 && data[0]===0xfc);
-                    cues.push({packet:i/packet,...spliceInsert(data)});
-                },invalid);
+                    cues.push({firstPacket,packet:i/packet,...spliceInsert(data)});
+                },invalid,i/packet);
             } catch { splice=false; }
         } else if (pid===video && picture) {
             if (!pusi) { if (!rows.length) picture=false; continue; }
@@ -515,20 +553,52 @@ export function scanMetadata(bytes,scan,pictureDeck=null) {
     }
     if (!pmt.first || pat.n || pmt.n) return;
     const result={};
-    if (cue && splice && !sections.n && cues.length) result.cues=cues;
+    if (cue && splice && !sections.n && cues.length) result.cues=cues.map(({firstPacket,...observation})=>observation);
+    const matchesCue=row=>row[2]===cue && cues.some(c=>c.firstPacket===row[0] && c.packet===row[1] &&
+        c.kind===row[3] && c.id===row[4] && c.pts===row[7]);
+    if (cueClockDiscontinuity && result.cues && pictureDeck.transport?.cues) {
+        result.discontinuousCues=new Set(pictureDeck.transport.cues.filter(matchesCue));
+    }
     if (picture && rows.length) {
         try {
-            result.sei=avcMarkers(bytes,video,rows);
+            const selected=pictureDeck?.program===service.program && pictureDeck.pid===video;
+            const sei=selected && pictureDeck.frames.length===rows.length &&
+                !scan.programs.some(p=>p!==service && p.streams.some(t=>t.pid===video))
+                ? pictureDeck.sei?.filter(r=>r[0]!==null && r[5]==='Avc') : null;
+            const observed=sei?.length ? new Map(sei.map(r=>[r[2],new Map()])) : null;
+            result.sei=avcMarkers(bytes,video,rows,observed);
+            if (observed) {
+                const unique=new Set(), duplicates=new Set();
+                result.seiPictures=new Set();
+                for (const row of sei) {
+                    const [id,,byte,pes,pts,,type,size,kind]=row;
+                    const key=row.join('/');
+                    if (unique.has(key)) duplicates.add(key);
+                    unique.add(key);
+                    const picture=rows[id], frame=pictureDeck.frames[id];
+                    if (frame[5]==='Packet' && frame[2]===picture.i && frame[3]===picture.raw &&
+                        frame[4]===picture.dts && pes===picture.i/packet && pts===picture.raw &&
+                        observed.get(byte).get([picture.i,type,size,kind].join('/'))===1)
+                        result.seiPictures.add(row);
+                }
+                for (const row of result.seiPictures)
+                    if (duplicates.has(row.join('/'))) result.seiPictures.delete(row);
+            }
+            // An unreadable command could cancel an earlier event.
+            if (!pictureDeck && result.cues && cues.every(c=>!c.error) &&
+                !scan.programs.some(p=>p!==service && p.streams.some(t=>t.pid===video || t.pid===cue))) {
+                result.cueDeck={program:service.program,pid:video,frames:rows.map(({time,i,raw,dts})=>
+                    [time,i/packet,i,raw,dts,'Packet'])};
+            }
             if (result.cues && pictureDeck?.program===service.program && pictureDeck.pid===video &&
                 pictureDeck.frames.length===rows.length) {
                 const anchors=new Map(rows.map(({i,raw,dts},id)=>[raw,{i,dts,id}]));
                 result.cuePictures=new Set(pictureDeck.transport.cues.filter(row=>{
                     const anchor=anchors.get(row[7]);
-                    if (row[2]!==cue || !anchor) return false;
+                    if (!anchor) return false;
                     const frame=pictureDeck.frames[anchor.id];
                     return frame[5]==='Packet' && frame[2]===anchor.i && frame[3]===row[7] &&
-                        frame[4]===anchor.dts && cues.some(c=>c.packet===row[1] && c.kind===row[3] &&
-                            c.id===row[4] && c.pts===row[7]);
+                        frame[4]===anchor.dts && matchesCue(row);
                 }));
             }
         } catch { /* Keep cue evidence independent. */ }
@@ -549,14 +619,29 @@ function spliceInsert(a) {
     return {id:u32(14),kind:a[19]&128?'Out':'In',pts:(time(4)+time(20))%wrap};
 }
 
-function avcMarkers(bytes,pid,rows) {
+function avcMarkers(bytes,pid,rows,observed) {
+    // Order pictures on a continuous clock while retaining raw PES timestamps.
+    const origin=rows[0].dts??rows[0].raw;
     let messages=0, last;
     for (const [i,row] of rows.entries()) {
         const clock=row.dts??row.raw;
-        check(!i || clock>last);
-        last=clock;
-        const {data}=unpack(bytes.subarray(row.i,rows[i+1]?.i),pid,row);
-        const config=accessUnit(data,nal=>{
+        const decode=(clock+wrap-origin)%wrap;
+        check(decode<wrap/2 && (!i || decode>last));
+        last=decode;
+        const offset=(row.raw+wrap-clock)%wrap;
+        check(offset!==wrap/2);
+        row.time=decode+(offset>wrap/2?offset-wrap:offset);
+        const locations=observed ? [] : null;
+        const {data,header}=unpack(bytes.subarray(row.i,rows[i+1]?.i),pid,row,undefined,locations);
+        let span=0;
+        const config=accessUnit(data,(nal,start)=>{
+            let records;
+            if (locations) {
+                const index=header+start;
+                while (locations[span+1]?.[0]<=index) span++;
+                const [begin,byte]=locations[span];
+                records=observed.get(row.i+byte+index-begin);
+            }
             // Parse only the metadata RBSP. Reject a broken NAL rather than
             // reporting zero. Mirror transport/sei.rs carriage classification.
             check(nal[0]===6 && nal.length<=65536 && nal.at(-1)===128);
@@ -584,27 +669,45 @@ function avcMarkers(bytes,pid,rows) {
                 messages++;
                 const a=b.subarray(cursor,cursor+size);
                 cursor+=size;
-                if (type!==4 || a[0]!==181 || word(a,1)!==49 || word(a,3)!==0x4741 ||
-                    word(a,5)!==0x3934 || a[7]!==3 || !(a[8]&64)) continue;
-                const end=10+3*(a[8]&31);
-                check(a[end]===255);
-                for (let j=10;j<end;j+=3) {
-                    check((a[j]&248)===248);
-                    if (a[j]&4) row.marked=true;
+                let kind='Other';
+                if (type===4) {
+                    kind='RegisteredT35';
+                    if (a[0]===181 && word(a,1)===49 && word(a,3)===0x4741 &&
+                        word(a,5)===0x3934 && a[7]===3 && a[8]&64) {
+                        const end=10+3*(a[8]&31);
+                        check(a[end]===255);
+                        let flags=0;
+                        for (let j=10;j<end;j+=3) {
+                            check((a[j]&248)===248);
+                            if (a[j]&4) flags|=a[j]&2 ? 2 : 1;
+                        }
+                        if (flags) {
+                            row.marked=true;
+                            kind=['','Cea608','Cea708','CeaMixed'][flags];
+                        }
+                    } else if (a.length>=8 && a[0]===181 && word(a,1)===60 && word(a,3)===1 && a[5]===4)
+                        kind='Hdr10Plus';
+                } else if (type===5 && size>=16) kind='Unregistered';
+                else if (type===137 && size===24) kind='MasteringDisplay';
+                else if (type===144 && size===4) kind='ContentLight';
+                else if (type===147 && size===1) kind='AlternativeTransfer';
+                if (records) {
+                    const key=[row.i,type,size,kind].join('/');
+                    records.set(key,(records.get(key)??0)+1);
                 }
             }
         });
         if (!i) check(config);
     }
-    rows.sort((a,b)=>a.raw-b.raw);
-    check(rows.at(-1).raw-rows[0].raw<wrap/2 && rows.every((r,i)=>!i || r.raw!==rows[i-1].raw));
+    rows.sort((a,b)=>a.time-b.time);
+    check(rows.at(-1).time-rows[0].time<wrap/2 && rows.every((r,i)=>!i || r.time!==rows[i-1].time));
     const first=rows.findIndex(row=>row.marked);
     return {messages,pictures:rows.length,marked:rows.filter(r=>r.marked).length,first,
         packet:first<0?null:rows[first].i/packet,pts:rows[first]?.raw??null};
 }
 
 export const summaryMaxBytes=8192*mib;
-export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioPrograms=[]) {
+export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioPrograms=[],onContinuity) {
     // The file-only summary uses no picture decoder, byte-addressable graph,
     // language maps or per-packet order index.
     const summary=summaryOnly===true && textMaps===null;
@@ -631,6 +734,7 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioProg
         barrier=index-1;
         result[kind]++;
         result.errors[bin]++;
+        if (kind==='cc') onContinuity?.(index-1,currentPID,expected,observed);
         // A corrupt mux can flag every packet. Keep just the first detection
         // per graph interval, including the end packet of a split section.
         if(!result.firstFaults[bin]) {
@@ -790,13 +894,11 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioProg
         s.copy=!!payload && !duplicate;
         if (payload) s.previous.set(a);
         if (flags&16) {
-            const ext=word(a,10)&511;
-            if (a[4]<7 || (a[10]&126)!==126 || ext>=300) {
+            const ticks=pcrTicks(a);
+            if (ticks===null) {
                 s.clock=null;
                 fault();
             } else {
-                const base=(word(a,6)*65536+word(a,8))*2+(a[10]>>7);
-                const ticks=base*300+ext;
                 const step=s.clock===null ? null : ticks-s.clock;
                 const delta=step<0 ? step+wrap*300 : step;
                 // Keep long forward gaps on the graph, but never bridge one
@@ -818,7 +920,12 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioProg
             else feedTable(s,a,offset,a[1]&64,section,fault);
         }
     }
+    function stableProgram(program) {
+        const map=verifiedMaps?.get(program);
+        return !!map?.signature && !map.changed && !result.crc && !result.invalid;
+    }
     return {
+        stableProgram,
         push(chunk) {
             check(!done && chunk instanceof Uint8Array && received+chunk.length<=size,
                 'Unexpected transport data or file size.');
@@ -839,8 +946,8 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioProg
         finish() {
             check(!done && received===size && index===packets,'The transport recording is incomplete.');
             done=true;
-            check(!tail_bytes || partial[0]===0x47,'Missing sync byte at the incomplete final packet.');
-            if(tail_bytes>=3) result.tailPID=word(partial,1)&8191;
+            // Keep the observed tail length even when its header is unreadable.
+            if(tail_bytes>=3 && partial[0]===0x47) result.tailPID=word(partial,1)&8191;
             check(readable,'No readable transport packets.');
             result.programs=[...services.values()].sort((a,b)=>a.program-b.program);
             result.pids.sort((a,b)=>a.pid-b.pid);
@@ -858,10 +965,7 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioProg
         // The last valid PMT is a picker hint only. The copy reader below
         // rechecks the original file and requires stable tables throughout.
         audioTracks(program,stable=false) {
-            if (stable) {
-                const map=verifiedMaps?.get(program);
-                if (!map?.signature || map.changed || result.crc || result.invalid) return undefined;
-            }
+            if (stable && !stableProgram(program)) return undefined;
             const tracks=audioMaps.get(services.get(program))??[];
             // An empty picker bypasses AAC selection. Only treat the program
             // as video only if no earlier valid PMT advertised possible audio.
@@ -881,6 +985,43 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioProg
             return {...run,counts,bps:pid=>counts[pid]*factor};
         }
     };
+}
+
+// A bounded PES declares how many bytes follow its first six bytes.
+// Measure only that case and only across readable packets of the selected PID.
+export function incompleteVideoPES(bytes,pid,faults) {
+    const findings=new Map();
+    let pending=[], pes=null;
+    function finish() {
+        if (pes && pes.size<pes.length) {
+            for (const [at,counters] of pes.events)
+                findings.set(at,{...counters,packet:pes.packet,size:pes.size,length:pes.length});
+        }
+    }
+    for (let i=0;i+packet<=bytes.length;i+=packet) {
+        if (bytes[i]!==0x47) return new Map();
+        if (((bytes[i+1]&31)*256+bytes[i+2])!==pid) continue;
+        const at=i/packet, flags=bytes[i+3], payload=flags&16;
+        const start=i+(flags&32?5+bytes[i+4]:4), end=i+packet;
+        const pusi=bytes[i+1]&64, damaged=(bytes[i+1]&128) || (flags&192) ||
+            (payload?start>=end:start!==end) || (flags&32 && bytes[i+4] && bytes[i+5]&128);
+        if (damaged) { pes=null; pending=[]; continue; }
+        const counters=faults.get(at);
+        if (pusi && payload) {
+            finish();
+            if (counters) pending.push([at,counters]);
+            const length=end-start>=6?word(bytes,start+4):0;
+            pes=length && bytes[start]===0 && bytes[start+1]===0 &&
+                bytes[start+2]===1 && (bytes[start+3]&240)===0xe0 ?
+                {packet:at,size:end-start-6,length,events:pending}:null;
+            pending=[];
+        } else {
+            if (counters) { pending.push([at,counters]); pes=null; }
+            if (pes && payload) pes.size+=end-start;
+        }
+    }
+    finish();
+    return findings;
 }
 
 // Reuse the scanner's PSI assembler and MPEG-2 CRC. Re-read this File rather

@@ -835,6 +835,10 @@ function sync() {
     showSetup(!fold);
     updateGuide(opening,available);
     updatePairSummary();
+    if (!task) for (const side of sides) {
+        const reading=muxReadings[side];
+        if (reading?.errors?.some(Boolean)) renderMuxLine(side,reading);
+    }
 }
 function reset(message, help = '', keepSpeaker = false) {
     cancelPreviewStart();
@@ -4768,20 +4772,18 @@ $('prompt-reset').onclick=()=>{
     $('prompt-status').textContent='Defaults restored.';
 };
 
-function reportLine(id,text,tab,newReport=false) {
+function reportLine(id,text,tab,{newReport=false,reuse=false,action}={}) {
     const row=$(id);
     row.hidden=!text;
     if (text) {
-        // Timing and scan updates can refresh a TS row while it has focus.
-        const btn=(tab==='ts' && row.firstElementChild) || document.createElement('button');
+        const btn=(reuse && row.firstElementChild) || document.createElement('button');
         btn.type='button';
         btn.textContent=text;
         btn.setAttribute('aria-controls','bay-'+tab);
         btn.onclick=()=>{
-            if (tab==='ts') {
-                const side=id.slice(-1);
-                openFinding({tab,side,kind:muxReadings[side]?.tail && !muxReadings[side].errors.some(Boolean)?'tail':'mux'});
-            } else {$('tab-'+tab).click();$('tab-'+tab).focus();}
+            if (btn.parentNode!==row) return;
+            if (action) action();
+            else {$('tab-'+tab).click();$('tab-'+tab).focus();}
         };
         if (btn.parentNode!==row) row.replaceChildren(btn);
     } else row.replaceChildren();
@@ -4833,20 +4835,35 @@ function receiverSummary(side) {
     return r.mode.toUpperCase()+' · '+r.accepted.toLocaleString()+' datagrams'+
         (r.iat.intervals?' · Peak IAT '+(r.iat.max_ns/1e6).toFixed(2)+' ms':' · No measured interval');
 }
-function renderMuxLine(side,d,newReport=false) {
+function renderMuxLine(side,d,{newReport=false,reuse=true}={}) {
     const title=side.toUpperCase()+' · TS · ';
     const text=!d?'':d.pending?'Reading packets…':d.failed?'Scan unavailable · Check MPEG-TS':
         (d.selectedCopy?'Selected video copy · ':d.original || !desktop?'Original · ':'Scan only · ')+d.programs+(d.programs===1?' program · ':' programs · ')+d.pids+' PIDs · '+
         d.packets.toLocaleString()+' packets · '+d.cc+' CC · '+d.tei+' TEI · '+d.crc+' CRC · '+d.invalid+
         ' malformed'+(d.tail?' · '+d.tail+(d.tail===1?' trailing byte':' trailing bytes'):'');
     const timing=d?.packets && receiverSummary(side);
-    reportLine('report-mux-'+side,text && title+text+(timing?' · '+timing:''),'ts',newReport);
+    const finding=d?.errors?.some(Boolean) && meter.finding(side,'mux');
+    const reason=finding?.pictureReason;
+    const picture=finding?.pair!=null && finding.picture;
+    const id='report-mux-'+side;
+    const label=text && title+text+(timing?' · '+timing:'')+
+        (picture?' · Detection at packet '+finding.packet+' · Picture packet '+picture.packet+
+            ' · PTS '+picture.pts+' (90 kHz) · Program '+picture.program+' · Video PID '+finding.pid:
+            reason?' · Picture jump unavailable (PID '+finding.pid+') · '+reason+
+                ' Detection at packet '+finding.packet+' · Byte '+finding.byte+'.':'');
+    if (!reuse || $(id).firstElementChild?.textContent!==label) {
+        reportLine(id,label,'ts',{newReport,reuse,action:()=>{
+            if (muxReadings[side]!==d) return;
+            openFinding({tab:'ts',side,kind:d.tail && !d.errors.some(Boolean)?'tail':'mux'});
+        }});
+    }
 }
 function reportTransport(side,d) {
     explainMux(side,d);
-    const replaced=!!muxReadings[side]?.packets && muxReadings[side]!==d;
+    const reuse=muxReadings[side]===d;
+    const replaced=!!muxReadings[side]?.packets && !reuse;
     muxReadings[side]=d;
-    renderMuxLine(side,d,replaced);
+    renderMuxLine(side,d,{newReport:replaced,reuse});
     const r=recordings[side], source=d?.packets?meter.textSource(side):null;
     const follow=!!(source && !desktop && !r?.reviewOnly && d.videos.length);
     const demo=pageDemos.get(r?.file);
@@ -4918,7 +4935,11 @@ function reportQuality(data) {
 }
 function runMeter(side) {
     const r=recordings[side];
-    if (r) meter.scan(side,r.file,desktop?r.selection:null,!desktop && (r.replay?.pick ?? r.archived)?.kind==='selected-video');
+    if (!r) return;
+    const pending=meter.scan(side,r.file,desktop?r.selection:null,
+        !desktop && (r.replay?.pick ?? r.archived)?.kind==='selected-video');
+    if (!desktop && r.selection && r.selection.file===r.file) meter.follow(side,r.selection);
+    return pending;
 }
 function autoTransport(side,file,selection) {
     recordings[side]={file,selection};
@@ -5090,6 +5111,8 @@ function importedPacketContext(data,side,i) {
 }
 const meter = mountPacketMonitor(desktop, {
     onReading:reportTransport,
+    isCueSource:(side,file,selection)=>!task && recordings[side]?.file===file &&
+        (!desktop || (selection && recordings[side].selection===selection)),
     onTiming:()=>{
         for(const side of sides)if(muxReadings[side]?.packets)renderMuxLine(side,muxReadings[side]);
         refreshGuide();
@@ -5429,7 +5452,7 @@ async function loadProgram(side,cue='0',explicit=false,audio={}) {
         selectLocal(side,file);
         const title='Program '+track.program+' · Video PID '+track.pid;
         $('name-'+side).title=title;
-        meter.follow(side,track);
+        meter.follow(side,r.selection);
         const trim=file.transportTrim;
         tapeText.select(side,control.value,trim?.skippedPackets);
         const limits=trim ? [
@@ -9255,8 +9278,14 @@ function tapeView(graph) {
         const picture=signals.pictureEvidence(snap.result,viewer.pictureChoice());
         if (picture) view.picture=picture;
         const cursor=gapCursor();
+        const pair=snap.result.pairs[snap.position];
         if (cursor!=null) selection.gapStep=cursor;
-        else if (snap.result.pairs[snap.position]) selection.previewPair=snap.position;
+        else if (pair) selection.previewPair=snap.position;
+        const indices=cursor!=null ? gapStep.indices : pair && [pair.reference,pair.candidate];
+        if (!desktop && indices) {
+            const transport=meter.selectionEvidence(snap.result,indices);
+            if (Object.keys(transport).length) selection.transport=transport;
+        }
         const copy=reviewCopy.snapshot();
         if (copy) view.reviewCopy=copy;
         // Only retain complete visual hints from this comparison. Never derive
@@ -9322,6 +9351,14 @@ function restorePair(bookmark,index,gap=null) {
 function showSavedPair(container,settings,draft) {
     for (const side of sides) if (settings.packets?.[side])
         showPacketSnapshot(container,side,settings.packets[side]);
+    for (const [side,{program,pid,picture,finding}] of Object.entries(settings.selection?.transport ?? {})) {
+        const row=document.createElement('p');
+        row.textContent='Saved '+side.toUpperCase()+' · Program '+program+' · Video PID '+pid+
+            (picture?' · Picture packet '+picture.packet+' · PTS '+picture.pts+' (90 kHz)':' · Picture packet unavailable')+
+            (finding?' · Detection at packet '+finding.packet+' · PID '+finding.pid+
+                (finding.resolved?' · Picture jump verified at save':' · Picture jump unresolved at save'):'');
+        container.append(row);
+    }
     const index=settings.selection?.previewPair,gap=savedGap(settings);
     const resume=gap || index!=null?{index,gap}:null;
     if (!resume && !settings.likely && !settings.readings && !settings.ratings && !settings.audio && !settings.picture) return;
@@ -16372,7 +16409,7 @@ function mountTapes() {
         if (card.experiment && savedReview(card)) settings.experiment=card.experiment;
         if ('quality' in card || 'quality' in media)
             settings.vmaf_graph=await loadTapeGraph(card.quality,media.quality);
-        if (!measuredTapeSettings(settings,card.vmaf?.source_sha256)) return null;
+        if (!measuredTapeSettings(settings,card.vmaf?.source_sha256,false,card.transport)) return null;
         if (!card.vmaf && !transfer) return {settings};
         const decks=[];
         for (const side of sides) {

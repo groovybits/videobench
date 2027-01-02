@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import { drawTransportPicture, packetCount, createPacketMeter, scanMetadata, selectTransportVideo } from './transport-picture.js?v=studio1815';
-import { audioDiscontinuityFinding, packetFinding, packetPictureClock, nearestPacketPicture } from './packet-finding.js?v=studio023';
+import { drawTransportPicture, packetCount, createPacketMeter, incompleteVideoPES, matchesPCR, matchesPicturePTS, metadataMaxBytes, scanMetadata, selectTransportVideo } from './transport-picture.js?v=studio1815';
+import { audioDiscontinuityFinding, cuePacketFinding, seiPacketFinding, packetFinding, packetPictureClock, nearestPacketPicture, withinPacketPictureRange } from './packet-finding.js?v=studio023';
 import { validPacketSnapshot } from './result-store.js?v=studio110';
+import { createTextScan } from './text-packets.js?v=studio074';
 export { selectTransportVideo, validPacketSnapshot };
 
 // Display the native pair map only. Browser preview samples use different clocks.
@@ -299,22 +300,27 @@ export function parseTransport(text) {
     return {decks,pairs,gaps};
 }
 
+async function verifyRecording(deck,file,side,current) {
+    check(globalThis.crypto?.subtle,'File checks require HTTPS or localhost.');
+    const letter='AB'[side], error='Recording '+letter+' does not match the report.';
+    check(file.size===deck.bytes,error);
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    if (!current()) return;
+    if (deck.tail_bytes) check(bytes[packetCount(deck)*188]===0x47,
+        'Recording '+letter+' has no sync byte at the start of the incomplete final packet.');
+    const hash=await crypto.subtle.digest('SHA-256',bytes);
+    if (!current()) return;
+    check(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')===deck.sha256,error);
+    return bytes;
+}
+
 export async function verifyTransport(report, files, current=()=>true, onVerified) {
     check(files.length===2 && files.every(Boolean),'Choose both original recordings in A and B order.');
-    check(globalThis.crypto?.subtle,'File checks require HTTPS or localhost.');
     for (const [side,file] of files.entries()) {
         if (!current()) return false;
-        const deck=report.decks[side], letter='AB'[side];
-        const error='Recording '+letter+' does not match the report.';
-        check(file.size===deck.bytes,error);
-        const bytes=await file.arrayBuffer();
-        if (!current()) return false;
-        if (deck.tail_bytes) check(new Uint8Array(bytes)[packetCount(deck)*188]===0x47,
-            'Recording '+letter+' has no sync byte at the start of the incomplete final packet.');
-        const hash=await crypto.subtle.digest('SHA-256',bytes);
-        check(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')===deck.sha256,error);
-        if (!current()) return false;
-        onVerified?.(side,new Uint8Array(bytes));
+        const bytes=await verifyRecording(report.decks[side],file,side,current);
+        if (!bytes) return false;
+        if (onVerified) await onVerified(side,bytes);
     }
     return current();
 }
@@ -391,13 +397,13 @@ function mountStrip(canvas, data, side, jump) {
         e.preventDefault();
         choose(Math.max(0,Math.min(next,last)));
     };
-    return packet=>{
+    return (packet,event=false)=>{
         ctx.putImageData(background,0,0);
         position=points.findIndex(([p])=>p===packet);
         canvas.setAttribute('aria-valuenow',String(packet??0));
-        canvas.setAttribute('aria-valuetext',position<0?'No selected packet':
+        canvas.setAttribute('aria-valuetext',event?'Event packet '+packet:position<0?'No selected packet':
             'Picture '+points[position][1]+', packet '+packet);
-        if (position<0) return;
+        if (position<0 && !event) return;
         ctx.fillStyle='#fff';
         ctx.fillRect(x(packet)-3,0,7,100);
     };
@@ -662,7 +668,7 @@ function tailNote(deck) {
     return 'Incomplete final packet · '+n+(n===1?' byte':' bytes')+' excluded';
 }
 
-function mountCounters(card, data, side, jump) {
+function mountCounters(card, data, side, jump, evidence) {
     const deck=data.decks[side], letter='AB'[side];
     const {pids,events,tables,pcr,window:period,rates}=deck.transport;
     card.replaceChildren();
@@ -686,6 +692,9 @@ function mountCounters(card, data, side, jump) {
     }
     const clock=add('p');
     clock.className='ts-clock';
+    const clockJump=add('button');
+    clockJump.type='button';
+    clockJump.className='console-key ts-pcr-jump';
     if (period) {
         const [pid,start,end,ticks]=period;
         const bps=rates.reduce((sum,row)=>sum+row[2],0);
@@ -729,11 +738,23 @@ function mountCounters(card, data, side, jump) {
             const label=typeof key==='number'?names[kind]+' '+x+' · PID '+key:
                 key==='Invalidated'?'Tables invalidated':key+' · Program '+kind+' · PMT PID '+x+
                 ' · PCR PID '+y+' · PAT v'+pat+' · PMT v'+pmt;
-            event.textContent='Event '+(i+1)+'/'+history.length+' · Packet '+n+' · '+label;
+            const videoCC=key===deck.pid && kind==='cc', videoTEI=key===deck.pid && kind==='tei';
+            const measured=videoCC && evidence?.incompletePES?.get(n);
+            event.textContent='Event '+(i+1)+'/'+history.length+' · Packet '+n+' · '+label+
+                (videoCC || videoTEI?' · Byte '+n*188:'')+
+                (measured?' · CC expected '+measured.expected+', saw '+measured.observed+
+                    ' · Next video PES at packet '+measured.packet+' is incomplete ('+
+                    measured.size+' of '+measured.length+' declared bytes)':'');
             slider.setAttribute('aria-valuetext',event.textContent);
-            const target=nearestPicture(deck,n);
+            point(n,true);
+            const scoped=typeof key!=='number' || key===deck.pid || evidence?.serviceEvents?.has(n);
+            const target=scoped && !videoCC && !videoTEI?nearestPicture(deck,n):null;
             seek.disabled=!target;
-            seek.textContent=target?'Go to picture '+target.id+' · PTS '+target.pts:'No located picture';
+            seek.textContent=target?'Go to picture '+target.id+' · PTS '+target.pts+
+                (typeof key==='number' && key!==deck.pid?' · Program '+deck.program+' context':''):
+                videoCC?'No reliable frame at this continuity error':
+                videoTEI?'Reliable picture PTS unavailable at this TEI flag':
+                !scoped?'No verified link to Program '+deck.program:'No located picture';
             seek.onclick=target?()=>jump(...targets[target.id]):null;
         };
         slider.oninput();
@@ -748,7 +769,51 @@ function mountCounters(card, data, side, jump) {
         const sample=row && row[0]>=table[0] && (!flag || row[0]>flag[0]) ? row : null;
         clock.textContent='Picture packet '+(packet??'—')+' · Prior PCR '+
             (sample?sample[2]+' at packet '+sample[0]:'—');
+        const target=nearbyPCRPicture(evidence?.pcrPictures,sample,packet);
+        clockJump.hidden=!target;
+        clockJump.textContent=target?'Go to picture '+target.id+' · PTS − PCR '+clockMs(target.ticks/300)+
+            ' ('+(target.ticks>0?'+':'')+target.ticks+' ticks at 27 MHz)':'';
+        clockJump.onclick=target?()=>jump(...targets[target.id]):null;
     };
+}
+
+function verifiedPCRPictures(bytes,deck,scan,meter) {
+    const [pid,first,last,ticks]=deck.transport.window;
+    const service=scan.programs.find(row=>row.program===deck.program);
+    if (service?.pcr!==pid || !service.streams.some(row=>row.pid===deck.pid && row.kind==='video') ||
+        !meter.stableProgram(deck.program)) return;
+    const run=meter.rates(deck.program);
+    if (!run || run.first!==first || run.last!==last || run.ticks!==ticks) return;
+    const samples=deck.transport.pcr.filter(row=>row[1]===pid && row[0]>=first && row[0]<=last);
+    if (samples.length!==run.samples || !samples.every(row=>matchesPCR(bytes,row))) return;
+    const modulus=cycle*300, origin=samples[0][2];
+    const elapsed=time=>(time-origin+modulus)%modulus;
+    const pictures=[];
+    for (const [id,frame] of deck.frames.entries()) {
+        if (frame[0]===null) return;
+        const time=elapsed(((frame[0]%cycle+cycle)%cycle)*300);
+        if (time>ticks) continue;
+        const usable=frame[5]==='Packet' && frame[1]>=first && frame[1]<=last;
+        if (usable && !matchesPicturePTS(bytes,deck.pid,frame)) return;
+        pictures.push([time,usable?id:null]);
+    }
+    pictures.sort((a,b)=>a[0]-b[0]);
+    return {first,last,pictures,times:new Map(samples.map(row=>[row,elapsed(row[2])]))};
+}
+
+function nearbyPCRPicture(span,sample,packet) {
+    if (!span || packet<span.first || packet>span.last) return null;
+    const time=span.times.get(sample);
+    if (time===undefined) return null;
+    const after=span.pictures.findIndex(([pts])=>pts>=time);
+    if (after<0) return null;
+    const [next,id]=span.pictures[after];
+    if (next===time) return id===null?null:{id,ticks:0};
+    if (!after) return null;
+    const [prev,priorID]=span.pictures[after-1];
+    if (next-time===time-prev) return null;
+    const target=next-time<time-prev?{id,ticks:next-time}:{id:priorID,ticks:prev-time};
+    return target.id===null?null:target;
 }
 
 // Compare only recorded message structure. No payload bytes are exported.
@@ -760,6 +825,86 @@ const seiKinds=new Map([
     ['Other',['Other']]
 ]);
 const seiNals=new Map([['Avc','AVC'],['HevcPrefix','HEVC prefix'],['HevcSuffix','HEVC suffix']]);
+const captionMarker=row=>['Cea608','Cea708','CeaMixed'].includes(row[8]);
+
+async function readSeiCaption(bytes,deck,evidence) {
+    const markers=[...evidence.seiPictures].filter(row=>captionMarker(row) && row[8]!=='Cea708');
+    if (!markers.length) return;
+    const scan=await createTextScan({pid:deck.pid,type:27,teletext:[]});
+    scan.push(bytes);
+    const {tracks,warnings,origin}=scan.finish();
+    const track=tracks.find(t=>t.id==='CC1');
+    if (warnings.length || !track || track.issues.length) return;
+    const cue=track.cues.find(c=>c.text);
+    if (!cue) return;
+    const pts=((origin+cue.pts)%cycle+cycle)%cycle;
+    const rows=markers.filter(row=>row[4]===pts);
+    const [row]=rows;
+    // Several verified messages can belong to the same picture.
+    if (row && rows.every(other=>other[0]===row[0])) return {row,text:cue.text};
+}
+
+export async function verifyTransportEvidence(report,files,current=()=>true) {
+    check(files.length===2 && files.every(Boolean),'Choose both original recordings in A and B order.');
+    const evidence=[], errors=[];
+    for (const [side,file] of files.entries()) {
+        if (!current()) return;
+        const deck=report.decks[side];
+        let bytes;
+        try { bytes=await verifyRecording(deck,file,side,current); }
+        catch (error) { errors[side]=error; continue; }
+        if (!bytes) return;
+        const metadata=deck.transport?.cues?.length || deck.sei?.some(row=>row[0]!==null && row[5]==='Avc');
+        const pcrWindow=deck.transport?.window;
+        const events=deck.transport?.events||[];
+        const requested=new Set(events.filter(([,pid,kind])=>pid===deck.pid && kind==='cc').map(([packet])=>packet));
+        const checkService=events.some(([,pid])=>pid!==deck.pid);
+        if (bytes.length>8*mib || (!pcrWindow && !checkService && !requested.size && (!metadata || bytes.length%188))) continue;
+        try {
+            const faults=new Map();
+            const meter=createPacketMeter(bytes.length,null,false,pcrWindow || checkService?[deck.program]:[],requested.size?
+                (packet,pid,expected,observed)=>{
+                    if (pid===deck.pid && requested.has(packet)) faults.set(packet,{expected,observed});
+                }:undefined);
+            meter.push(bytes);
+            const scan=meter.finish();
+            const observed=evidence[side]=(metadata && bytes.length%188===0 ? scanMetadata(bytes,scan,deck):null) || {};
+            if (observed.cues?.every(cue=>!cue.error) && !scan.discontinuities) {
+                const service=scan.programs.find(p=>p.program===deck.program);
+                const cue=service?.streams.find(t=>t.kind==='cue');
+                if (cue && service.streams.some(t=>t.kind==='video' && t.pid===deck.pid) &&
+                    !scan.programs.some(p=>p!==service && p.streams.some(t=>t.pid===cue.pid))) {
+                    observed.verifiedCueEvents={pid:cue.pid,rows:observed.cues};
+                }
+            }
+            if (checkService && meter.stableProgram(deck.program)) {
+                const service=scan.programs.find(p=>p.program===deck.program);
+                if (service?.streams.some(t=>t.kind==='video' && t.pid===deck.pid)) {
+                    const members=new Set(service.streams.map(t=>t.pid));
+                    if (service.pcr!==8191) members.add(service.pcr);
+                    observed.serviceEvents=new Set(events.filter(([packet,pid])=>{
+                        const offset=packet*188;
+                        return pid!==deck.pid && members.has(pid) &&
+                            ((bytes[offset+1]&31)<<8 | bytes[offset+2])===pid;
+                    }).map(([packet])=>packet));
+                }
+            }
+            if (pcrWindow) observed.pcrPictures=verifiedPCRPictures(bytes,deck,scan,meter);
+            if (faults.size) observed.incompletePES=incompleteVideoPES(bytes,deck.pid,faults);
+            if (observed?.seiPictures?.size) observed.seiCaption=await readSeiCaption(bytes,deck,observed);
+        } catch { /* Keep report diagnostics when the evidence cannot be verified. */ }
+    }
+    if (current()) return {evidence,errors};
+}
+
+export function seiCaptionComparison(data,evidence) {
+    const changes=data.decks.map((_,side)=>{
+        const caption=evidence?.[side]?.seiCaption;
+        const target=caption && pictureTargets(data,side)[caption.row[0]];
+        return target && {...caption,target};
+    });
+    return changes.every(Boolean) ? changes : null;
+}
 
 function validateSei(deck) {
     if (!('sei' in deck)) return;
@@ -794,7 +939,7 @@ export function compareSei(a,b) {
     return signature(a)===signature(b)?'Same message types and sizes':'Message structure differs';
 }
 
-function mountSei(panel,data,jump) {
+function mountSei(panel,data,jump,changes,evidence) {
     const sides=data.decks.map(d=>d.sei);
     panel.hidden=!sides.some(Boolean);
     panel.replaceChildren();
@@ -807,6 +952,16 @@ function mountSei(panel,data,jump) {
     }
     const counts=sides.map((rows,i)=>'AB'[i]+' '+(rows?.length??'—'));
     add(panel,'summary','Picture metadata · SEI · '+counts.join(' / '));
+    if (changes) {
+        add(panel,'h3','First verified CC1 changes');
+        changes.forEach(({row,text,target},side)=>{
+            add(panel,'p','AB'[side]+' · Picture '+row[0]+' · PTS '+row[4]+' · '+text);
+            const button=add(panel,'button','Go to CC1 change on '+'AB'[side]);
+            button.type='button';
+            button.className='console-key';
+            button.onclick=()=>jump(...target);
+        });
+    }
     const status=add(panel,'p');
     status.id='ts-sei-status';
     const cards=add(panel,'div');
@@ -821,7 +976,8 @@ function mountSei(panel,data,jump) {
             grouped.get(row[0]).push(row);
         }
         const targets=pictureTargets(data,side);
-        const ids=[...grouped.keys()].filter(id=>id!==null).sort((a,b)=>a-b);
+        const ids=[...grouped.keys()].filter(id=>id!==null &&
+            (!evidence || grouped.get(id).some(row=>evidence[side]?.seiPictures?.has(row)))).sort((a,b)=>a-b);
         const info=add(card,'p'), position=add(card,'p');
         const next=add(card,'button','Next message');
         const seek=add(card,'button','Next picture with SEI');
@@ -1323,10 +1479,26 @@ function mountCaptions(panel,data,jump,files,initialService) {
 // A scheduled cue can identify a picture only through the recorded PES clock.
 // Packet proximity does not establish when an immediate or untimed cue occurs.
 export function cuePicture(deck, row) {
-    const time=row[7];
+    return pictureAtCueTime(deck,row[7]);
+}
+function pictureAtCueTime(deck,time) {
     if (!raw(time)) return null;
     const id=deck.frames.findIndex(frame=>frame[5]==='Packet' && frame[3]===time);
-    return id<0?null:id;
+    return id<0 || deck.frames.some((frame,i)=>i!==id && frame[5]==='Packet' && frame[3]===time)?null:id;
+}
+
+function verifiedCueOffset(group,evidence) {
+    if (group.state!=='No consistent picture offset') return null;
+    const times=group.sides.map((rows,side)=>{
+        const measured=evidence?.[side]?.verifiedCueEvents;
+        if (!measured || rows.length!==1) return null;
+        const [,packet,pid,kind,id,,,pts]=rows[0];
+        const events=measured.rows.filter(cue=>cue.id===id);
+        if (pid===measured.pid && events.length===1 && events[0].packet===packet &&
+            events[0].kind===kind && events[0].pts===pts) return pts;
+        return null;
+    });
+    return times.includes(null)?null:signedClock(times[1]-times[0]);
 }
 
 function mountCues(panel,data,jump,evidence) {
@@ -1408,6 +1580,7 @@ function mountCues(panel,data,jump,evidence) {
         const location=add(card,'p'), timing=add(card,'p');
         const go=button(card,'',null);
         const targets=pictureTargets(data,s);
+        const cancelledPIDs=new Set(rows.filter(row=>row[3]==='Cancel').map(row=>row[2]));
         let index=0;
         function show() {
             const [first,last,pid,kind,,pts,adjust,time,duration,auto]=rows[index];
@@ -1415,13 +1588,19 @@ function mountCues(panel,data,jump,evidence) {
             location.textContent=(first===last?'Packet '+first:'Packets '+first+'–'+last)+
                 (rows.length>1?' · Record '+(index+1)+'/'+rows.length:'');
             const candidate=g.kind==='Error'?null:cuePicture(data.decks[s],rows[index]);
-            const id=evidence?.[s]?.has(rows[index]) ? candidate : null;
-            go.disabled=id===null;
-            go.textContent=id!==null?'Go to picture '+id+' · Program '+data.decks[s].program+' · Exact PTS '+time:
+            const measured=evidence?.[s];
+            const id=!cancelledPIDs.has(pid) && measured?.cuePictures?.has(rows[index]) ? candidate : null;
+            const target=targets[id];
+            go.disabled=!target;
+            go.textContent=target?'Go to picture '+id+' · Program '+data.decks[s].program+' · Exact PTS '+time:
                 g.kind==='Error'?'Section error · no cue time':
-                    time===null?'No scheduled cue time':candidate===null?'No picture with exact cue PTS':
+                    time===null?'No scheduled cue time':
+                        measured?.discontinuousCues?.has(rows[index])?'Cue picture blocked · Transport clock discontinuity':
+                        candidate===null?'No picture with exact cue PTS':
                         'Cue and picture program evidence unavailable';
-            go.onclick=id===null?null:()=>jump(...targets[id]);
+            go.onclick=target?()=>{
+                if (!panel.hidden && !go.disabled) jump(...target);
+            }:null;
             if (g.kind==='Error') { timing.textContent=cueErrors.get(kind); return; }
             let text=cueKinds.get(kind);
             if (time!==null) text+=' · PTS '+time+' ('+(time/90000).toFixed(3)+' s)'+
@@ -1449,6 +1628,9 @@ function mountCues(panel,data,jump,evidence) {
         status.textContent=g.delta===null?g.state+' · Δ PTS unavailable':
             g.state+' · Δ B − A against pictures '+sign+Number((g.delta/90).toFixed(3))+' ms ('+sign+g.delta+' ticks)'+
             (g.wrapped?' · Across wrap':'');
+        const cueOffset=verifiedCueOffset(g,evidence);
+        if (cueOffset!==null) status.textContent=g.state+' · Verified cue PTS B − A · '+
+            clockMs(cueOffset)+' ('+(cueOffset>0?'+':'')+cueOffset+' ticks)';
         cards.replaceChildren();
         g.sides.forEach((rows,s)=>detail(g,rows,s));
     }
@@ -1466,14 +1648,14 @@ function observation(panel,text,tag='p',alert=false) {
     if (alert) node.className='ts-alert';
     panel.append(node);
 }
-function reportObservations(el,data,verified) {
+function reportObservations(el,data,verification,evidence,openReport,jump,changes) {
     for (const kind of ['scte35','sei']) {
         const panel=el('report-'+kind), cue=kind==='scte35';
         panel.replaceChildren();
         panel.hidden=!data;
         el('open-'+kind).textContent=data?'Review separate report':'Open transport report…';
         if (!data) continue;
-        observation(panel,'Separate report · '+(verified?'Files verified':'Files unverified'),'h3');
+        observation(panel,'Separate report · '+verification,'h3');
         data.decks.forEach((deck,i)=>{
             const add=text=>observation(panel,text);
             add('Report '+'AB'[i]+' · Program '+deck.program+' · Video PID '+deck.pid);
@@ -1494,7 +1676,7 @@ function reportObservations(el,data,verified) {
                 for (const row of deck.sei) {
                     const [id,,,,,,,,type]=row;
                     counts.set(type,(counts.get(type)??0)+1);
-                    if (!['Cea608','Cea708','CeaMixed'].includes(type)) continue;
+                    if (!captionMarker(row)) continue;
                     if (id===null) { unlinked++; continue; }
                     pictures.add(id);
                     if (!first || id<first[0]) first=row;
@@ -1503,8 +1685,33 @@ function reportObservations(el,data,verified) {
                 if (counts.size) add([...counts].map(([type,n])=>seiKinds.get(type)[0]+' × '+n).join(' · '));
                 if (unlinked) add(unlinked+' marker messages without a verified picture position.');
                 if (first) add((unlinked?'First linked picture ':'First marked picture ')+first[0]+' · Packet '+first[1]+' · PTS '+first[4]+' (90 kHz)');
+                const linked=evidence?.[i]?.seiPictures?.values().next().value;
+                const target=linked && pictureTargets(data,i)[linked[0]];
+                if (target) {
+                    const [id,packet,byte,,pts]=linked;
+                    const button=document.createElement('button');
+                    button.type='button';
+                    button.className='console-key';
+                    button.textContent='Go to '+'AB'[i]+' picture '+id+' · Packet '+packet+' · Byte '+byte+' · Exact PTS '+pts;
+                    button.setAttribute('aria-haspopup','dialog');
+                    button.setAttribute('aria-controls','ts-view');
+                    button.onclick=()=>openReport('sei',()=>jump(...target));
+                    panel.append(button);
+                }
             } else add('SEI unreported');
         });
+        if (!cue && data.decks.some(deck=>deck.sei?.some(captionMarker))) {
+            if (changes) {
+                const button=document.createElement('button');
+                button.type='button';
+                button.className='console-key';
+                button.textContent='Compare verified CC1 changes';
+                button.setAttribute('aria-haspopup','dialog');
+                button.setAttribute('aria-controls','ts-view');
+                button.onclick=()=>openReport('sei',()=>jump(...changes[0].target));
+                panel.append(button);
+            } else observation(panel,'CC1 change comparison unavailable');
+        }
         observation(panel,cue?'A splice command does not confirm a switch.':'Picture numbers start at 0. Markers do not verify caption text.');
     }
 }
@@ -1523,15 +1730,17 @@ export function mountTransport(pause) {
     const cues=document.createElement('details');
     cues.id='ts-cues';
     el('counters').before(cues,sei,captions);
-    for (const [kind,panel] of [['scte35',cues],['sei',sei]]) {
-        el('open-'+kind).onclick=()=>{
-            el('open').click();
-            if (!view.open || knobs.hidden || panel.hidden) return;
-            panel.open=true;
-            panel.querySelector('summary').focus();
-            panel.scrollIntoView({block:'center'});
-        };
+    function openReport(kind,follow) {
+        const panel=kind==='scte35'?cues:sei;
+        const summary=!knobs.hidden && !panel.hidden && panel.querySelector('summary:not([hidden])');
+        if (follow && (!summary || !follow())) return;
+        el('open').click();
+        if (!view.open || !summary) return;
+        panel.open=true;
+        summary.focus();
+        panel.scrollIntoView({block:'center'});
     }
+    for (const kind of ['scte35','sei']) el('open-'+kind).onclick=()=>openReport(kind);
     let data=null, ticket=0, range=null, verified=false, sample=false, counters=[];
     const note=text=>state.textContent=text;
     function draw() {
@@ -1565,13 +1774,14 @@ export function mountTransport(pause) {
         slider.disabled=slider.max==='0';
         draw();
     }
-    function show(files=null,service,index=0,cueEvidence) {
-        const id=ticket;
+    function show(files=null,service,index=mode.value?slider.valueAsNumber:0,evidence,verifiedSide) {
+        const id=ticket, choice=mode.value;
         // The target indices belong to this render and its verified originals.
         function jump(choice,index) {
             if (id!==ticket || knobs.hidden || (files && !sample && !sameInputs(files))) return;
             mode.value=choice;
             select(index);
+            return true;
         }
         showCaptions?.dispose();
         mode.replaceChildren();
@@ -1581,6 +1791,7 @@ export function mountTransport(pause) {
                 mode.add(new Option('Unpaired '+ 'AB'[s]+' · '+a+(a===b?'':'–'+b),[s,a,b].join('/')));
             }
         }
+        if (choice) mode.value=choice;
         mode.disabled=mode.length===1;
         const n=data.pairs.length;
         el('counts').textContent=n+(n===1?' pair':' pairs')+' · Unpaired A '+(data.decks[0].frames.length-n)+
@@ -1591,11 +1802,14 @@ export function mountTransport(pause) {
         const available=!!data.decks[0].transport;
         el('counters').hidden=!available;
         el('carriage-note').hidden=!data.decks.some(d=>d.transport?.carriage?.length);
-        mountCues(cues,data,jump,cueEvidence);
-        showSei=mountSei(sei,data,jump);
-        reportObservations(el,data,verified);
-        showCaptions=mountCaptions(captions,data,jump,files,service);
-        counters=available?data.decks.map((deck,s)=>mountCounters(el('stats-'+s),data,s,jump)):[];
+        mountCues(cues,data,jump,evidence);
+        const changes=verified && seiCaptionComparison(data,evidence);
+        showSei=mountSei(sei,data,jump,changes,verifiedSide===undefined?null:evidence);
+        const verification=verified?'Files verified':
+            verifiedSide===undefined?'Files unverified':'Only recording '+'AB'[verifiedSide]+' verified';
+        reportObservations(el,data,verification,evidence,openReport,jump,changes);
+        showCaptions=mountCaptions(captions,data,jump,verified?files:null,service);
+        counters=available?data.decks.map((deck,s)=>mountCounters(el('stats-'+s),data,s,jump,evidence?.[s])):[];
         showAudio=mountAudio(data,el('audio'),el('audio-note'));
         knobs.hidden=false;
         el('help').open=false;
@@ -1638,20 +1852,23 @@ export function mountTransport(pause) {
         note('Verifying both local recordings…');
         try {
             const files=inputKeys.map(key=>el(key).files[0]);
-            const report=data, evidence=[];
             const current=()=>id===ticket && sameInputs(files);
-            if (!await verifyTransport(report,files,current,(side,bytes)=>{
-                const deck=report.decks[side];
-                if (!deck.transport?.cues?.length || bytes.length>8*mib || bytes.length%188) return;
-                try {
-                    const meter=createPacketMeter(bytes.length);
-                    meter.push(bytes);
-                    evidence[side]=scanMetadata(bytes,meter.finish(),deck)?.cuePictures;
-                } catch { /* Keep report diagnostics when the evidence cannot be verified. */ }
-            }) || !current()) return;
-            verified=true;
-            note('Both recordings match the report digests.');
-            show(files,undefined,0,evidence);
+            const result=await verifyTransportEvidence(data,files,current);
+            if (!result || !current()) return;
+            const {evidence,errors}=result;
+            if (!errors.length) {
+                verified=true;
+                note('Both recordings match the report digests.');
+                show(files,undefined,undefined,evidence);
+                return;
+            }
+            // Keep only locations established by the files selected for this check.
+            const side=evidence.findIndex(item=>item?.cuePictures?.size || item?.seiPictures?.size ||
+                item?.incompletePES?.size || item?.serviceEvents?.size || item?.pcrPictures);
+            const message=errors.filter(Boolean).map(error=>error.message).join(' ');
+            note(message+(side<0?'':' Recording '+'AB'[side]+' matches the report digest.'));
+            if (side>=0) show(files,undefined,undefined,evidence,side);
+            else show();
         } catch (e) { if (id===ticket) note(e.message); }
     }
     async function read(input) {
@@ -1718,8 +1935,9 @@ export function mountTransport(pause) {
         show();
     };
     view.addEventListener('close',()=>{
-        if (!view.open) showCaptions?.stop();
-        if (!view.open && !verified && (knobs.hidden || el('a').files.length || el('b').files.length)) clear();
+        if (view.open) return;
+        showCaptions?.stop();
+        if (!data) clear();
     });
     mode.onchange=()=>select();
     slider.oninput=draw;
@@ -2277,7 +2495,7 @@ function mountMuxRates(panel,jobs) {
 
 // File positions and PID totals are observations over the scanned mux.
 // The last PMT only identifies carriers. It does not establish their contents.
-function scanObservations(el,side,job,service) {
+function scanObservations(el,side,job,service,addMetadataLink,addFaultLink) {
     const d=job?.data, deck='Deck '+side.toUpperCase();
     for (const kind of ['tr290','scte35','sei']) {
         const panel=el('scan-'+kind);
@@ -2293,13 +2511,13 @@ function scanObservations(el,side,job,service) {
             for (const [name,count] of [['P1 · Continuity errors',d.cc],['P2 · TEI flags',d.tei],
                 ['P2 · PAT/PMT CRC errors',d.crc],['Other · Malformed data',d.invalid]])
                 observation(panel,name+' · '+count,'p',count>0);
-            const events=d.firstFaults.filter(Boolean);
+            const events=[...d.firstFaults.entries()].filter(([,event])=>event);
             if (events.length) {
                 observation(panel,'First detection in each affected packet bin · Up to five shown');
-                for (const event of events.slice(0,5)) {
+                for (const [bin,event] of events.slice(0,5)) {
                     const what=event.kind==='cc'?'CC expected '+event.expected+', saw '+event.observed:
                         event.kind==='tei'?'TEI':event.kind==='crc'?'Table CRC':'Malformed';
-                    observation(panel,'Packet '+event.packet+' · PID '+event.pid+' · '+what);
+                    addFaultLink(panel,'Packet '+event.packet+' · PID '+event.pid+' · '+what,bin);
                 }
             }
             continue;
@@ -2320,24 +2538,34 @@ function scanObservations(el,side,job,service) {
                 const info=row.error || 'splice_insert · '+row.kind+' · Event '+row.id+
                     ' · Adjusted PTS '+row.pts+' (90 kHz) · CRC valid';
                 observation(panel,'Packet '+row.packet+' · '+info,'p',!!row.error);
+                if (!row.error || row.error==='CRC mismatch')
+                    addMetadataLink(panel,{kind:'cue',row,unique:!row.error && rows.filter(c=>c.id===row.id).length===1});
             }
             if (rows.length>5) observation(panel,'First five sections shown.');
             observation(panel,'Packet numbers start at 0 and mark section completion. Failed CRCs have no trusted event ID. A cue alone cannot confirm a switch.');
         } else if (!cue && job.details?.sei) {
             const {messages,pictures,marked,first,packet,pts}=job.details.sei;
             observation(panel,messages+' SEI messages · '+marked+' pictures with caption markers · '+pictures+' AVC pictures inspected');
-            if (first>=0) observation(panel,'First marked picture '+first+' · PES packet '+packet+' · PTS '+pts+' (90 kHz)');
+            if (first>=0) {
+                observation(panel,'First marked picture '+first+' · PES packet '+packet+' · PTS '+pts+' (90 kHz)');
+                const avc=carriers.filter(track=>track.codec==='H.264');
+                const pid=avc.length===1 ? avc[0].pid : null;
+                const shared=d.programs.some(p=>p!==service && p.streams.some(t=>t.pid===pid));
+                addMetadataLink(panel,{kind:'sei',row:job.details.sei,pid:shared?null:pid});
+            }
             observation(panel,'Pictures start at 0 in presentation order. Packets start at 0 in file order. Markers do not verify caption text.');
         } else {
             observation(panel,(cue?'Cue events and section CRC':'Picture metadata')+' unavailable for this scan. '+
-                'Direct details require a complete, stable single program up to 8 MiB with '+
+                'Direct details require a complete recording up to 8 MiB and a stable program with '+
                 (cue?'one registered cue PID and supported sections.':'one supported H.264 picture per PES.')+
                 ' Open a separate report for more coverage.');
         }
     }
 }
 
-export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onReading=()=>{}, onTiming=()=>{}}={}) {
+export function mountPacketMonitor(native, {
+    getResult=()=>null, seek=()=>{}, onReading=()=>{}, onTiming=()=>{}, isCueSource=()=>true
+}={}) {
     const el=id=>document.getElementById('ts-'+id);
     const root=el('meter'), sides=['a','b'], jobs={a:null,b:null};
     const compareRates=mountMuxRates(el('rates'),jobs);
@@ -2360,7 +2588,59 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     pidMap.id='ts-pid-map';
     pidMap.setAttribute('aria-label','Program PID map');
     el('map-slot').append(pidMap);
-    let active='a', position=0, link=null;
+    let active='a', position=0, link=null, metadataLinks=[];
+    function markMetadata(event,job,result) {
+        marked=event;
+        markedResult=result;
+        draw(job);
+        showFinding(job);
+    }
+    function syncMetadataLinks() {
+        const job=jobs[active], deck=job?.details?.cueDeck;
+        const side=sides.indexOf(active), clock=link?.clocks[side], result=link?.result;
+        for (const control of metadataLinks) {
+            const {button,row,unique,kind}=control;
+            const cue=kind==='cue', pid=cue?deck?.pid:control.pid;
+            const current=()=>clock && clock.program===job.program && clock.pid===pid &&
+                (!cue || job.program===deck?.program) && isCueSource(sides[side],job.file,job.selection);
+            const picture=cue ? deck && unique && !row.error && !row.clockDiscontinuity ?
+                pictureAtCueTime(deck,row.pts) : null : row.first;
+            const frame=cue ? deck?.frames[picture] : null;
+            const packet=cue ? frame?.[1] : row.packet;
+            const byte=(job.head??0)+(cue?frame?.[2]:packet*188);
+            let index=-1;
+            if (picture!==null && current()) {
+                const points=link.rows[side].points;
+                const exact=point=>point?.packet===packet && point.byte===byte &&
+                    ((point.pts%cycle)+cycle)%cycle===row.pts;
+                const sample=points.findIndex(exact);
+                if (sample>=0 && !result.sequences[side][sample].interrupted &&
+                    !points.some((point,i)=>i!==sample && exact(point))) {
+                    const matches=pair=>(side?pair.candidate:pair.reference)===sample;
+                    index=result.pairs.findIndex(matches);
+                    if (result.pairs.some((pair,i)=>i!==index && matches(pair))) index=-1;
+                }
+            }
+            const event=cue ? cuePacketFinding(active,job,row,job.program,picture,packet,index<0?null:index) :
+                index<0 ? null : seiPacketFinding(active,job,row,pid,index);
+            const packetOnly=cue && event && event.pair===null;
+            button.disabled=!event;
+            button.textContent=button.disabled?(cue?'Exact cue picture unavailable':'Exact caption marker picture unavailable'):
+                packetOnly?'Inspect cue packet '+row.packet+' · '+(row.error || (row.clockDiscontinuity?
+                    'Transport clock discontinuity':'Exact cue picture unavailable')):
+                'Go to picture '+picture+' · Program '+job.program+' · Exact PTS '+row.pts;
+            button.onclick=button.disabled?null:()=>{
+                if (!metadataLinks.includes(control) || active!==sides[side] || jobs[active]!==job) return;
+                if (packetOnly) {
+                    markMetadata(event,job,getResult());
+                    return;
+                }
+                if (!current() || getResult()!==result || packetPictureClock(active,job,result)!==clock) return;
+                markMetadata(event,job,result);
+                seek(event.pair);
+            };
+        }
+    }
     const map=document.createElement('div');
     map.id='ts-picture-map';
     map.hidden=true;
@@ -2448,8 +2728,10 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         const available=clocks.some(Boolean) || sides.some(side=>jobs[side]?.data?.discontinuities ||
             (result && native && jobs[side]?.original && jobs[side]?.data));
         if(link ? link.result!==result || clocks.some((clock,i)=>clock!==link.clocks[i] ||
-            jobs[sides[i]]?.program!==link.programs[i]) : available)
+            jobs[sides[i]]?.program!==link.programs[i]) : available) {
             rebuild(result,clocks);
+            syncMetadataLinks();
+        }
         if(!link)return;
         const {rows,scrub}=link, pair=result?.pairs[pos];
         if(scrub) {
@@ -2472,8 +2754,11 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         el('traffic').title='';
         update(position);
     }
-    // Browser verification becomes available after the comparison task clears.
-    if(!native)document.addEventListener('benchmeasured',()=>update(position));
+    // Verification becomes available after the comparison task clears.
+    document.addEventListener('benchmeasured',()=>{
+        update(position);
+        syncMetadataLinks();
+    });
     // Packet order differs from picture order with B frames. Locate the
     // closest verified packet inside the chosen bin without guessing new pairs.
     function binPair(fraction) {
@@ -2483,20 +2768,25 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             packetPictureClock(active,job,link.result)!==clock)return null;
         const count=job.data.packets, n=job.data.bins.length;
         const bin=Math.min(n-1,Math.floor(fraction*n));
-        const nearest=nearestPacketPicture(link.rows[side].points,fraction*count,bin,count,n);
+        const points=link.rows[side].points, at=fraction*count;
+        // A bin can extend beyond the first or last verified picture packet.
+        if(!withinPacketPictureRange(points,Math.min(count-1,Math.floor(at)),count))return null;
+        const nearest=nearestPacketPicture(points,at,bin,count,n);
         if(!nearest || nearest.tied)return null;
         const index=link.result.pairs.findIndex(pair=>(side?pair.candidate:pair.reference)===nearest.i);
         return index<0?null:index;
     }
     function chart(id,values,ceiling,description,unit) {
-        const canvas=el(id), errors=jobs[active].data.errors;
-        drawPacketChart(canvas,active,values,ceiling,errors,description,marked?.bin);
+        const side=active, job=jobs[side], canvas=el(id), errors=job.data.errors;
+        drawPacketChart(canvas,side,values,ceiling,errors,description,marked?.bin);
         const interactive=id==='traffic';
-        if(interactive)canvas.onclick=event=>{
+        if (interactive) canvas.onclick=function click(event) {
+            if (active!==side || jobs[side]!==job || canvas.onclick!==click) return;
             const index=binPair(event.offsetX/canvas.clientWidth);
             if(index!==null)seek(index);
         };
-        canvas.onpointermove=event=>{
+        canvas.onpointermove=function hover(event) {
+            if (active!==side || jobs[side]!==job || canvas.onpointermove!==hover) return;
             const index=interactive?binPair(event.offsetX/canvas.clientWidth):null;
             const i=Math.max(0,Math.min(values.length-1,Math.floor(event.offsetX*values.length/canvas.clientWidth)));
             canvas.title='Window '+(i+1)+' of '+values.length+' · '+(values[i]===null?'Unavailable':values[i].toFixed(2)+unit)+
@@ -2548,6 +2838,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         ctx.strokeRect(selected*dx+.5,1,dx-1,h-2);
     }
     function drawMix(job) {
+        const side=active;
         const mode=job.view??'stack';
         for(const name of views)el(name).setAttribute('aria-pressed',String(name===mode));
         el('ensemble').hidden=mode==='single';
@@ -2582,6 +2873,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 button.dataset.pid=String(row.pid);
                 button.setAttribute('aria-current',String(job.pid===row.pid));
                 button.onclick=()=>{
+                    if (active!==side || jobs[side]!==job) return;
                     job.view='single';
                     stream.value=String(row.pid);
                     stream.onchange();
@@ -2599,6 +2891,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         // At most sixteen individual traces plus the exact unlisted sum.
         if(rows.length>size)add({bins:remainder,packets:remainder.reduce((a,b)=>a+b,0)},'#a2b2ba');
         function showBin(index) {
+            if (active!==side || jobs[side]!==job) return;
             job.bin=index;
             section.value=String(index);
             const n=d.bins[index], first=Math.ceil(index*d.packets/d.bins.length);
@@ -2722,9 +3015,48 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             ' signalled discontinuities. '+((job.original || !native)?'Graph controls affect this monitor only. Choose playback video on the deck.':'');
     }
     function chooseStream(job) {
+        const side=active;
         const p=job.data.programs.find(p=>p.program===job.program);
+        const metadata=job.metadata;
+        if (metadata && p && !metadata.byProgram.has(p.program)) {
+            let details;
+            try {
+                if (job.data.discontinuities) {
+                    const video=p.streams.find(track=>track.codec==='H.264');
+                    // The report scanner can still verify cue sections when this program's
+                    // video or PCR clock is flagged. It leaves picture anchors unavailable.
+                    if (video) {
+                        details=scanMetadata(metadata.bytes,job.data,{program:p.program,pid:video.pid});
+                        if (details?.cues) details.cues=details.cues.map(row=>row.error?row:
+                            {...row,clockDiscontinuity:true});
+                    }
+                } else details=scanMetadata(metadata.bytes,job.data,null,p.program);
+            } catch { /* Unsupported tables. */ }
+            metadata.byProgram.set(p.program,details);
+        }
+        job.details=metadata?.byProgram.get(p?.program);
         job.rate=muxReading(job).rate;
-        scanObservations(el,active,job,p);
+        metadataLinks=[];
+        scanObservations(el,side,job,p,(panel,record)=>{
+            const button=document.createElement('button');
+            button.type='button';
+            panel.append(button);
+            metadataLinks.push({button,...record});
+        },(panel,text,bin)=>{
+            const row=document.createElement('p'), button=document.createElement('button');
+            button.type='button';
+            button.className='console-key';
+            button.textContent=text;
+            row.append(button);
+            panel.append(row);
+            button.onclick=()=>{
+                if(active!==side || jobs[side]!==job || !panel.contains(row))return;
+                const target=inspect(side,'mux',bin);
+                el('tab-pids').click();
+                target?.focus({preventScroll:true});
+                target?.scrollIntoView({block:'nearest'});
+            };
+        });
         compareRates();
         const listed=new Map((p?.streams||[]).map(t=>[t.pid,t]));
         const order=[...new Set([...listed.keys(),p?.pcr,...job.data.pids.map(r=>r.pid)])].filter(i=>job.byPID.has(i));
@@ -2738,6 +3070,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         stream.value=String(job.pid);
         draw(job);
         update(position);
+        syncMetadataLinks();
     }
     function display() {
         const j=jobs[active];
@@ -2749,9 +3082,17 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         el('deck-guide').hidden=!!j?.data;
         el('meter-note').textContent=j?active.toUpperCase()+' · '+j.note:'';
         if(!j?.data) {
+            metadataLinks=[];
+            for (const id of ['traffic','clock-chart']) {
+                const canvas=el(id);
+                canvas.title='';
+                canvas.onclick=canvas.onpointermove=null;
+            }
             compareRates();
             scanObservations(el,active,j);
             section.oninput=mixer.onclick=null;
+            section.setAttribute('aria-valuetext','');
+            el('bin').textContent='';
             el('strips').replaceChildren();
             pidMap.replaceChildren();
             return;
@@ -2773,7 +3114,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     };
     stream.onchange=()=>{unmark();const job=jobs[active];job.pid=Number(stream.value);draw(job);};
 
-    function finding(side,kind) {
+    function finding(side,kind,section) {
         const job=jobs[side];
         if(kind==='audio-discontinuity') {
             if(!job?.data?.discontinuities) return null;
@@ -2781,9 +3122,9 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             const selection=job.playback;
             const event=audioDiscontinuityFinding(side,selection?
                 {...job,program:selection.program,videoPID:selection.pid}:job,getResult());
-            return event?.pair!=null?event:null;
+            return event?.pair!=null?{...event,side}:null;
         }
-        const event=packetFinding(side,job,getResult(),kind);
+        const event=packetFinding(side,job,getResult(),kind,section);
         if(!event || event.bin==null) return event;
         const owners=job.data.programs.filter(p=>p.pcr===event.pid || p.pmt===event.pid ||
             p.streams.some(t=>t.pid===event.pid));
@@ -2793,29 +3134,57 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         if(match)event.text+=' '+match.text;
         return event;
     }
-    function inspect(side,kind) {
+    function showFinding(job,suffix='') {
+        detail.hidden=false;
+        detail.textContent='Deck '+marked.side.toUpperCase()+' · '+
+            (marked.bin==null?'':'Section '+(marked.bin+1)+' of '+job.data.errors.length+' · ')+marked.text+suffix;
+    }
+    function inspect(side,kind,section) {
         const job=jobs[side];
         if(!job?.data)return;
         unmark();
         active=side;
-        marked=finding(side,kind);
+        marked=finding(side,kind,section);
         if(marked)markedResult=getResult();
-        // An unmapped fault marks its graph section within the current selection.
-        if(marked?.pair!=null && job.byPID.has(marked.pid)) {
-            const belongs=job.data.programs.filter(p=>p.pcr===marked.pid || p.pmt===marked.pid ||
-                p.streams.some(t=>t.pid===marked.pid));
-            if(kind==='audio-discontinuity' && job.playback)job.program=job.playback.program;
-            else if(belongs.length===1)job.program=belongs[0].program;
+        // An audio discontinuity follows the playback program. A picture
+        // jump follows the program verified by the packet clock, even for a shared PID.
+        const program=marked?.picture?.program ??
+            (kind==='audio-discontinuity' && marked?.pair!=null ? job.playback?.program : null);
+        // Keep the operator's program for an unpaired fault. Within the
+        // selected program its own PID can still be inspected without a seek.
+        if(program!=null && (marked.pair!=null || program===job.program) && job.byPID.has(marked.pid)) {
+            job.program=program;
             job.pid=marked.pid;
         }
         display();
         if(!marked)return el('meter-note');
         if(marked.pair!=null)seek(marked.pair);
-        if(arrivals.show(job,marked.packet))el('arrivals').open=true;
-        detail.hidden=false;
-        detail.textContent='Deck '+side.toUpperCase()+' · '+
-            (marked.bin==null?'':'Section '+(marked.bin+1)+' of '+job.data.errors.length+' · ')+marked.text;
+        const receiverWindow=arrivals.show(job,marked.packet);
+        if(receiverWindow)el('arrivals').open=true;
+        showFinding(job,kind==='mux' && !receiverWindow?
+            ' Packet arrival timing requires a receiver report linked to this recording.':'');
         return detail;
+    }
+
+    function selectionEvidence(result,indices) {
+        if (!result || getResult()!==result) return {};
+        const evidence={};
+        for (const [i,side] of sides.entries()) {
+            const job=jobs[side], pick=job?.playback;
+            if (!pick || !job.data || job.selectedCopy || !isCueSource(side,job.file,job.selection)) continue;
+            const {program,pid}=pick;
+            const sample=result.sequences[i][indices[i]];
+            const clock=packetPictureClock(side,job,result);
+            const point=sample && !sample.interrupted && clock?.locate(sample,result.metadata[i]);
+            const picture=point && point.packet<job.data.packets ? {packet:point.packet,pts:point.pts} : null;
+            const event=markedResult===result && marked?.side===side && marked.bin!=null &&
+                !['cue','sei'].includes(marked.kind) ? marked : null;
+            const found=finding(side,'mux',event?.bin);
+            const findingEvidence=found && {pid:found.pid,packet:found.packet,
+                resolved:found.pair!=null && (!event || event.pair!=null)};
+            evidence[side]={program,pid,picture,...(findingEvidence?{finding:findingEvidence}:{})};
+        }
+        return evidence;
     }
 
     // The graph selector can be inspecting an unrelated service. Derive the
@@ -2878,7 +3247,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         };
     }
     async function scan(side,file,selection,selectedCopy=false,delivery=null) {
-        const job={file,selectedCopy,textMaps:new Map(),note:'Reading transport packets…'};
+        const job={file,selection,selectedCopy,textMaps:new Map(),note:'Reading transport packets…'};
         if(!delivery) {
             unmark();
             jobs[side]=job;
@@ -2921,9 +3290,11 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 job.sourceBytes=size;
                 meter??=createPacketMeter(size-head,job.textMaps);
                 if(!bytes.length)throw Error('Recording changed. Choose it again.');
-                // The receiver saves at most 32 MiB. Use the original packet
-                // bytes on both paths, never the remux for playback.
-                if(!offset && size<=32*mib && size%188===0 && !head && globalThis.crypto?.subtle)
+                // Receiver reports cover aligned recordings. Metadata can
+                // also use the complete packets after a verified leading trim.
+                const receiver=!head && size<=32*mib && globalThis.crypto?.subtle;
+                const metadata=!delivery && !selectedCopy && size-head<=metadataMaxBytes;
+                if(!offset && (size-head)%188===0 && (receiver || metadata))
                     captured=new Uint8Array(size);
                 captured?.set(bytes,offset);
                 // Retain original byte coordinates even when a recording
@@ -2933,16 +3304,14 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 if(!delivery && active===side)el('meter-note').textContent=side.toUpperCase()+' · '+job.note;
             } while(offset<size);
             const data=meter.finish();
-            if(captured && offset===size) {
+            if(captured && offset===size && !job.head && globalThis.crypto?.subtle) {
                 const digest=await crypto.subtle.digest('SHA-256',captured).catch(()=>null);
                 if(!current())return;
                 if(digest)job.hash=Array.from(new Uint8Array(digest),x=>x.toString(16).padStart(2,'0')).join('');
             }
-            // Optional metadata must never fail the packet scan. Use only
-            // the exact captured bytes while they are still available.
-            if (!delivery && !selectedCopy && captured) {
-                try { job.details=scanMetadata(captured,data); } catch { /* Unsupported tables. */ }
-            }
+            // Keep the bounded original scan for program-specific cue details.
+            if (!delivery && !selectedCopy && offset===size && captured && size-(job.head??0)<=metadataMaxBytes)
+                job.metadata={bytes:captured.subarray(job.head??0),byProgram:new Map()};
             // Keep the live language descriptors out of saved packet reports.
             job.audioByProgram=new Map(data.programs.map(p=>[p.program,meter.audioTracks(p.program)]));
             job.rates=meter.rates;
@@ -2992,7 +3361,7 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         if(active===side)display();
         else compareRates();
     }
-    return {scan,prepareDelivery,snapshot,update,finding,inspect,timing:side=>jobs[side]?.arrival,
+    return {scan,prepareDelivery,snapshot,update,finding,inspect,selectionEvidence,timing:side=>jobs[side]?.arrival,
     audioTracks(side,file,program) {
         const job=jobs[side];
         return job?.file===file ? job.audioByProgram?.get(program) : undefined;
@@ -3029,11 +3398,12 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         return reading;
     },follow(side,track) {
         const job=jobs[side];
-        if (!job?.data || job.original) return;
-        if(active===side)unmark();
+        if (!job || job.selection || (track.file && track.file!==job.file)) return;
         job.playback={program:track.program,pid:track.pid};
         job.program=track.program;
         job.pid=track.pid;
+        if (!job.data) return;
+        if(active===side)unmark();
         if (active===side) display();
         else {
             compareRates();

@@ -10,9 +10,15 @@ const media = [
     {sha256:'69650fb54d6ecddc34a2754c226865de35f484ada05dc2582ac8ad8c24115b89',bytes:36660},
     {sha256:'c2b9ca606161f932f7d0e870bfc44bab703ed21980e81b71e448cdb40ed4dafa',bytes:70312}
 ];
+const event = {at:33464,sample:8,pts:163500};
 assert.deepEqual(original.map(data=>({sha256:createHash('sha256').update(data).digest('hex'),bytes:data.length})),media);
 if (process.argv.includes('--verify-inputs')) {
     console.log('Both original AVC TS files match the pinned catalog sizes and SHA-256 digests.');
+} else if (process.argv.includes('--verify-navigation')) {
+    const {verify} = require('../imported-avc/generate.cjs');
+    verify({reference:original[0],damaged:original[1],...event}).then(proof=>{
+        console.log(JSON.stringify(proof));
+    }).catch(error=>{console.error(error);process.exitCode=1;});
 } else require('./local-player.cjs')(async page=>{
     const q=id=>page.locator('#'+id);
     const player=page.url(), origin=new URL(player).origin;
@@ -54,8 +60,6 @@ if (process.argv.includes('--verify-inputs')) {
     await page.reload();
     await q('options-open').click();
     for (const id of ['auto-preview','auto-vmaf','auto-audio','auto-ai']) await q(id).uncheck();
-    await q('auto-mux').check();
-    await q('auto-vmaf').dispatchEvent('change');
     await q('options-close').click();
     await openShelf();
     assert.deepEqual(requests,[]);
@@ -64,16 +68,31 @@ if (process.argv.includes('--verify-inputs')) {
     await ready('b','Program 202 · Video PID 512');
     assert.equal(await q('ts-video-b').inputValue(),'202:512');
     assert.equal(await q('ts-video-b').locator('option[value="202:256"]').count(),1);
+    await q('report-mux-b').getByRole('button',{name:/0 CC · 0 TEI · 0 CRC · 1 malformed/}).waitFor({state:'attached'});
+    assert.deepEqual(requests.splice(0).sort(),[0,1]);
+
     if (await q('compare').isVisible()) await q('compare').click();
     else {
         await q('tab-report').click();
         await q('report-action').filter({hasText:/^Compare clips$/}).click();
     }
     await page.waitForFunction(()=>Number(document.getElementById('count').textContent)===24 &&
-        !document.getElementById('show-tapes').disabled);
+        !document.getElementById('show-tapes').disabled,null,{timeout:30000});
+    await q('tab-ts').click();
+    await q('ts-tab-overview').click();
+    const map=q('ts-picture-map');
+    await map.getByText('B · Program 202 · Video PID 512 · 24/24 samples located',{exact:true}).waitFor();
+    await map.getByRole('slider',{name:'Seek matched TS pictures'}).press('Home');
+    assert.equal(await q('timeline').inputValue(),'1');
     await q('tab-report').click();
-    await q('report-mux-b').getByRole('button',{name:/0 CC · 0 TEI · 0 CRC · 1 malformed/}).waitFor({state:'attached'});
-    assert.deepEqual(requests.splice(0).sort(),[0,1]);
+    await q('report-mux-b').getByRole('button',{name:/0 CC · 0 TEI · 0 CRC · 1 malformed/}).click();
+    const finding=q('ts-finding');
+    await finding.waitFor();
+    assert.match(await finding.innerText(),/packet 178 · byte 33464 · PID 512 .*nearest mapped sample 9/);
+    assert.equal(await q('timeline').inputValue(),'9');
+    assert.equal(await q('clock-b').textContent(),'B 9 · 0.333 s');
+    await q('ts-tab-overview').click();
+    await map.getByText('Sample 9 · PTS 163500 · Packet 177 · Byte 33276',{exact:true}).waitFor();
 
     substitute=true;
     await page.reload();
@@ -86,5 +105,5 @@ if (process.argv.includes('--verify-inputs')) {
     await page.waitForFunction(()=>document.getElementById('broadcast-status').textContent.includes('Both decks are unchanged.'));
     assert.deepEqual(await Promise.all(['a','b'].map(side=>q('name-'+side).textContent())),names);
     assert.deepEqual(requests.sort(),[0,1]);
-    console.log('Hosted AVC pair loaded on request, selected PID 512 and rejected substituted B before deck replacement.');
+    console.log('Hosted AVC pair loaded on request, jumped from packet 178 to Pair 9 and rejected substituted B.');
 },'empty');

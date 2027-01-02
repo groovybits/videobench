@@ -94,6 +94,10 @@ for (const [side,decks] of [['a',[eventDeck,otherDeck]],['b',[otherDeck,eventDec
     const jump=finding();
     assert.deepEqual([jump.side,jump.pid,jump.packet,jump.byte,jump.pair],[side,pid,faultByte/packetSize,faultByte,1]);
     assert.match(jump.text,new RegExp(`sample ${sample+1} .*packet ${byte/packetSize} · PTS ${pts}`));
+    assert.equal(finding({program:adjacentProgram,playback:{program,pid}}).pair,1,
+        'Browsing another program in the graph must preserve the playback picture map');
+    assert.equal(finding({playback:{program:adjacentProgram,pid:adjacentPID}}).pair,null,
+        'An earlier picture map must be rejected after playback selection changes');
 
     for (const selection of [adjacent,previous]) {
         const override={program:selection.program,videoPID:selection.videoPID};
@@ -153,3 +157,93 @@ for (const [target,label,reject] of [
     }
 }
 console.log('PASS two-program imported AVC navigation on both decks, shifted clocks, repeated indices and discontinuities');
+
+if (process.argv.includes('--browser')) {
+    const {default:localPlayer}=await import('../ui/local-player.cjs');
+    const {default:{selectReel}}=await import('../ui/test-card.cjs');
+    await localPlayer(async page=>{
+        const q=id=>page.locator('#'+id);
+        const setup=async()=>{
+            const edit=q('deck-setup[aria-expanded=false]');
+            if (await edit.isVisible()) await edit.click();
+        };
+        async function select(side,service,videoPID) {
+            await setup();
+            await q('ts-video-'+side).selectOption(service+':'+videoPID);
+            await page.waitForFunction(({side,title})=>
+                document.querySelector('#ready-'+side).dataset.state==='loaded' &&
+                document.querySelector('#name-'+side).title===title,
+                {side,title:`Program ${service} · Video PID ${videoPID}`});
+        }
+        async function compare(service,videoPID) {
+            if (await q('compare').isVisible()) await q('compare').click();
+            else {
+                await q('tab-report').click();
+                await q('report-action').filter({hasText:/^Compare clips$/}).click();
+            }
+            await page.waitForFunction(()=>Number(document.querySelector('#count').textContent)>0 &&
+                !document.querySelector('#show-tapes').disabled,null,{timeout:30000});
+            await q('tab-ts').click();
+            await q('ts-tab-overview').click();
+            const map=q('ts-picture-map');
+            await map.getByText(`A · Program ${service} · Video PID ${videoPID} · 24/24 samples located`,
+                {exact:true}).waitFor({timeout:30000});
+            await map.getByRole('slider',{name:'Seek matched TS pictures'}).press('Home');
+            assert.equal(await q('timeline').inputValue(),'1');
+        }
+        async function openFault(reason) {
+            await q('tab-report').click();
+            const mux=q('report-mux-a');
+            const label=await mux.innerText();
+            assert.match(label,/Original · 2 programs/);
+            assert(label.includes(`Detection at packet ${faultByte/packetSize}`),label);
+            if (reason) {
+                assert(label.includes(reason),label);
+                assert.doesNotMatch(label,/Picture packet|PTS/);
+            } else {
+                assert(label.includes(`Picture packet ${byte/packetSize} · PTS ${pts} (90 kHz) · Program ${program} · Video PID ${pid}`),label);
+            }
+            await mux.getByRole('button',{name:/0 CC · 0 TEI · 0 CRC · 1 malformed/}).click();
+            const finding=q('ts-finding');
+            await finding.waitFor();
+            const text=await finding.innerText();
+            assert(text.includes(`packet ${faultByte/packetSize} · byte ${faultByte} · PID ${pid}`),text);
+            return text;
+        }
+
+        // Use the real Two programs shelf action with the generated fault fixture.
+        await page.route(new URL('demo-mpts.js',page.url()).href,route=>route.fulfill({
+            contentType:'text/javascript',body:`export default '${damaged.toString('base64')}';`
+        }));
+        await q('options-open').click();
+        for (const id of ['auto-preview','auto-vmaf','auto-audio','auto-ai']) await q(id).uncheck();
+        await q('auto-mux').check();
+        await q('options-close').click();
+        await selectReel(page,'mpts');
+        await q('demo-mpts').click();
+        await select('a',program,pid);
+        await setup();
+        await q('b').setInputFiles({name:'control.ts',mimeType:'video/mp2t',buffer:clean});
+        await select('b',program,pid);
+        await compare(program,pid);
+        await q('ts-side-a').click();
+        await q('ts-program').selectOption(String(adjacentProgram));
+        assert.match(await openFault(),/nearest mapped sample/);
+        const matched=Number(await q('timeline').inputValue());
+        assert(matched>1);
+
+        await select('a',adjacentProgram,adjacentPID);
+        const before=await q('timeline').inputValue();
+        assert.match(await openFault('No verified picture map'),/No verified picture map/);
+        assert.equal(await q('timeline').inputValue(),before);
+        await compare(adjacentProgram,adjacentPID);
+        assert.match(await openFault('Outside the selected video PID'),/Outside the selected video PID/);
+        assert.equal(await q('timeline').inputValue(),'1');
+
+        await select('a',program,pid);
+        await compare(program,pid);
+        assert.match(await openFault(),/nearest mapped sample/);
+        assert.equal(Number(await q('timeline').inputValue()),matched);
+        console.log('PASS Two programs shelf, verified jump, stale and other-program refusal, and re-selection');
+    },'empty');
+}

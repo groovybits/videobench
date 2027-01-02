@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {createPacketMeter, selectTransportVideo, verifiedImportedAVCMap} from '../lab/videobench/transport-picture.js';
+import {createPacketMeter, matchesPicturePTS, selectTransportVideo, verifiedImportedAVCMap} from '../lab/videobench/transport-picture.js';
 import {transportClock} from '../lab/videobench/transport.js';
 
 const decoder=new WebAssembly.Module(readFileSync(new URL('../lab/videobench/engine/decoder.wasm',import.meta.url)));
@@ -196,6 +196,18 @@ assert(reorderedMap.times.some((us,i)=>us!==Math.round(reorderedMap.picturePacke
 const reorderedClock=transportClock(reorderedMap,{rebaseAbsolutePTS:true});
 for (const [i,timeUs] of reorderedMap.times.entries())
     assert.equal(reorderedClock.locate({timeUs},{decoded:12}).byte,reorderedMap.picturePackets[i][2]);
+const pesByByte=new Map(probe(reordered,['-show_entries','packet=pts,dts,pos']).packets.map(row=>[Number(row.pos),row]));
+for (const [,pts,offset] of reorderedMap.picturePackets) {
+    const pes=pesByByte.get(offset);
+    assert.equal(pes.pts,pts);
+    // Equal PTS/DTS may be represented by a PTS-only PES.
+    const start=offset+(reordered[offset+3]&32?5+reordered[offset+4]:4);
+    const dts=reordered[start+7]&64?pes.dts:null;
+    const frame=[pts,offset/188,offset,pts,dts,'Packet'];
+    assert.equal(matchesPicturePTS(reordered,256,frame),true);
+    frame[3]++;
+    assert.equal(matchesPicturePTS(reordered,256,frame),false);
+}
 
 for (const [candidate,selection] of [[input,{...evidence,program:202}],
     [input,{...evidence,pid:258}], [input,{...evidence,program:202,pid:258}],
