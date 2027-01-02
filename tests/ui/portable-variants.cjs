@@ -149,10 +149,41 @@ require('./local-player.cjs')(async(page,fixture)=>{
             .waitFor({timeout:15000});
         assert(await q(other,'tape-window').isVisible());
         await checkDecks(1);
+
+        // The refused relink leaves the verified B2 loaded at its stored cue.
+        await q(other,'close-tapes').click();
+        const measure=async i=>{
+            const label=`B${i+1}`;
+            await q(other,'compare').click();
+            await q(other,'results').waitFor({timeout:30000}).catch(async cause=>{
+                throw new Error(`${label} comparison did not finish. ${await q(other,'status').textContent()}`,{cause});
+            });
+            const count=Number(await q(other,'count').textContent());
+            assert(count>0,`${label} has no measured pairs. ${await q(other,'status').textContent()}`);
+            assert.equal(await q(other,'name-b').textContent(),outputs[i].name);
+            assert.match(await q(other,'report-run').locator('strong').textContent(),
+                new RegExp(`^${label} selected · ${rates[i]} kb/s target · .* · ${count} pairs`));
+
+            const {buffer}=await download(other,q(other,'download'));
+            const [header,...rows]=buffer.toString('utf8').trim().split(/\r?\n/);
+            assert.match(header,/^a_sample,b_sample,a_time_us,b_time_us,/);
+            assert.equal(rows.length,count,`${label} CSV pair count`);
+            const times=rows.map(row=>row.split(',').slice(2,4).map(Number));
+            for (const [side,cue] of [aCue,cues[i]].entries()) {
+                const start=Number(cue)*1e6, end=start+Number(span)*1e6;
+                assert(times.every(pair=>pair[side]>=start && pair[side]<=end),
+                    `${label} CSV times outside deck ${'AB'[side]}'s stored window`);
+            }
+            return times;
+        };
+        const b2=await measure(1);
+        await q(other,'variant').selectOption('0');
+        await checkDecks(0);
+        assert.notDeepEqual(await measure(0),b2,'B1 reused the B2 pair clocks');
         assert.deepEqual(errors,[]);
     } finally {
         if(cross) await target.close();
         else await context?.close();
     }
-    console.log('PASS portable two-rate relink restores B2, both cues and source names without scores, and rejects changed B2 bytes');
+    console.log('PASS portable two-rate relink restores B2 and both cues without scores, rejects changed B2 bytes, and measures B2 then B1 independently');
 },'video');

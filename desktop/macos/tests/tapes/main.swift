@@ -1102,6 +1102,57 @@ func save() throws {
     try fm.removeItem(at:b)
     print("PASS two-deck save, capacity, cancellation, bad cue, changed B, rollback")
 }
+// A copied pair must restore its selected take and evidence without its original folder.
+func testPortablePair(_ master: Pick) throws {
+    let first = root.appendingPathComponent("portable-first.mp4")
+    let second = root.appendingPathComponent("portable-second.mp4")
+    let firstBytes = Data(repeating: 41, count: 4096)
+    let secondBytes = Data(repeating: 42, count: 4096)
+    try firstBytes.write(to:first)
+    try secondBytes.write(to:second)
+    defer { try? fm.removeItem(at:first); try? fm.removeItem(at:second) }
+    func hash(_ data: Data) -> String {
+        SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
+    }
+    let recipe = try JSONDecoder().decode(Tape.Recipe.self,from:Data("""
+        {"schema":"videobench.sweep.v1","seconds":"end","variants":[
+         {"preset":"fast","crf":22},{"preset":"fast","crf":28}]}
+        """.utf8))
+    func track(_ data: Data, _ cue: Int) -> Tape.Run.Track {
+        var value = Tape.Run.Track(width:640,height:360,frames:47,codec:"h264",
+                                   sha256:hash(data),elapsedMs:nil)
+        value.cueMs = cue
+        value.preview = .init(timesUs:[[500000],[cue * 1000]], pairs:[[0,0]],
+                              skipped:[false,false], partial:[false,false],
+                              truncated:[false,false], seek:false)
+        value.readings = [[0,0.125]]
+        return value
+    }
+    let saved = Tape.Settings(sides:["a","b"],startMs:[500,750],lengthMs:1250,preview:nil,
+        run:.init(version:"0.7.0",ffmpegVersion:"8",sourceSHA256:hash(bytes),recipe:recipe,
+                  active:1,tracks:[track(firstBytes,500),track(secondBytes,750)]))
+    let original = try Tape.save(saved,files:["a":master,"b1":Pick(first)!,"b2":Pick(second)!],
+                                 inside:library,progress:progress())
+    let copy = root.appendingPathComponent("portable-pair",isDirectory:true)
+    try fm.copyItem(at:original,to:copy)
+    try fm.removeItem(at:original)
+    defer { try? fm.removeItem(at:copy) }
+    let opened = try Tape.reopen(copy,progress:progress())
+    let run = opened.transfer.settings.run!
+    check(run.active == 1 && run.tracks.map(\.cueMs) == [500,750] &&
+          opened.transfer.settings.startMs == [500,750] &&
+          run.tracks.map(\.readings) == [[[0,0.125]],[[0,0.125]]],
+          "copied pair restores selected take, cues and readings")
+    let selectedBytes = try Data(contentsOf:opened.picks[2].url)
+    check(opened.picks.map { $0.url.deletingLastPathComponent().path } == Array(repeating:copy.path,count:3) &&
+          opened.grants?.variants.count == 2 && selectedBytes == secondBytes,
+          "copied pair grants selected archived bytes")
+    try Data(repeating: 43,count:secondBytes.count).write(to:opened.picks[2].url,options:.atomic)
+    expectRefusal("copied pair rejects same-size selected take substitution") {
+        _ = try Tape.reopen(copy,progress:progress())
+    }
+    print("PASS copied pair, selected take, cues, readings and substitution refusal")
+}
 func reopen() throws {
     let children = try names(library)
     check(children.count == 1, "one saved tape")
@@ -1151,6 +1202,7 @@ func reopen() throws {
     check(["experiment","selection","likely","readings","ratings","audio","picture","packets"].allSatisfy { !json.contains($0) },
           "legacy JSON unchanged")
     let picks = ["a":restored.picks[0], "b":restored.picks[1]]
+    try testPortablePair(restored.picks[0])
     try testDelivery(restored.picks[0])
     try testReviewCopy(picks)
     try testTrial(picks)
