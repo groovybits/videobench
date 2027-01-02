@@ -212,6 +212,64 @@ fn compare_programs(rows: &str, more: bool) -> Result<Reading> {
     })
 }
 
+// "In program N" names a selected program, not a unit or a whole-tape scan.
+// Validate only this narrow question form against the caller's program rows.
+fn selected_elementary(question: &str, scope: &str, facts: &str) -> Result<Option<Reading>> {
+    let q = question.trim_end_matches(['?', '!', '.']);
+    let Some(rest) = q.strip_prefix("how many elementary ") else {
+        return Ok(None);
+    };
+    let rest = rest.strip_prefix("stream ").unwrap_or(rest);
+    let Some(id) = rest
+        .strip_prefix("packets are in program ")
+        .or_else(|| rest.strip_prefix("packets in program "))
+    else {
+        return Ok(None);
+    };
+    let tape = match scope {
+        "Selected program reading on tape A" => 'A',
+        "Selected program reading on tape B" => 'B',
+        _ => anyhow::bail!("No selected program"),
+    };
+    let id = if let Some((side, number)) = trailing_tape(id) {
+        ensure!(side.to_ascii_uppercase() == tape, "Wrong program tape");
+        number
+    } else {
+        id
+    };
+    fn count(text: &str) -> Result<u64> {
+        let n: u64 = text.parse().context("Invalid count")?;
+        ensure!(n.to_string() == text, "Noncanonical count");
+        Ok(n)
+    }
+    ensure!((1..=65535).contains(&count(id)?), "Invalid program number");
+    let label = format!("Tape {tape} program {id} elementary packets");
+    let prefix = format!("Tape {tape} PID ");
+    let mut total = None;
+    let mut listed = 0u64;
+    for row in facts.lines() {
+        let (key, value) = row.split_once(": ").context("Invalid program row")?;
+        if key == label {
+            ensure!(total.is_none(), "Duplicate program");
+            total = Some(count(value)?);
+        } else {
+            let pid = key
+                .strip_prefix(&prefix)
+                .context("Unexpected program row")?;
+            ensure!((16..8191).contains(&count(pid)?), "Invalid elementary PID");
+            let n = count(value.strip_suffix(" packets").context("Expected packets")?)?;
+            listed = listed.checked_add(n).context("Packet count overflow")?;
+        }
+    }
+    // The Mac caller sends up to eight PIDs. Never use their sum as the total.
+    let n = total.context("Missing program total")?;
+    ensure!(listed <= n, "Conflicting packet counts");
+    Ok(Some(Reading {
+        label,
+        value: n.to_string(),
+    }))
+}
+
 impl Reading {
     // The model may return only a number. Accept it only for the selected
     // row and restore the label from the scan before the general text gate.
@@ -556,6 +614,12 @@ impl Report {
             rows.push_str(&format!("{label_text}: {value}\n"));
         }
         ensure!(!rows.is_empty(), "Missing report tape");
+        let program = selected_elementary(&question, &self.scope, &self.facts)?;
+        let program_count = program.is_some();
+        if let Some(reading) = program {
+            ensure!(lookup.is_none(), "Ambiguous program value");
+            lookup = Some(reading);
+        }
         let comparison = question.starts_with("which ")
             && matches!(
                 target,
@@ -608,7 +672,7 @@ impl Report {
         let text = if let Some(reading) = &lookup {
             // Avoid competing numbers such as a program ID in the prompt.
             // Restore the qualified label only after exact confirmation.
-            let (prompt_label, prompt_question) = if comparison {
+            let (prompt_label, prompt_question) = if comparison || program_count {
                 (
                     "Elementary packet count",
                     "What is the elementary packet count?",
@@ -1205,6 +1269,92 @@ mod tests {
             .check_summary("Tape A has 10 continuity errors.")
             .is_ok());
         assert!(scan.check_summary("No TEI flags were recorded.").is_ok());
+    }
+
+    #[test]
+    fn elementary_packet_question_requires_one_selected_program() {
+        let ask = |scope: &str, question: &str, facts: &str| {
+            prepare(&json!({"scope":scope,"question":question,"facts":facts}).to_string())
+        };
+        let selected = "Selected program reading on tape B";
+        let q = "How many elementary stream packets are in program 1?";
+        let total = "Tape B program 1 elementary packets: 769";
+        let pid = "Tape B PID 289: 524 packets";
+        let rows = format!("{total}\n{pid}\nTape B PID 290: 245 packets");
+        let job = ask(selected, q, &rows).unwrap();
+        assert!(job
+            .text
+            .contains("Measurement: Elementary packet count: 769"));
+        assert!(!job.text.contains("program 1") && !job.text.contains("524"));
+        assert_eq!(job.lookup.unwrap().confirm("769").unwrap(), total);
+        for wrong in [
+            "823",
+            "524",
+            "245",
+            "1",
+            "Tape A program 1 elementary packets: 769",
+        ] {
+            assert!(ask(selected, q, &rows)
+                .unwrap()
+                .lookup
+                .unwrap()
+                .confirm(wrong)
+                .is_err());
+        }
+        for bad in [
+            "How many packets were scanned?",
+            "How many elementary packets in program 2?",
+            "How many elementary packets in program 1 on A?",
+            "How many elementary packets in program 01?",
+        ] {
+            assert!(ask(selected, bad, &rows).is_err());
+        }
+        for wrong in [
+            "Whole report",
+            "Selected transport reading on tape B",
+            "Selected program reading on tape A",
+        ] {
+            assert!(ask(wrong, q, &rows).is_err());
+        }
+        assert!(ask(selected, q, pid).is_err());
+        for extra in [
+            total,
+            "Tape A program 1 elementary packets: 125",
+            "Tape B program 2 elementary packets: 23",
+            "Tape B packets scanned: 823",
+            "Tape A PID 30: 7 packets",
+            "Tape B PID 513: 23 ms",
+            "Tape B PID 514: 1 packets",
+            "Tape B PID 0514: 0 packets",
+        ] {
+            assert!(ask(selected, q, &format!("{rows}\n{extra}")).is_err());
+        }
+        let other = "Tape A program 102 elementary packets: 940";
+        let alt = ask(
+            "Selected program reading on tape A",
+            "How many elementary packets in program 102 on tape A?",
+            other,
+        )
+        .unwrap();
+        assert_eq!(alt.lookup.unwrap().confirm("940").unwrap(), other);
+    }
+
+    #[test]
+    fn use_the_measured_total_even_when_the_pid_list_is_truncated() {
+        let total = "Tape B program 512 elementary packets: 139";
+        let mut facts = total.to_string();
+        for n in 1..=8 {
+            facts.push_str(&format!("\nTape B PID {}: {n} packets", 512 + n));
+        }
+        let request = json!({
+            "scope": "Selected program reading on tape B",
+            "question": "How many elementary stream packets are in program 512?",
+            "facts": facts,
+        })
+        .to_string();
+        let reading = || prepare(&request).unwrap().lookup.unwrap();
+        assert!(reading().confirm("36").is_err());
+        assert_eq!(reading().confirm("139").unwrap(), total);
     }
 
     #[test]
