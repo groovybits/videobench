@@ -1,6 +1,71 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import Foundation
 
+@MainActor
+func checkHLSSelection(in folder: URL, media: URL) throws {
+    let script = folder.appendingPathComponent("hls-review-fixture.py")
+    let source = try Data(contentsOf: media)
+    let fixture = folder.appendingPathComponent("hls-segment.ts")
+    try source.write(to: fixture)
+    let program = """
+    import json, os, time
+    def receive():
+        data = open('hls-segment.ts', 'rb').read()
+        for i in range(18):
+            if i == 1:
+                while not os.path.exists('advance'): time.sleep(0.01)
+            if i == 17:
+                while not os.path.exists('returned'): time.sleep(0.01)
+            os.write(1, data)
+            receipt = dict(schema='hls-segment/1', offset=i*len(data), length=len(data), sequence=i,
+                           duration='2', discontinuity=False, discontinuity_sequence=0,
+                           metrics=[0, (i+1)*len(data)//188, 0, 0, 0, 0])
+            os.write(3, (json.dumps(receipt)+'\\n').encode())
+        while not os.path.exists('finish'): time.sleep(0.01)
+        return 0
+    """
+    try program.write(to: script, atomically: true, encoding: .utf8)
+    let python = try VMAFJob.Tools.resolve("bin/python3", "python")
+    let capture = try HLSReceiptCapture(python: python, script: script,
+        endpoint: "https://fixture.invalid/live.m3u8", seconds: 30, directory: folder, monitor: true)
+    defer { capture.cancel() }
+    let rolling = capture.rolling!
+    let first = DispatchSemaphore(value: 0), advanced = DispatchSemaphore(value: 0)
+    let resumed = DispatchSemaphore(value: 0), done = DispatchSemaphore(value: 0)
+    DispatchQueue.global().async {
+        defer { done.signal() }
+        _ = try? capture.receiveRolling { metrics, _ in
+            if metrics[1] == source.count / 188 { first.signal() }
+            if metrics[1] == 17 * source.count / 188 { advanced.signal() }
+            if metrics[1] == 18 * source.count / 188 { resumed.signal() }
+        }
+    }
+    precondition(first.wait(timeout: .now() + 10) == .success)
+    let selection = rolling.selections().first!
+    let live = LiveInput(side: "a")
+    live.beginHLSReview(selection, rolling: rolling, prepare: { try $0.playback(task: $1) }) { true }
+    try Data().write(to: folder.appendingPathComponent("advance"))
+    precondition(advanced.wait(timeout: .now() + 15) == .success)
+    precondition(!rolling.contains(selection))
+    let deadline = Date().addingTimeInterval(30)
+    while live.hlsReviewBusy && Date() < deadline {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+    }
+    if case .failed(let message) = live.review { throw NSError(domain: "HLSReview", code: 1, userInfo: [NSLocalizedDescriptionKey: message]) }
+    guard case .ready(let interval, _, _) = live.review else {
+        preconditionFailure("Pinned HLS review did not complete after eviction")
+    }
+    let pinned = try Data(contentsOf: interval.url)
+    precondition(pinned == source)
+    live.returnLive()
+    precondition(live.review == nil && !rolling.selections().isEmpty)
+    try Data().write(to: folder.appendingPathComponent("returned"))
+    precondition(resumed.wait(timeout: .now() + 10) == .success)
+    try Data().write(to: folder.appendingPathComponent("finish"))
+    precondition(done.wait(timeout: .now() + 10) == .success)
+    print("PASS HLS selection pins bytes before eviction and returns live while capture continues")
+}
+
 func checkEarlierPosition(in folder: URL) throws {
     let packet = OpenLiveTake.packetSize
     let cap = OpenLiveTake.maxPackets
@@ -290,7 +355,8 @@ let reviewTestInputs = CommandLine.arguments.dropFirst().map { URL(fileURLWithPa
 do {
     try checkLiveReview(in: reviewTestInputs[0], media: Array(reviewTestInputs[1...2]))
     let encoded = try MainActor.assumeIsolated {
-        try checkIntervalEncode(in: reviewTestInputs[0], avc: reviewTestInputs[4],
+        try checkHLSSelection(in: reviewTestInputs[0], media: reviewTestInputs[4])
+        return try checkIntervalEncode(in: reviewTestInputs[0], avc: reviewTestInputs[4],
                                 player: Data(contentsOf: reviewTestInputs[3]))
     }
     precondition(!FileManager.default.fileExists(atPath: encoded.path))

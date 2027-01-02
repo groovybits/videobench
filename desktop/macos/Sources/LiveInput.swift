@@ -660,7 +660,18 @@ final class LiveInput: ObservableObject {
     func reviewHLSSegments(_ selection: HLSRollingWindow.Selection) {
         guard owner?.isLive == true, showingHLSMonitor, review == nil, !hlsReviewBusy, let capture = hlsCapture,
               let rolling = capture.rolling else { return }
-        guard rolling.contains(selection) else {
+        beginHLSReview(selection, rolling: rolling) { [weak self, weak capture] in
+            guard let self, let capture else { return false }
+            return self.hlsCapture === capture
+        }
+    }
+
+    func beginHLSReview(_ selection: HLSRollingWindow.Selection, rolling: HLSRollingWindow,
+                        prepare: @escaping (PreviousInterval, VMAFJob) throws -> PreviousInterval.Playback = {
+                            try $0.playback(task: $1, allowDamagedPreview: false)
+                        }, isCurrent: @escaping () -> Bool) {
+        guard review == nil, !hlsReviewBusy else { return }
+        guard let committed = try? rolling.read(selection) else {
             review = .failed("The selected HLS segments expired. Return live and choose a newer interval.")
             return
         }
@@ -671,21 +682,16 @@ final class LiveInput: ObservableObject {
         reviewQueue.async { [weak self] in
             let result = Result {
                 guard !job.isCancelled else { throw CocoaError(.userCancelled) }
-                let committed = try rolling.read(selection)
                 let start = Int(committed.offset / 188)
                 let interval = try PreviousInterval(packets: start..<(start + committed.length / 188))
                 try committed.data.write(to: interval.url, options: .withoutOverwriting)
-                return try (interval, interval.playback(task: job, allowDamagedPreview: false))
+                return try (interval, prepare(interval, job))
             }
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
                 self.hlsReviewBusy = false
-                guard self.reviewJob === job, self.hlsCapture === capture else { return }
+                guard self.reviewJob === job, isCurrent() else { return }
                 self.reviewJob = nil
-                guard rolling.contains(selection) else {
-                    self.review = .failed("The selected HLS segments expired. Return live and choose a newer interval.")
-                    return
-                }
                 switch result {
                 case .success(let (interval, playback)):
                     self.review = .ready(interval, playback, AVPlayer(url: playback.file.url))
