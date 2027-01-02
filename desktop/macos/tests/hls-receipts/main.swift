@@ -118,6 +118,24 @@ precondition(segmentNumbers(saved.data) == Array(46...60))
 precondition(window.selections().isEmpty)
 expectFailure { _ = try window.read(earlier!) }
 
+// Evict after the selected bytes are pinned, before the copy starts. The
+// append runs synchronously here, proving the window lock is not held.
+let racing = HLSRollingWindow(seconds: 30, maxBytes: 1200)
+private let raceA = try HLSSegmentReceipts.Receipt.parse(lines[0], maxBytes: 1200)
+private let raceB = try HLSSegmentReceipts.Receipt.parse(lines[1], maxBytes: 1200)
+_ = try racing.append(raceA, data: Data(media.prefix(564)))
+let pinnedSelection = racing.selections()[0]
+let pinned = try racing.snapshot(pinnedSelection) {
+    _ = try! racing.append(raceB, data: Data(media.dropFirst(564)))
+    precondition(!racing.contains(pinnedSelection))
+}
+precondition(pinned.offset == 0 && pinned.data == media.prefix(564))
+expectFailure { _ = try racing.read(pinnedSelection) }
+let invalidated = HLSRollingWindow(seconds: 30, maxBytes: 1200)
+_ = try invalidated.append(raceA, data: Data(media.prefix(564)))
+let invalidSelection = invalidated.selections()[0]
+expectFailure { _ = try invalidated.snapshot(invalidSelection) { invalidated.invalidate() } }
+
 let small = HLSRollingWindow(seconds: 30, maxBytes: 1200)
 private let a = try HLSSegmentReceipts.Receipt.parse(lines[0], maxBytes: 1200)
 private let b = try HLSSegmentReceipts.Receipt.parse(lines[1], maxBytes: 1200)

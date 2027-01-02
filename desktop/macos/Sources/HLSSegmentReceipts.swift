@@ -179,7 +179,7 @@ final class HLSRollingWindow: @unchecked Sendable {
         try snapshot(nil)
     }
 
-    private func snapshot(_ selection: Selection?) throws -> HLSSegmentReceipts.Interval {
+    fileprivate func snapshot(_ selection: Selection?, afterPin: () -> Void = {}) throws -> HLSSegmentReceipts.Interval {
         let snapshot = try lock.withLock {
             guard valid, !segments.isEmpty else { throw HLSSegmentReceipts.Failure.unavailable }
             let range: ClosedRange<Int>
@@ -191,11 +191,12 @@ final class HLSRollingWindow: @unchecked Sendable {
             }
             return (segments[range.lowerBound].receipt.offset, segments[range].map(\.data))
         }
+        afterPin()
         let length = snapshot.1.reduce(0) { $0 + $1.count }
         guard length >= 564 else { throw HLSSegmentReceipts.Failure.unavailable }
         var data = Data(capacity: length)
         for segment in snapshot.1 { data.append(segment) }
-        if let selection, !contains(selection) { throw HLSSegmentReceipts.Failure.unavailable }
+        if selection != nil, !lock.withLock({ valid }) { throw HLSSegmentReceipts.Failure.unavailable }
         return .init(offset: snapshot.0, length: length, data: data)
     }
 
