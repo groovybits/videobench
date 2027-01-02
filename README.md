@@ -8,7 +8,7 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 [Encoding guide](ENCODER-PLAN.md#delivery-editor) · [Formats by device](https://ensomnia.net/lab/formats/) · [Roadmap for 2.0–3.0](https://ensomnia.net/lab/roadmap/#road-to-2)
 
-[Web 2.2.0 release notes](releases/web-2.2.0.md) · [All releases](https://ensomnia.net/lab/releases/)
+[Web 2.2.1 release notes](releases/web-2.2.1.md) · [Portable Tape Sets](releases/web-2.2.0.md) · [All releases](https://ensomnia.net/lab/releases/)
 
 ## Choose a way to run it
 
