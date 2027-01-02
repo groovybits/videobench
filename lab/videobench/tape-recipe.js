@@ -30,6 +30,7 @@ const integer = (value, min, max = Number.MAX_SAFE_INTEGER) =>
 const has = Object.hasOwn;
 const ts = file => /\.ts$/i.test(file.name);
 const trackFields = ['cue', 'codec', 'targetKbps', 'width', 'height', 'frames'];
+const portableTrackFields = [...trackFields, 'copiedAudio'];
 // Camera provenance is device-local and enables special bench paths.
 const memberFields = ['key', 'id', 'role', 'parent', 'program', 'pid'];
 
@@ -151,7 +152,9 @@ function prepare(recipe, media) {
             'Choose both B encodes as video/mp4 files.');
         const tracks = [];
         for (const track of run.tracks) {
-            check(record(track, trackFields), 'Invalid two-encode track settings.');
+            check(record(track, portableTrackFields, trackFields) &&
+                (!has(track, 'copiedAudio') || typeof track.copiedAudio === 'boolean'),
+                'Invalid two-encode track settings.');
             tracks.push({...track, bytes: outputs[tracks.length].size, report: null});
         }
         card.run = {format: 'groovy-webcodecs/1', version: run.version, active: run.active,
@@ -281,7 +284,7 @@ export async function exportRecipe(card, media) {
         const outputs = run.active ? [local.other, local.b] : [local.b, local.other];
         check(run.tracks.every((track, index) => track && outputs[index]?.size === track.bytes),
             'A saved B encode is missing or incomplete.');
-        const tracks = run.tracks.map(track => ({...pick(track, trackFields), cue: time(track.cue, 'B take start')}));
+        const tracks = run.tracks.map(track => ({...pick(track, portableTrackFields), cue: time(track.cue, 'B take start')}));
         recipe.run = {version: run.version, active: run.active, tracks};
     }
     if (has(card, 'delivery')) recipe.delivery = delivery(card.delivery, true);

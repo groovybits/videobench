@@ -111,7 +111,8 @@ test('picture fit controls round trip without measurements and reject invalid se
 test('both browser encodes preserve order and cues while dropping all saved measurements', async () => {
     const a = movie('master'), low = movie('low'), high = movie('high');
     const track = (file, cue, targetKbps) => ({cue, targetKbps, codec: 'avc1.640028', width: 640,
-        height: 480, frames: 12, bytes: file.size, report: {pairs: []}, graph: 'private', measurement: {},
+        height: 480, frames: 12, copiedAudio: file === high, bytes: file.size,
+        report: {pairs: []}, graph: 'private', measurement: {},
         sha256: 'private', elapsedMs: 100});
     const card = {...cardFor(), run: {format: 'groovy-webcodecs/1', version: '1.2.3', active: 1,
         sourceBytes: a.size, sourceSHA256: 'private', tracks: [track(low, '1.5', 1000), track(high, '3.25', 2000)]}};
@@ -124,6 +125,13 @@ test('both browser encodes preserve order and cues while dropping all saved meas
     assert.equal(resolved.card.run.active, 1);
     assert.deepEqual(resolved.card.run.tracks.map(t => [t.cue, t.bytes, t.report]),
         [['1.5', low.size, null], ['3.25', high.size, null]]);
+    assert.deepEqual(resolved.card.run.tracks.map(t => t.copiedAudio), [false, true]);
+    const legacy = ssl(recipe);
+    delete legacy.run.tracks[0].copiedAudio;
+    assert.equal((await resolveRecipe(legacy, [low, high, a])).card.run.tracks[0].copiedAudio, undefined);
+    const invalid = ssl(recipe);
+    invalid.run.tracks[1].copiedAudio = 'true';
+    await assert.rejects(resolveRecipe(invalid, [low, high, a]), /track settings/);
     assert.equal(resolved.media.b, high);
     assert.equal(resolved.media.other, low);
     const scored = ssl(recipe);
