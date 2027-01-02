@@ -2,13 +2,44 @@
 // Transfer a measured two-rate tape through the browser's save and relink controls.
 'use strict';
 const assert=require('node:assert/strict');
-const {readFileSync}=require('node:fs');
+const {readFileSync,mkdtempSync,writeFileSync,rmSync}=require('node:fs');
+const {tmpdir}=require('node:os');
+const {join}=require('node:path');
+const {spawnSync}=require('node:child_process');
+const {createHash}=require('node:crypto');
 const {quick}=require('./encoder-panels.cjs');
 
 const q=(page,id)=>page.locator('#'+id);
 const rates=[750,4000];
 const cues=['0.25','0.375'];
 const aCue='0.125', span='1';
+
+function probe(output,track,label) {
+    const dir=mkdtempSync(join(tmpdir(),'videobench-portable-'));
+    try {
+        const path=join(dir,'export.mp4');
+        writeFileSync(path,output.buffer);
+        const result=spawnSync('ffprobe',['-v','error','-select_streams','v:0','-count_frames',
+            '-show_entries','stream=codec_name,width,height,nb_read_frames,duration:packet=size',
+            '-show_packets','-of','json',path],{encoding:'utf8',maxBuffer:16*1024*1024});
+        assert.equal(result.status,0,`${label} ffprobe failed: ${result.error || result.stderr}`);
+        const data=JSON.parse(result.stdout), stream=data.streams?.[0];
+        assert(stream,`${label} has no video stream`);
+        assert.equal(stream.codec_name,'h264',`${label} codec`);
+        assert.deepEqual([stream.width,stream.height,Number(stream.nb_read_frames)],
+            [track.width,track.height,track.frames],`${label} decoded dimensions and pictures`);
+        const duration=Number(stream.duration);
+        const sizes=data.packets.map(packet=>Number(packet.size));
+        assert(Number.isFinite(duration) && duration>0 && sizes.length>0 &&
+            sizes.every(size=>Number.isSafeInteger(size) && size>0),`${label} invalid packet evidence`);
+        const bytes=sizes.reduce((sum,size)=>sum+size,0);
+        const kbps=bytes*8/duration/1000;
+        assert(Number.isFinite(kbps) && kbps>0,`${label} invalid measured rate`);
+        console.log(`${label} ${output.name}: ${track.targetKbps} kb/s target, ${kbps.toFixed(2)} kb/s coded video (${bytes} bytes / ${duration} s)`);
+    } finally {
+        rmSync(dir,{recursive:true,force:true});
+    }
+}
 
 async function manualPreview(page) {
     await q(page,'options-open').click();
@@ -154,6 +185,17 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await q(other,'close-tapes').click();
         const measure=async i=>{
             const label=`B${i+1}`;
+            // The relink maps the active B and the other slot by digest, not by picker order.
+            const slot=i===manifest.run.active?'b':'other';
+            const identity=manifest.files[manifest.slots[slot]];
+            assert(identity,`${label} recipe file identity missing`);
+            assert.equal(identity.bytes,outputs[i].buffer.length,`${label} file size`);
+            assert.equal(identity.sha256,createHash('sha256').update(outputs[i].buffer).digest('hex'),
+                `${label} file digest`);
+            assert.equal(await q(other,'variant').inputValue(),String(i));
+            assert.equal(await q(other,'name-b').textContent(),outputs[i].name);
+            assert.equal(manifest.run.tracks[i].targetKbps,rates[i],`${label} requested rate`);
+            probe(outputs[i],manifest.run.tracks[i],label);
             await q(other,'compare').click();
             await q(other,'results').waitFor({timeout:30000}).catch(async cause=>{
                 throw new Error(`${label} comparison did not finish. ${await q(other,'status').textContent()}`,{cause});
