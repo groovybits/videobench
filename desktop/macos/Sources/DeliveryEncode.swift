@@ -1974,17 +1974,26 @@ struct DeliveryEncode {
     }
 
     private func presentedAACFrames(endingAt end: Int, index: Int) throws -> Int? {
-        guard let start = option("-ss") else { return end % 1024 == 0 ? nil : end }
-        guard let seconds = Double(start), seconds > 0, seconds <= 86400,
-              let hz = option("-ar").flatMap(Int.init), [44100, 48000].contains(hz) else { return nil }
-        let ms = Int((seconds * 1000).rounded())
-        guard Double(ms) / 1000 == seconds else { return nil }
-        // A start between samples can still be past the selected track.
-        // Only a positive trim needs an exact sample count.
-        let scaledStart = ms * hz
-        guard scaledStart < end * 1000 else { throw Failure.exhaustedAudioTrack(index) }
-        guard scaledStart % 1000 == 0, end % 1024 != 0 else { return nil }
-        return end - scaledStart / 1000
+        guard let hz = option("-ar").flatMap(Int.init), [44100, 48000].contains(hz) else { return nil }
+        // Compare in thousandths of an audio frame so a fractional sample
+        // can still be identified as past the end of the selected track.
+        func scaled(_ value: String) -> Int? {
+            guard let seconds = Double(value), seconds > 0, seconds <= 86400 else { return nil }
+            let ms = Int((seconds * 1000).rounded())
+            return Double(ms) / 1000 == seconds ? ms * hz : nil
+        }
+        var remaining = end * 1000
+        if let start = option("-ss") {
+            guard let offset = scaled(start) else { return nil }
+            guard offset < remaining else { throw Failure.exhaustedAudioTrack(index) }
+            remaining -= offset
+        }
+        // A shorter requested span already stops before any AAC padding.
+        if let length = option("-t") {
+            guard let span = scaled(length), span > remaining else { return nil }
+        }
+        guard remaining % 1000 == 0, end % 1024 != 0 else { return nil }
+        return remaining / 1000
     }
 
     // Read sample metadata in display order. The last *coded* packet can be
@@ -2274,14 +2283,18 @@ struct DeliveryEncode {
         }
         // Limit only the chosen audio stream, never a longer picture track.
         // The staged MP4 always maps that selection to audio index zero.
-        // A start-only cut keeps the ordinary 1 kHz movie clock.
-        let sourceMovieScale: CMTimeScale? = sourceFolder && !checkedAV1 ? (sourceClock?.movieScale ?? 1000) : nil
+        // AV1 folder exports use the ordinary 1 kHz movie clock, as
+        // do start-only AVC cuts. Keep checked reviews on their own path.
+        let av1Folder = directMP4 && deckName == nil && stop == nil && !av1Review && !checkedAV1 &&
+            master.recording == nil && option("-c:v") == "libsvtav1"
+        let sourceMovieScale: CMTimeScale? = av1Folder ? 1000 :
+            (sourceFolder && !checkedAV1 ? (sourceClock?.movieScale ?? 1000) : nil)
         var expectedEnd: Int?
         var probeBudget = 5_000_000_000
         if directMP4, let audioIndex, stage.selectedAudio != nil,
            sourceMovieScale != nil || (checkedAV1 && audioIndex == 0 && option("-ss") == nil),
-           option("-c:v") == "libx264", option("-c:a") == "aac", option("-af") == nil,
-           option("-t") == nil, option("-c:s") == nil {
+           (av1Folder || option("-c:v") == "libx264"), option("-c:a") == "aac", option("-af") == nil,
+           av1Folder || option("-t") == nil, option("-c:s") == nil {
             // Uncertain input keeps the ordinary recipe. A corrected output
             // must pass the same timing checks before publication.
             let inputEnd = try? aacEnd(master.url, index: audioIndex, sourceMovieScale: sourceMovieScale,

@@ -894,6 +894,33 @@ let mov = try checkDeck(["container":"mov","codec":"prores","profile":"hq",
                          "pixel":"yuv422p10le","audio":"pcm"],ext:"mov",copy:true)
 precondition(!FileManager.default.fileExists(atPath:h264.path) && !FileManager.default.fileExists(atPath:mov.path))
 if report.encoders.contains("libsvtav1") {
+    // Ordinary folder save, independent of AV1 review support on this Mac.
+    do {
+        let source = Pick(temp.appendingPathComponent("selected-aac.mp4"))!
+        func plan(_ start: String, _ length: String) throws -> DeliveryEncode {
+            try recipe(["container":"mp4", "codec":"av1", "avSpeed":"8", "fps":"source",
+                        "audio":"aac", "audioIndex":"1", "audioHz":"48000", "channels":"2",
+                        "trimStart":start, "trimLength":length])
+        }
+        for (suffix, start, length) in [("", "0", "0"), ("-start", "0.4", "0"),
+                                        ("-past", "0.4", "3"), ("-inside", "0.4", "2.2")] {
+            let folder = temp.appendingPathComponent("selected-aac-av1" + suffix, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            let receipt = try plan(start, length).run(master: source, parent: folder, task: VMAFJob()).publish()
+            precondition(source.current && receipt["file"] as? String == "output.mp4")
+        }
+        let empty = temp.appendingPathComponent("av1-exhausted", isDirectory: true)
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: false)
+        for length in ["0", "0.5"] {
+            do {
+                _ = try plan("3", length).run(master: source, parent: empty, task: VMAFJob())
+                fatalError("Accepted AV1 delivery starting at the end of Spanish audio")
+            } catch DeliveryEncode.Failure.exhaustedAudioTrack(1) {}
+            let contents = try FileManager.default.contentsOfDirectory(atPath: empty.path)
+            precondition(contents.isEmpty && source.current)
+        }
+        print("PASS AV1 folder refused exhausted Spanish AAC with and without a length")
+    }
     let av1 = try checkDeck(["codec":"av1","audio":"aac","avSpeed":"8"], ext:"mp4")
     precondition(!FileManager.default.fileExists(atPath:av1.path))
     let review = ["codec":"av1","audio":"aac","color":"bt709","range":"limited","avSpeed":"8"]
