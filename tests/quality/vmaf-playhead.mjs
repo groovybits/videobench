@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {mountVmaf,nativeQuality} from '../../lab/videobench/quality.js';
+import {mountVmaf,nativeQuality,visitPreviewPair} from '../../lab/videobench/quality.js';
 
 // Different media clocks, one omitted A picture, and a leading edit on A.
 const times=[[0,30000,70000],[0,42000]];
@@ -27,6 +27,7 @@ class Element {
     removeAttribute(key) { delete this[key]; }
     addEventListener(key,fn) { this[key]=fn; }
     scrollIntoView() {}
+    focus() {}
     showModal() { this.open=true; }
     getBoundingClientRect() { return {left:0,width:300}; }
     getContext() {
@@ -41,16 +42,21 @@ globalThis.document={getElementById:get,createElement:()=>new Element()};
 globalThis.window=new Element();
 const files={a:new File(['a'],'a.mp4'),b:new File(['b'],'b.mp4')};
 const seeks=[];
+const sequences=[[6000,35000,75000],[0,42000,50000]].map(clock=>clock.map(timeUs=>({timeUs})));
+const verified=[{reference:2,candidate:1}];
+const preview={sequences,pairs:verified};
 let known=true;
 const panel=mountVmaf({
     desktop:{postMessage:async()=>({json:JSON.stringify(report)})},
     selected:{a:true,b:true},localFiles:files,ready:()=>true,pause(){},
     clockOrigin:(side,origin)=>known?origin:null,
-    seekTime(side,us) {
-        seeks.push([side,us]);
-        if (us<50000) return false;
-        panel.track(us,42000);
-        return true;
+    seekPair(times) {
+        return visitPreviewPair(preview,times,i=>{
+            const {reference,candidate}=preview.pairs[i];
+            const pair=[sequences[0][reference].timeUs,sequences[1][candidate].timeUs];
+            seeks.push(pair);
+            panel.track(...pair);
+        });
     }
 });
 const find=(id,cls)=>get(id).children.find(n=>n.className===cls);
@@ -62,7 +68,8 @@ panel.track(75000,42000);
 await panel.open(true);
 const traces=panel.traces();
 assert.equal(traces.length,10);
-assert.deepEqual(traces[0],{name:'VMAF NEG',side:0,unit:'points',scoreKey:'neg',candidateCount:2,quality:true,points:[
+const {seekPicture,...trace}=traces[0];
+assert.deepEqual(trace,{name:'VMAF NEG',side:0,unit:'points',scoreKey:'neg',candidateCount:2,quality:true,points:[
     {timeUs:5000,value:80,otherUs:0,gap:false},{timeUs:35000,value:null,otherUs:null,gap:false},
     {timeUs:75000,value:92,otherUs:42000,gap:false}]});
 assert.equal(traces.find(t=>t.name==='PSNR Y').unit,'dB');
@@ -88,14 +95,14 @@ assert.match(status(),/No score/);
 panel.track(35000,null);
 assert.deepEqual(readings(),['—','1','—','—']);
 key(canvas(),'ArrowRight');
-assert.deepEqual(seeks,[[0,75000]]);
+assert.deepEqual(seeks,[[75000,42000]]);
 assert.equal(readings()[3],'92.00');
 const plot=find('vmaf-readings','vm-trace');
 plot.onclick({clientX:150});
 assert.equal(readings()[3],'—');
 assert.equal(seeks.length,1);
 key(plot,'ArrowLeft');
-assert.deepEqual(seeks.at(-1),[0,5000]);
+assert.equal(seeks.length,1);
 assert.match(find('vmaf-readings','vm-clock').textContent,/Outside preview/);
 get('bay-vmaf').hidden=true;
 panel.track(5000,0);
@@ -107,17 +114,65 @@ assert.match(status(),/Preview .*NEG 80/);
 const slider=find('vmaf-readings','vm-position');
 slider.value='1';
 slider.oninput();
-assert.deepEqual(seeks.at(-1),[0,75000]);
+assert.deepEqual(seeks.at(-1),[75000,42000]);
 assert.deepEqual(readings(),['1','2','1','92.00']);
 assert.equal(panel.frameScores(75000,42000).candidate,1);
+const beforeGraphSeek=seeks.length;
+assert.equal(seekPicture(2),null);
+assert.deepEqual(seeks.slice(beforeGraphSeek),[[75000,42000]]);
+
+// Make both boundary pairs available for the graph navigation checks.
+sequences[0][0].timeUs=5000;
+preview.pairs=[{reference:0,candidate:0},...verified];
+for (const graph of [canvas(),plot]) {
+    assert.equal(graph.tabIndex,0);
+    assert.equal(graph.getAttribute('role'),'slider');
+    assert(graph.getAttribute('aria-label'));
+    for (const width of [760,240]) {
+        const left=18;
+        graph.getBoundingClientRect=()=>({left,width});
+        for (const [edge,arrow,offset,frame,pair] of [
+            ['Home','ArrowLeft',0,'0',[5000,0]],
+            ['End','ArrowRight',width,'2',[75000,42000]],
+        ]) {
+            const start=seeks.length;
+            key(graph,edge);
+            const label=graph.getAttribute('aria-valuetext');
+            assert.match(label,/Preview/);
+            key(graph,arrow);
+            graph.onclick({clientX:left+offset,pointerType:'touch'});
+            assert.deepEqual(seeks.slice(start),[pair,pair,pair]);
+            assert.equal(graph.getAttribute('aria-valuenow'),frame);
+            assert.equal(graph.getAttribute('aria-valuetext'),label);
+        }
+    }
+    delete graph.getBoundingClientRect;
+}
+sequences[0][0].timeUs=6000;
+preview.pairs=verified;
+
 const seekCount=seeks.length;
 plot.onclick({clientX:150});
 assert.match(find('vmaf-readings','vm-clock').textContent,/Unpaired A frame 1 · No score/);
 assert.equal(seeks.length,seekCount);
+for (const [pairs,message] of [[[],/No current verified preview pair/],
+    [[{reference:2,candidate:2}],/No matching verified preview pair/]]) {
+  preview.pairs=pairs;
+  slider.oninput();
+  assert.match(find('vmaf-readings','vm-clock').textContent,message);
+    assert.match(seekPicture(2),message);
+  assert.equal(seeks.length,seekCount);
+}
+preview.pairs=verified;
+const reject=()=>assert.fail('Unmapped measurement moved the preview');
+assert.equal(visitPreviewPair(preview,[74998,42000],reject),'No matching verified preview pair');
+assert.equal(visitPreviewPair(preview,[75002,42000],reject),'Outside preview range');
+assert.equal(visitPreviewPair(preview,[75001,41999],i=>assert.equal(i,0)),null);
 known=false;
 assert.deepEqual(panel.traces(),[]);
 assert.equal(panel.frameScores(75000,42000),null);
 canvas().onclick({clientX:250});
+assert.match(status(),/No current verified preview pair/);
 assert.equal(seeks.length,seekCount);
 known=true;
 files.b=new File(['other'],'b.mp4');
@@ -125,5 +180,27 @@ assert.deepEqual(panel.traces(),[]);
 assert.equal(panel.frameScores(75000,42000),null);
 canvas().onclick({clientX:250});
 slider.oninput();
+assert.match(status(),/Sources changed/);
+assert.match(find('vmaf-readings','vm-clock').textContent,/Sources changed/);
+assert.equal(seekPicture(2),'Sources changed');
 assert.equal(seeks.length,seekCount);
-console.log('PASS verified timed VMAF, gaps, tab restore, edited clocks, seeks and stale file isolation');
+
+// A saved report with the same picture clocks and names must still match
+// both current file digests before its rows can link to the preview.
+const originalA=files.a;
+for (const side of ['b','a']) {
+    files.a=side==='a'?new File(['other'],'a.mp4'):originalA;
+    files.b=new File([side==='b'?'other':'b'],'b.mp4');
+    panel.changed();
+    const rejected=new Promise(resolve=>{get('vmaf-feedback').focus=resolve;});
+    const input=get('vmaf-file');
+    input.files=[new File([JSON.stringify(report)],'quality.json')];
+    input.onchange();
+    await rejected;
+    assert.match(get('vmaf-state').textContent,new RegExp('Report does not match deck '+side.toUpperCase()));
+    assert(get('vmaf-readings').hidden);
+    assert.deepEqual(panel.traces(),[]);
+    assert.equal(panel.frameScores(75000,42000),null);
+}
+assert.equal(seeks.length,seekCount);
+console.log('PASS verified timed VMAF, graph edge navigation and saved report rejection on either deck');

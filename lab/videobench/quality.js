@@ -742,17 +742,29 @@ function scoreRows(map) {
 
 // Independent media readers can round a timestamp a microsecond apart. Never
 // snap to the nearest frame, or resolve an ambiguous rounding tie by order.
-function timedFrame(times,us) {
+function timedFrame(times,us,stamp=i=>times[i]) {
   if (!Number.isSafeInteger(us)) return -1;
   let lo=0,hi=times.length;
   while (lo<hi) {
     const mid=(lo+hi)>>>1;
-    if (times[mid]<us) lo=mid+1;
+    if (stamp(mid)<us) lo=mid+1;
     else hi=mid;
   }
-  if (times[lo]===us) return lo;
-  const left=times[lo-1]===us-1, right=times[lo]===us+1;
+  if (stamp(lo)===us) return lo;
+  const left=stamp(lo-1)===us-1, right=stamp(lo)===us+1;
   return left===right ? -1 : left ? lo-1 : lo;
+}
+
+export function visitPreviewPair(preview,times,visit) {
+  if (!preview?.pairs.length) return 'No current verified preview pair';
+  const {sequences,pairs}=preview;
+  if (sequences.some((seq,i)=>times[i]<seq[0].timeUs-1 || times[i]>seq.at(-1).timeUs+1))
+    return 'Outside preview range';
+  const [a,b]=sequences.map((seq,i)=>timedFrame(seq,times[i],j=>seq[j]?.timeUs));
+  const row=pairs.findIndex(p=>p.reference===a && p.candidate===b);
+  if (row<0) return 'No matching verified preview pair';
+  visit(row);
+  return null;
 }
 
 // Both the plots and the review picture require the same two clocks.
@@ -790,13 +802,10 @@ function scoreCursor(entry,plot,link,paint) {
   }
   function select(i) {
     const a=map.pairs[i][0];
-    const sought=link.seek(entry,a);
-    // A seek updates the preview synchronously. For a sparse preview the
-    // requested full-file score can differ from the frame actually shown.
-    const point=sought && position();
+    const missed=link.seek(entry,map.pairs[i]);
+    const point=!missed && position();
     if (point?.[1]===i) return show(...point,true);
-    show(a,i,sought===false?'Full file · Outside preview range':
-      sought?'Full file · No matching preview pair':'Full file',true);
+    show(a,i,'Full file · '+(missed ?? 'No matching verified preview pair'),true);
   }
   plot.tabIndex=0;
   plot.setAttribute('role','slider');
@@ -967,7 +976,7 @@ async function demoPair(pair) {
 
 const isNativePlaybackCopy=f=>f.name?.endsWith(' (AV1 playback).mp4') || f.name?.endsWith(' (4-2-2 playback).mp4');
 
-export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isSavedOriginal=()=>false,scoreEvidence=()=>null,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,scheduleFor=()=>null,match,onSummary,onManual,seekTime,clockOrigin=()=>0}) {
+export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isSavedOriginal=()=>false,scoreEvidence=()=>null,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,scheduleFor=()=>null,match,onSummary,onManual,seekPair,clockOrigin=()=>0}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -998,9 +1007,11 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
       const [a,b,paired]=preview;
       return [a===null?null:a-starts[0],b===null?null:b-starts[1],paired];
     },
-    seek(entry,a) {
+    seek(entry,frames) {
+      if (entry.files?.some((file,side)=>file!==localFiles[side?'b':'a'])) return 'Sources changed';
       const starts=offsets(entry);
-      if (starts) return seekTime?.(0,entry.data.map.times_us[0][a]+starts[0]);
+      if (!starts || !seekPair) return 'No current verified preview pair';
+      return seekPair(starts.map((start,side)=>entry.data.map.times_us[side][frames[side]]+start));
     }
   };
   function track(a,b,paired=true) {
@@ -1030,6 +1041,7 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
       name:/^(VMAF|PSNR) /.test(label)?label.split(' · ')[0]:label,
       side:0,unit:key.startsWith('psnr_')?'dB':key==='float_ssim'?'ratio':'points',
       quality:true,scoreKey:key,candidateCount:map.candidate_count,
+      seekPicture(a) { return link.seek(entry,map.pairs[rows[a]]); },
       points:map.times_us[0].map((us,a)=>{
         const row=rows[a], b=map.pairs[row]?.[1];
         return {timeUs:us+starts[0],value:values[row]??null,
@@ -1419,7 +1431,7 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
         }
       }
       if (!current()) return;
-      const entry={data,text,key:key(),generated:!input,verifiedCopies,reviewEvidence};
+      const entry={data,text,key:key(),generated:!input,verifiedCopies,reviewEvidence,files:complete()?pair:null};
       if (complete()) {
         if (!cache.has(pair[0])) cache.set(pair[0],new WeakMap());
         cache.get(pair[0]).set(pair[1],entry);

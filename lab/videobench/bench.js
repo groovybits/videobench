@@ -22,7 +22,7 @@ import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyP
 import { setPacketPictureContext } from './packet-finding.js?v=studio023';
 import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot, transportClock } from './transport.js?v=studio1815';
 import {tapePreview} from './tape-order.js';
-import { mountVmaf } from './quality.js?v=studio1815';
+import { mountVmaf, visitPreviewPair } from './quality.js?v=studio1815';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
 import {validPictureFit, programAudioPicks, verifyProgramAudio} from './tape-recipe.js';
 
@@ -4758,20 +4758,21 @@ $('prompt-reset').onclick=()=>{
 
 function reportLine(id,text,tab,newReport=false) {
     const row=$(id);
-    row.replaceChildren();
     row.hidden=!text;
     if (text) {
-        const btn=document.createElement('button');
+        // Timing and scan updates can refresh a TS row while it has focus.
+        const btn=(tab==='ts' && row.firstElementChild) || document.createElement('button');
         btn.type='button';
         btn.textContent=text;
+        btn.setAttribute('aria-controls','bay-'+tab);
         btn.onclick=()=>{
             if (tab==='ts') {
                 const side=id.slice(-1);
                 openFinding({tab,side,kind:muxReadings[side]?.tail && !muxReadings[side].errors.some(Boolean)?'tail':'mux'});
             } else {$('tab-'+tab).click();$('tab-'+tab).focus();}
         };
-        row.append(btn);
-    }
+        if (btn.parentNode!==row) row.replaceChildren(btn);
+    } else row.replaceChildren();
     refreshGuide(newReport);
     $('extra-report').hidden=![...$('extra-report').children].some(el=>!el.hidden);
 }
@@ -5173,7 +5174,13 @@ function clockOrigin(side,origin) {
     }
     return null;
 }
-const vmaf = mountVmaf({seekTime, clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
+const vmaf = mountVmaf({clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
+    seekPair(times) {
+        if (task || !result || !completed || !sameComparison(result,completed))
+            return 'No current verified preview pair';
+        if (sides.some(side=>completed.files[side]!==localFiles[side])) return 'Sources changed';
+        return visitPreviewPair(result,times,i=>{player.stop();visit(i);});
+    },
     scoreEvidence:file=>localPackages.get(file)?.scoreEvidence,
     isAV1Review:file=>av1Deliveries.has(file),
     isSavedOriginal:file=>!!file && file===savedB && file===scoreOnlyB,
@@ -8673,6 +8680,12 @@ const reels = {
 // Extra web reels have small, release-pinned descriptions in the page.
 // The regular offline library and the native file grants are independent.
 const hostedTapes=new Map();
+// Original generated AVC recordings, in deck order. The page must opt in
+// explicitly, and hostedFile still verifies each downloaded module.
+const hostedAVCPair=[
+    {sha256:'69650fb54d6ecddc34a2754c226865de35f484ada05dc2582ac8ad8c24115b89',bytes:36660},
+    {sha256:'c2b9ca606161f932f7d0e870bfc44bab703ed21980e81b71e448cdb40ed4dafa',bytes:70312}
+];
 function addWebReels() {
     const data=$('test-tapes-data');
     if (desktop || !data || !isSecureContext || !/^https?:$/.test(location.protocol)) return;
@@ -8688,12 +8701,15 @@ function addWebReels() {
             !groups.includes(item.group) || ![item.title,item.hint,item.recipe,item.source,item.format]
                 .every(s=>typeof s==='string' && s.trim())) continue;
         const media=item.media,ts=item.group==='ts';
-        if (!Array.isArray(media) || !(media.length===1 || (!ts && media.length===2)) ||
+        if (!Array.isArray(media) || (media.length!==1 && media.length!==2) ||
             !media.every(m=>m && typeof m.sha256==='string' && /^[0-9a-f]{64}$/.test(m.sha256) && Number.isSafeInteger(m.bytes) && m.bytes>0)) continue;
+        const pairedTS=ts && media.length===2;
+        if (pairedTS && !(item.id==='avc-packet-jump' && item.pairedTS===true &&
+            hostedAVCPair.every((m,i)=>m.sha256===media[i].sha256 && m.bytes===media[i].bytes))) continue;
         const bytes=media.reduce((sum,m)=>sum+m.bytes,0);
         const image=/^[0-9a-f]{64}$/.test(item.poster)?
             new URL('/lab/videobench/test-tapes/'+item.poster+'.webp',location.origin):null;
-        const reel={...item,image,size:(bytes/1048576).toFixed(2)+' MiB of media',single:media.length===1,ts};
+        const reel={...item,image,size:(bytes/1048576).toFixed(2)+' MiB of media',single:media.length===1,ts,pairedTS};
         hostedTapes.set(item.id,reel);
         reels[item.id]=reel;
         options.append(new Option(item.title,item.id));
@@ -8835,7 +8851,7 @@ function demoHint() {
         tile.setAttribute('aria-pressed',String(tile.value===kind));
     const ts=kind==='spts' || kind==='mpts', captions=kind==='captions';
     const hosted=hostedTapes.get(kind);
-    const movie=!ts && !captions && kind!=='card' && !hosted?.single;
+    const movie=!ts && !captions && kind!=='card' && !hosted?.single && !hosted?.pairedTS;
     show('demo-overview',movie || !!hosted);
     if (hosted) display('demo-overview',reel.format+' · '+reel.size+(reel.single?'':' per pair')+' · Downloads on request');
     else if (movie) display('demo-overview',reel.master ?
@@ -8854,7 +8870,7 @@ function demoHint() {
     if (ts) describeFeed();
     for (const k of ['spts','mpts']) {
         show('demo-'+k,kind===k);
-        show('save-'+k,kind===k || (k==='spts' && !!hosted?.ts));
+        show('save-'+k,kind===k || (k==='spts' && !!hosted?.ts && hosted.single));
     }
     display('broadcast-status','');
     display('demo-hint',hosted ? reel.hint : captions ? 'Compare A and B on CC1 and 708 S1. In the delay test B starts half a second later. '+
@@ -8987,7 +9003,7 @@ async function loadReel(kind,signal,single=false,copy=false) {
     });
 }
 async function startDemo(kind,encode=false,copy=false) {
-    if (task || (encode && kind==='card')) return;
+    if (task || hostedTapes.get(kind)?.pairedTS || (encode && kind==='card')) return;
     if (sides.some(k=>packetOnly[k] || (files[k] && !reelFiles.has(localFiles[k]))) &&
         !confirm('Replace the current decks and report with the demo? Save any new encodes first. Your original files stay unchanged.')) return;
     if ($('tape-window').open) $('tape-window').close();
@@ -15712,31 +15728,45 @@ function mountTapes() {
     const hostedChoice=()=>hostedTapes.get($('demo-kind').value);
     let pendingTape=null;
     async function openHosted(side) {
-        const reel=hostedChoice();
-        if (!reel?.single || (side && deckOccupied(side) &&
+        const reel=hostedChoice(), pair=side==='pair';
+        if (pair) {
+            if (!reel?.pairedTS || (sides.some(deckOccupied) &&
+                !confirm('Replace both decks and the report with this test pair?'))) return;
+        } else if (!reel?.single || (side && deckOccupied(side) &&
             !confirm('Replace deck '+side.toUpperCase()+' with this example? The other deck stays loaded.'))) return;
         const id=selectionId,controller=new AbortController();
         pendingTape=controller;
         $('close-tapes').disabled=false;
         display('broadcast-status','Downloading '+reel.title+'…');
         try {
-            const file=await hostedFile(reel,0,controller.signal);
+            const media=pair ? await loadReel(reel.id,controller.signal) : await hostedFile(reel,0,controller.signal);
+            check(controller.signal);
             if (!dialog.open || task || id!==selectionId || reel!==hostedChoice()) {
                 display('broadcast-status','Selection changed. Choose the tape again.');
                 return;
             }
             display('broadcast-status','');
-            if (!side) return requestDownload(file.name,file,file.type);
+            if (!side) return requestDownload(media.name,media,media.type);
             dialog.close();
             showSetup(true);
-            if (reel.ts) return scanRecording(side,file,{manual:true});
-            return select(side,[file],{automatic:true});
+            if (pair) {
+                ratings.clear();
+                setAnalysisLength();
+                scanRecording('a',media[0],{manual:true});
+                return scanRecording('b',media[1],{manual:true,preferred:{program:202,pid:512}});
+            }
+            if (reel.ts) return scanRecording(side,media,{manual:true});
+            return select(side,[media],{automatic:true});
         } catch {
-            if (!controller.signal.aborted) display('broadcast-status','Could not download and verify this tape. Retry or choose another example.');
+            if (!controller.signal.aborted) {
+                display('broadcast-status',pair?'Could not download and verify this pair. Both decks are unchanged.':
+                    'Could not download and verify this tape. Retry or choose another example.');
+                if (pair) controller.abort();
+            }
         } finally { pendingTape=null; }
     }
     dialog.addEventListener('close',()=>pendingTape?.abort());
-    $('demo-run').onclick=()=>!busy && (hostedChoice()?.single?work(()=>openHosted('a')):
+    $('demo-run').onclick=()=>!busy && (hostedChoice()?.pairedTS?work(()=>openHosted('pair')):hostedChoice()?.single?work(()=>openHosted('a')):
         $('demo-kind').value==='captions'?work(()=>captionReel('flash')):startDemo($('demo-kind').value));
     $('demo-ts-b').addEventListener('click',()=>{if (hostedChoice()?.single) work(()=>openHosted('b'));});
     $('demo-teletext').onclick=()=>work(()=>captionReel('interrupted'));
@@ -16522,9 +16552,8 @@ function mountTapes() {
         if (recipe) {
             const earlierB=outputs || (!desktop && members?.some(t=>t.role==='encode' && t.file!==restored.b));
             status('Opened '+card.title+'. '+(priorB ? (restored.b ? 'Replaced' : 'Cleared')+' the previous deck B. ' : '')+
-                (outputs ? 'B'+(run.active+1)+' selected. Switch B1/B2 in the take selector. ' :
-                    earlierB ? 'Other B takes are available in the tape controls. ' : '')+
-                deliveryNote+'Saved cues restored. No archived scores or ratings loaded. Use Compare clips for fresh measurements at these cues.');
+                (earlierB ? 'Other B takes are available in the tape controls. ' : '')+
+                deliveryNote+'Choose Analyze for fresh measurements.');
             return true;
         }
         if (run) {
@@ -16791,7 +16820,7 @@ function mountTapes() {
             row.append(details);
         }
         if (card.reviewCopy) row.append(el('small','Annotated MP4 settings · Analyze again to restore'));
-        if (card.report) row.append(el('small','Archived comparison · '+card.report.pairs.length+' pairs · '+card.report.samples.join(' / ')+' samples'));
+        if (card.report) row.append(el('small',card.report.pairs.length+' pairs · '+card.report.samples.join(' / ')+' samples · saved preview'));
         if (card.ratings?.length) row.append(el('small',card.ratings.length+' personal ratings in this saved revision'));
         if (typeof card.ratingKey==='string' && /^[a-f0-9]{64}$/.test(card.ratingKey)) {
             // The saved revision stays immutable. The shelf also links to
@@ -16858,9 +16887,9 @@ function mountTapes() {
                     row.append(el('small',slot+(i===run.active?' selected':'')+' · '+track.targetKbps+
                         ' kb/s target · '+track.width+' × '+track.height+' · '+track.codec+' · '+
                         (track.copiedAudio===true?'Original AAC':'Video only')+' · '+track.bytes+' bytes · '+track.frames+' frames · Start '+track.cue+' s · '+
-                        (measured ? 'Archived comparison at saved cues · '+coverageLine(report) : 'No saved comparison')+
-                        (track.measurement?.vmaf?' · Archived VMAF, load to verify':' · No saved VMAF')+
-                        (track.measurement?.ratings?.length?' · Archived ratings':'')));
+                        (measured ? coverageLine(report) : 'No saved comparison')+
+                        (track.measurement?.vmaf?' · Saved VMAF, load to verify':' · No saved VMAF')+
+                        (track.measurement?.ratings?.length?' · Ratings saved':'')));
                     if (measured) {
                         const notes=reportNotes(report);
                         if (notes.length) row.append(el('small',slot+' · '+notes.join(' ')));

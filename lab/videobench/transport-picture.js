@@ -458,7 +458,7 @@ function feedTable(state,a,start,pusi,accept,invalid) {
 
 // Small local, single-program recordings only. Reuse the original scan
 // buffer, PSI and AVC checks. Never persist payloads or alter packet totals.
-export function scanMetadata(bytes,scan) {
+export function scanMetadata(bytes,scan,pictureDeck=null) {
     if (!bytes || bytes.length>8*mib || bytes.length!==scan.packets*packet ||
         scan.programs.length!==1 || scan.cc || scan.tei || scan.invalid || scan.crc ||
         scan.duplicates || scan.discontinuities) return;
@@ -506,7 +506,21 @@ export function scanMetadata(bytes,scan) {
     const result={};
     if (cue && splice && !sections.n && cues.length) result.cues=cues;
     if (picture && rows.length) {
-        try { result.sei=avcMarkers(bytes,video,rows); } catch { /* Keep cue evidence independent. */ }
+        try {
+            result.sei=avcMarkers(bytes,video,rows);
+            if (result.cues && pictureDeck?.program===service.program && pictureDeck.pid===video &&
+                pictureDeck.frames.length===rows.length) {
+                const anchors=new Map(rows.map(({i,raw,dts},id)=>[raw,{i,dts,id}]));
+                result.cuePictures=new Set(pictureDeck.transport.cues.filter(row=>{
+                    const anchor=anchors.get(row[7]);
+                    if (row[2]!==cue || !anchor) return false;
+                    const frame=pictureDeck.frames[anchor.id];
+                    return frame[5]==='Packet' && frame[2]===anchor.i && frame[3]===row[7] &&
+                        frame[4]===anchor.dts && cues.some(c=>c.packet===row[1] && c.kind===row[3] &&
+                            c.id===row[4] && c.pts===row[7]);
+                }));
+            }
+        } catch { /* Keep cue evidence independent. */ }
     }
     return result;
 }

@@ -299,7 +299,7 @@ export function parseTransport(text) {
     return {decks,pairs,gaps};
 }
 
-export async function verifyTransport(report, files, current=()=>true) {
+export async function verifyTransport(report, files, current=()=>true, onVerified) {
     check(files.length===2 && files.every(Boolean),'Choose both original recordings in A and B order.');
     check(globalThis.crypto?.subtle,'File checks require HTTPS or localhost.');
     for (const [side,file] of files.entries()) {
@@ -313,6 +313,8 @@ export async function verifyTransport(report, files, current=()=>true) {
             'Recording '+letter+' has no sync byte at the start of the incomplete final packet.');
         const hash=await crypto.subtle.digest('SHA-256',bytes);
         check(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')===deck.sha256,error);
+        if (!current()) return false;
+        onVerified?.(side,new Uint8Array(bytes));
     }
     return current();
 }
@@ -1327,7 +1329,7 @@ export function cuePicture(deck, row) {
     return id<0?null:id;
 }
 
-function mountCues(panel,data,jump) {
+function mountCues(panel,data,jump,evidence) {
     panel.replaceChildren();
     const reports=data.decks.map(d=>d.transport);
     panel.hidden=!reports.some(t=>t?.cues || t?.cue_errors);
@@ -1412,11 +1414,13 @@ function mountCues(panel,data,jump) {
             heading.textContent=letter+' · PID '+pid+(g.cancels[s]?' · Cancelled':'');
             location.textContent=(first===last?'Packet '+first:'Packets '+first+'–'+last)+
                 (rows.length>1?' · Record '+(index+1)+'/'+rows.length:'');
-            const id=g.kind==='Error'?null:cuePicture(data.decks[s],rows[index]);
+            const candidate=g.kind==='Error'?null:cuePicture(data.decks[s],rows[index]);
+            const id=evidence?.[s]?.has(rows[index]) ? candidate : null;
             go.disabled=id===null;
             go.textContent=id!==null?'Go to picture '+id+' · Program '+data.decks[s].program+' · Exact PTS '+time:
                 g.kind==='Error'?'Section error · no cue time':
-                    time===null?'No scheduled cue time':'No picture with exact cue PTS';
+                    time===null?'No scheduled cue time':candidate===null?'No picture with exact cue PTS':
+                        'Cue and picture program evidence unavailable';
             go.onclick=id===null?null:()=>jump(...targets[id]);
             if (g.kind==='Error') { timing.textContent=cueErrors.get(kind); return; }
             let text=cueKinds.get(kind);
@@ -1561,7 +1565,7 @@ export function mountTransport(pause) {
         slider.disabled=slider.max==='0';
         draw();
     }
-    function show(files=null,service,index=0) {
+    function show(files=null,service,index=0,cueEvidence) {
         const id=ticket;
         // The target indices belong to this render and its verified originals.
         function jump(choice,index) {
@@ -1587,7 +1591,7 @@ export function mountTransport(pause) {
         const available=!!data.decks[0].transport;
         el('counters').hidden=!available;
         el('carriage-note').hidden=!data.decks.some(d=>d.transport?.carriage?.length);
-        mountCues(cues,data,jump);
+        mountCues(cues,data,jump,cueEvidence);
         showSei=mountSei(sei,data,jump);
         reportObservations(el,data,verified);
         showCaptions=mountCaptions(captions,data,jump,files,service);
@@ -1634,10 +1638,20 @@ export function mountTransport(pause) {
         note('Verifying both local recordings…');
         try {
             const files=inputKeys.map(key=>el(key).files[0]);
-            if (!await verifyTransport(data,files,()=>id===ticket && sameInputs(files))) return;
+            const report=data, evidence=[];
+            const current=()=>id===ticket && sameInputs(files);
+            if (!await verifyTransport(report,files,current,(side,bytes)=>{
+                const deck=report.decks[side];
+                if (!deck.transport?.cues?.length || bytes.length>8*mib || bytes.length%188) return;
+                try {
+                    const meter=createPacketMeter(bytes.length);
+                    meter.push(bytes);
+                    evidence[side]=scanMetadata(bytes,meter.finish(),deck)?.cuePictures;
+                } catch { /* Keep report diagnostics when the evidence cannot be verified. */ }
+            }) || !current()) return;
             verified=true;
             note('Both recordings match the report digests.');
-            show(files);
+            show(files,undefined,0,evidence);
         } catch (e) { if (id===ticket) note(e.message); }
     }
     async function read(input) {
@@ -2456,8 +2470,6 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     }
     function chart(id,values,ceiling,description,unit) {
         const canvas=el(id), errors=jobs[active].data.errors;
-        // A hover belongs to the previously drawn PID and packet window.
-        canvas.removeAttribute('title');
         drawPacketChart(canvas,active,values,ceiling,errors,description,marked?.bin);
         const interactive=id==='traffic';
         if(interactive)canvas.onclick=event=>{
@@ -2759,9 +2771,8 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         active=side;
         marked=finding(side,kind);
         if(marked)markedResult=getResult();
-        // Follow a PID in the monitor only. Never change the playback program
-        // or invent a program association for a PID shared by several services.
-        if(marked && job.byPID.has(marked.pid)) {
+        // An unmapped fault marks its graph section within the current selection.
+        if(marked?.pair!=null && job.byPID.has(marked.pid)) {
             const belongs=job.data.programs.filter(p=>p.pcr===marked.pid || p.pmt===marked.pid ||
                 p.streams.some(t=>t.pid===marked.pid));
             if(belongs.length===1)job.program=belongs[0].program;

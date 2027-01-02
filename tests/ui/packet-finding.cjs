@@ -90,6 +90,24 @@ assert.match(copyTail.text,/Byte offset is relative to the selected video copy/)
 assert.equal(packetFinding('a',job,result).pair,0);
 assert.equal(packetFinding('b',{...job,clock:map([44,46,48])},result).pair,null);
 assert.equal(packetFinding('b',{...job,clock:map([39,50,51])},result).pair,null);
+// The same selected PID and graph bin can contain packets beyond the
+// mapped PES starts. Only a bracketed event or an exact endpoint can link.
+const boundaryCases=[
+    [[46,42,43],0,46],
+    [[48,42,44],1,44],
+    [[48,47,46],null],
+    [[43,42,44],null],
+    [[48,47,45],1,45],
+    [[45,42,44],0,45],
+];
+const boundaryFindings=boundaryCases.map(([positions,,picture])=>{
+    const finding=packetFinding('b',{...job,clock:map(positions)},result);
+    assert.equal(finding.packet,45);
+    if(picture!=null) assert.match(finding.text,new RegExp(`at packet ${picture} · PTS`));
+    else assert.match(finding.text,/Outside the verified picture range/);
+    return finding.pair;
+});
+assert.deepEqual(boundaryFindings,boundaryCases.map(([,pair])=>pair),'Pairs within the verified PES range');
 for(const changes of [{original:false},{videoPID:512},{service:101},{head:0},{clock:null}])
     assert.equal(packetFinding('b',{...job,...changes},result).pair,null);
 assert.equal(packetFinding('b',job,{...result,metadata:[{}, {decoded:3,seek:true}]}).pair,null);

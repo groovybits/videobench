@@ -2,10 +2,12 @@
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
 
-const count=24, packet=188, program=202, pid=512;
+const count=24, packet=188, program=202, earlierProgram=303, pid=512;
 const source=(...args)=>execFileSync('ffmpeg',['-nostdin','-v','error',
     '-f','lavfi','-i','testsrc2=size=320x180:rate=24:duration=1,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
     ...args,'-c:v','libx264','-threads:v','1','-bf','2','-x264-params','b-adapt=0:slices=1','-f','mpegts','pipe:1']);
+
+const insert=(bytes,at,value)=>Buffer.concat([bytes.subarray(0,at),value,bytes.subarray(at)]);
 
 function fixture() {
     const reference=source('-mpegts_service_id','101');
@@ -30,16 +32,26 @@ function fixture() {
     const fault=Buffer.alloc(packet,255);
     // Adaptation only, unchanged CC, invalid PCR reserved bits. No PES bytes are changed.
     fault.set([0x47,pid>>8,pid&255,0x20|(mux[offset+3]&15),183,0x10,0,0,0,0,0,0]);
-    const insert=p=>Buffer.concat([mux.subarray(0,at),p,mux.subarray(at)]);
-    const damaged=insert(fault);
+    const damaged=insert(mux,at,fault);
     const otherPID=700;
     fault.writeUInt16BE(0x8000|otherPID,1); // TEI on an unrelated PID at the same coordinate.
-    const unrelated=insert(fault);
-    return {reference,damaged,unrelated,at,otherPID,sample,pts,time:((pts-pictures[0].pts)/90000).toFixed(3)};
+    const unrelated=insert(mux,at,fault);
+    const earlier=source('-vf','negate','-streamid','0:512','-mpegts_service_id',String(earlierProgram));
+    // Reuse the video PID on a different program and picture source.
+    const opening=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','v:0','-show_packets',
+        '-show_entries','packet=pos','-of','json','pipe:0'],{input:earlier})).packets[0];
+    const earlierAt=Number(opening.pos)+packet;
+    assert.equal(earlier.readUInt16BE(earlierAt-packet+1)&8191,pid);
+    fault.writeUInt16BE(0x8000|pid,1);
+    fault[3]=0x20|(earlier[earlierAt-packet+3]&15);
+    const earlierB=insert(earlier,earlierAt,fault);
+    assert(![reference,damaged,unrelated].some(bytes=>bytes.length===earlierB.length));
+    return {reference,damaged,unrelated,earlierB,earlierAt,at,otherPID,sample,pts,time:((pts-pictures[0].pts)/90000).toFixed(3)};
 }
 
-async function evidence({reference,damaged,unrelated,at,otherPID,sample,pts}) {
+async function evidence({reference,damaged,unrelated,earlierB,earlierAt,at,otherPID,sample,pts}) {
     const {createPacketMeter,selectTransportVideo,verifiedImportedAVCMap}=await import('../../lab/videobench/transport-picture.js');
+    const {packetFinding}=await import('../../lab/videobench/packet-finding.js');
     const {readFileSync}=require('node:fs');
     const module=new WebAssembly.Module(readFileSync(require.resolve('../../lab/videobench/engine/decoder.wasm')));
     const file=bytes=>new File([bytes],'import.ts',{type:'video/mp2t'});
@@ -60,15 +72,26 @@ async function evidence({reference,damaged,unrelated,at,otherPID,sample,pts}) {
             return times;
         } finally { e.video_close(); }
     }
-    const referenceTimes=await decode(file(reference));
-    for (const [bytes,expectedPID,kind] of [[damaged,pid,'invalid'],[unrelated,otherPID,'tei']]) {
+    function faultAt(bytes,offset,expectedPID,kind) {
         const meter=createPacketMeter(bytes.length);
         meter.push(bytes);
         const scan=meter.finish();
         const events=scan.firstFaults.filter(Boolean);
         assert.equal(scan.errors.reduce((a,b)=>a+b,0),1);
         assert.equal(events.length,1);
-        assert.deepEqual([events[0].packet,events[0].pid,events[0].kind],[at/packet,expectedPID,kind]);
+        assert.deepEqual([events[0].packet,events[0].pid,events[0].kind],[offset/packet,expectedPID,kind]);
+        return scan;
+    }
+    const earlierScan=faultAt(earlierB,earlierAt,pid,'tei');
+    assert.deepEqual(earlierScan.programs.map(p=>p.program),[earlierProgram]);
+    assert(earlierScan.programs[0].streams.some(s=>s.kind==='video' && s.pid===pid));
+    await decode(file(earlierB));
+    const referenceTimes=await decode(file(reference));
+    for (const [bytes,expectedPID,kind] of [[damaged,pid,'invalid'],[unrelated,otherPID,'tei']]) {
+        const data=faultAt(bytes,at,expectedPID,kind);
+        const finding=packetFinding('b',{data},null);
+        assert.equal(finding.pair,null);
+        assert.match(finding.text,new RegExp(`packet ${at/packet} · byte ${at} · PID ${expectedPID} · .*Compare the selected video`));
         const input=file(bytes);
         const selected=await selectTransportVideo(input,program,pid);
         const {skippedPackets,omittedSEI,tail}=selected.transportTrim;
@@ -82,7 +105,7 @@ async function evidence({reference,damaged,unrelated,at,otherPID,sample,pts}) {
     console.log('PASS generated transport faults, complete AVC decode and selected PID picture clock');
 }
 
-async function browser(page,{reference,damaged,unrelated,at,otherPID,sample,pts,time}) {
+async function browser(page,{reference,damaged,unrelated,earlierB,earlierAt,at,otherPID,sample,pts,time}) {
     const q=id=>page.locator('#'+id);
     const load=(side,buffer)=>q(side).setInputFiles({name:side+'.ts',mimeType:'video/mp2t',buffer});
     const ready=(side,title)=>page.waitForFunction(({side,title})=>
@@ -98,8 +121,11 @@ async function browser(page,{reference,damaged,unrelated,at,otherPID,sample,pts,
     await load('a',reference);
     await ready('a','Program 101 · Video PID 256');
 
-    async function openEvent(bytes,counter) {
+    const openDecks=async()=>{
         if (await q('deck-setup[aria-expanded=false]').isVisible()) await q('deck-setup').click();
+    };
+    async function compareB(bytes) {
+        await openDecks();
         await load('b',bytes);
         await q('ts-video-b').selectOption(program+':'+pid);
         await ready('b','Program '+program+' · Video PID '+pid);
@@ -117,25 +143,75 @@ async function browser(page,{reference,damaged,unrelated,at,otherPID,sample,pts,
         await scrub.focus();
         await scrub.press('Home');
         assert.equal(await q('timeline').inputValue(),'1');
+    }
+    async function openEvent(counter,key) {
         await report();
-        await q('report-mux-b').getByRole('button',{name:counter}).click();
+        const button=q('report-mux-b').getByRole('button',{name:counter});
+        assert.equal(await button.evaluate(el=>el.tabIndex),0);
+        await button.focus();
+        await page.keyboard.press(key);
         await finding.waitFor();
+        assert(await finding.evaluate(el=>el===document.activeElement));
         assert.match(await finding.innerText(),new RegExp('Deck B .*packet '+at/packet+' · byte '+at+' ·'));
     }
 
     const mappedB=map.getByText(`B · Program ${program} · Video PID ${pid} · ${count}/${count} samples located`,{exact:true});
-    await openEvent(damaged,/0 CC · 0 TEI · 0 CRC · 1 malformed/);
+    const earlierCounter=/0 CC · 1 TEI · 0 CRC · 0 malformed/;
+    const activeCounter=/0 CC · 0 TEI · 0 CRC · 1 malformed/;
+    const muxB=q('report-mux-b');
+    await openDecks();
+    await load('b',earlierB);
+    await ready('b',`Program ${earlierProgram} · Video PID ${pid}`);
+    await report();
+    await muxB.getByRole('button',{name:earlierCounter}).click();
+    await finding.waitFor();
+    assert.match(await finding.innerText(),new RegExp(`packet ${earlierAt/packet} · byte ${earlierAt} · PID ${pid} · transport error flag set.*Program ${earlierProgram}`));
+
+    // Hold the earlier scan at its last async boundary before publishing.
+    await page.evaluate(size=>{
+        const digest=crypto.subtle.digest;
+        crypto.subtle.digest=async function(algorithm,bytes) {
+            const hash=await digest.call(this,algorithm,bytes);
+            if (bytes.byteLength!==size) return hash;
+            crypto.subtle.digest=digest;
+            await new Promise(resolve=>{window.releaseEarlierScan=resolve;});
+            return hash;
+        };
+    },earlierB.length);
+    await q('auto-mux').dispatchEvent('change');
+    await page.waitForFunction(()=>typeof window.releaseEarlierScan==='function');
+    await compareB(damaged);
+    const openingClock=await q('clock-b').textContent();
+    await page.evaluate(async()=>{
+        window.releaseEarlierScan();
+        delete window.releaseEarlierScan;
+        // The scan can publish synchronously after its digest continuation.
+        await new Promise(resolve=>setTimeout(resolve,0));
+    });
+    assert.equal(await finding.textContent(),'');
+    assert.equal(await q('timeline').inputValue(),'1');
+    assert.equal(await q('clock-b').textContent(),openingClock);
+    await mappedB.waitFor();
+    await report();
+    assert.match(await muxB.innerText(),activeCounter);
+    await openEvent(activeCounter,'Enter');
     assert.match(await finding.innerText(),new RegExp('PID '+pid+' .*malformed data.*Program '+program+
         ' .*sample '+(sample+1)+' .*packet '+(at/packet-1)+' · PTS '+pts+' .*Pair '+(sample+1)+' gives context'));
     assert.equal(await q('timeline').inputValue(),String(sample+1));
     assert.equal(await q('clock-b').textContent(),`B ${sample+1} · ${time} s`);
-    assert.equal((await mappedB.locator('xpath=following-sibling::p[1]').textContent()).trim(),
+    await q('ts-tab-overview').click();
+    const picture = mappedB.locator('xpath=following-sibling::p[1]');
+    await picture.waitFor();
+    assert.equal((await picture.textContent()).trim(),
         `Sample ${sample+1} · PTS ${pts} · Packet ${at/packet-1} · Byte ${at-packet}`);
 
-    await openEvent(unrelated,/0 CC · 1 TEI · 0 CRC · 0 malformed/);
+    await compareB(unrelated);
+    const monitorScope=await Promise.all([q('ts-program').inputValue(),q('ts-stream').inputValue()]);
+    await openEvent(earlierCounter,'Space');
     assert.match(await finding.innerText(),new RegExp('PID '+otherPID+' .*transport error flag set.*Outside the selected video PID'));
     assert.equal(await q('timeline').inputValue(),'1');
-    console.log('PASS report error jumps to the verified B picture; unrelated PID leaves the picture in place');
+    assert.deepEqual(await Promise.all([q('ts-program').inputValue(),q('ts-stream').inputValue()]),monitorScope);
+    console.log('PASS earlier B scan cannot replace the active finding; verified jump works and unrelated PID stays put');
 }
 
 (async()=>{

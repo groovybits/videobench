@@ -6,14 +6,28 @@ require('./local-player.cjs')(async(page,file)=>{
     const text=id=>q(id).textContent();
     let passes=0;
     page.on('worker',worker=>{if(worker.url().includes('quality-worker.js')) passes++;});
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.goto(page.url()+'#avc-preview');
+    await page.reload();
+    await q('avc-control').check();
     await q('options-open').click();
     for(const id of ['auto-preview','auto-audio','auto-vmaf']) await q(id).uncheck();
     await q('options-close').click();
     for(const side of ['a','b']) await q(side).setInputFiles(file(side+'.mp4'));
-    await q('span').evaluate(el=>{el.value='1';el.dispatchEvent(new Event('input'));});
-    await q('compare').click();
+    await q('span').fill('1');
+    // Dismiss the length hint before the next click so the layout can settle.
+    await q('span').press('Enter');
+    assert.equal(await q('span-seconds').inputValue(),'1');
     await q('tab-report').click();
-    await q('results').waitFor({timeout:30000});
+    assert.equal(await q('tab-report').getAttribute('aria-selected'),'true');
+    await q('compare').click();
+    try {
+        await q('results').waitFor({timeout:30000});
+    } catch (error) {
+        const detail=[await text('status'),await text('placeholder'),await text('help'),...errors].filter(Boolean);
+        throw new Error('Preview comparison did not produce a visible report. '+detail.join(' · '),{cause:error});
+    }
     assert(await q('file-quality').isHidden());
     const preview=await text('quality');
     await q('tab-vmaf').click();
@@ -24,7 +38,9 @@ require('./local-player.cjs')(async(page,file)=>{
     await page.locator('#vmaf-feedback:is([data-state=success],[data-state=error])').waitFor({timeout:60000});
     assert.match(await text('vmaf-state'),/Both file digests match/);
     const [download]=await Promise.all([page.waitForEvent('download'),q('vmaf-json').click()]);
-    const {frames,alignment}=JSON.parse(readFileSync(await download.path()));
+    const report=file('quality.json');
+    await download.saveAs(report);
+    const {frames,alignment}=JSON.parse(readFileSync(report));
     const mean=(key,precision=2)=>(frames.reduce((n,f)=>n+f.metrics[key],0)/frames.length).toFixed(precision);
     await q('vmaf-close').click();
     await q('tab-report').click();
@@ -71,13 +87,53 @@ require('./local-player.cjs')(async(page,file)=>{
     assert(await q('quality-metrics').isVisible());
     await page.emulateMedia({media:'screen'});
     await q('quality-graphs').click();
-    await q('vmaf-overview').locator('canvas').waitFor();
+    const graph=q('vmaf-overview').locator('canvas');
+    const graphClock=q('vmaf-overview').locator('.vm-clock');
+    const select=async a=>{
+        const {width,height}=await graph.boundingBox();
+        await graph.click({position:{x:width*(a+.5)/alignment.reference_count,y:height/2}});
+    };
+    const clocks=()=>Promise.all(['a','b'].map(side=>text('clock-'+side)));
+    await graph.waitFor();
+    // B closes the gap left by A frame 15. Check the two resulting deck clocks.
+    const row=alignment.pairs.findIndex(([a])=>a===16);
+    assert(row>=0);
+    assert.equal(alignment.pairs[row][1],15);
+    await select(16);
+    for (const [side,clock] of (await clocks()).entries()) {
+        const index=side?15:16;
+        assert(clock.endsWith((alignment.times_us[side][index]/1e6).toFixed(3)+' s'),clock);
+    }
+    assert.equal(await graphClock.textContent(),`Preview · A 16 / B 15 · NEG ${frames[row].metrics.neg.toFixed(2)}`);
+
+    const selected=await clocks();
+    const [a,b]=alignment.pairs.at(-1);
+    assert(alignment.times_us[0][a]>1e6);
+    await select(a);
+    assert.equal(await graphClock.textContent(),`Full file · Outside preview range · A ${a} / B ${b} · NEG ${frames.at(-1).metrics.neg.toFixed(2)}`);
+    assert.deepEqual(await clocks(),selected);
+
+    await q('graphs-open').click();
+    assert.equal(await q('graphs-metric').inputValue(),'A · VMAF NEG');
+    await q('graphs-position').fill(String(a));
+    assert.equal(await text('graphs-picture'),'Full-file score');
+    assert.equal(await text('graphs-region'),'Outside preview range');
+    assert.deepEqual(await clocks(),selected);
+    await q('graphs-close').click();
+
     await q('tab-report').click();
-    assert.equal(passes,1);
-    await q('b').setInputFiles(file('b.mp4'));
+    await q('b').setInputFiles({name:'b.mp4',mimeType:'video/mp4',buffer:readFileSync(file('a.mp4'))});
     assert(await q('file-quality').isHidden());
     assert.equal(await text('quality-mean'),'');
     assert.equal(await text('quality-metrics'),'');
     assert.equal(await q('quality-model').inputValue(),'v1');
-    console.log('PASS full-file means, color, lead model, print, graph, preview, same-name replacement');
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
+    await q('vmaf-file').setInputFiles(report);
+    await page.locator('#vmaf-feedback[data-state=error]').waitFor();
+    assert.match(await text('vmaf-state'),/Report does not match deck B/);
+    assert(await q('vmaf-readings').isHidden());
+    assert.equal(await graph.count(),0);
+    assert.equal(passes,1);
+    console.log('PASS full-file means, graph seek, preview boundary and stale report rejection');
 },'video');

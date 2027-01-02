@@ -58,11 +58,18 @@ function nearby(event,job,result) {
     const clock=packetPictureClock(event.side,job,result);
     const side=event.side==='a'?0:1;
     const samples=result?.sequences?.[side];
-    if(!clock || !samples?.length) return 'No verified picture map.';
+    if(job.selectedCopy) return 'No verified picture map for the selected video copy.';
+    if(!samples?.length) return 'No verified picture map. Compare the selected video to locate pictures.';
+    if(!clock) return 'No verified picture map for the current selection.';
     if(event.pid!==clock.pid) return 'Outside the selected video PID.';
     const points=samples.map(sample=>clock.locate(sample,result.metadata?.[side]));
-    const nearest=nearestPacketPicture(points,event.packet,event.bin,job.data.packets,job.data.errors.length);
+    const count=job.data.packets;
+    const nearest=nearestPacketPicture(points,event.packet,event.bin,count,job.data.errors.length);
     if(!nearest) return 'No mapped picture in this interval.';
+    // Graph bins can straddle the first or last verified PES start.
+    if(!points.some(point=>point && point.packet<=event.packet) ||
+       !points.some(point=>point && point.packet>=event.packet && point.packet<count))
+        return 'Outside the verified picture range.';
     if(nearest.tied) return 'Several pictures are equally close.';
     const field=side?'candidate':'reference';
     const index=result.pairs.findIndex(pair=>pair[field]===nearest.i);
