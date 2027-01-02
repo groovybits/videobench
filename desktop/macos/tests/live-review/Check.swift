@@ -153,9 +153,33 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     live.returnLive()
     precondition(live.review == nil && live.hlsPinnedSelection == nil && player.currentItem == nil)
     precondition(live.runID == run && live.showingHLSMonitor)
+
+    let abandoning = DispatchSemaphore(value: 0), finishAbandoned = DispatchSemaphore(value: 0)
+    live.reviewHLSSegments(live.hlsSelections.last!, prepare: { _, job in
+        abandoning.signal()
+        precondition(finishAbandoned.wait(timeout: .now() + 20) == .success && job.isCancelled)
+        return playback
+    })
+    precondition(abandoning.wait(timeout: .now() + 10) == .success && live.hlsReviewBusy)
+    live.returnLive()
+    precondition(live.review == nil && !live.hlsReviewBusy)
     try signal("returned")
     waitFor("HLS recording advanced after cancellation and Return Live") { live.hlsSelections.last?.sequences.upperBound == 18 }
     try checkArchivePrefix(19)
+    let nextSelection = live.hlsSelections.dropLast().last!
+    precondition(nextSelection.sequences == 17...18)
+    live.reviewHLSSegments(nextSelection)
+    precondition(live.hlsReviewBusy, "Review HLS must accept a new selection before cancellation drains")
+    finishAbandoned.signal()
+    waitFor("replacement HLS review completed") { !live.hlsReviewBusy }
+    guard case .ready(let replacement, _, _) = live.review else {
+        preconditionFailure("The replacement review did not reach playback")
+    }
+    let replacementBytes = try Data(contentsOf: replacement.url)
+    precondition(replacementBytes == segments[17] + segments[18])
+    precondition(live.runID == run && live.showingHLSMonitor)
+    print("PASS Return Live accepts another HLS review while the cancelled job drains and recording advances")
+    live.returnLive()
     live.reviewHLSSegments(selection)
     guard case .failed = live.review else { preconditionFailure("Accepted an evicted, unpinned request") }
     live.returnLive()
@@ -190,8 +214,7 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     try live.startHLSCapture(seconds: 30, monitor: true, script: script)
     precondition(live.runID != run && live.hlsPinnedSelection == nil)
     release.signal()
-    waitFor("stale HLS review drained") { !live.hlsReviewBusy }
-    precondition(live.review == nil && live.showingHLSMonitor)
+    precondition(live.review == nil && !live.hlsReviewBusy && live.showingHLSMonitor)
     let afterCancellation = try Data(contentsOf: savedURL)
     precondition(afterCancellation == expectedWhole && wholeTake.current && reopened.current)
     waitFor("discontinuous HLS segment arrived") { live.hlsSelections.last?.sequences == 0...0 }

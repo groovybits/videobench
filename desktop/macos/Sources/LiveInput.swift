@@ -380,7 +380,10 @@ final class LiveInput: ObservableObject {
     @Published private(set) var intervalEncodeMessage: String?
     @Published private(set) var encodedIntervalB: Pick?
     private var intervalEncodeJob: VMAFJob?
-    @Published private(set) var hlsReviewBusy = false
+    var hlsReviewBusy: Bool {
+        if clientKind == "hls", case .preparing = review { return true }
+        return false
+    }
     private var openTake: OpenLiveTake?
     private var reviewJob: VMAFJob?
     private let reviewQueue = DispatchQueue(label: "net.ensomnia.videobench.live-review", qos: .utility)
@@ -798,7 +801,7 @@ final class LiveInput: ObservableObject {
                            prepare: @escaping (PreviousInterval, VMAFJob) throws -> PreviousInterval.Playback = {
                                try $0.playback(task: $1, allowDamagedPreview: false)
                            }) {
-        guard showingHLSMonitor, review == nil, !hlsReviewBusy, let capture = hlsCapture,
+        guard showingHLSMonitor, review == nil, let capture = hlsCapture,
               let rolling = capture.rolling else { return }
         guard let committed = try? rolling.read(selection) else {
             review = .failed("The selected HLS segments expired. Return live and choose a newer interval.")
@@ -806,7 +809,6 @@ final class LiveInput: ObservableObject {
         }
         let job = VMAFJob()
         reviewJob = job
-        hlsReviewBusy = true
         review = .preparing
         reviewQueue.async { [weak self] in
             let result = Result {
@@ -822,9 +824,7 @@ final class LiveInput: ObservableObject {
                 return (interval, playback)
             }
             DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.hlsReviewBusy = false
-                guard self.reviewJob === job, self.hlsCapture === capture, self.showingHLSMonitor else { return }
+                guard let self, self.reviewJob === job, self.hlsCapture === capture, self.showingHLSMonitor else { return }
                 self.reviewJob = nil
                 switch result {
                 case .success(let (interval, playback)):
