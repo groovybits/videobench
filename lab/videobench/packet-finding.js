@@ -6,10 +6,11 @@
 // Context is refreshed by the deck owner on every lookup; it is never
 // persisted with a comparison or inferred from filenames.
 const pictureContexts=new WeakMap();
-export function setPacketPictureContext(result,context) {
+export function setPacketPictureContext(result,context,side='b') {
     if (!result || typeof result!=='object') return;
-    if (context) pictureContexts.set(result,context);
-    else pictureContexts.delete(result);
+    let decks=pictureContexts.get(result);
+    if (!decks && context) pictureContexts.set(result,decks={});
+    if (decks) decks[side]=context;
 }
 
 function audioContext(track,sample,pid) {
@@ -25,7 +26,7 @@ function audioContext(track,sample,pid) {
 
 export function packetPictureClock(side,job,result) {
     if(!job?.data || job.selectedCopy) return null;
-    const context=side==='b' && pictureContexts.get(result);
+    const context=pictureContexts.get(result)?.[side];
     const browser=context?.clock && job.file===context.file &&
         (job.program==null || job.program===context.clock.program) &&
         (job.videoPID==null || job.videoPID===context.clock.pid) &&

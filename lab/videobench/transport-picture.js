@@ -78,9 +78,9 @@ function unpack(bytes,pid,row,nextCC) {
     check(size>header && size<=4*mib && data[0]===0 && data[1]===0 && data[2]===1 &&
         (data[3]&240)===0xe0 && (!length || length===size-6) && (data[6]&240)===128 &&
         (dts || data[7]===0x80) && data[8]===header-9,'Unsupported video PES header or size.');
-    check(timestamp(data,9,dts?3:2)===row.raw && (dts?timestamp(data,14,1):null)===row.dts,
-        'PES timestamp does not match the report.');
-    return {firstCC,data:data.subarray(header,size)};
+    const raw=timestamp(data,9,dts?3:2), decode=dts?timestamp(data,14,1):null;
+    check(!row || (raw===row.raw && decode===row.dts),'PES timestamp does not match the report.');
+    return {firstCC,data:data.subarray(header,size),raw,dts:decode,streamID:data[3]};
 }
 
 // Only the browser writer's one-PES-per-picture AVC output qualifies.
@@ -864,6 +864,10 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioProg
 // Optional selected-stream byte offsets must be verified video PES starts. The
 // bounded result only translates packet locations; it does not identify frames.
 export async function selectTransportVideo(file, program, pid, signal, pesOffsets) {
+    return readSelectedTransport(file,program,pid,signal,pesOffsets);
+}
+
+async function readSelectedTransport(file,program,pid,signal,pesOffsets,evidence=false,singleVideoInput=false) {
     signal?.throwIfAborted();
     const validPID=n=>Number.isInteger(n) && n>=16 && n<=8190;
     check(file instanceof File && file.size>=3*packet && file.size<=256*mib,
@@ -874,9 +878,11 @@ export async function selectTransportVideo(file, program, pid, signal, pesOffset
         pesOffsets.every(n=>Number.isSafeInteger(n) && n>=0 && n%packet===0) &&
         new Set(pesOffsets).size===pesOffsets.length,'Invalid selected PES offsets.');
     const requested=new Set(pesOffsets || []), positions=new Map();
+    const starts=[];
     const invalid=()=>{throw Error('Incomplete, damaged or unsupported program tables.');};
     const pat={pid:0,n:0,out:0}, video={pid};
-    let pmt, pcr, type, pictures=0, clocks=0, skippedPackets=0, omittedSEI=0;
+    const audioPIDs=new Set();
+    let pmt, pcr, type, lastPCR, pictures=0, clocks=0, skippedPackets=0, omittedSEI=0;
     const chunkSize=2048*packet, parts=[];
     const buffer=new Uint8Array(chunkSize);
     let used=0, size=0;
@@ -911,12 +917,13 @@ export async function selectTransportVideo(file, program, pid, signal, pesOffset
                 'Program tables changed. Choose a recording with one stable program map.');
         } else if (id===0) {
             const end=a.length-4, seen=new Set();
-            if ((end-8)%4) invalid();
+            if ((end-8)%4 || (singleVideoInput && (end!==12 || pid<32))) invalid();
             for (let i=8;i<end;i+=4) {
                 const service=word(a,i), index=word(a,i+2)&8191;
                 if (!validPID(index) || seen.has(service) || index===pid) invalid();
                 seen.add(service);
                 if (service!==program) continue;
+                if (singleVideoInput && index<32) invalid();
                 pmt={pid:index,n:0,out:0};
                 rewrite(state,a,8,i,i+4);
             }
@@ -928,16 +935,24 @@ export async function selectTransportVideo(file, program, pid, signal, pesOffset
             const head=12+(word(a,10)&4095);
             for (let i=head;i<end;) {
                 const next=i+5+(word(a,i+3)&4095);
-                if ((word(a,i+1)&8191)===pid) {
+                const streamPID=word(a,i+1)&8191;
+                if (streamPID===pid) {
                     type=a[i];
                     check([1,2,0x10,0x1b,0x24].includes(a[i]),
                         'Choose MPEG-1, MPEG-2, MPEG-4, H.264 or HEVC video.');
                     rewrite(state,a,head,i,next);
+                } else if (singleVideoInput) {
+                    // Only explicitly typed MPEG audio and ADTS AAC can
+                    // accompany the sole video on this direct decoder input.
+                    check(validPID(streamPID) && streamPID>=32 && streamPID!==id &&
+                        [0x03,0x04,0x0f].includes(a[i]),'Ambiguous direct TS input.');
+                    audioPIDs.add(streamPID);
                 }
                 i=next;
             }
             check(state.bytes,'Selected video PID is absent from this program.');
         }
+        if (evidence) return;
         for (let i=0;i<state.bytes.length;) {
             const b=new Uint8Array(packet).fill(255);
             b.set([0x47,(i?0:64)|(id>>8),id,0x10|(state.out++&15),0]);
@@ -1008,6 +1023,12 @@ export async function selectTransportVideo(file, program, pid, signal, pesOffset
         check(a[0]===0x47,'Expected aligned 188-byte MPEG-TS packets.');
         const id=word(a,1)&8191;
         const state=id===pid ? video : id===0 ? pat : id===pmt?.pid ? pmt : null;
+        if (singleVideoInput && !state && (a[3]&16) && id!==17 && id!==8191) {
+            const offset=a[3]&32?5+a[4]:4;
+            check(audioPIDs.has(id) && (!(a[1]&64) || (offset+4<=packet &&
+                !word(a,offset) && a[offset+2]===1 && (a[offset+3]&224)===192)),
+                'Unexpected payload on the direct TS input.');
+        }
         if (!state && id!==pcr) return;
         const payload=!!(a[3]&16), start=a[1]&64, adapted=a[3]&32;
         const offset=adapted?5+a[4]:4, flags=adapted && a[4]?a[5]:0;
@@ -1015,10 +1036,15 @@ export async function selectTransportVideo(file, program, pid, signal, pesOffset
             'Selected transport packets are damaged, scrambled or discontinuous.');
         if (id===pcr && (flags&16)) {
             check(a[4]>=7 && (a[10]&126)===126 && (word(a,10)&511)<300,'Invalid program clock.');
+            if (evidence) {
+                const ticks=(word(a,6)*131072+word(a,8)*2+(a[10]>>7))*300+(word(a,10)&511);
+                check(lastPCR===undefined || ticks>=lastPCR,'Program clock moved backwards.');
+                lastPCR=ticks;
+            }
             clocks++;
             // Another stream may carry the PCR. Retain only the adaptation
             // clock in that case, never its PES or a second video track.
-            if (id!==pid) {
+            if (!evidence && id!==pid) {
                 const b=new Uint8Array(packet).fill(255);
                 b.set([0x47,id>>8,id,0x20,183,0x10]);
                 b.set(a.subarray(6,12),6);
@@ -1032,6 +1058,14 @@ export async function selectTransportVideo(file, program, pid, signal, pesOffset
         state.cc=cc;
         if (state!==video) {
             if (payload) feedTable(state,a,offset,start,table,invalid);
+            return;
+        }
+        if (evidence) {
+            check(type===0x1b && (start || starts.length),'Expected complete PES on the selected AVC PID.');
+            if (start) {
+                check(payload && starts.length<4096,'Invalid AVC PES start or too many access units.');
+                starts.push(originalOffset);
+            }
             return;
         }
         if (start) {
@@ -1059,6 +1093,7 @@ export async function selectTransportVideo(file, program, pid, signal, pesOffset
     check(head<packet && file.size-head>=3*packet,
         'Expected aligned 188-byte MPEG-TS packets.');
     const tail=(file.size-head)%packet, end=file.size-tail;
+    check(!evidence || !tail,'Expected a complete final TS packet.');
     if (tail) {
         const last=new Uint8Array(await file.slice(end).arrayBuffer());
         check(last[0]===0x47 && tail>=3 && (word(last,1)&8191)!==pid,
@@ -1078,8 +1113,9 @@ export async function selectTransportVideo(file, program, pid, signal, pesOffset
             } else skippedPackets++;
         }
     }
-    check(!pat.n && pmt?.bytes && !pmt.n && pictures && clocks,
+    check(!pat.n && pmt?.bytes && !pmt.n && (evidence?starts.length:pictures) && clocks,
         'Incomplete program tables, video or program clock.');
+    if (evidence) return {head,starts};
     check(positions.size===requested.size,'Selected offset is not a retained video PES start.');
     parts.push(buffer.subarray(0,used));
     const selected=new File(parts,'Program-'+program+'-PID-'+pid+'.ts',{type:'video/mp2t',lastModified:0});
@@ -1087,6 +1123,53 @@ export async function selectTransportVideo(file, program, pid, signal, pesOffset
     if (pesOffsets!==undefined) selected.transportPESOffsets=Object.freeze(Array.from(requested,offset=>
         Object.freeze({selected:offset,original:positions.get(offset)})));
     return selected;
+}
+
+// Supply the absolute microsecond timestamps from a
+// complete, successful decode of this file and selected program/PID, in
+// presentation order. The caller must establish that decode provenance.
+// For a decoder that opens the original and accepts only a single video
+// stream, singleVideoInput also excludes alternate video payloads.
+// Return null unless each PES contains one AUD-delimited, single-slice
+// picture and its PTS matches the decoded clock exactly. Clock wraps and
+// incomplete recordings are outside this evidence path.
+// The result fits transportClock(..., {rebaseAbsolutePTS:true}).
+export async function verifiedImportedAVCMap(file,{program,pid,decodedTimes,singleVideoInput=false},signal) {
+    try {
+        signal?.throwIfAborted();
+        check(Array.isArray(decodedTimes) && decodedTimes.length>0 && decodedTimes.length<=4096);
+        const times=Array.from(decodedTimes);
+        check(times.every((us,i)=>Number.isSafeInteger(us) && us>=0 && (!i || us>times[i-1])));
+        const {head,starts}=await readSelectedTransport(file,program,pid,signal,undefined,true,singleVideoInput);
+        check(starts.length===times.length);
+        const rows=[];
+        let lastDecode=-1, stream;
+        for (const [i,offset] of starts.entries()) {
+            const end=starts[i+1]??file.size;
+            check(end-offset<=8*mib);
+            const bytes=new Uint8Array(await file.slice(offset,end).arrayBuffer());
+            signal?.throwIfAborted();
+            check(bytes.length===end-offset);
+            const {data,raw,dts,streamID}=unpack(bytes,pid);
+            const decode=dts??raw;
+            stream??=streamID;
+            check(streamID===stream && decode>lastDecode && raw>=decode && raw-decode<wrap/2);
+            lastDecode=decode;
+            const key=accessUnit(data);
+            check(i || key,'Expected an independent initial AVC picture.');
+            rows.push({raw,offset});
+        }
+        const first=rows[0].raw;
+        rows.sort((a,b)=>a.raw-b.raw);
+        check(rows[0].raw===first && rows.at(-1).raw-first<wrap/2 &&
+            rows.every(({raw},i)=>Math.round(raw*100/9)===times[i]));
+        return Object.freeze({program,pid,size:file.size,leadingBytes:head,
+            times:Object.freeze(times.map(us=>us-times[0])),
+            picturePackets:Object.freeze(rows.map(({raw,offset})=>Object.freeze([raw-first,raw,offset])))});
+    } catch {
+        signal?.throwIfAborted();
+        return null;
+    }
 }
 
 // Read the original recording, never the video-only file made for the

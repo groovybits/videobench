@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
-import {createPacketMeter, selectTransportVideo} from '../lab/videobench/transport-picture.js';
+import {createPacketMeter, selectTransportVideo, verifiedImportedAVCMap} from '../lab/videobench/transport-picture.js';
+import {transportClock} from '../lab/videobench/transport.js';
 
 const decoder=new WebAssembly.Module(readFileSync(new URL('../lab/videobench/engine/decoder.wasm',import.meta.url)));
 function decode(bytes) {
@@ -158,3 +159,59 @@ firstVideo[5]|=128;
 await assert.rejects(selectTransportVideo(file(discontinuous),101,256,undefined,[0]),/discontinuous/);
 await assert.rejects(selectTransportVideo(input,101,256,AbortSignal.abort()),{name:'AbortError'});
 console.log('PASS two programs, three video PIDs, separate PCR, 45 FFprobe and WASM clocks, partial capture, isolated empty bar data, mixed SEI preservation, faults and cancellation');
+
+// Match the decoder's complete clock for the explicitly selected AVC PID,
+// including a separate PCR carrier and original interleaved packet offsets.
+const isolatedAVC=await selectTransportVideo(input,101,257);
+const decodedTimes=decode(Buffer.from(await isolatedAVC.arrayBuffer()));
+const evidence={program:101,pid:257,decodedTimes};
+const originalBytes=Buffer.concat([Buffer.alloc(19),source]);
+const original=file(originalBytes);
+const pendingMap=verifiedImportedAVCMap(original,evidence);
+const firstTime=decodedTimes[0];
+decodedTimes[0]++;
+const map=await pendingMap;
+decodedTimes[0]=firstTime;
+assert.equal(map.leadingBytes,19);
+assert.deepEqual(map.picturePackets.map(row=>row[2]),starts(originalBytes,257,19));
+const clock=transportClock(map,{rebaseAbsolutePTS:true});
+for (const [i,timeUs] of map.times.entries()) {
+    const [,pts,byte]=map.picturePackets[i];
+    assert.equal(timeUs,decodedTimes[i]-firstTime);
+    assert.deepEqual(clock.locate({timeUs},{decoded:decodedTimes.length}),{pts,byte,packet:(byte-19)/188});
+}
+
+const reordered=execFileSync('ffmpeg',['-nostdin','-v','error','-f','lavfi','-i',
+    'testsrc2=size=320x180:rate=24:duration=0.5,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
+    '-c:v','libx264','-bf','2','-x264-params','b-adapt=0',
+    '-mpegts_service_id','101','-f','mpegts','pipe:1']);
+const reorderedTimes=decode(reordered), reorderedInput=file(reordered);
+assert.equal(reorderedTimes.length,12,`Decoded clock: ${reorderedTimes}`);
+const reorderedEvidence={program:101,pid:256,decodedTimes:reorderedTimes};
+const reorderedMap=await verifiedImportedAVCMap(reorderedInput,reorderedEvidence);
+assert.equal(reorderedMap.picturePackets.length,12);
+assert(reorderedMap.picturePackets.some((row,i,rows)=>i && row[2]<rows[i-1][2]));
+assert.deepEqual(reorderedMap.picturePackets.map(row=>row[2]).sort((a,b)=>a-b),starts(reordered,256));
+assert(reorderedMap.times.some((us,i)=>us!==Math.round(reorderedMap.picturePackets[i][0]*100/9)));
+const reorderedClock=transportClock(reorderedMap,{rebaseAbsolutePTS:true});
+for (const [i,timeUs] of reorderedMap.times.entries())
+    assert.equal(reorderedClock.locate({timeUs},{decoded:12}).byte,reorderedMap.picturePackets[i][2]);
+
+for (const [candidate,selection] of [[input,{...evidence,program:202}],
+    [input,{...evidence,pid:258}], [input,{...evidence,program:202,pid:258}],
+    [file(originalBytes.subarray(0,-1)),evidence], [file(discontinuous),{...evidence,pid:256}],
+    [reorderedInput,{...reorderedEvidence,decodedTimes:reorderedTimes.slice(1)}],
+    [reorderedInput,{...reorderedEvidence,decodedTimes:reorderedTimes.map((us,i)=>us+Number(i===2))}]])
+    assert.equal(await verifiedImportedAVCMap(candidate,selection),null);
+for (const damage of [a=>a[3]^=1, a=>a.set([0,0,1,9,0xf0,0,0,1,0x41,0x80],178)]) {
+    const changed=Buffer.from(reordered);
+    damage(packets(changed,256).at(-1));
+    assert.equal(await verifiedImportedAVCMap(file(changed),reorderedEvidence),null);
+}
+const resetPCR=Buffer.from(reordered);
+const clocks=packets(resetPCR,256).filter(a=>(a[3]&32) && a[4]>=7 && (a[5]&16));
+assert(clocks.length>1);
+clocks.at(-1).set([0,0,0,0,0x7e,0],6);
+assert.equal(await verifiedImportedAVCMap(file(resetPCR),reorderedEvidence),null);
+await assert.rejects(verifiedImportedAVCMap(original,evidence,AbortSignal.abort()),{name:'AbortError'});
+console.log('PASS imported AVC evidence for original multiplex offsets, separate PCR, reordered 24 fps clocks and refusals');

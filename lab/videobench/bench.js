@@ -16,7 +16,7 @@ import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio187';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio1821';
 import { mountTapeText } from './tape-text.js?v=studio185';
-import { createPacketMeter, readTransportAAC, verifiedCopiedVideoMap, summaryMaxBytes } from './transport-picture.js?v=studio1815';
+import { createPacketMeter, readTransportAAC, verifiedCopiedVideoMap, verifiedImportedAVCMap, summaryMaxBytes } from './transport-picture.js?v=studio1815';
 import {canMonitorTransport} from './engine/transport-pcm.js';
 import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
 import { setPacketPictureContext } from './packet-finding.js?v=studio023';
@@ -5064,6 +5064,17 @@ const tapeText=mountTapeText({
         loadProgram(side,'0',true);
     }
 });
+const importedPacketClocks=new WeakMap();
+function importedPacketContext(data,side,i) {
+    const proof=importedPacketClocks.get(data.metadata?.[i]);
+    const r=recordings[side], samples=data.sequences[i];
+    if (proof && proof.side===side && r===proof.recording && r.selection===proof.selection &&
+        r.file===proof.file && r.video===proof.video && files[side]===proof.video &&
+        samples.length===proof.times.length &&
+        samples.every((sample,j)=>sample.timeUs===proof.times[j] && !sample.interrupted))
+        return proof;
+    return null;
+}
 const meter = mountPacketMonitor(desktop, {
     onReading:reportTransport,
     onTiming:()=>{
@@ -5073,8 +5084,9 @@ const meter = mountPacketMonitor(desktop, {
     getResult: () => {
         const r=recordings.b, data=result;
         const order=activeSchedule() ?? packetIndexes.get(localFiles.b);
-        const valid=data && completed && !task && sameComparison(data,completed) &&
-            sides.every(side=>completed.files[side]===localFiles[side]) && order?.packetClock &&
+        const current=data && completed && !task && sameComparison(data,completed) &&
+            sides.every(side=>completed.files[side]===localFiles[side]);
+        const valid=current && order?.packetClock &&
             order.file===localFiles.a && order.output===localFiles.b &&
             r?.file===order.output && r.video===r.file && r.selection?.file===r.file &&
             r.selection.program===101 && r.selection.pid===256 &&
@@ -5085,7 +5097,11 @@ const meter = mountPacketMonitor(desktop, {
                     samples?.length===times.length && m.decoded===times.length && m.retained===times.length &&
                     samples.every((sample,j)=>sample.timeUs===times[j] && !sample.interrupted);
             });
-        setPacketPictureContext(data,valid?{file:r.file,clock:order.packetClock}:null);
+        for (const [i,side] of sides.entries()) {
+            const context=side==='b' && valid ? {file:r.file,clock:order.packetClock} :
+                current && !data.seek ? importedPacketContext(data,side,i) : null;
+            setPacketPictureContext(data,context,side);
+        }
         return data;
     },
     seek: i => { player.stop(); visit(i); }
@@ -5885,6 +5901,8 @@ function retainReference(key, clip, signal, job) {
     // The B-dependent resize replaces sample.image. Share read-only pixels,
     // but store independent sample wrappers before any thinning or resizing.
     const snapshot = {...clip, metadata:{...m}, samples:clip.samples.map(s => ({...s}))};
+    const packetProof=importedPacketClocks.get(m);
+    if (packetProof) importedPacketClocks.set(snapshot.metadata,packetProof);
     const selection = referenceSelection;
     job.commitReference = () => {
         if (!signal.aborted && selection && selection === referenceSelection && files.a === key.blob)
@@ -6163,10 +6181,30 @@ async function tsPreview(file,{startUs=0,span=null,expected,verifyStart,signal=n
         if (fieldOrder) metadata.previewFieldOrder=fieldOrder;
         if (sdMatrix) metadata.previewMatrix=assumed601?'assumed':'tagged';
         if (area) metadata.encoderRectangle=framing.rect;
-        if (movie && frame.end && startUs===0 && span==null) metadata.wholeMovie=true;
+        if (frame.end && startUs===0 && span==null) {
+            if (movie) metadata.wholeMovie=true;
+            else if (!queue) completeTSDecodes.add(metadata);
+        }
         if (stoppedEarly) metadata.tsStopped=true;
         return {samples,metadata,aspect,startUs,durationUs,truncated,partial:stoppedEarly,skipped:false,missed:false,seek:false};
     } finally { worker.terminate(); }
+}
+
+const completeTSDecodes=new WeakSet();
+async function verifyImportedPacketClock(side,recording,selection,video,clip,signal) {
+    const file=selection?.file, trim=video.transportTrim;
+    if (!file || file!==recording.file || recording.archived?.kind==='selected-video' ||
+        !completeTSDecodes.has(clip.metadata) || trim?.skippedPackets || trim?.omittedSEI || trim?.tail)
+        return;
+    const {program,pid}=selection;
+    const current=()=>recordings[side]===recording && recording.selection===selection &&
+        recording.video===video && files[side]===video && recording.file===file;
+    if (!current()) return;
+    const decodedTimes=clip.samples.map(({timeUs})=>clip.metadata.originUs+timeUs);
+    const map=await verifiedImportedAVCMap(file,{program,pid,decodedTimes,singleVideoInput:video===file},signal);
+    if (!map || !current()) return;
+    const clock=transportClock(map,{rebaseAbsolutePTS:true});
+    if (clock) importedPacketClocks.set(clip.metadata,{side,recording,selection,video,file,clock,times:map.times});
 }
 
 function appleMovieB() {
@@ -6275,6 +6313,7 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
             }
         }
         if (isTS || queue || movie) {
+            const selection=isTS && recording.selection;
             try {
                 if (queue && mime!=='video/mp4') throw new ClipError('Use browser playback for this file.');
                 if (hlgPair && mime!=='video/mp4') throw new ClipError('Expected an HLG MP4.');
@@ -6301,6 +6340,8 @@ async function localClips(signal, starts, inspect, job = {}, playbackOnly=false,
                 if (movie && isTS) clip.metadata.ts=true;
                 if (movie && side==='b' && clips[0] && clip.metadata.hlg!==clips[0].metadata.hlg)
                     throw new ClipError('The two files use different transfer functions.');
+                if (selection && job.comparing && !playbackOnly)
+                    await verifyImportedPacketClock(side,recording,selection,file,clip,signal);
                 clips.push(clip);
                 continue;
             } catch (error) {
