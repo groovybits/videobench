@@ -677,6 +677,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     // Keep at most one URL per deck for the current result. Eject, clear,
     // replacing a file or changing an in-point all reset the result.
     const audioURLs = new Map();
+    // Only the Catalyst shell installs the packet decoder bridge.
+    const catalyst=typeof globalThis.webkit?.messageHandlers?.videoBenchAAC?.postMessage==='function';
     function changeMonitor(side) {
         // Cancel any outstanding demux before releasing the previous track.
         // Muted and paused decks stay that way until explicitly played.
@@ -698,6 +700,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
     function createChannel(sound){
         let audio=null, token=0, previous=-1, ctx, toneSource, gain, changes=0;
         let speakerTap=null, pendingAudio=null, notice='';
+        let openPCM=null, pcmTimer, pcmBuffer=null;
         function notify(message){notice=message;announce()}
         const idx=(position=current)=>{
             if(solo!==null)return position;
@@ -745,6 +748,13 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             audio.currentTime=target;
             audioStamp=Math.round(target*1e6);
         }
+        function releaseAudio() {
+            if(!audio)return;
+            const old=audio;
+            audio=null;
+            old.onloadedmetadata=old.onerror=null;
+            old.pause();old.removeAttribute('src');old.load();
+        }
         function silence() {
             notice='';
             changes=0;
@@ -752,14 +762,15 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             transportProgressAt=null;
             pendingAudio?.abort();
             pendingAudio=null;
+            openPCM=null;
+            clearTimeout(pcmTimer);
+            pcmTimer=undefined;
+            pcmBuffer=null;
             speakerTap?.controller.abort();
             speakerTap=null;
             token++;
             previous=-1;
-            if(audio) {
-                audio.onloadedmetadata=audio.onerror=null;
-                audio.pause();audio.removeAttribute('src');audio.load();audio=null;
-            }
+            releaseAudio();
             fadeTone();
             if(ctx){
                 const closing=ctx;
@@ -781,15 +792,22 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         }
         function cueTone(buffer) {
             fadeTone();
+            const target=sourceTime();
+            const end=Math.min(audioEnd,buffer.duration);
+            if(pcmBuffer && !(target>=0 && target<end))return;
             gain=ctx.createGain();
             gain.gain.setValueAtTime(0,ctx.currentTime);
-            gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.002);
+            gain.gain.setTargetAtTime(pcmBuffer?level():demoGain(),ctx.currentTime,.002);
             gain.connect(ctx.destination);
-            toneSource=ctx.createBufferSource();
-            toneSource.buffer=buffer;
-            toneSource.playbackRate.value=rate;
-            toneSource.connect(gain);
-            toneSource.start(0,sourceTime());
+            const node=ctx.createBufferSource();
+            node.buffer=buffer;
+            node.playbackRate.value=rate;
+            node.connect(gain);
+            if(pcmBuffer){
+                node.start(0,target,end-target);
+                cueOffset=mapOffset();
+            } else node.start(0,target);
+            toneSource=node;
         }
         function resumeAudio() {
             const active=audio, stamp=token;
@@ -836,6 +854,14 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                     if (!program || !info || !choice) return failed(Error('Could not verify the selected program and audio PID.'));
                 }
                 if (preview===null) return notify('This source has no audio track.');
+                let pcmReady;
+                if (catalyst && pcm && globalThis.AudioContext) {
+                    // Activate in Play/Listen, before awaiting the demuxer.
+                    try {
+                        ctx=new AudioContext();
+                        pcmReady=ctx.resume().then(()=>true,()=>false);
+                    } catch { /* Allow the ordinary media element to open. */ }
+                }
                 const a=audio=new Audio();
                 // Hold the cue while this decoder opens. A stalled speaker must
                 // not prevent picture playback indefinitely.
@@ -863,19 +889,56 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                         pendingAudio=null;
                         if (input===program.file) return failed(Error('Could not verify the selected AAC track and timing.'));
                     }
-                    audioURLs.set(sound,{url:URL.createObjectURL(input),sourceChannels});
+                    audioURLs.set(sound,{url:URL.createObjectURL(input),sourceChannels,
+                        wave:catalyst && pcm?input:null});
                 }
-                const {url,sourceChannels}=audioURLs.get(sound);
-                a.onerror=failed;
+                const {url,sourceChannels,wave}=audioURLs.get(sound);
+                const format=sourceChannels===6 ? 'AC-3 5.1 → stereo (LFE omitted)' : choice?.codec;
+                const trackNote=()=> 'Source '+sound.toUpperCase()+' · Program '+program.program+' · '+format+
+                    ' · '+(choice.language?choice.language+' · ':'')+'PID '+choice.pid;
+                if(pcmReady && wave)openPCM=async()=>{
+                    openPCM=null;
+                    clearTimeout(pcmTimer);
+                    const context=ctx;
+                    try {
+                        transportProgressAt=null;
+                        releaseAudio();
+                        pcmTimer=setTimeout(()=>failed(Error('PCM playback timed out.')),2000);
+                        if(!await pcmReady)throw Error('PCM playback could not start.');
+                        if(!currentTrack())return;
+                        const bytes=await wave.arrayBuffer();
+                        if(!currentTrack())return;
+                        // The monitor produces PCM16 WAV on the picture origin.
+                        // Check that Web Audio preserved its duration and layout.
+                        const header=new DataView(bytes);
+                        const channels=header.getUint16(22,true), hz=header.getUint32(24,true);
+                        const frames=header.getUint32(40,true)/(2*channels);
+                        const buffer=await context.decodeAudioData(bytes);
+                        if(!currentTrack())return;
+                        if(context.state!=='running' || buffer.numberOfChannels!==channels ||
+                           !(Math.abs(buffer.duration-frames/hz)<=1/buffer.sampleRate+1/hz))
+                            throw Error('Could not verify the PCM playback clock.');
+                        const target=sourceTime();
+                        if(!(target>=0 && target<Math.min(buffer.duration,audioEnd)))
+                            throw Error('The selected audio PID has ended at this picture cue.');
+                        pcmBuffer=buffer;
+                        cueTone(buffer);
+                        clearTimeout(pcmTimer);
+                        pcmTimer=undefined;
+                        notify(trackNote()+' · PCM');
+                    } catch(error) { failed(error) }
+                };
+                a.onerror=()=>{if(!openPCM && audio===a)failed(a.error)};
                 a.onloadedmetadata=()=>{
-                    if (!currentTrack()) return;
+                    if (!currentTrack() || audio!==a) return;
+                    openPCM=null;
+                    clearTimeout(pcmTimer);
+                    pcmTimer=undefined;
+                    ctx?.close().catch(()=>{});
+                    ctx=null;
                     const target=sourceTime();
                     if (ts && target>=a.duration) return failed(Error('The selected audio PID has ended at this picture cue.'));
-                    if (program) {
-                        const format=sourceChannels===6 ? 'AC-3 5.1 → stereo (LFE omitted)' : choice.codec;
-                        notify('Source '+sound.toUpperCase()+' · Program '+program.program+' · '+format+
-                            ' · '+(choice.language?choice.language+' · ':'')+'PID '+choice.pid);
-                    }
+                    if (program) notify(trackNote());
                     if (!getResult()?.audioTracks?.[sound==='a'?0:1] && (a.captureStream || a.mozCaptureStream)) {
                         const controller=new AbortController();
                         speakerTap={controller,meter:levels.source([{video:a}],controller.signal)};
@@ -896,6 +959,9 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                 if(ts){
                     openingUntil=0;
                     transportProgressAt=performance.now();
+                    if(openPCM)pcmTimer=setTimeout(()=>{
+                        if(currentTrack() && a.readyState===0)openPCM?.();
+                    },2000);
                 }
                 a.src=url;
                 // WebKit can defer blob metadata until explicitly asked to load.
@@ -918,6 +984,11 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             // The review map includes every picture. Rejoining a pair may put its
             // PTS behind the speaker. Do not replay or skip sound to chase it.
             if(reviewOffset!==null)return;
+            if(pcmBuffer){
+                const offset=mapOffset();
+                if(Math.abs(offset-cueOffset)>105000 && !briefLag(offset))cueTone(pcmBuffer);
+                return;
+            }
             if(toneSource && shift>15000)cueTone(toneSource.buffer);
             // Keep reporting every map jump, but don't flush the audio decoder
             // for cadence jitter or while a previous correction is still settling.
@@ -932,6 +1003,10 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         }
         function advanceUs(){
             let advance=null;
+            if(pcmBuffer && ctx.state!=='running'){
+                silence();
+                notify('Picture only. PCM playback stopped.');
+            }
             // With native sound, follow decoded media time. During buffering the
             // picture holds instead of forcing the speaker to skip ahead. The
             // media clock already reflects the playback rate. Re-anchor after a
@@ -961,6 +1036,10 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                 if(advance>0)transportProgressAt=now;
                 else if(now-transportProgressAt<2000)return advance??'opening';
                 else {
+                    if(openPCM && audio.readyState===0){
+                        openPCM();
+                        return null;
+                    }
                     silence();
                     notify('Picture only. The selected audio clock stopped advancing.');
                     return null;
@@ -971,16 +1050,16 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         function replay(){
             // Reuse the decoder or tone buffer across loops.
             anchorAudio();
-            if (toneSource) cueTone(toneSource.buffer);
+            if (pcmBuffer || toneSource) cueTone(pcmBuffer??toneSource.buffer);
             else if (audio && audio.readyState>=1) {
                 cueAudio(sourceTime());
                 if(transportProgressAt!==null)transportProgressAt=performance.now();
                 if(audio.paused)resumeAudio();
-            } else startAudio();
+            } else if(pcmTimer===undefined)startAudio();
         }
         function setLevel(){
             if(audio)setMediaLevel(audio);
-            if(toneSource)gain.gain.setTargetAtTime(demoGain(),ctx.currentTime,.012);
+            if(toneSource)gain.gain.setTargetAtTime(pcmBuffer?level():demoGain(),ctx.currentTime,.012);
         }
         function setRate(){
             if(audio)audio.playbackRate=rate;
