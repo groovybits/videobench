@@ -827,12 +827,35 @@ const seiKinds=new Map([
 const seiNals=new Map([['Avc','AVC'],['HevcPrefix','HEVC prefix'],['HevcSuffix','HEVC suffix']]);
 const captionMarker=row=>['Cea608','Cea708','CeaMixed'].includes(row[8]);
 
+// Hosted players forbid page connections. Use the same local decoder worker as
+// the captions tab. Send only the bounded, verified snapshot of this program.
+async function readCaptionTrack(bytes,track) {
+    if (typeof Worker==='undefined') {
+        const scan=await createTextScan(track);
+        scan.push(bytes);
+        return scan.finish();
+    }
+    const worker=new Worker(new URL('./text-worker.js?v=studio074',import.meta.url),{type:'module'});
+    try {
+        return await new Promise((resolve,reject)=>{
+            const failed=()=>reject(Error('Caption evidence unavailable.'));
+            worker.onerror=event=>{event.preventDefault();failed();};
+            worker.onmessageerror=failed;
+            worker.onmessage=({data})=>{
+                if (data?.result) resolve(data.result);
+                else if (!Number.isFinite(data?.progress)) failed();
+            };
+            worker.postMessage({file:new Blob([bytes]),size:bytes.byteLength,head:0,track});
+        });
+    } finally {
+        worker.terminate();
+    }
+}
+
 async function readSeiCaption(bytes,deck,evidence) {
     const markers=[...evidence.seiPictures].filter(row=>captionMarker(row) && row[8]!=='Cea708');
     if (!markers.length) return;
-    const scan=await createTextScan({pid:deck.pid,type:27,teletext:[]});
-    scan.push(bytes);
-    const {tracks,warnings,origin}=scan.finish();
+    const {tracks,warnings,origin}=await readCaptionTrack(bytes,{pid:deck.pid,type:27,teletext:[]});
     const track=tracks.find(t=>t.id==='CC1');
     if (warnings.length || !track || track.issues.length) return;
     const cue=track.cues.find(c=>c.text);

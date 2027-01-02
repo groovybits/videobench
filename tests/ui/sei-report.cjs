@@ -23,6 +23,13 @@ require('./local-player.cjs')(async page => {
     const status = text => page.waitForFunction(expected =>
         document.getElementById('ts-status')?.textContent === expected, text);
 
+    // Match both hosted pages even when the local test server allows same-origin requests.
+    await page.evaluate(()=>{
+        const policy=document.createElement('meta');
+        policy.httpEquiv='Content-Security-Policy';
+        policy.content="connect-src 'none'";
+        document.head.append(policy);
+    });
     await q('tab-ts').click();
     await q('ts-tab-sei').click();
     for (const [name, program, pid, verifiedLink] of [
