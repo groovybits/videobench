@@ -286,3 +286,36 @@ test('packet observations cannot answer delivery questions or stand in for eleme
         assert.equal((await ui.ask('',true).settled).state,state,text);
     }
 });
+
+test('network loss questions use the observed counts without consulting a writer',async()=>{
+    const {ui,bridge,sent}=fixture();
+    bridge.inspect=()=>assert.fail('network loss needs no writer');
+    for(const q of ['How many packets were lost on Tape B?', 'What is the network loss on Tape B?']){
+        const result=await ui.ask(q).settled;
+        assert.equal(result.state,'measured');
+        assert.match(result.text,/2 continuity errors · 3 transport error indicators · 297 packets scanned/);
+        assert.match(result.text,/Network loss cannot be determined/);
+    }
+    assert.equal(sent.length,0);
+});
+
+test('a writer cannot turn observed counts into missing network packets',async()=>{
+    const {ui,bridge}=fixture();
+    for(const text of ['There was zero packet loss.', '297 packets were missing.']){
+        bridge.explain=p=>reply(p,text);
+        const result=await ui.ask('Explain this transport scan.').settled;
+        assert.equal(result.state,'rejected',text);
+        assert.equal(result.suggestion,null);
+        assert.match(result.message,/cannot establish complete delivery or packet loss/);
+    }
+});
+
+test('partial final packet bytes describe the file, not network loss',async()=>{
+    const {ui,b,bridge}=fixture();
+    Object.assign(b,{tail:77,scanBytes:297*188+77,packetBytes:188});
+    bridge.inspect=()=>assert.fail('partial packet needs no writer');
+    const result=await ui.ask('How many bytes are present and missing in the final TS packet on Tape B?').settled;
+    assert.equal(result.state,'measured');
+    assert.match(result.text,/77 bytes present.*111 bytes needed.*297 complete packets/);
+    assert.match(result.text,/does not establish network loss/);
+});

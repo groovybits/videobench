@@ -1,6 +1,6 @@
 import {webChoice,webReceipt} from './candle-web.js';
 // The worker verifies both local files against the supported model record.
-import {measurementRows,fieldEvidence,transportErrorReading,describeReading,measuredAnswer,reportOverview} from './gsi-browser.js?v=studio170';
+import {measurementRows,fieldEvidence,transportErrorReading,directReportAnswer,describeReading,measuredAnswer,reportOverview} from './gsi-browser.js?v=studio170';
 
 // Bind a named tape before ranking or shortening the report. Seeing a value
 // elsewhere in the report does not establish that it belongs to this tape.
@@ -72,6 +72,9 @@ export function candleContext(report,field='',question='') {
         }).join('\n');
         return {measured:true,text,field,selectedIds:peaks.map(r=>r.id)};
     }
+    const transportAnswer=directReportAnswer(question,report.mux,field);
+    if(transportAnswer?.label==='MPEG-TS measurements')
+        return {measured:true,text:transportAnswer.text,field};
     const terms=new Set(question.toLowerCase().match(/[a-z]{3,}/g));
     const rank=row=>Number(row.value!==null)+
         3*Number(row.label.toLowerCase().split(/\W+/).some(w=>terms.has(w)))+
