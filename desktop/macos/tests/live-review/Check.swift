@@ -196,29 +196,51 @@ func checkLiveReview(in folder: URL, media: [URL]) throws {
     let saved = try Data(contentsOf: target)
     precondition(saved == packets)
 
-    for url in media {
-        let source = try Data(contentsOf: url)
-        // Exercise a cut during a generated take, while the staging file has
-        // bytes beyond the last reported complete interval.
-        let watermark = (source.count / packet * 3 / 4) * packet
-        try source.write(to: partial, options: .withoutOverwriting)
-        let live = OpenLiveTake(destination: target)!
+    let ffmpeg = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
+    func review(_ live: OpenLiveTake, _ source: Data, through watermark: Int, name: String) throws -> [Substring] {
         let clip = try live.copy(completeBytes: watermark) { false }
         let movie: PreviousInterval.Playback
         do { movie = try clip.playback(task: VMAFJob()) }
         catch { throw NSError(domain: "LiveReviewCheck", code: 1, userInfo: [
-            NSLocalizedDescriptionKey: "\(url.lastPathComponent): \(error.localizedDescription)"
+            NSLocalizedDescriptionKey: "\(name): \(error.localizedDescription)"
         ]) }
         precondition(movie.file.current && movie.program == 1)
-        let frames = folder.appendingPathComponent(url.deletingPathExtension().lastPathComponent + ".frames")
-        let ffmpeg = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffmpeg", "ffmpeg")
+        let frames = folder.appendingPathComponent(name + ".frames")
         try VMAFJob().invoke([ffmpeg.path, "-nostdin", "-n", "-v", "error", "-xerror",
                               "-protocol_whitelist", "file", "-i", movie.file.url.path,
-                              "-map", "0:v:0", "-f", "framemd5", frames.path], [], folder, timeoutSeconds: 15)
+                              "-map", "0:v:0", "-fps_mode", "passthrough", "-enc_time_base", "1:90000",
+                              "-f", "framemd5", frames.path], [], folder, timeoutSeconds: 15)
         let hashes = try String(contentsOf: frames, encoding: .utf8)
-        precondition(hashes.split(separator: "\n").filter { !$0.hasPrefix("#") }.count > 20)
         let exact = try Data(contentsOf: clip.url)
         precondition(exact == source.prefix(watermark))
+        return hashes.split(separator: "\n").filter { !$0.hasPrefix("#") }
+    }
+
+    for url in media {
+        let source = try Data(contentsOf: url)
+        try source.write(to: partial, options: .withoutOverwriting)
+        let live = OpenLiveTake(destination: target)!
+        // The staging file has bytes beyond the last reported complete packet.
+        let watermark = (source.count / packet * 3 / 4) * packet
+        let frames = try review(live, source, through: watermark, name: url.lastPathComponent)
+        precondition(frames.count > 20)
+        if url.lastPathComponent == "AVC.ts" {
+            // This fixture has one access unit per video PES. Compare an exact
+            // PES boundary with a cut two TS packets into the next picture.
+            let starts = stride(from: 0, to: source.count, by: packet).filter { start in
+                let flags = source[start + 3]
+                guard source[start + 1] & 0x40 != 0, flags & 0x10 != 0 else { return false }
+                let payload = start + (flags & 0x20 == 0 ? 4 : 5 + Int(source[start + 4]))
+                return payload + 4 <= start + packet && source[payload..<(payload + 3)].elementsEqual([0, 0, 1]) &&
+                    source[payload + 3] & 0xf0 == 0xe0
+            }
+            precondition(starts.count == 75 && starts[54] + 2 * packet < starts[55])
+            let complete = try review(live, source, through: starts[54], name: "AVC-complete-PES")
+            let incomplete = try review(live, source, through: starts[54] + 2 * packet, name: "AVC-incomplete-PES")
+            precondition(complete.count == 54 && incomplete == complete)
+        }
+        let unchanged = try Data(contentsOf: partial)
+        precondition(unchanged == source)
         try FileManager.default.removeItem(at: partial)
         print("PASS \(url.lastPathComponent) fixed interval and playable program")
     }

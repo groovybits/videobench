@@ -127,6 +127,7 @@ final class PreviousInterval {
         var encodeSource: Pick?
         do {
             let movie = try TransportMovie.prepare([url], task: task, recorded: source,
+                                                   packetWindow: allowDamagedPreview,
                                                    verifiedCopy: allowDamagedPreview ? { encodeSource = $0 } : nil,
                                                    allowPreview: { _, program in
                                                        previewProgram = program

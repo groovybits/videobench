@@ -107,7 +107,7 @@ final class TransportMovie {
     typealias Choose = (_ fileNumber: Int, _ choices: [String]) -> Int?
     typealias AllowPreview = (_ fileNumber: Int, _ program: Int) -> Bool
     static func prepare(_ urls: [URL], task: VMAFJob, demo: Pick? = nil, pair: [Pick]? = nil, recorded: Pick? = nil,
-                        verifiedCopy: ((Pick) -> Void)? = nil, allowPreview: AllowPreview? = nil,
+                        packetWindow: Bool = false, verifiedCopy: ((Pick) -> Void)? = nil, allowPreview: AllowPreview? = nil,
                         choose: Choose = { _,_ in nil }) throws -> [Pick] {
         guard (1...6).contains(urls.count) else { throw Failure.input }
         // The built-in TS grant keeps its private source alive for later packet reads.
@@ -124,12 +124,13 @@ final class TransportMovie {
             guard url.pathExtension.lowercased() == "ts" else { return source }
             return try TransportMovie().copyTracks(source, number: index + 1, task: task,
                                                    fromPicker: fromPicker, stopped: recorded != nil, allowLarge: allowLarge,
+                                                   packetWindow: packetWindow,
                                                    allowPreview: allowPreview, verifiedCopy: verifiedCopy, choose: choose)
         }
     }
 
     private func copyTracks(_ source: Pick, number: Int, task: VMAFJob, fromPicker: Bool, stopped: Bool,
-                            allowLarge: Bool, allowPreview: AllowPreview?, verifiedCopy: ((Pick) -> Void)?,
+                            allowLarge: Bool, packetWindow: Bool, allowPreview: AllowPreview?, verifiedCopy: ((Pick) -> Void)?,
                             choose: Choose) throws -> Pick {
         if task.isCancelled { throw VMAFJob.Failure.cancelled }
         // Complete oversized imports stay on disk and use the full-take checks.
@@ -234,7 +235,7 @@ final class TransportMovie {
         } else { before = choices[0] }
         if task.isCancelled { throw VMAFJob.Failure.cancelled }
         guard source.current else { throw Failure.input }
-        let temporary = folder.appendingPathComponent("copy.mp4")
+        var temporary = folder.appendingPathComponent("copy.mp4")
         // Map by PID. FFmpeg and FFprobe can discover tracks in different orders.
         var command = [ffmpeg.path, "-nostdin", "-n", "-v", "error", "-protocol_whitelist", "file",
                        "-copyts", "-start_at_zero", "-f", "mpegts"] + probeSize
@@ -337,10 +338,39 @@ final class TransportMovie {
         catch VMAFJob.Failure.cancelled { throw VMAFJob.Failure.cancelled }
         catch Failure.remux { throw Failure.remux }
         catch { if review { throw Failure.preview }; throw error }
-        guard source.current, let copied = Pick(temporary), copied.size > 0, copied.size <= room
+        guard source.current, var copied = Pick(temporary), copied.size > 0, copied.size <= room
         else { throw Failure.remux }
         if fullTake { _ = try freeBytes() }
-        let streams = try inspect(temporary, format: "mov").streams
+        var streams = try inspect(temporary, format: "mov").streams
+        var removedTail = 0
+        if packetWindow && !review {
+            func verifyPictures(_ movie: URL) throws {
+                try task.invoke([ffmpeg.path, "-nostdin", "-v", "error", "-xerror", "-protocol_whitelist", "file",
+                    "-err_detect", "explode", "-threads", "2", "-f", "mov", "-i", movie.path,
+                    "-map", "0:v:0", "-fps_mode", "passthrough", "-f", "null", "-"], env, folder, timeoutSeconds: 30)
+            }
+            do { try verifyPictures(temporary) }
+            catch VMAFJob.Failure.unsupported {
+                // EOF can flush an incomplete access unit in decode order. Accept
+                // its omission only if that one change makes a full decode pass.
+                guard let count = streams.first(where: { $0.codec_type == "video" })?.count, count > 1,
+                      let filter = command.firstIndex(of: "-bsf:v"), source.current, copied.current
+                else { throw Failure.remux }
+                let repaired = folder.appendingPathComponent("complete.mp4")
+                command[filter + 1] += "+eq(n\\,\(before.video.count - 1))"
+                command[command.count - 1] = repaired.path
+                try run(command)
+                try verifyPictures(repaired)
+                let repairedStreams = try inspect(repaired, format: "mov").streams
+                guard repairedStreams.first(where: { $0.codec_type == "video" })?.count == count - 1,
+                      let pick = Pick(repaired), pick.size > 0, pick.size <= room else { throw Failure.remux }
+                try FileManager.default.removeItem(at: temporary)
+                temporary = repaired
+                copied = pick
+                streams = repairedStreams
+                removedTail = 1
+            }
+        }
         let audio = streams.first { $0.codec_type == "audio" }
         guard source.current, let video = streams.first(where: { $0.codec_type == "video" }),
               streams.count == (before.audio == nil ? 1 : 2), video.codec_name == (review ? "h264" : before.video.codec_name),
@@ -348,7 +378,7 @@ final class TransportMovie {
               video.count > 0, audio?.codec_name == (convertAudio ? "aac" : before.audio?.codec_name),
               convertAudio || audio?.count == before.audio?.count,
               let start = video.start, var first = before.video.start else { throw Failure.remux }
-        let expectedPictures = before.video.count * (frameTicks == nil ? 1 : 2)
+        let expectedPictures = before.video.count * (frameTicks == nil ? 1 : 2) - removedTail
         let skipped = expectedPictures - video.count
         // For full takes require a complete copy starting on a keyframe.
         // A successful -fs exit alone does not establish completeness.
@@ -502,7 +532,7 @@ final class TransportMovie {
         guard let pick = Pick(output, retaining: self, recording: recording, original: review ? source : nil), pick.size == copied.size
         else { throw Failure.remux }
         // Live review can use a playback proxy and still encode from this remux.
-        if let verifiedCopy, !review, !convertAudio, skipped == 0, pick.current, !task.isCancelled {
+        if let verifiedCopy, !review, !convertAudio, skipped == 0, removedTail == 0, pick.current, !task.isCancelled {
             verifiedCopy(pick)
         }
         // Leave every readable stream copy untouched. A proxy is playback-only.
