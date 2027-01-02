@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const {createPacketMeter}=require('../../lab/videobench/transport-picture.js');
 const {transportClock}=require('../../lab/videobench/transport.js');
-const {packetFinding}=require('../../lab/videobench/packet-finding.js');
+const {packetFinding,setPacketPictureContext}=require('../../lab/videobench/packet-finding.js');
 
 function packet(pid,cc,tei=false) {
     const p=Buffer.alloc(188,255);
@@ -106,3 +106,18 @@ assert.equal(other.pid,257);
 assert.equal(other.pair,null);
 assert.match(other.text,/Outside the selected video PID/);
 console.log('PASS original packet offsets and PTS, both decks, B order, ties, unpaired samples and PID boundaries.');
+
+// Browser maps are tied to the scanned File and its verified program.
+const file={}, browserData={...data,programs:[{program:202,streams:[{kind:'video',pid:256}]}]};
+const browserJob={file,data:browserData,head};
+setPacketPictureContext(result,{file,clock:job.clock});
+assert.equal(packetFinding('b',browserJob,result).pair,1);
+assert.equal(packetFinding('a',browserJob,result).pair,null);
+assert.equal(packetFinding('b',{...browserJob,program:101},result).pair,null);
+assert.equal(packetFinding('b',{...browserJob,videoPID:512},result).pair,null);
+assert.equal(packetFinding('b',{...browserJob,file:{}},result).pair,null);
+assert.equal(packetFinding('b',{...browserJob,selectedCopy:true},result).pair,null);
+assert.equal(packetFinding('b',{...browserJob,data:{...browserData,programs:[]}},result).pair,null);
+setPacketPictureContext(result,null);
+assert.equal(packetFinding('b',browserJob,result).pair,null);
+console.log('PASS browser packet map identity, program and invalidation.');

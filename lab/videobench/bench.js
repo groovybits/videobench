@@ -16,10 +16,11 @@ import { mountPreview, prepareActivity, parseAnalysisLength } from './preview.js
 import { mountRatings, mountBlindReview, mountDelivery, savedPreview, reviewColumn, compareReviews, ratingExchange } from './ratings.js?v=studio187';
 import { mountConsole, mountGraphViewer, readout, mountTapeFormats, trackBitrates } from './console.js?v=studio1821';
 import { mountTapeText } from './tape-text.js?v=studio185';
-import { createPacketMeter, readTransportAAC, copiedVideoClock, summaryMaxBytes } from './transport-picture.js?v=studio1815';
+import { createPacketMeter, readTransportAAC, verifiedCopiedVideoMap, summaryMaxBytes } from './transport-picture.js?v=studio1815';
 import {canMonitorTransport} from './engine/transport-pcm.js';
 import { packTapeSet, unpackTapeSet, originalProgramSource, saveProgram, verifyPrograms, tapeProgram, validRemuxPackets, comparisonKey, loadComparison, saveComparison, clearComparisons, consoleFinishStorage, deliveryPresetStorage, tapeTransaction, saveTapeMedia, loadTapeMedia, attachTapeGraph, loadTapeGraph, verifyTapeFolder, verifyDeliveryFiles, tapeRecipe, tapeVmaf, validTrackMeasurement, validTapeAudio, savedGap, measuredTapeSettings, nativeQueueFiles, queueReviewStorage, ratingKey, ratingStorage } from './result-store.js?v=studio186';
-import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot } from './transport.js?v=studio1815';
+import { setPacketPictureContext } from './packet-finding.js?v=studio023';
+import { mountTransport, parseTransport, mountPacketMonitor, selectTransportVideo, readArrivalReport, validPacketSnapshot, showPacketSnapshot, transportClock } from './transport.js?v=studio1815';
 import {tapePreview} from './tape-order.js';
 import { mountVmaf } from './quality.js?v=studio1815';
 import { loadFeed, validateFeedURL } from './feed.js?v=studio0611';
@@ -5065,7 +5066,21 @@ const meter = mountPacketMonitor(desktop, {
         for(const side of sides)if(muxReadings[side]?.packets)renderMuxLine(side,muxReadings[side]);
         refreshGuide();
     },
-    getResult: () => result,
+    getResult: () => {
+        const order=activeSchedule(), r=recordings.b, data=result;
+        const valid=data && completed && !task && sameComparison(data,completed) &&
+            sides.every(side=>completed.files[side]===localFiles[side]) && order?.packetClock &&
+            r?.file===order.output && r.video===r.file && r.selection?.file===r.file &&
+            r.selection.program===101 && r.selection.pid===256 &&
+            order.times.every((times,i)=>{
+                const m=data.metadata?.[i], samples=data.sequences?.[i];
+                return m?.fileDecode && m.wholeMovie && !m.fileFallback && !m.overview && !m.seek &&
+                    samples?.length===times.length && m.decoded===times.length && m.retained===times.length &&
+                    samples.every((sample,j)=>sample.timeUs===times[j] && !sample.interrupted);
+            });
+        setPacketPictureContext(data,valid?{file:r.file,clock:order.packetClock}:null);
+        return data;
+    },
     seek: i => { player.stop(); visit(i); }
 });
 if (desktop) {
@@ -13885,9 +13900,12 @@ function mountEncoderEditor(selectDeckFiles) {
                     let tsOrder;
                     if (transportTrack && submittedSchedule?.output===movie && input==='a' && dest==='b') {
                         const {file,times,provenance,rectangle}=submittedSchedule;
-                        const clock=await copiedVideoClock(ts,movie,transportTrack,control.signal);
+                        const map=await verifiedCopiedVideoMap(ts,movie,transportTrack,control.signal);
                         guard();
-                        if (clock) tsOrder=Object.freeze({file,output:ts,times:Object.freeze([times[0],clock]),provenance,rectangle});
+                        const packetClock=map && transportClock({program:101,pid:256,size:ts.size,
+                            picturePackets:map.picturePackets});
+                        if (map) tsOrder=Object.freeze({file,output:ts,times:Object.freeze([times[0],map.times]),
+                            provenance,rectangle,packetClock});
                     }
                     checkRoom();
                     // No deck or tape writes before both the worker and the actual

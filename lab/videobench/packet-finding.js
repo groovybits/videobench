@@ -3,6 +3,15 @@
 // mapping can take us from a recording to a picture in the current result.
 // Audio meters use presentation time. An audio bin alongside a picture
 // describes rendered sound, not the arrival time of an audio PES.
+// Context is refreshed by the deck owner on every lookup; it is never
+// persisted with a comparison or inferred from filenames.
+const pictureContexts=new WeakMap();
+export function setPacketPictureContext(result,context) {
+    if (!result || typeof result!=='object') return;
+    if (context) pictureContexts.set(result,context);
+    else pictureContexts.delete(result);
+}
+
 function audioContext(track,sample,pid) {
     if(!pid || !track || !Number.isSafeInteger(sample?.timeUs)) return '';
     const at=sample.timeUs/1e6-track.start;
@@ -15,10 +24,17 @@ function audioContext(track,sample,pid) {
 }
 
 function nearby(event,job,result) {
-    const {clock,videoPID,service}=job;
+    const context=event.side==='b' && pictureContexts.get(result);
+    const browser=context && !job.selectedCopy && job.file===context.file &&
+        (job.program==null || job.program===context.clock.program) &&
+        (job.videoPID==null || job.videoPID===context.clock.pid) &&
+        job.data.programs?.some(p=>p.program===context.clock.program &&
+            p.streams.some(t=>t.kind==='video' && t.pid===context.clock.pid));
+    const clock=browser?context.clock:job.clock;
+    const videoPID=browser?clock.pid:job.videoPID, service=browser?clock.program:job.service;
     const side=event.side==='a'?0:1;
     const samples=result?.sequences?.[side];
-    if(!job.original || !clock || !samples?.length || clock.program!==service ||
+    if(!(job.original || browser) || !clock || !samples?.length || clock.program!==service ||
         clock.pid!==videoPID || clock.head!==(job.head??0))
         return 'No verified picture map.';
     if(event.pid!==videoPID) return 'Outside the selected video PID.';
