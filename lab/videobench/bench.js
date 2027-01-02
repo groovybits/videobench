@@ -9394,7 +9394,7 @@ function showFileMeasurement(container,v,graph,quality) {
         view.textContent='View saved graphs';
         view.setAttribute('aria-haspopup','dialog');
         view.setAttribute('aria-controls','vmaf-view');
-        view.onclick=()=>vmaf.openTapeGraph(v,graph,quality);
+        view.onclick=()=>vmaf.openTapeGraph(v,graph,quality,view);
         container.append(view);
     } else {
         const note=document.createElement('small');
