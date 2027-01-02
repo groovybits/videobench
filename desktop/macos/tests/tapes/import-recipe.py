@@ -1,5 +1,6 @@
 """Run the web-to-Mac recipe regression in a scratch bundle on macOS."""
 from pathlib import Path
+import json
 import platform
 import plistlib
 import subprocess
@@ -47,6 +48,17 @@ def main():
         if source.count(entry) != 1 or source.count(config) != 1:
             raise RuntimeError("Review the test entry point and ephemeral WebKit configuration")
         main_swift = scratch / "main.swift"
+        # Substitute only the save panel decision in this offscreen test host.
+        # WKDownload, the temporary file and final publication are the app's.
+        first = source.index("        let panel = NSSavePanel()", source.index("decideDestinationUsing"))
+        last = source.index("            do {", first)
+        if source.count("let panel = NSSavePanel()") != 1 or "panel.beginSheetModal" not in source[first:last]:
+            raise RuntimeError("Review the native download panel handoff")
+        source = source[:first] + """
+        guard suggestedFilename == "tape-recipe.json" else { completionHandler(nil); return }
+        let final = URL(fileURLWithPath: CommandLine.arguments[1]).appendingPathComponent("returned.json")
+        do {
+        """ + source[last:]
         # Keep the production window and bridge, with an ephemeral website store.
         main_swift.write_text(source.partition(entry)[0].replace(
             config, config + "\n        configuration.websiteDataStore = .nonPersistent()"
@@ -57,6 +69,11 @@ def main():
             "-framework", "AppKit", "-framework", "WebKit", "-o", exe)
         print("PASS compiled scratch WKWebView harness", flush=True)
         run(exe, scratch, HERE / "recipe-page.js", timeout=55)
+        sent = json.loads((scratch / "recipe.json").read_bytes())
+        received = json.loads((scratch / "returned.json").read_bytes())
+        if sent != received:
+            raise RuntimeError("Mac export changed the original recipe or media identities")
+        print("PASS native WKDownload returned the same recipe, file digests and cues")
 
 
 if __name__ == "__main__":

@@ -57,3 +57,7 @@ await wait(() => el('tape-relink-status').textContent.includes(
     'Missing or mismatched selected file for tape slot b.'), 'changed B rejection');
 if (!dialog.open) throw Error('Rejected recipe closed the TapeDeck');
 checkCues();
+
+await wait(() => !el('mac-save-recipe').disabled, 'ready to export active pair');
+el('mac-save-recipe').click();
+await wait(() => el('tape-message').textContent.includes('Save requested'), 'Mac recipe download');

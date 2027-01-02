@@ -83,12 +83,22 @@ final class RecipeSmoke: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                               self.controller.capture.tapeFiles?.mapValues(\.identity) == grants
                         else { self.fail("rejected selection altered the native deck grants") }
                         print("PASS web recipe relink, both cue points and playable identities, changed B rejected")
-                        self.owner.server.stop()
-                        exit(0)
+                        self.stage = "saving the Mac recipe"
+                        self.finishDownload()
                     } catch { self.fail(error.localizedDescription) }
                 }
             } catch { self.fail(error.localizedDescription) }
         }
+    }
+
+    private func finishDownload() {
+        let destination = folder.appendingPathComponent("returned.json")
+        guard FileManager.default.fileExists(atPath: destination.path) else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.finishDownload() }
+            return
+        }
+        owner.server.stop()
+        exit(0)
     }
 
     // Supply the chooser result via the same WebKit callback as the Mac panel.
