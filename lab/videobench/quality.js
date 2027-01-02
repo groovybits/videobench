@@ -741,7 +741,7 @@ function scoreRows(map) {
 }
 
 // Independent media readers can round a timestamp a microsecond apart. Never
-// snap to the nearest frame, or resolve an ambiguous rounding tie by order.
+// snap to the nearest frame, or resolve shared timestamps by order.
 function timedFrame(times,us,stamp=i=>times[i]) {
   if (!Number.isSafeInteger(us)) return -1;
   let lo=0,hi=times.length;
@@ -750,9 +750,11 @@ function timedFrame(times,us,stamp=i=>times[i]) {
     if (stamp(mid)<us) lo=mid+1;
     else hi=mid;
   }
-  if (stamp(lo)===us) return lo;
+  if (stamp(lo)===us) return stamp(lo+1)===us ? -1 : lo;
   const left=stamp(lo-1)===us-1, right=stamp(lo)===us+1;
-  return left===right ? -1 : left ? lo-1 : lo;
+  if (left===right) return -1;
+  if (left) return stamp(lo-2)===us-1 ? -1 : lo-1;
+  return stamp(lo+1)===us+1 ? -1 : lo;
 }
 
 export function visitPreviewPair(preview,times,visit) {
@@ -805,7 +807,7 @@ function scoreCursor(entry,plot,link,paint) {
     const missed=link.seek(entry,map.pairs[i]);
     const point=!missed && position();
     if (point?.[1]===i) return show(...point,true);
-    show(a,i,'Full file · '+(missed ?? 'No matching verified preview pair'),true);
+    show(a,i,'Scored pair · '+(missed ?? 'No matching verified preview pair'),true);
   }
   plot.tabIndex=0;
   plot.setAttribute('role','slider');
@@ -831,7 +833,7 @@ function scoreCursor(entry,plot,link,paint) {
   };
   return {follow,select,refresh(initial) {
     if (initial!==undefined) {
-      if (!follow()) show(map.pairs[initial][0],initial,'Full file');
+      if (!follow()) show(map.pairs[initial][0],initial,'Scored pair');
     } else show(frame,row,message,true);
   }};
 }
@@ -976,7 +978,7 @@ async function demoPair(pair) {
 
 const isNativePlaybackCopy=f=>f.name?.endsWith(' (AV1 playback).mp4') || f.name?.endsWith(' (4-2-2 playback).mp4');
 
-export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isSavedOriginal=()=>false,scoreEvidence=()=>null,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,scheduleFor=()=>null,match,onSummary,onManual,seekPair,clockOrigin=()=>0}) {
+export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isSavedOriginal=()=>false,scoreEvidence=()=>null,saveRows,ready,pause,pendingVideo=()=>null,hasScan=()=>false,picture=()=>null,scheduleFor=()=>null,match,onSummary,onManual,seekPair,seekGap,clockOrigin=()=>0}) {
   const el=name=>document.getElementById('vmaf-'+name);
   const view=el('view'), run=el('run'), file=el('file'), readings=el('readings');
 
@@ -1041,7 +1043,14 @@ export function mountVmaf({desktop,selected,localFiles,isAV1Review=()=>false,isS
       name:/^(VMAF|PSNR) /.test(label)?label.split(' · ')[0]:label,
       side:0,unit:key.startsWith('psnr_')?'dB':key==='float_ssim'?'ratio':'points',
       quality:true,scoreKey:key,candidateCount:map.candidate_count,
-      seekPicture(a) { return link.seek(entry,map.pairs[rows[a]]); },
+      seekPicture(a) {
+        const pair=map.pairs[rows[a]];
+        if (pair) return link.seek(entry,pair);
+        const current=offsets(entry), timeUs=map.times_us[0][a];
+        if (!current || current[0]!==starts[0] || !Number.isSafeInteger(timeUs) || !seekGap)
+          return 'No current preview gap';
+        return seekGap(timeUs+current[0]);
+      },
       points:map.times_us[0].map((us,a)=>{
         const row=rows[a], b=map.pairs[row]?.[1];
         return {timeUs:us+starts[0],value:values[row]??null,

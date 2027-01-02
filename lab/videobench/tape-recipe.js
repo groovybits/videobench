@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
-import {unpackTapeSet, tapeProgram, originalProgramSource, saveProgram, tapeAudioFields} from './result-store.js';
+import {packTapeSet, unpackTapeSet, tapeProgram, originalProgramSource, saveProgram, tapeAudioFields} from './result-store.js';
 import {validBrowserPair} from './experiment.js';
-import {createPacketMeter} from './transport-picture.js';
+import {createPacketMeter, selectTransportVideo} from './transport-picture.js';
 import {canMonitorTransport} from './engine/transport-pcm.js';
 
 // Declarative controls only; measured picture graphs use a different field.
@@ -9,15 +9,19 @@ export function validPictureFit(value) {
     const keys = (v, names) => v && Object.getPrototypeOf(v) === Object.prototype &&
         Reflect.ownKeys(v).length === names.length && names.every(k =>
             Object.hasOwn(v, k) && 'value' in Object.getOwnPropertyDescriptor(v, k));
+    const numericArray = (values, length, min, max) => Array.isArray(values) && values.length === length &&
+        Reflect.ownKeys(values).length === length + 1 && Array.from({length}, (_, index) => {
+            const entry = Object.getOwnPropertyDescriptor(values, index);
+            return entry?.enumerable && even(entry.value, min, max);
+        }).every(Boolean);
     const even = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max && n % 2 === 0;
     if (!keys(value, ['target', 'kernel', 'a', 'b']) ||
-        !['bicubic', 'bilinear', 'lanczos'].includes(value.kernel) || !Array.isArray(value.target) ||
-        !(value.target.length === 0 || value.target.length === 2 &&
-          Array.from(value.target).every(n => even(n, 32, 4096)) && value.target[0] * value.target[1] <= 3840 * 2160 &&
-          Math.max(...value.target) <= 4 * Math.min(...value.target))) return false;
+        !['bicubic', 'bilinear', 'lanczos'].includes(value.kernel) ||
+        !(numericArray(value.target, 0, 32, 4096) || numericArray(value.target, 2, 32, 4096) &&
+          value.target[0] * value.target[1] <= 3840 * 2160 &&
+          Math.max(value.target[0], value.target[1]) <= 4 * Math.min(value.target[0], value.target[1]))) return false;
     return ['a', 'b'].every(side => keys(value[side], ['range', 'crop']) &&
-        ['auto', 'limited', 'full'].includes(value[side].range) && Array.isArray(value[side].crop) &&
-        value[side].crop.length === 4 && Array.from(value[side].crop).every(n => even(n, 0, 8192)));
+        ['auto', 'limited', 'full'].includes(value[side].range) && numericArray(value[side].crop, 4, 0, 8192));
 }
 
 const format = 'videobench.tape-recipe.v1';
@@ -133,11 +137,8 @@ function prepare(recipe, media) {
         card.pictureFit = structuredClone(recipe.pictureFit);
     }
     if (has(recipe, 'members')) {
-        check(Array.isArray(recipe.members) && integer(recipe.members.length, 1, 64), 'Invalid tape member list.');
         card.tapeSet = {format: 'videobench.tape-set.v1', members: []};
         for (const row of recipe.members) {
-            check(record(row, memberFields, ['key', 'id', 'role', 'parent']) &&
-                typeof row.key === 'string' && has(media, row.key), 'Invalid tape member or file slot.');
             card.tapeSet.members.push({...row, bytes: media[row.key].size});
         }
     }
@@ -152,10 +153,11 @@ function prepare(recipe, media) {
             'Choose both B encodes as video/mp4 files.');
         const tracks = [];
         for (const track of run.tracks) {
-            check(record(track, portableTrackFields, trackFields) &&
+            check(record(track, portableTrackFields, trackFields) && track.cue !== '' &&
                 (!has(track, 'copiedAudio') || typeof track.copiedAudio === 'boolean'),
                 'Invalid two-encode track settings.');
-            tracks.push({...track, bytes: outputs[tracks.length].size, report: null});
+            tracks.push({...track, cue: time(track.cue, 'B take start'),
+                bytes: outputs[tracks.length].size, report: null});
         }
         card.run = {format: 'groovy-webcodecs/1', version: run.version, active: run.active,
             sourceBytes: media.a.size, tracks};
@@ -168,11 +170,14 @@ function prepare(recipe, media) {
     return {card, members};
 }
 
-async function scanPrograms(file, audioPrograms = []) {
+async function scanPrograms(file, audioPrograms = [], signal) {
     const meter = createPacketMeter(file.size, null, true, audioPrograms);
     const chunk = 2048 * 188;
-    for (let offset = 0; offset < file.size; offset += chunk)
-        meter.push(new Uint8Array(await file.slice(offset, offset + chunk).arrayBuffer()));
+    for (let offset = 0; offset < file.size; offset += chunk) {
+        const bytes = await file.slice(offset, offset + chunk).arrayBuffer();
+        signal?.throwIfAborted();
+        meter.push(new Uint8Array(bytes));
+    }
     const {programs} = meter.finish();
     const audio = new Map(audioPrograms.map(program => [program, meter.audioTracks(program, true)]));
     return {programs, audio};
@@ -200,12 +205,9 @@ export async function verifyProgramAudio(file, pick, scan) {
     programAudioPicks(pick, audio.get(pick.program), video.codec);
 }
 
-async function restorePrograms(recipe, card, media, members) {
+async function restorePrograms(recipe, card, media, members, {signal, derive = false} = {}) {
     const picks = recipe.transport;
-    if (has(recipe, 'transport')) {
-        check(record(picks, sides, []) && Object.keys(picks).length, 'Invalid transport selections.');
-        card.transport = {};
-    }
+    if (picks) card.transport = {};
 
     const scanned = new Map();
     async function scan(file) {
@@ -213,67 +215,77 @@ async function restorePrograms(recipe, card, media, members) {
             const audioPrograms = sides.map(side => picks?.[side]).filter(pick =>
                 pick && media[pick.source] === file && tapeAudioFields.some(key => has(pick, key)))
                 .map(pick => pick.program);
-            scanned.set(file, await scanPrograms(file, audioPrograms));
+            scanned.set(file, await scanPrograms(file, audioPrograms, signal));
         }
         return scanned.get(file);
     }
     const hasVideo = (program, pid) => program?.streams.some(stream => stream.kind === 'video' && stream.pid === pid);
+    async function isPlayedProgram(file, {program, pid}) {
+        const [service, ...extra] = (await scan(file)).programs;
+        const videos = service?.streams.filter(stream => stream.kind === 'video');
+        return !extra.length && service?.program === program && videos?.length === 1 && videos[0].pid === pid;
+    }
+    const views = {}, selections = [];
     for (const member of members) {
         if (member.program === undefined) continue;
         const found = (await scan(member.file)).programs.find(p => p.program === member.program);
         check(hasVideo(found, member.pid), 'A tape member is missing its selected program or video PID.');
     }
     for (const side of sides) {
-        const played = media[side];
+        let played = media[side];
         const selected = picks && has(picks, side);
         check(selected ? played && ts(played) : !played || !ts(played),
             'Deck ' + side.toUpperCase() + ' needs a matching TS file and saved program selection.');
         if (!selected) continue;
         const pick = picks[side];
-        const required = ['program', 'pid', 'source'];
-        check(record(pick, [...required, ...tapeAudioFields], required) && integer(pick.program, 1, 65535) &&
-            integer(pick.pid, 16, 8190) && typeof pick.source === 'string' && has(media, pick.source) &&
-            tapeAudioFields.every(key => !has(pick, key) || integer(pick[key], 16, 8190) && pick[key] !== pick.pid),
-        'Invalid transport program, video PID, source slot or audio PID.');
         const source = media[pick.source];
-        check(ts(source) && (source === played && !members.length ||
-            members.some(t => t.file === source && t.program === pick.program && t.pid === pick.pid)),
-        'The original TS program is missing from the tape members.');
-        const [program, ...extra] = (await scan(played)).programs;
-        const videos = program?.streams.filter(stream => stream.kind === 'video');
-        check(!extra.length && program?.program === pick.program && videos?.length === 1 && videos[0].pid === pick.pid,
+        // An original-backed deck can derive its view only after the mux has matched the manifest.
+        if (derive && source === played && !await isPlayedProgram(played, pick)) {
+            played = await selectTransportVideo(source, pick.program, pick.pid, signal);
+            views[side] = played;
+        }
+        check(await isPlayedProgram(played, pick),
             'The played TS does not contain exactly the saved program and video PID.');
         const selection = {file: source, program: pick.program, pid: pick.pid};
+        if (!members.length && !selections.some(t => t.file === source && t.program === pick.program && t.pid === pick.pid))
+            selections.push(selection);
         await verifyProgramAudio(source, pick, await scan(source));
+        signal?.throwIfAborted();
         card.transport[side] = await saveProgram({file: source, video: played, selection, options: [selection],
             ...pickAudio(pick)}, played);
+        signal?.throwIfAborted();
+    }
+    if (Object.keys(views).length) {
+        // Repack against the new deck files so members still point to their verified originals.
+        Object.assign(media, views);
+        for (const key of Object.keys(media)) if (key.startsWith('v')) delete media[key];
+        delete card.tapeSet;
+        packTapeSet(card, media, members.length ? members : selections.map((entry, index) =>
+            ({...entry, id: index + 1, role: 'source', parent: null})));
     }
 }
 
 /**
  * Export a local saved card and its loaded media as JSON-safe settings and
  * whole-file fingerprints. Slot indices preserve shared File identities.
+ * Saved-tape downloads can derive selected playback views from their originals.
+ * Saved measurements and historical shelf notes stay with the local card.
  */
-export async function exportRecipe(card, media) {
+export async function exportRecipe(card, media, {originalTransport = false} = {}) {
     check(card?.originalFiles === true && media, 'Choose a saved tape with local original files.');
     check(!has(card, 'videoOnlyDecks'), 'Video-only tapes need the original TS recording to make a recipe.');
-    unpackTapeSet(card, media);
-    const local = {}, slots = {}, files = [], indices = new Map();
+    const members = unpackTapeSet(card, media) ?? [];
+    let local = {};
     for (const key of Object.keys(media)) {
         const file = media[key];
         if (!slotKey(key) || file == null) continue;
         fileCheck(file, 'Tape slot ' + key + ' needs a local File from 1 byte to 256 MiB.');
-        if (!indices.has(file)) {
-            indices.set(file, files.length);
-            files.push(file);
-        }
-        slots[key] = indices.get(file);
         local[key] = file;
     }
     const decks = sides.filter(side => has(local, side)).join('');
     check(decks && decks === card.decks, 'The saved deck selection is missing or incomplete.');
     const recipe = {format, a: time(card.a, 'A start'), b: time(card.b, 'B start'),
-        span: card.span === '' ? '' : time(card.span, 'analysis length', .001), slots, files: []};
+        span: card.span === '' ? '' : time(card.span, 'analysis length', .001), slots: {}, files: []};
     if (has(card, 'tapeSet'))
         recipe.members = card.tapeSet.members.map(row => pick(row, memberFields));
     if (has(card, 'run')) {
@@ -295,6 +307,7 @@ export async function exportRecipe(card, media) {
     if (has(card, 'transport')) {
         check(record(card.transport, sides, []) && Object.keys(card.transport).length, 'Invalid saved transport selections.');
         recipe.transport = {};
+        const originals = {};
         for (const [side, saved] of Object.entries(card.transport)) {
             check(tapeProgram(saved), 'Invalid saved transport program receipt.');
             const candidates = saved.kind === 'recording' ? [side] :
@@ -311,18 +324,59 @@ export async function exportRecipe(card, media) {
                 await originalProgramSource(local[side], {sourceBytes: saved.playedBytes, sourceHash: saved.playedHash}),
             'The saved TS recording or playback file is missing or changed.');
             recipe.transport[side] = {program: saved.program, pid: saved.pid, source, ...pickAudio(saved)};
+            if (originalTransport && saved.kind === 'selected-video') originals[side] = local[source];
+        }
+        if (Object.keys(originals).length) {
+            // Reassign member slots together, including originals shared by both decks.
+            local = Object.fromEntries(['a', 'b', 'other'].filter(key => has(local, key))
+                .map(key => [key, originals[key] ?? local[key]]));
+            const packed = {};
+            packTapeSet(packed, local, members);
+            recipe.members = packed.tapeSet.members.map(row => pick(row, memberFields));
+            for (const side of Object.keys(originals)) recipe.transport[side].source = side;
         }
     }
 
+    const indices = new Map();
+    for (const [key, file] of Object.entries(local)) {
+        if (!indices.has(file)) {
+            indices.set(file, recipe.files.length);
+            recipe.files.push({bytes: file.size, sha256: await sha256(file), ts: ts(file)});
+        }
+        recipe.slots[key] = indices.get(file);
+    }
+    validateManifest(recipe);
     const restored = prepare(recipe, local);
-    await restorePrograms(recipe, restored.card, local, restored.members);
-    for (const file of files)
-        recipe.files.push({bytes: file.size, sha256: await sha256(file), ts: ts(file)});
+    await restorePrograms(recipe, restored.card, local, restored.members, {derive: originalTransport});
     return recipe;
 }
 
 const recipeFields = ['format', 'a', 'b', 'span', 'slots', 'files', 'members', 'run', 'delivery', 'transport', 'pictureFit'];
 const slotFields = ['a', 'b', 'other', ...Array.from({length: 64}, (_, i) => 'v' + i)];
+
+function validateReferences(recipe) {
+    const refersToSlot = key => typeof key === 'string' && has(recipe.slots, key);
+    if (has(recipe, 'members')) {
+        check(Array.isArray(recipe.members) && integer(recipe.members.length, 1, 64), 'Invalid tape member list.');
+        for (const row of recipe.members) {
+            check(record(row, memberFields, ['key', 'id', 'role', 'parent']) && refersToSlot(row.key),
+                'Invalid tape member or file slot.');
+            if (has(row, 'program') || has(row, 'pid'))
+                check(recipe.files[recipe.slots[row.key]].ts && integer(row.program, 1, 65535) &&
+                    integer(row.pid, 1, 8190), 'Invalid tape member program or video PID.');
+        }
+    }
+    if (has(recipe, 'transport')) {
+        const picks = recipe.transport;
+        check(record(picks, sides, []) && Object.keys(picks).length, 'Invalid transport selections.');
+        const required = ['program', 'pid', 'source'];
+        for (const pick of Object.values(picks))
+            check(record(pick, [...required, ...tapeAudioFields], required) && integer(pick.program, 1, 65535) &&
+                integer(pick.pid, 16, 8190) && refersToSlot(pick.source) &&
+                tapeAudioFields.every(key => !has(pick, key) || integer(pick[key], 16, 8190) && pick[key] !== pick.pid),
+            'Invalid transport program, video PID, source slot or audio PID.');
+    }
+}
 
 function validateManifest(recipe) {
     check(recipe?.format === format, 'Unsupported tape recipe format.');
@@ -336,15 +390,40 @@ function validateManifest(recipe) {
         check(record(entry, ['bytes', 'sha256', 'ts']) && integer(entry.bytes, 1, maxBytes) &&
             typeof entry.sha256 === 'string' && /^[0-9a-f]{64}$/.test(entry.sha256) &&
             typeof entry.ts === 'boolean', 'Invalid tape recipe file fingerprint.');
+    validateReferences(recipe);
+    for (const side of sides) {
+        const playedIndex = recipe.slots[side];
+        const played = recipe.files[playedIndex];
+        const pick = recipe.transport?.[side];
+        check(Boolean(played?.ts) === Boolean(pick),
+            'Deck ' + side.toUpperCase() + ' needs a matching TS file and saved program selection.');
+        if (!pick) continue;
+        const sourceIndex = recipe.slots[pick.source];
+        const source = recipe.files[sourceIndex];
+        check(source.ts, 'The saved program source slot must contain a TS recording.');
+        // A shared index explicitly requests the original-backed deck. Two indices
+        // represent an original and a prepared view with independent identities.
+        check(sourceIndex === playedIndex || source.sha256 !== played.sha256,
+            'The original and played TS slots must have distinct fingerprints.');
+        // One mux can back several members, each with its own program and video PID.
+        check(recipe.members ? recipe.members.some(row => recipe.slots[row.key] === sourceIndex &&
+            row.program === pick.program && row.pid === pick.pid) : sourceIndex === playedIndex,
+        'The original TS program is missing from the tape members.');
+    }
 }
 
 /**
  * Resolve using an explicit File array or FileList of up to 67 files.
  * Each distinct manifest entry consumes one File of at most 256 MiB.
  * TS files need a .ts suffix and experiment B files need video/mp4 MIME.
+ * A TS deck that references its original mux can derive a selected-video view after relinking.
+ * An explicit preferredB File can select the alternate encode by fingerprint
+ * once the complete recipe has been verified. It never supplies missing media.
+ * Pass an AbortSignal to discard an interrupted attempt before it returns a selection.
  * Return {card, media} for bench.js restore(media, card).
  */
-export async function resolveRecipe(recipe, files) {
+export async function resolveRecipe(recipe, files, {preferredB, signal} = {}) {
+    signal?.throwIfAborted();
     validateManifest(recipe);
     const plan = structuredClone(recipe);
     check(Array.isArray(files) || (typeof FileList !== 'undefined' && files instanceof FileList),
@@ -353,8 +432,10 @@ export async function resolveRecipe(recipe, files) {
     const selected = new Map();
     for (const file of new Set(files)) {
         fileCheck(file, 'Each selected item must be a local File from 1 byte to 256 MiB.');
-        if (plan.files.some(entry => file.size === entry.bytes && ts(file) === entry.ts))
+        if (plan.files.some(entry => file.size === entry.bytes && ts(file) === entry.ts)) {
             selected.set(file, await sha256(file));
+            signal?.throwIfAborted();
+        }
     }
 
     const matched = [];
@@ -365,13 +446,50 @@ export async function resolveRecipe(recipe, files) {
         const {bytes, sha256: hash, ts: transport} = plan.files[index];
         const file = Array.from(selected).find(([file, digest]) => file.size === bytes &&
             digest === hash && ts(file) === transport && (!mp4.has(index) || file.type === 'video/mp4'))?.[0];
-        const slot = Object.keys(plan.slots).find(key => plan.slots[key] === index);
-        check(file, 'Missing or mismatched selected file for tape slot ' + slot + '.');
+        if (!file) continue;
         matched[index] = file;
         selected.delete(file);
     }
+    // The operator has the original mux. The selected video may only have
+    // existed inside the first browser. Reproduce it from a verified input
+    // and require an exact match to its own saved fingerprint.
+    const originals = matched.slice();
+    for (const index of order) {
+        if (matched[index]) continue;
+        const slot = Object.keys(plan.slots).find(key => plan.slots[key] === index);
+        const pick = plan.transport?.[slot];
+        const input = pick && originals[plan.slots[pick.source]];
+        const expected = plan.files[index];
+        // Never silently replace a supplied but conflicting playback file.
+        const conflict = Array.from(selected.keys()).some(file => ts(file) && file.size === expected.bytes);
+        if (input && !conflict && expected.ts && !mp4.has(index)) {
+            signal?.throwIfAborted();
+            const view = await selectTransportVideo(input, pick.program, pick.pid, signal);
+            if (view.size === expected.bytes && await sha256(view) === expected.sha256)
+                matched[index] = view;
+            signal?.throwIfAborted();
+        }
+        check(matched[index], 'Missing or mismatched selected file for tape slot ' + slot + '.');
+    }
     const media = Object.fromEntries(Object.entries(plan.slots).map(([key, index]) => [key, matched[index]]));
     const {card, members} = prepare(plan, media);
-    await restorePrograms(plan, card, media, members);
+    await restorePrograms(plan, card, media, members, {signal, derive: true});
+    if (card.run && preferredB) {
+        fileCheck(preferredB, 'The preferred B take must be a local File.');
+        const saved = plan.files[plan.slots.b], alternate = plan.files[plan.slots.other];
+        if (preferredB.size === alternate.bytes &&
+            (saved.bytes !== alternate.bytes || saved.sha256 !== alternate.sha256) &&
+            (preferredB === media.other || await sha256(preferredB) === alternate.sha256)) {
+            [media.b, media.other] = [media.other, media.b];
+            for (const row of card.tapeSet?.members ?? []) {
+                if (row.key === 'b') row.key = 'other';
+                else if (row.key === 'other') row.key = 'b';
+            }
+            card.run.active = 1 - card.run.active;
+            card.b = card.run.tracks[card.run.active].cue;
+            if (card.pictureFit) card.pictureFit.b = {range: 'auto', crop: [0, 0, 0, 0]};
+        }
+    }
+    signal?.throwIfAborted();
     return {card, media};
 }

@@ -509,7 +509,7 @@ const delivery=mountDelivery({$,stop:()=>player.stop(),metadata:async(file,signa
 }});
 // Always navigate on the clock of the deck that owns the measurement.
 // A missing preview partner is a real review step, never a nearby scored pair.
-function seekTime(side,timeUs,sampleIndex) {
+function seekTime(side,timeUs,sampleIndex,interval) {
     const seq=result?.sequences[side];
     if(!seq?.length || !Number.isFinite(timeUs) ||
         timeUs<seq[0].timeUs-1 || timeUs>seq.at(-1).timeUs+1)return false;
@@ -525,6 +525,9 @@ function seekTime(side,timeUs,sampleIndex) {
     }else if(seq[index]?.timeUs!==timeUs){
         return false;
     }
+    // Audio bins cover a measured window. An adjacent picture can fall outside it.
+    if(interval && (timeUs<interval.startUs || timeUs>=interval.endUs ||
+        seq[index].timeUs<interval.startUs || seq[index].timeUs>=interval.endUs))return false;
     player.stop();
     if(!result.pairs.length){
         if(result.side!==side)selectDeck(side);
@@ -595,7 +598,17 @@ function mountTransportTabs() {
 }
 mountTransportTabs();
 
+function currentCadence(source) {
+    return !!source && source===result && !task && !movie;
+}
+function openCadenceFinding(source,index,side) {
+    if (!currentCadence(source) || !source.pairs.length) return;
+    const map=review ?? reviewSteps(source);
+    const sample=map.steps[map.gaps[index]]?.indices[side];
+    if (sample!=null && seekTime(side,source.sequences[side][sample].timeUs,sample)) viewer.openAt(side);
+}
 const desk = mountConsole({seekTime, reviewRate, files, av1Deliveries, deckFormat, saveRows, stop: () => player.stop(),
+    currentCadence, cueGap,
     seekStream:(side,us)=>{
         if (task) return;
         if (!movie) return seekTime(side,us);
@@ -609,12 +622,7 @@ const desk = mountConsole({seekTime, reviewRate, files, av1Deliveries, deckForma
         else refreshGuide();
     },
     inspectGap: (side,sample) => {
-        if(!result?.pairs.length)return;
-        player.stop();
-        if(!review) setReview(true);
-        reviewVisit(review.lookup[side][sample],side);
-        if(gapStep && (player.view()===sides[1-side] || player.view()==='delta'))
-            player.changeMode(sides[side]);
+        seekTime(side,result.sequences[side][sample]?.timeUs,sample);
     },
     seek: i => { player.stop(); visit(i); }});
 $('print').addEventListener('click',()=>{
@@ -3035,11 +3043,10 @@ function clearGapEvidence() {
     show('gap-result',false);
 }
 $('gap-analyze').onclick=()=>{
-    if (!result?.pairs.length || !result.gaps.length || task) return;
+    if (!currentCadence(result) || !result.pairs.length || !result.gaps.length) return;
     player.stop();
     clearGapEvidence();
-    if (!review) setReview(true);
-    if (!gapStep)reviewVisit(review.gaps.find(i=>i>review.matched[picturePosition])??review.gaps[0]);
+    if (!gapStep && !cueGap(false)) return;
     const evidence=gapEvidence(result,review,$('review-timeline').valueAsNumber-1);
     if(!evidence){ feedback('Choose a gap in Cadence to inspect its neighbors.');return; }
     drawGapSheet($('gap-grid'),evidence);
@@ -3289,8 +3296,10 @@ function playbackProxy(side) {
 function readings() {
     const proxyTapes=result && sides.filter(k=>recordings[k]?.video || isTransportPreview(files[k]) || playbackProxy(k));
     const timing=desk.timingFinding();
+    const audioEvents=Object.fromEntries(sides.map(side=>[side,
+        muxReadings[side]?.packets?meter.finding(side,'audio-discontinuity'):null]));
     return {result:proxyTapes?.length?{...result,proxy:true,proxyTapes}:result,quality:vmaf.summary(),mux:muxReadings,timing:timing?.text,drift:timing?.reading,
-        captions:{a:tapeText.counts('a'),b:tapeText.counts('b')},live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
+        audioEvents,captions:{a:tapeText.counts('a'),b:tapeText.counts('b')},live:hasLiveInput(),scoring:$('vmaf-strip').hidden?'':$('vmaf-strip').dataset.state};
 }
 // Export allowlisted measurements, never an application snapshot. In particular,
 // file metadata, report IDs, paths, service names and audio samples stay here.
@@ -5174,11 +5183,25 @@ function clockOrigin(side,origin) {
     }
     return null;
 }
+function scorePreviewIssue() {
+    if (task || movie || !result || !completed || !sameComparison(result,completed))
+        return 'No current verified preview pair';
+    if (sides.some(side=>completed.files[side]!==localFiles[side])) return 'Sources changed';
+}
+function seekScoreGap(timeUs) {
+    const issue=scorePreviewIssue();
+    if (issue) return issue;
+    const sequence=result.sequences[0];
+    const index=sequence.findIndex(sample=>sample.timeUs===timeUs);
+    if (!result.pairs.length || index<0 || sequence[index+1]?.timeUs===timeUs ||
+        result.pairs.some(pair=>pair.reference===index)) return 'No matching preview gap';
+    return seekTime(0,timeUs,index) ? null : 'No matching preview gap';
+}
 const vmaf = mountVmaf({clockOrigin, desktop, selected, saveRows, onSummary:reportQuality,
+    seekGap:seekScoreGap,
     seekPair(times) {
-        if (task || !result || !completed || !sameComparison(result,completed))
-            return 'No current verified preview pair';
-        if (sides.some(side=>completed.files[side]!==localFiles[side])) return 'Sources changed';
+        const issue=scorePreviewIssue();
+        if (issue) return issue;
         return visitPreviewPair(result,times,i=>{player.stop();visit(i);});
     },
     scoreEvidence:file=>localPackages.get(file)?.scoreEvidence,
@@ -6211,7 +6234,8 @@ async function verifyImportedPacketClock(side,recording,selection,video,clip,sig
     const map=await verifiedImportedAVCMap(file,{program,pid,decodedTimes,singleVideoInput:video===file},signal);
     if (!map || !current()) return;
     const clock=transportClock(map,{rebaseAbsolutePTS:true});
-    if (clock) importedPacketClocks.set(clip.metadata,{side,recording,selection,video,file,clock,times:map.times});
+    if (clock) importedPacketClocks.set(clip.metadata,{side,recording,selection,video,file,clock,times:map.times,
+        audioDiscontinuity:map.audioDiscontinuity});
 }
 
 function appleMovieB() {
@@ -7282,14 +7306,15 @@ function present(demo, skipped = [false, false], truncated = [false, false], see
     }
     show('gap-info', gaps.length > 0);
     show('jump', !!gaps.length && !!pairs.length);
-    for (const gap of gaps) {
+    const report=result;
+    for (const [index,gap] of gaps.entries()) {
         const item = document.createElement('li');
         const start=gap.start;
         const button=document.createElement('button');
         button.type='button';
         button.textContent = gap.label+(result.copyHints?.has(start)?' · Likely pairs · Unscored':'');
         button.title='Open this unpaired picture in Graphs';
-        button.onclick=()=>{if (!task && seekTime(gap.side,gap.timeUs)) viewer.openAt(gap.side);};
+        button.onclick=()=>openCadenceFinding(report,index,gap.side);
         item.append(button);
         $('gaps').append(item);
     }
@@ -8479,18 +8504,22 @@ monitorPanel.addEventListener('keydown',event=>{
     // Use the same capture-phase pause as a click, even during playback.
     if(!event.repeat && !key.disabled)key.click();
 });
-function cueGap(back){
-    if(!review?.gaps.length)return;
-    player.stop();
-    const pos=$('review-timeline').valueAsNumber-1;
+function cueGap(back,source=result){
+    if(!currentCadence(source) || !source.pairs.length)return false;
+    if(!review)setReview(true);
     const {gaps}=review;
-    const target=back ? gaps.findLast(i=>i<pos)??gaps.at(-1) : gaps.find(i=>i>pos)??gaps[0];
+    const cursor=gapStep ? $('review-timeline').valueAsNumber-1 : review.matched[picturePosition];
+    const start=gapStep ? gaps.findLast(i=>i<=cursor) : cursor;
+    const target=back ? gaps.findLast(i=>i<start)??gaps.at(-1) : gaps.find(i=>i>start)??gaps[0];
+    if(target==null)return false;
+    player.stop();
     reviewVisit(target);
+    return true;
 }
 $('gap-prev').onclick=()=>cueGap(true);
 $('gap-next').onclick=()=>cueGap(false);
 $('jump').addEventListener('click', () => {
-    if (!result?.pairs.length || !result.gaps.length) return;
+    if (!currentCadence(result) || !result.pairs.length || !result.gaps.length) return;
     if(review)return cueGap(false);
     const next = result.gaps.find(g => g.pos >= Number($('timeline').value)) || result.gaps[0];
     visit(next.pos);
@@ -16846,7 +16875,7 @@ function mountTapes() {
             message('Preparing a recipe from the saved recordings…');
             try {
                 const {exportRecipe}=await import('./tape-recipe.js');
-                const recipe=await exportRecipe(card,await loadTapeMedia(card.id));
+                const recipe=await exportRecipe(card,await loadTapeMedia(card.id),{originalTransport:true});
                 if (!dialog.open) return;
                 downloadReport(recipe,'tape-recipe.json');
                 message('Recipe saved without media. Keep it with the original recordings for relinking.');

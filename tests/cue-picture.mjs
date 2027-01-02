@@ -82,23 +82,29 @@ function cueRecording() {
 
 test('cue and SEI jumps stay with their transport report selection', async t=>{
     // Run the real report handlers with in-memory pickers and a minimal DOM.
+    const paints=[];
     class Element {
         children=[];
         files=[];
         value='';
         selectedIndex=0;
+        style={setProperty(){}};
+        classList={toggle(){},add(){}};
         get valueAsNumber() { return Number(this.value); }
         get length() { return this.children.length; }
         stepUp() { this.value=Math.min(this.valueAsNumber+1,this.max); }
         append(...nodes) { this.children.push(...nodes); }
+        prepend(...nodes) { this.children.unshift(...nodes); }
         before(...nodes) { this.append(...nodes); }
         replaceChildren() { this.children=[]; this.value=''; }
         add(option) { if (!this.length) this.value=option.value; this.append(option); }
-        setAttribute() {}
+        setAttribute(key,value) { this[key]=value; }
+        getAttribute(key) { return this[key]; }
         addEventListener() {}
-        querySelector() { return this.heading??=new Element(); }
+        querySelector(selector) { return selector==='canvas' ? null : this.heading??=new Element(); }
         querySelectorAll() { return []; }
-        getContext() { return {fillRect(){},getImageData(){},putImageData(){}}; }
+        getContext() { return {fillRect(){},getImageData(){},putImageData(){},
+            drawImage:frame=>paints.push(frame.timestamp)}; }
     }
     const nodes=new Map();
     function el(id) {
@@ -157,9 +163,9 @@ test('cue and SEI jumps stay with their transport report selection', async t=>{
         return node.children.map(child=>find(child,prefix)).find(Boolean);
     }
 
-    async function verify() {
-        el('a').files=[files[0]];
-        el('b').files=[files[1]];
+    async function verify(inputs=files) {
+        el('a').files=[inputs[0]];
+        el('b').files=[inputs[1]];
         el('b').onchange();
         await waitForStatus(/Both recordings match/);
     }
@@ -230,6 +236,74 @@ test('cue and SEI jumps stay with their transport report selection', async t=>{
     jumpCue();
     jumpSei();
     assert.equal(el('deck-1').heading.textContent,'B · Picture 0');
+
+    const decodes=[];
+    const videoGlobals={VideoDecoder:globalThis.VideoDecoder,EncodedVideoChunk:globalThis.EncodedVideoChunk};
+    t.after(()=>{
+        for (const [key,value] of Object.entries(videoGlobals)) {
+            if (value===undefined) delete globalThis[key];
+            else globalThis[key]=value;
+        }
+    });
+    globalThis.EncodedVideoChunk=class { constructor({timestamp}) { this.timestamp=timestamp; } };
+    globalThis.VideoDecoder=class {
+        chunks=[];
+        constructor({output}) { this.output=output; }
+        configure(config) { this.config=config; }
+        decode(chunk) { this.chunks.push(chunk); }
+        flush() {
+            return new Promise(resolve=>decodes.push(()=>{
+                const {codedWidth:width,codedHeight:height}=this.config;
+                for (const {timestamp} of this.chunks) this.output({timestamp,
+                    codedWidth:width,codedHeight:height,displayWidth:width,displayHeight:height,
+                    visibleRect:{x:0,y:0,width,height},clone(){return this;},close(){}});
+                resolve();
+            }));
+        }
+        close() {}
+    };
+    const captioned=decks.slice(0,2).map(deck=>({...deck,
+        captions:{format:'cea608/1',changes:[[0,1,[[0,0,0,'Generated caption']]]],parity_errors:0,unresolved:0}}));
+    async function openPair(pair,inputs) {
+        const json=JSON.stringify({format:'videobench.transport/1',decks:pair,pairs:[[0,0],[2,2]]});
+        el('file').files=[new File([json],'report.json')];
+        el('file').onchange();
+        await waitForStatus(/Report only/);
+        await verify(inputs);
+    }
+    for (const [index,side] of ['a','b'].entries()) {
+        await openPair(captioned,files);
+        const captions=el('counters').children.find(node=>node.id==='ts-captions');
+        captions.open=true;
+        captions.children.find(node=>node.id==='ts-cc-overlay').onclick();
+        const oldJump=el('stats-'+index).children.find(node=>
+            node['aria-label']===side.toUpperCase()+' · Jump by packet to a located picture').onkeydown;
+        const end={key:'End',preventDefault(){}};
+        oldJump(end);
+        assert.equal(el('label').textContent,'Pair 2 of 2');
+        for (let i=0;i<100 && decodes.length<2;i++) await setTimeout(10);
+        assert.equal(decodes.length,2,'Both packet pictures must be waiting for decode');
+
+        // Replace the tape through its picker with different bytes under the same name.
+        const replacement=Buffer.from(bytes[index]);
+        replacement[187]^=1;
+        const inputs=files.slice(0,2);
+        inputs[index]=new File([replacement],files[index].name);
+        el(side).files=[inputs[index]];
+        el(side).onchange();
+        await waitForStatus(/Recording [AB] does not match/);
+        const pair=captioned.slice();
+        pair[index]={...pair[index],sha256:createHash('sha256').update(replacement).digest('hex')};
+        await openPair(pair,inputs);
+        assert.equal(el('label').textContent,'Pair 1 of 2');
+        for (const finish of decodes.splice(0)) finish();
+        await setTimeout(0);
+        assert.equal(el('label').textContent,'Pair 1 of 2');
+        assert.deepEqual(paints,[],'Late AVC output must not paint after replacing '+side.toUpperCase());
+        oldJump(end);
+        assert.equal(el('label').textContent,'Pair 1 of 2');
+        assert.equal(el('position').valueAsNumber,0);
+    }
 
     const output=process.env.VIDEOBENCH_CUE_FIXTURES;
     if (output) {

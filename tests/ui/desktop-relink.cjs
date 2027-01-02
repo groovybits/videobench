@@ -103,5 +103,34 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('tape-window').waitFor({state:'hidden'});
     assert.equal(await q('name-b').textContent(),extras[5].name);
     assert.equal(await q('name-a').textContent(),a.name);
-    console.log('PASS desktop recipe keeps the selected pair, fit and verified takes across switching and reselection');
+
+    // Keep the generated progressive clip playable while changing its fingerprint.
+    const originalA=originals.find(file=>file.name===a.name);
+    const correctedA={...originalA,name:'Corrected master.mp4',
+        buffer:Buffer.concat([originalA.buffer,Buffer.from([0,0,0,9,102,114,101,101,1])])};
+    const corrected=await exportRecipe({originalFiles:true,decks:'ab',a:card.a,b:card.b,span:card.span},
+        {a:movie(correctedA.name,correctedA.buffer),b});
+    const correctedRecipe={...recipe,buffer:Buffer.from(JSON.stringify(corrected))};
+    const originalB=originals.find(file=>file.name===b.name);
+    const picks=[correctedRecipe,originalB,correctedA];
+    const grantCount=()=>page.evaluate(()=>grants.filter(g=>g.op==='selectRecipe' && !g.discard).length);
+    const before=await grantCount();
+    await q('show-tapes').click();
+    await q('tape-relink').setInputFiles([recipe,...originals.map(file=>file===originalA?correctedA:file)]);
+    await q('tape-relink-status').filter({hasText:'Missing or mismatched selected file for tape slot a.'}).waitFor();
+
+    page.once('dialog',dialog=>dialog.dismiss());
+    await q('tape-relink').setInputFiles(picks);
+    await q('tape-relink-status').filter({hasText:'Recipe cancelled'}).waitFor();
+    assert.equal(await q('name-a').textContent(),a.name);
+    assert.equal(await q('name-b').textContent(),extras[5].name);
+    assert.equal(await grantCount(),before);
+
+    page.once('dialog',dialog=>dialog.accept());
+    await q('tape-relink').setInputFiles(picks);
+    await q('tape-window').waitFor({state:'hidden'});
+    assert.equal(await q('name-a').textContent(),correctedA.name);
+    assert.equal(await q('name-b').textContent(),b.name);
+    assert.equal(await grantCount(),before+1);
+    console.log('PASS desktop recipe relinks verified takes and requires fresh consent for a corrected original');
 },'video');

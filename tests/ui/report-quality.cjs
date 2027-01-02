@@ -87,6 +87,19 @@ require('./local-player.cjs')(async(page,file)=>{
     assert(await q('quality-metrics').isVisible());
     await page.emulateMedia({media:'screen'});
     await q('quality-graphs').click();
+    await q('vmaf-inspect').click();
+    await q('vmaf-file').setInputFiles(report);
+    await page.locator('#vmaf-feedback[data-state=success]').waitFor();
+    assert(frames.length<alignment.reference_count,'fixture must leave reference frames unscored');
+    const state=await text('vmaf-state');
+    assert(state.endsWith(`Scored pairs cover ${frames.length}/${alignment.reference_count} frames in A and ${frames.length}/${alignment.candidate_count} in B.`),state);
+    const [reopened]=await Promise.all([page.waitForEvent('download'),q('vmaf-json').click()]);
+    const roundTrip=file('quality-reopened.json');
+    await reopened.saveAs(roundTrip);
+    const saved=JSON.parse(readFileSync(roundTrip));
+    assert.deepEqual(saved.alignment,alignment);
+    assert.deepEqual(saved.frames,frames);
+    await q('vmaf-close').click();
     const graph=q('vmaf-overview').locator('canvas');
     const graphClock=q('vmaf-overview').locator('.vm-clock');
     const select=async a=>{
@@ -107,10 +120,16 @@ require('./local-player.cjs')(async(page,file)=>{
     assert.equal(await graphClock.textContent(),`Preview · A 16 / B 15 · NEG ${frames[row].metrics.neg.toFixed(2)}`);
 
     const selected=await clocks();
+    // A 15 shares B 15's time but was omitted from B and has no scored partner.
+    assert.equal(alignment.times_us[0][15],alignment.times_us[1][15]);
+    await select(15);
+    assert.match(await graphClock.textContent(),/Unpaired A frame 15 · No score/);
+    assert.deepEqual(await clocks(),selected);
+
     const [a,b]=alignment.pairs.at(-1);
     assert(alignment.times_us[0][a]>1e6);
     await select(a);
-    assert.equal(await graphClock.textContent(),`Full file · Outside preview range · A ${a} / B ${b} · NEG ${frames.at(-1).metrics.neg.toFixed(2)}`);
+    assert.equal(await graphClock.textContent(),`Scored pair · Outside preview range · A ${a} / B ${b} · NEG ${frames.at(-1).metrics.neg.toFixed(2)}`);
     assert.deepEqual(await clocks(),selected);
 
     await q('graphs-open').click();
@@ -121,6 +140,7 @@ require('./local-player.cjs')(async(page,file)=>{
     assert.deepEqual(await clocks(),selected);
     await q('graphs-close').click();
 
+    const staleGraph=await graph.elementHandle();
     await q('tab-report').click();
     await q('b').setInputFiles({name:'b.mp4',mimeType:'video/mp4',buffer:readFileSync(file('a.mp4'))});
     assert(await q('file-quality').isHidden());
@@ -134,6 +154,34 @@ require('./local-player.cjs')(async(page,file)=>{
     assert.match(await text('vmaf-state'),/Report does not match deck B/);
     assert(await q('vmaf-readings').isHidden());
     assert.equal(await graph.count(),0);
+    await q('vmaf-close').click();
+
+    // Complete the swap and build a current preview with the reversed decks.
+    await q('a').setInputFiles(file('b.mp4'));
+    await q('tab-report').click();
+    await q('compare').click();
+    await q('results').waitFor({timeout:30000});
+    assert(Number(await text('count'))>0);
+    const swapped=await clocks();
+    // Pick a shared timestamp before the omission so a time-only seek can land.
+    const [tapFrame]=alignment.pairs.find(([a,b])=>a===b && a>0);
+    await staleGraph.evaluate((canvas,{frame,count})=>{
+        if (canvas.isConnected) throw Error('Stale graph is still in the page');
+        // Replay a tap with the old layout so the source check is exercised.
+        canvas.getBoundingClientRect=()=>({left:0,width:count});
+        canvas.dispatchEvent(new MouseEvent('click',{clientX:frame}));
+    },{frame:tapFrame,count:alignment.reference_count});
+    assert.match(await staleGraph.getAttribute('aria-valuetext'),/Sources changed/);
+    assert.deepEqual(await clocks(),swapped);
+    await staleGraph.dispose();
+
+    await q('tab-vmaf').click();
+    await q('vmaf-inspect').click();
+    await q('vmaf-file').setInputFiles(report);
+    await page.locator('#vmaf-feedback[data-state=error]').waitFor();
+    assert.match(await text('vmaf-state'),/Report does not match deck A/);
+    assert(await q('vmaf-readings').isHidden());
+    assert.equal(await graph.count(),0);
     assert.equal(passes,1);
-    console.log('PASS full-file means, graph seek, preview boundary and stale report rejection');
+    console.log('PASS full-file means, graph seek, preview boundary and stale report rejection after deck swap');
 },'video');

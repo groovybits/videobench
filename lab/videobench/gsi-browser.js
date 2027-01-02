@@ -558,7 +558,7 @@ export function measuredAnswer(question,data) {
 
 // Stable, local evidence keys. Never include source names, URLs, captions,
 // clip metadata strings, image data or model-generated numbers in this list.
-export function measurementRows({result:r,quality:q,mux={},timing,drift,scoring,live,captions={}}={}) {
+export function measurementRows({result:r,quality:q,mux={},timing,drift,scoring,live,captions={},audioEvents={}}={}) {
     const rows=[];
     function add(id,label,value,unit,scope,explanation,source,state='measured') {
         rows.push({id,label,value,unit,scope,explanation,source,state});
@@ -652,6 +652,11 @@ export function measurementRows({result:r,quality:q,mux={},timing,drift,scoring,
         add('transport.'+side,'MPEG-TS '+side.toUpperCase(),scan.errors,scan.errors===1?'mux error':'mux errors','Packet scan',
             'Scanned '+d.packets+' packets'+(tail?' with '+trailingBytes(tail):'')+'.'+scan.check+check,
             {tab:'ts',side,kind:end?'tail':'mux'});
+        const event=audioEvents[side];
+        if (event?.pair!=null)
+            add('transport.audio.'+side,'Audio discontinuity '+side.toUpperCase(),event.packet,'packet index',
+                'Original transport stream',event.text+'. Open the matched picture.',
+                {tab:'ts',side,kind:'audio-discontinuity'});
     }
     for (const [i,side] of ['a','b'].entries()) {
         const name=side.toUpperCase(),m=r?.metadata?.[i],track=r?.audioTracks?.[i];

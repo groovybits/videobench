@@ -6,6 +6,20 @@
 // Context is refreshed by the deck owner on every lookup; it is never
 // persisted with a comparison or inferred from filenames.
 const pictureContexts=new WeakMap();
+
+// A complete presentation-order map identifies the picture displayed at PTS.
+// The last picture has no proven end time, so only its exact PTS qualifies.
+export function audioDiscontinuityPicture(pts,points) {
+    if (!Number.isSafeInteger(pts) || pts<0 || pts>=2**33 || !points.length) return null;
+    let picture=null, previous=-1;
+    for (const [i,point] of points.entries()) {
+        const time=point?.pts;
+        if (!Number.isSafeInteger(time) || time<=previous || time>=2**33) return null;
+        if (time<=pts) picture=i;
+        previous=time;
+    }
+    return pts<=previous ? picture : null;
+}
 export function setPacketPictureContext(result,context,side='b') {
     if (!result || typeof result!=='object') return;
     let decks=pictureContexts.get(result);
@@ -36,6 +50,29 @@ export function packetPictureClock(side,job,result) {
     const videoPID=browser?clock.pid:job.videoPID, service=browser?clock.program:job.service;
     return (job.original || browser) && clock && clock.program===service &&
         clock.pid===videoPID && clock.head===(job.head??0) ? clock : null;
+}
+
+export function audioDiscontinuityFinding(side,job,result) {
+    const program=job?.data?.programs?.find(p=>p.program===job.program);
+    if (!program?.streams.some(t=>t.kind==='audio' && job.byPID.get(t.pid)?.discontinuities)) return null;
+    const unavailable={text:'Audio discontinuity · Picture unavailable. Seeking requires a verified link between audio and picture timestamps.'};
+    const context=pictureContexts.get(result)?.[side], clock=packetPictureClock(side,job,result);
+    const event=context?.audioDiscontinuity;
+    if (!clock || context?.clock!==clock || clock.program!==program.program || !event ||
+        !program.streams.some(t=>t.kind==='audio' && t.pid===event.pid) ||
+        !job.byPID.get(event.pid)?.discontinuities) return unavailable;
+    const text='Audio discontinuity flag · Program '+clock.program+' · PID '+event.pid+' · Packet '+event.packet;
+    if (event.pts===null) return {text:text+' · Audio PTS unavailable. The event has no verified presentation time for seeking.'};
+    const i=side==='a'?0:1;
+    const points=result.sequences[i].map(sample=>clock.locate(sample,result.metadata?.[i]));
+    const picture=audioDiscontinuityPicture(event.pts,points);
+    const field=i?'candidate':'reference';
+    const pair=picture===null?-1:result.pairs.findIndex(pair=>pair[field]===picture);
+    const unique=pair>=0 && result.pairs.findLastIndex(pair=>pair[field]===picture)===pair;
+    const reason=picture===null?' · No verified picture at this audio timestamp.':
+        unique?'':' · This picture has no unique match in the current comparison.';
+    return {text:text+' · PTS '+event.pts+' (90 kHz)'+reason,
+        pid:event.pid,packet:event.packet,pair:unique?pair:null};
 }
 
 export function nearestPacketPicture(points,packet,bin,count,bins) {

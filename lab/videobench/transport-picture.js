@@ -49,6 +49,17 @@ function timestamp(bytes,i,prefix,validate=check) {
         bytes[i+3]*128 + (bytes[i+4]>>1);
 }
 
+function flaggedAudioPTS(a,offset) {
+    // Only use a clear audio PES header on the flagged packet itself.
+    if ((a[1]&192)!==64 || (a[3]&208)!==16 || offset+14>packet ||
+        word(a,offset) || a[offset+2]!==1 || (a[offset+3]&224)!==192 ||
+        (a[offset+6]&192)!==128) return null;
+    const prefix=a[offset+7]>>6, header=a[offset+8], pts=offset+9;
+    if (prefix<2 || header<(prefix===3?10:5) || pts+header>packet || word(a,offset+4)<=3+header ||
+        a[pts]>>4!==prefix || !(a[pts]&a[pts+2]&a[pts+4]&1)) return null;
+    return timestamp(a,pts,prefix);
+}
+
 // Walk backwards from the requested PES to the nearest independent picture.
 // Continuity is checked both within each PES and at joins between them.
 function unpack(bytes,pid,row,nextCC) {
@@ -896,6 +907,8 @@ async function readSelectedTransport(file,program,pid,signal,pesOffsets,evidence
     const invalid=()=>{throw Error('Incomplete, damaged or unsupported program tables.');};
     const pat={pid:0,n:0,out:0}, video={pid};
     const audioPIDs=new Set();
+    const selectedAudio=new Set();
+    let audioDiscontinuity=null;
     let pmt, pcr, type, lastPCR, pictures=0, clocks=0, skippedPackets=0, omittedSEI=0;
     const chunkSize=2048*packet, parts=[];
     const buffer=new Uint8Array(chunkSize);
@@ -946,6 +959,9 @@ async function readSelectedTransport(file,program,pid,signal,pesOffsets,evidence
             const end=a.length-4, map=readPMT(a,end);
             if (!map || word(a,3)!==program || !validPID(map.pcr) || map.pcr===id) invalid();
             pcr=map.pcr;
+            for (const stream of map.streams) {
+                if (evidence && stream.kind==='audio') selectedAudio.add(stream.pid);
+            }
             const head=12+(word(a,10)&4095);
             for (let i=head;i<end;) {
                 const next=i+5+(word(a,i+3)&4095);
@@ -1036,6 +1052,9 @@ async function readSelectedTransport(file,program,pid,signal,pesOffsets,evidence
     function inspect(a,originalOffset) {
         check(a[0]===0x47,'Expected aligned 188-byte MPEG-TS packets.');
         const id=word(a,1)&8191;
+        if (!audioDiscontinuity && selectedAudio.has(id) && (a[3]&32) && a[4] && (a[5]&128)) {
+            audioDiscontinuity={pid:id,packet:(originalOffset-head)/packet,pts:flaggedAudioPTS(a,5+a[4])};
+        }
         const state=id===pid ? video : id===0 ? pat : id===pmt?.pid ? pmt : null;
         if (singleVideoInput && !state && (a[3]&16) && id!==17 && id!==8191) {
             const offset=a[3]&32?5+a[4]:4;
@@ -1129,7 +1148,7 @@ async function readSelectedTransport(file,program,pid,signal,pesOffsets,evidence
     }
     check(!pat.n && pmt?.bytes && !pmt.n && (evidence?starts.length:pictures) && clocks,
         'Incomplete program tables, video or program clock.');
-    if (evidence) return {head,starts};
+    if (evidence) return {head,starts,audioDiscontinuity};
     check(positions.size===requested.size,'Selected offset is not a retained video PES start.');
     parts.push(buffer.subarray(0,used));
     const selected=new File(parts,'Program-'+program+'-PID-'+pid+'.ts',{type:'video/mp2t',lastModified:0});
@@ -1154,7 +1173,7 @@ export async function verifiedImportedAVCMap(file,{program,pid,decodedTimes,sing
         check(Array.isArray(decodedTimes) && decodedTimes.length>0 && decodedTimes.length<=4096);
         const times=Array.from(decodedTimes);
         check(times.every((us,i)=>Number.isSafeInteger(us) && us>=0 && (!i || us>times[i-1])));
-        const {head,starts}=await readSelectedTransport(file,program,pid,signal,undefined,true,singleVideoInput);
+        const {head,starts,audioDiscontinuity}=await readSelectedTransport(file,program,pid,signal,undefined,true,singleVideoInput);
         check(starts.length===times.length);
         const rows=[];
         let lastDecode=-1, stream;
@@ -1178,6 +1197,7 @@ export async function verifiedImportedAVCMap(file,{program,pid,decodedTimes,sing
         check(rows[0].raw===first && rows.at(-1).raw-first<wrap/2 &&
             rows.every(({raw},i)=>Math.round(raw*100/9)===times[i]));
         return Object.freeze({program,pid,size:file.size,leadingBytes:head,
+            audioDiscontinuity:audioDiscontinuity && Object.freeze(audioDiscontinuity),
             times:Object.freeze(times.map(us=>us-times[0])),
             picturePackets:Object.freeze(rows.map(({raw,offset})=>Object.freeze([raw-first,raw,offset])))});
     } catch {

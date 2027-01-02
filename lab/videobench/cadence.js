@@ -297,12 +297,12 @@ export function readout(el,...parts) {
     }
 }
 
-export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
-    let follow = null, gap = null, review = null;
+export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate,isCurrent=()=>true,cueGap}) {
+    let follow = null, gap = null, review = null, activePanel = null;
     function clear() {
         review?.abort();
         review = null;
-        follow = gap = null;
+        follow = gap = activePanel = null;
         for (const canvas of host.querySelectorAll('canvas')) canvas.width = 0;
         host.replaceChildren();
     }
@@ -344,7 +344,8 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
         const decodedPair = paired && evidence.every(deck=>deck.full);
         const rangeLabel = seekPreview ? 'unpaired range' : decodedPair && ranges.length ? 'pairing gap' : 'gap';
         const rangeCount = ranges.length+' '+rangeLabel+(ranges.length===1?'':'s');
-        const root = add(host,'div','cadence');
+        const root = activePanel = add(host,'div','cadence');
+        const canNavigate=()=>activePanel===root && isCurrent(result);
         const header = add(root,'div','cd-head');
         add(header,'h2','',paired && !seekPreview ? 'Cadence & gaps' : 'Sample cadence');
         const save = add(header,'button','cd-save','Export CSV ↓');
@@ -465,6 +466,7 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
             }
         }
         function inspect(index) {
+            if (!canNavigate()) return;
             const i = Math.max(0, Math.min(cells.length-1,index));
             if (!cells[i]) return;
             if (!paired) seek(i);
@@ -477,6 +479,8 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
             draw(i);
         }
         function move(direction) {
+            if (!canNavigate()) return;
+            if (cueGap) return cueGap(direction===-1,result);
             const i=Number(slider.value), selected=cells[i].range;
             const g = selected ? selected.index+direction : direction===1 ?
                 ranges.findIndex(r=>r.first>i) : ranges.findLastIndex(r=>r.first<i);
@@ -485,6 +489,7 @@ export function mountCadence(host,{seek,stop,saveRows,inspectGap,reviewRate}) {
         previous.onclick=()=>move(-1);
         next.onclick=()=>move(1);
         function jump(which) {
+            if (!canNavigate()) return;
             const pair = cells[Number(slider.value)]?.range?.[which];
             if (pair!=null) seek(pair);
         }

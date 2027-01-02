@@ -38,6 +38,20 @@ run(async ({p,click,text,done})=>{
     await seek(graphs('audio').first(),1125000);
     assert.equal(await text('position'),'Unpaired A');
     assert.deepEqual(await times('audio'),[1125000,1125000,null,null]);
+    // Step on the same review timeline immediately after the graph jump.
+    const review=p.locator('#review-timeline');
+    assert.equal(await review.inputValue(),'10');
+    for (const [control,step,position,clocks] of [
+        ['next','11','Pair 10 / 23',[1250000,1250000,1125000,1125000]],
+        ['prev','10','Unpaired A',[1125000,1125000,null,null]],
+        ['prev','9','Pair 9 / 23',[1000000,1000000,1000000,1000000]],
+        ['next','10','Unpaired A',[1125000,1125000,null,null]],
+    ]) {
+        await click(control);
+        assert.equal(await review.inputValue(),step);
+        assert.equal(await text('position'),position);
+        assert.deepEqual(await times('audio'),clocks);
+    }
     await click('tab-sync');
     assert.deepEqual(await times('sync'),[1125000,1125000]);
     await graphs('sync').first().press('ArrowRight');

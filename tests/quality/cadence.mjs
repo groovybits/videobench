@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {cadenceReport, cadenceRows, nativeCadence, mountCadence} from '../../lab/videobench/cadence.js';
+import {reviewSteps} from '../../lab/videobench/scopes.js';
 
 const frames = (hz, count, id=i=>i, start=0) => Array.from({length:count}, (_,i) => ({
     timeUs:start+Math.round(i*1e6/hz),
@@ -120,7 +122,9 @@ try {
     const root = new Element('section'), seeks = [];
     const find = key=>root.querySelectorAll('cd-'+key)[0];
     let saved, stops=0;
+    let current;
     const panel = mountCadence(root,{seek:i=>{seeks.push(i);panel.update(i);},
+        isCurrent:source=>current==null || source===current,
         stop:()=>stops++,saveRows:rows=>{saved=rows;}});
     const full = seq=>({fileDecode:true,wholeMovie:true,decoded:seq.length,retained:seq.length});
     panel.show({...up,metadata:[full(a),{}]});
@@ -148,6 +152,11 @@ try {
     assert.equal(seeks.at(-1),8);
     find('save').onclick();
     assert.equal(saved.length,25);
+    const oldActions=[find('prev').onclick,find('after').onclick,find('slider').oninput];
+    current=independent;
+    const beforeStale=[seeks.length,stops,find('slider').value];
+    for (const action of oldActions) action();
+    assert.deepEqual([seeks.length,stops,find('slider').value],beforeStale);
     panel.show(independent);
     independent.side=1;
     panel.update(27);
@@ -264,4 +273,34 @@ try {
     if (original===undefined) delete globalThis.document;
     else globalThis.document=original;
 }
+
+// Use the monitor and report handlers with the same generated gap ranges.
+const bench=readFileSync(new URL('../../lab/videobench/bench.js',import.meta.url),'utf8');
+const handler=name=>bench.match(new RegExp('^function '+name+'\\([\\s\\S]*?^}', 'm'))[0];
+const timeline={valueAsNumber:0}, moves=[];
+const monitor=new Function('reviewSteps','$','player','reviewVisit','seekTime','viewer',`
+    let result, review, gapStep, picturePosition=0, task=null, movie=null;
+    const setReview=()=>{review=reviewSteps(result);};
+    ${handler('currentCadence')}
+    ${handler('cueGap')}
+    ${handler('openCadenceFinding')}
+    return {load(data,step){result=data;setReview();gapStep=review.steps[step];},cueGap,openCadenceFinding};
+`)(reviewSteps,()=>timeline,{stop:()=>moves.push('stop')},index=>moves.push(index),
+    (...args)=>{moves.push(args);return true;},{openAt:side=>moves.push(side)});
+const steps=reviewSteps(mixed);
+const [first,second,,last]=steps.gaps;
+for (const [from,back,to] of [[first,true,last],[last,false,first],[second+1,true,first]]) {
+    timeline.valueAsNumber=from+1;
+    monitor.load(mixed,from);
+    monitor.cueGap(back,mixed);
+    assert.deepEqual(moves.splice(0),['stop',to]);
+}
+monitor.openCadenceFinding(mixed,0,0);
+monitor.openCadenceFinding(mixed,steps.gaps.length-1,1);
+assert.deepEqual(moves.splice(0),[[0,mixed.sequences[0][0].timeUs,0],0,
+    [1,mixed.sequences[1][5].timeUs,5],1]);
+monitor.load({...mixed},first);
+monitor.cueGap(false,mixed);
+monitor.openCadenceFinding(mixed,0,0);
+assert.deepEqual(moves,[]);
 console.log('Cadence checks passed conversions, repeated and missing samples, edge runs, timing limits, native clocks, independent decks, CSV, gap jumps, rate review and cancellation.');

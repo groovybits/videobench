@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LGPL-2.1-or-later
 import { drawTransportPicture, packetCount, createPacketMeter, scanMetadata, selectTransportVideo } from './transport-picture.js?v=studio1815';
-import { packetFinding, packetPictureClock, nearestPacketPicture } from './packet-finding.js?v=studio023';
+import { audioDiscontinuityFinding, packetFinding, packetPictureClock, nearestPacketPicture } from './packet-finding.js?v=studio023';
 import { validPacketSnapshot } from './result-store.js?v=studio110';
 export { selectTransportVideo, validPacketSnapshot };
 
@@ -2377,10 +2377,11 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         map.hidden=true;
         el('traffic').title='';
         link=null;
-        if(!result)return;
+        const programs=sides.map(side=>jobs[side]?.program);
+        const audio=sides.map(side=>audioDiscontinuityFinding(side,jobs[side],result));
         const rows=sides.map((side,i)=>{
             const job=jobs[side], clock=clocks[i];
-            if(!clock && !(native && job?.original && job.data))return null;
+            if(!result || (!clock && !(native && job?.original && job.data)))return null;
             const samples=result.sequences[i];
             const points=samples.map(sample=>clock?.locate(sample,result.metadata?.[i])??null);
             const found=points.filter(Boolean).length;
@@ -2388,13 +2389,14 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
                 (job.audioPID?' · Audio PID '+job.audioPID:'');
             return {points,found,title};
         });
-        if(!rows.some(Boolean))return;
+        const located=rows.some(Boolean);
+        if(!located && !audio.some(Boolean))return;
         map.hidden=false;
-        const pairs=result.pairs;
-        const heading=label('strong','Selected TS pictures');
+        const pairs=result?.pairs??[];
         const count=pairs.filter(p=>rows[0]?.points[p.reference] && rows[1]?.points[p.candidate]).length;
         let scrub;
-        if(pairs.length) {
+        const heading=located?label('strong','Selected TS pictures'):null;
+        if(located && pairs.length) {
             heading.textContent+=rows.every(Boolean)?' · '+count+'/'+pairs.length+' pairs located':'';
             scrub=document.createElement('input');
             map.append(scrub);
@@ -2413,10 +2415,26 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             label('p',row.title+' · '+row.found+'/'+row.points.length+' samples located');
             row.line=label('p','');
         }
-        label('p','Original PTS in 90 kHz ticks. Packet 0 starts at the first complete packet. '+
+        if(located) label('p','Original PTS in 90 kHz ticks. Packet 0 starts at the first complete packet. '+
             (pairs.length?'Click the selected video’s packet share plot to seek a located pair. ':'No matched pairs. ')+
             (rows.some(r=>r && !r.found)?'Use a continuous recording with unique timestamps and up to 4,096 video packets per service.':''));
-        link={result,clocks,rows,scrub};
+        for(const [i,reading] of audio.entries()) {
+            if(!reading)continue;
+            const side=sides[i], job=jobs[side];
+            const line=label('p',side.toUpperCase()+' · '+reading.text);
+            if(reading.pair==null)continue;
+            const button=document.createElement('button');
+            button.type='button';
+            button.textContent='Go to pair '+(reading.pair+1);
+            button.onclick=()=>{
+                const current=getResult();
+                if (button.isConnected && jobs[side]===job && current===result &&
+                    audioDiscontinuityFinding(side,job,current)?.pair===reading.pair) seek(reading.pair);
+                else update(position);
+            };
+            line.append(' ',button);
+        }
+        link={result,clocks,rows,scrub,programs};
     }
     function update(pos) {
         position=pos;
@@ -2427,11 +2445,13 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
             if(jobs[active]?.data)draw(jobs[active]);
         }
         const clocks=sides.map(side=>packetPictureClock(side,jobs[side],result));
-        const available=clocks.some(Boolean) || (native && sides.some(side=>jobs[side]?.original && jobs[side]?.data));
-        if(link ? link.result!==result || clocks.some((clock,i)=>clock!==link.clocks[i]) : result && available)
+        const available=clocks.some(Boolean) || sides.some(side=>jobs[side]?.data?.discontinuities ||
+            (result && native && jobs[side]?.original && jobs[side]?.data));
+        if(link ? link.result!==result || clocks.some((clock,i)=>clock!==link.clocks[i] ||
+            jobs[sides[i]]?.program!==link.programs[i]) : available)
             rebuild(result,clocks);
         if(!link)return;
-        const {rows,scrub}=link, pair=result.pairs[pos];
+        const {rows,scrub}=link, pair=result?.pairs[pos];
         if(scrub) {
             scrub.value=String(pos+1);
             scrub.setAttribute('aria-valuetext','Pair '+(pos+1)+' of '+result.pairs.length);
@@ -2754,7 +2774,16 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     stream.onchange=()=>{unmark();const job=jobs[active];job.pid=Number(stream.value);draw(job);};
 
     function finding(side,kind) {
-        const job=jobs[side], event=packetFinding(side,job,getResult(),kind);
+        const job=jobs[side];
+        if(kind==='audio-discontinuity') {
+            if(!job?.data?.discontinuities) return null;
+            // Analysis follows the deck's program even when the monitor is inspecting another.
+            const selection=job.playback;
+            const event=audioDiscontinuityFinding(side,selection?
+                {...job,program:selection.program,videoPID:selection.pid}:job,getResult());
+            return event?.pair!=null?event:null;
+        }
+        const event=packetFinding(side,job,getResult(),kind);
         if(!event || event.bin==null) return event;
         const owners=job.data.programs.filter(p=>p.pcr===event.pid || p.pmt===event.pid ||
             p.streams.some(t=>t.pid===event.pid));
@@ -2775,7 +2804,8 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
         if(marked?.pair!=null && job.byPID.has(marked.pid)) {
             const belongs=job.data.programs.filter(p=>p.pcr===marked.pid || p.pmt===marked.pid ||
                 p.streams.some(t=>t.pid===marked.pid));
-            if(belongs.length===1)job.program=belongs[0].program;
+            if(kind==='audio-discontinuity' && job.playback)job.program=job.playback.program;
+            else if(belongs.length===1)job.program=belongs[0].program;
             job.pid=marked.pid;
         }
         display();
