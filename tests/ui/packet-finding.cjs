@@ -77,6 +77,16 @@ assert.doesNotMatch(packetFinding('b',job,sound).text,/rendered RMS/);
 assert.doesNotMatch(packetFinding('b',{...job,audioPID:257},result).text,/rendered RMS/);
 assert.equal(b.byte,head+45*188);
 assert.match(b.text,/Program 202 .*sample 3 .*packet 44 .*PTS 97200/);
+// A monitor program change after the observation must not redirect the
+// original's verified picture map. A trimmed copy has its own byte origin.
+assert.equal(packetFinding('b',{...job,program:101,pid:512},result).pair,1);
+const copy=packetFinding('b',{data,selectedCopy:true},result);
+assert.equal(copy.byte,45*188);
+assert.equal(copy.pair,null);
+assert.match(copy.text,/Byte offset is relative to the selected video copy/);
+assert.doesNotMatch(b.text,/relative to the selected video copy/);
+const copyTail=packetFinding('b',{data:scan([...clean,packet(512,5).subarray(0,3)]),selectedCopy:true},result,'tail');
+assert.match(copyTail.text,/Byte offset is relative to the selected video copy/);
 assert.equal(packetFinding('a',job,result).pair,0);
 assert.equal(packetFinding('b',{...job,clock:map([44,46,48])},result).pair,null);
 assert.equal(packetFinding('b',{...job,clock:map([39,50,51])},result).pair,null);

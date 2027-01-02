@@ -51,17 +51,18 @@ function nearby(event,job,result) {
 }
 
 // Like the packet map, count packets from zero after any excluded leading
-// bytes. Always give offsets from the start of the untrimmed recording.
+// bytes. Offsets refer to the scanned file, which may be a selected copy.
 export function packetFinding(side,job,result,kind='mux') {
     const data=job?.data;
     if(!data || (side!=='a' && side!=='b')) return null;
     const head=job.head??0;
+    const copyNote=job.selectedCopy?' Byte offset is relative to the selected video copy.':'';
     if(kind==='tail') {
         if(!data.tail_bytes) return null;
         const packet=data.packets, byte=head+packet*188, pid=data.tailPID;
         const label=pid==null?'PID unavailable':'PID '+pid;
         return {side,kind,packet,byte,pid,bin:null,pair:null,
-            text:'Partial packet '+packet+' · byte '+byte+' · '+label+'. Excluded from picture links.'};
+            text:'Partial packet '+packet+' · byte '+byte+' · '+label+'. Excluded from picture links.'+copyNote};
     }
     if(kind!=='mux') return null;
     const peak=Math.max(...data.errors);
@@ -73,6 +74,6 @@ export function packetFinding(side,job,result,kind='mux') {
     const fault=hit.kind==='cc'?'continuity counter expected '+hit.expected+', saw '+hit.observed:
         hit.kind==='tei'?'transport error flag set':hit.kind==='crc'?'table CRC failed':'malformed data';
     event.text='First detection here at packet '+hit.packet+' · byte '+byte+' · PID '+hit.pid+
-        ' · '+fault+'. '+nearby(event,job,result);
+        ' · '+fault+'. '+nearby(event,job,result)+copyNote;
     return event;
 }
