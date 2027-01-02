@@ -56,7 +56,7 @@ export function beginCaptureStore({name,type,directory,partBytes,onOpen,onReady,
         clearTimeout(timer);timer=setTimeout(terminate,2500);
     }
     function recovery(){
-        return directory?(takeID?' Choose Open recording folder and select '+takeID+' to check saved parts.':' Choose a writable folder before retrying.'):
+        return directory?(takeID?' In '+directory.name+', choose Open recording folder and select '+takeID+' to check the saved partial recording.':' Choose a writable folder before retrying.'):
             ' Check interrupted recording or review a saved recording before recording again.';
     }
     function fail(note){

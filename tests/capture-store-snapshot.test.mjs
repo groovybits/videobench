@@ -30,7 +30,7 @@ function harness(){
     vm.runInNewContext(source,context);
     const send=data=>self.onmessage({data});
     const wait=async kind=>{for(let i=0;i<200;i++){const found=messages.findLast(m=>m.kind===kind);if(found)return found;await new Promise(r=>setTimeout(r,1))}throw Error('missing '+kind)};
-    return {send,wait,messages,setEstimate:f=>estimate=f};
+    return {send,wait,messages,files,setEstimate:f=>estimate=f};
 }
 const name='camera-1234567890123.webm';
 const snap=(h,id,requestId=1)=>{h.send({op:'snapshot',id,requestId});return h.messages.at(-1)};
@@ -73,4 +73,48 @@ test('sealing still completes and clears the review prefix',async()=>{
     h.send({op:'append',part:new Blob(['x']),start:0,seq:0});await h.wait('ack');
     h.send({op:'seal',size:1,count:1,type:'video/webm',stopReason:'manual'});
     const sealed=await h.wait('sealed');assert.equal(sealed.total,1);assert.equal(snap(h,id).blob,null);
+});
+
+
+test('repeated review preserves committed data through delayed low-space stop',async()=>{
+    const h=harness();h.send({op:'open',name,reviewSnapshot:true});const {id}=await h.wait('start');
+    h.send({op:'append',part:new Blob(['first']),start:0,seq:0});await h.wait('ack');
+    assert.equal(await snap(h,id,1).blob.text(),'first');
+    let release;h.setEstimate(()=>new Promise(r=>{release=r}));
+    h.send({op:'append',part:new Blob(['second']),start:5,seq:1});
+    for(let i=0;i<200&&!release;i++)await new Promise(r=>setTimeout(r,1));
+    assert.ok(release);
+    assert.equal(await snap(h,id,2).blob.text(),'first');
+    assert.equal(await snap(h,id,3).blob.text(),'first');
+    assert.equal(h.messages.filter(m=>m.kind==='ack').length,1);
+    release({quota:1024,usage:1024});
+    for(let i=0;i<200&&h.messages.filter(m=>m.kind==='ack').length<2;i++)await new Promise(r=>setTimeout(r,1));
+    const acks=h.messages.filter(m=>m.kind==='ack');
+    assert.equal(acks.length,2);assert.equal(acks[1].free,0);
+    assert.equal(await snap(h,id,4).blob.text(),'firstsecond');
+    h.send({op:'seal',size:11,count:2,type:'video/webm',stopReason:'reserve'});
+    const sealed=await h.wait('sealed');
+    assert.equal(sealed.stopReason,'reserve');assert.equal(sealed.total,11);
+    assert.equal(await (await h.files.get('part0').getFile()).text(),'firstsecond');
+    assert.equal(snap(h,id,5).blob,null);
+    assert.equal(h.messages.filter(m=>m.kind==='ack').length,2);
+});
+
+test('denied selected-folder read does not interrupt a valid writer or its later stop',async()=>{
+    const h=harness();h.send({op:'open',name});const {id}=await h.wait('start');
+    h.send({op:'append',part:new Blob(['first']),start:0,seq:0});await h.wait('ack');
+    const selection={kind:'directory',name:id,async queryPermission({mode}){
+        assert.equal(mode,'read');return 'denied';
+    }};
+    h.send({op:'folder',selection:{handle:selection}});
+    const refused=await h.wait('refused');assert.match(refused.note,/Read permission is required/);
+    assert.equal(h.messages.some(m=>['failure','discarded','retained'].includes(m.kind)),false);
+    h.send({op:'append',part:new Blob(['second']),start:5,seq:1});
+    for(let i=0;i<200&&h.messages.filter(m=>m.kind==='ack').length<2;i++)await new Promise(r=>setTimeout(r,1));
+    assert.equal(h.messages.filter(m=>m.kind==='ack').length,2);
+    h.send({op:'seal',size:11,count:2,type:'video/webm',stopReason:'manual'});
+    const sealed=await h.wait('sealed');
+    assert.equal(sealed.id,id);assert.equal(sealed.total,11);assert.equal(sealed.stopReason,'manual');
+    assert.equal(await (await h.files.get('part0').getFile()).text(),'firstsecond');
+    assert.equal(h.messages.some(m=>['failure','discarded','retained'].includes(m.kind)),false);
 });

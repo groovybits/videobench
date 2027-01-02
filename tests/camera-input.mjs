@@ -106,6 +106,34 @@ function fixture(ctor=Recorder) {
     assert.equal(await file.text(),'start plus final bytes');
 }
 {
+    const f=fixture(), original=new Track(), replacement=new Track();
+    let tracks=[original];
+    const stream=Object.assign(new EventTarget(),{
+        getTracks:()=>tracks,getVideoTracks:()=>tracks,getAudioTracks:()=>[]
+    });
+    await f.grant('display',false,stream);
+    f.controller.record();
+    const first=Recorder.latest;
+    first.chunk('generated display');
+    tracks=[replacement];
+    stream.dispatchEvent(new Event('removetrack'));
+    assert.equal(f.latest().state,'stopping');
+    first.chunk(' final');
+    first.onstop();
+    const take=f.latest().file;
+    assert.match(take.name,/^screen-\d+\.mp4$/);
+    assert.equal(await take.text(),'generated display final');
+    await f.grant('camera',false);
+    f.controller.record();
+    const second=Recorder.latest;
+    second.chunk('generated camera');
+    f.controller.stop();
+    second.onstop();
+    assert.match(f.latest().file.name,/^camera-\d+\.mp4$/);
+    assert.equal(await take.text(),'generated display final');
+    assert.match(take.name,/^screen-\d+\.mp4$/);
+}
+{
     const f=fixture(), s=await f.grant('camera');
     s.getVideoTracks()[0].readyState='ended'; // Some inputs do not fire track.ended.
     f.devices.dispatchEvent(new Event('devicechange'));

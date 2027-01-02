@@ -1499,6 +1499,8 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
             stream.addEventListener?.('removetrack',s.changed);
             devices.addEventListener?.('devicechange',s.changed);
             const sound=stream.getAudioTracks().some(t=>t.readyState==='live');
+            if (audio && source!=='display' && !sound)
+                return fail(s,'No live microphone. Check the microphone and start preview again.');
             s.mimeType=captureFormat(Recorder,sound);
             if (!s.mimeType) return fail(s,'This browser cannot record MP4 or WebM.');
             report({state:'preview',stream,note:sound?'Sound included. Preview is muted.':
@@ -1672,9 +1674,10 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
     const storage=el('store'), storageLabel=el('store-label');
     const reviewOpt=el('review-opt'), reviewOptLabel=el('review-opt-label');
     const reviewButton=el('review'), returnButton=el('return'), reviewVideo=el('review-video'), reviewNote=el('review-note');
-    let snapshotRequest, snapshotURL, recordingReview=false;
+    let snapshotRequest, snapshotURL, snapshotTimer, recordingReview=false;
     reviewOpt.checked=false;reviewOptLabel.hidden=true;
     function clearSnapshot() {
+        clearTimeout(snapshotTimer);snapshotTimer=null;
         snapshotRequest?.abort();snapshotRequest=null;
         reviewVideo.pause();reviewVideo.removeAttribute('src');reviewVideo.load();
         if(snapshotURL) URL.revokeObjectURL(snapshotURL);
@@ -1687,24 +1690,31 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
         const request=snapshotRequest=new AbortController();
         reviewButton.hidden=true;returnButton.hidden=false;
         reviewNote.textContent='Preparing recorded start…';
+        snapshotTimer=setTimeout(()=>{
+            clearSnapshot();
+            reviewNote.textContent='Review timed out. Recording continues. Try again.';
+        },8000);
         try {
             const blob=await capture.snapshot({signal:request.signal});
             if(snapshotRequest!==request || !recordingReview) return;
-            if(!blob) { reviewNote.textContent='No recorded start is available yet. Try again shortly.';returnButton.hidden=true;reviewButton.hidden=false;return; }
-            if(blob.type!=='video/mp4' || blob.size>8*1024*1024 ||
-                fragmentPrefix(new Uint8Array(await blob.arrayBuffer()))!==blob.size) throw Error('Incomplete review');
+            if(!blob) { clearSnapshot();reviewNote.textContent='No recorded start is available yet. Try again shortly.';return; }
+            if(blob.type!=='video/mp4' || blob.size>8*1024*1024) throw Error('Invalid review');
+            let complete=false;
+            try { complete=fragmentPrefix(new Uint8Array(await blob.arrayBuffer()))===blob.size; } catch {}
             if(snapshotRequest!==request || !recordingReview) return;
+            if(!complete) { clearSnapshot();reviewNote.textContent='Recorded start is not ready or cannot be reviewed. Try again shortly. Recording continues.';return; }
             snapshotURL=URL.createObjectURL(blob);
             reviewVideo.src=snapshotURL;reviewVideo.load();
         } catch(error) {
             if(snapshotRequest!==request || !recordingReview) return;
+            clearSnapshot();
             reviewNote.textContent='Review unavailable. Recording continues.';
-            returnButton.hidden=true;reviewButton.hidden=false;
         } finally { if(snapshotRequest===request) snapshotRequest=null; }
     };
     returnButton.onclick=clearSnapshot;
     reviewVideo.oncanplay=()=>{
         if(!recordingReview || !snapshotURL) return;
+        clearTimeout(snapshotTimer);snapshotTimer=null;
         reviewVideo.hidden=false;video.hidden=true;
         reviewNote.textContent='Recorded start · playback is muted. Recording continues.';
     };
@@ -1713,15 +1723,15 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
         clearSnapshot();
         reviewNote.textContent='Review playback unavailable. Recording continues.';
     };
-    const canStore=!desktop && !!navigator.storage?.getDirectory && !!navigator.storage?.estimate &&
-        typeof Worker==='function';
+    const canWrite=!desktop && typeof Worker==='function';
+    const canStore=canWrite && !!navigator.storage?.getDirectory && !!navigator.storage?.estimate;
     const bitrate=el('bitrate'),rateLabel=el('bitrate-label');
     storage.checked=false;bitrate.value='0';rateLabel.hidden=true;
     storageLabel.hidden=!canStore;
     storage.disabled=!canStore;
     const help=el('help'),originalHelp=help.textContent;
     const destination=el('destination'),place=el('destination-note');
-    const folderReady=canStore&&typeof window.showDirectoryPicker==='function';
+    const folderReady=canWrite&&typeof window.showDirectoryPicker==='function';
     const settings={...options.storage,directory:null};
     const capture=createCapture(show,{...options,storage:settings});
     let opening=false,closed=false,needsDestination=false;
@@ -1968,7 +1978,9 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
                 const preview=total>0&&dropped>=0&&dropped<=total?
                     ' · '+(total-dropped).toLocaleString()+' preview frames shown'+
                     (dropped?' · '+dropped.toLocaleString()+' preview frames dropped':''):'';
-                el('elapsed').textContent=time+' · '+capture.bytes.toLocaleString()+suffix+preview;
+                const target=settings.directory?'Folder: '+settings.directory.name:storage.checked?'Browser storage':'Short clip';
+                el('elapsed').textContent=time+' · '+capture.bytes.toLocaleString()+suffix+' · '+target+preview+
+                    (preview?' · Preview counts are not written frames':'');
                 // Only update the live status on transitions. Never stop a healthy slow writer here.
                 const status=wait!==null&&wait>=2000?
                     text+' Storage has not confirmed recent data. If this continues, press Stop and check the recording.':text;
@@ -2018,7 +2030,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
     el('title').textContent='Tuner · Deck '+deck;
     use.textContent='Use recording on '+deck;
     start.onclick=e=>{if (e.isTrusted&&!opening&&!needsDestination){endRecovery?.();void capture.preview(source.value,audio.checked)}};
-    record.onclick=e=>{if (e.isTrusted) { settings.reviewSnapshot=reviewOpt.checked && canStore && !!(storage.checked||settings.directory);capture.record(canStore && (storage.checked||!!settings.directory),Number(bitrate.value)); }};
+    record.onclick=e=>{if (e.isTrusted) { settings.reviewSnapshot=reviewOpt.checked && !!((canStore && storage.checked)||settings.directory);capture.record(!!((canStore && storage.checked)||settings.directory),Number(bitrate.value)); }};
     stop.onclick=()=>capture.stop();
     cancel.disabled=false;
     use.onclick=async event=>{
