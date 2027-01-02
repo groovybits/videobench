@@ -107,15 +107,8 @@ func checkHLSSelection(in folder: URL, deliveryPlayer: Data) throws {
     guard let encoded = live.encodedIntervalB, encoded.current else {
         preconditionFailure(live.intervalEncodeMessage ?? "Missing encoded HLS take")
     }
-    let probe = try VMAFJob.Tools.resolve("opt/ffmpeg/bin/ffprobe", "ffmpeg")
-    let report = folder.appendingPathComponent("hls-b.json")
-    try VMAFJob().invoke([probe.path, "-v", "error", "-protocol_whitelist", "file", "-f", "mov",
-        "-count_frames", "-show_entries", "stream=codec_name,nb_read_frames,duration",
-        "-of", "json", "-o", report.path, encoded.url.path], [], folder)
-    let facts = try JSONSerialization.jsonObject(with: Data(contentsOf: report)) as? [String: [[String: String]]]
-    precondition(facts?["streams"]?.map { $0["codec_name"] } == ["h264", "aac"])
-    precondition(facts?["streams"]?.first?["nb_read_frames"] == "50" &&
-                 facts?["streams"]?.first?["duration"] == "2.000000")
+    // Preserve the exact B bytes for the independent decode after Stop saves the archive.
+    try FileManager.default.copyItem(at: encoded.url, to: folder.appendingPathComponent("HLS-B.mp4"))
     precondition(live.prepareEncodedIntervalB(for: LiveRecording()))
 
     // Replacing the pinned bytes revokes the source even after successful review.
