@@ -2,18 +2,25 @@
 // persist a tape, export a recipe or replace B. No network or model required.
 const assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs');
+const {quick}=require('./encoder-panels.cjs');
 const localPlayer=require('./local-player.cjs');
 
 localPlayer(async (page,file)=>{
     const q=id=>page.locator('#'+id);
     const {validBrowserPair}=await import('../../lab/videobench/experiment.js');
+    const manualComparison=async()=>{
+        await q('avc-control').check();
+        await q('options-open').click();
+        await q('auto-preview').uncheck();
+        await q('options-close').click();
+    };
     const download=async button=>{
         const [saved]=await Promise.all([page.waitForEvent('download'),button.click()]);
         return JSON.parse(readFileSync(await saved.path(),'utf8'));
     };
     await page.goto(page.url()+'#avc-preview');
     await page.reload();
-    await q('avc-control').check();
+    await manualComparison();
     for(const side of ['a','b']) await q(side).setInputFiles(file(side+'.mp4'));
     await q('compare').click();
     await q('results').waitFor({timeout:30000});
@@ -107,22 +114,26 @@ localPlayer(async (page,file)=>{
         assert(details.includes(copies[i].length+' bytes · 48 frames'));
     }
     assert(await q('tape-window').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-    await q('tape-title').fill('Active only');
+    await q('tape-title').fill('Active report');
     await q('save-tape').click();
-    const single=page.locator('#local-tapes article').filter({hasText:'Active only'});
+    const single=page.locator('#local-tapes article').filter({hasText:'Active report'});
     await single.waitFor();
-    // Read only this synthetic profile. Verify all three files byte for byte.
+    // Both saves retain the original inputs and the two outputs, even with one active report.
     const archived=await page.evaluate(async()=>{
-        const {tapeTransaction}=await import('./result-store.js?v=studio024');
+        const {tapeTransaction,loadTapeMedia}=await import('./result-store.js?v=studio024');
         const cards=await tapeTransaction('readonly',store=>store.getAll());
-        const media=await tapeTransaction('readonly',(_,store)=>store.get(cards.find(c=>c.title==='Both outputs').id));
-        const single=await tapeTransaction('readonly',(_,store)=>store.get(cards.find(c=>c.title==='Active only').id));
+        const media=await loadTapeMedia(cards.find(c=>c.title==='Both outputs').id);
+        const single=await loadTapeMedia(cards.find(c=>c.title==='Active report').id);
         const digest=async f=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer())));
-        return {single:Object.keys(single).sort(),hashes:await Promise.all([media.a,media.other,media.b].map(digest))};
+        const saved=files=>Promise.all(files.map(digest));
+        return {keys:Object.keys(single).sort(),single:await saved([single.a,single.b,single.v0,single.v1]),
+            pair:await saved([media.a,media.b,media.v0,media.other])};
     });
-    assert.deepEqual(archived.single,['a','b']);
-    assert.deepEqual(archived.hashes,[readFileSync(file('a.mp4')),...copies].map(bytes=>
-        Array.from(require('node:crypto').createHash('sha256').update(bytes).digest())));
+    assert.deepEqual(archived.keys,['a','b','v0','v1']);
+    const expected=[readFileSync(file('a.mp4')),copies[1],readFileSync(file('b.mp4')),copies[0]];
+    const hashes=expected.map(bytes=>Array.from(require('node:crypto').createHash('sha256').update(bytes).digest()));
+    assert.deepEqual(archived.single,hashes);
+    assert.deepEqual(archived.pair,hashes);
     await page.reload();
     await q('show-tapes').click();
     await pair.getByRole('button',{name:'Load',exact:true}).click();
@@ -162,7 +173,7 @@ localPlayer(async (page,file)=>{
         await q('close-tapes').click();
         return readTape(title);
     };
-    await q('avc-control').check();
+    await manualComparison();
     for (const slot of ['0','1']) {
         await q('variant').selectOption(slot);
         await q('compare').click();
@@ -219,7 +230,7 @@ localPlayer(async (page,file)=>{
         }
     }
     await page.reload();
-    await q('avc-control').check();
+    await manualComparison();
     await page.evaluate(()=>{
         window.compared=0;
         document.addEventListener('benchmeasured',()=>window.compared++);
@@ -450,7 +461,7 @@ localPlayer(async (page,file)=>{
     assert(await q('gi-trial').isHidden());
     await q('encoder-open').click();
     assert(await q('trial-export').isHidden());
-    await page.locator('#encoder-help summary').click();
+    await quick(page);
     await q('second-bitrate').fill('4000');
     await q('encoder-run').click();
     assert.match(await q('encoder-status').textContent(),/different target rates/);
@@ -462,5 +473,5 @@ localPlayer(async (page,file)=>{
     const direct=await saveBoth('Master to two copies');
     assert.deepEqual(direct.run.tracks.map(t=>t.targetKbps),[750,4000]);
     assert.deepEqual(direct.run.tracks.map(t=>t.report),[null,null]);
-    console.log('PASS pair evidence, gap disclosure, validated rates, tape round-trip, blind repeat and tied votes, reveal, mapped export, per-encode drafts, local approval, two-output save, exact media, cues, measured resave, active-only and invalidation');
+    console.log('PASS pair evidence, gap disclosure, validated rates, tape round-trip, blind repeat and tied votes, reveal, mapped export, per-encode drafts, local approval, two-output save, exact media, cues, measured resave, full tape with active report and invalidation');
 });
