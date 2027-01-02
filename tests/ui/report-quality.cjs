@@ -204,14 +204,23 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     assert.equal(await q('graphs-position').inputValue(),'16');
     const focusMode=q('graphs-focus');
     assert(await q('graphs-close').evaluate(el=>el===document.activeElement));
-    await page.keyboard.press('Shift+Tab');
-    assert(await focusMode.evaluate(el=>el===document.activeElement));
-    await page.keyboard.press('Space');
+    // Touch WebKit does not include every button in the default Tab cycle.
+    // Use the visible button there and check sequential keyboard focus on desktop.
+    const touch=process.env.VIDEOBENCH_WEBKIT==='1';
+    if (touch) await focusMode.tap();
+    else {
+        await page.keyboard.press('Shift+Tab');
+        assert(await focusMode.evaluate(el=>el===document.activeElement));
+        await page.keyboard.press('Space');
+    }
     assert.equal(await focusMode.getAttribute('aria-pressed'),'true');
     assert(await q('graphs-metric').isHidden());
-    await page.keyboard.press('Tab');
-    assert(await q('graphs-close').evaluate(el=>el===document.activeElement));
-    await page.keyboard.press('Tab');
+    if (touch) await scorePlot.focus();
+    else {
+        await page.keyboard.press('Tab');
+        assert(await q('graphs-close').evaluate(el=>el===document.activeElement));
+        await page.keyboard.press('Tab');
+    }
     assert(await scorePlot.evaluate(el=>el===document.activeElement));
     await page.keyboard.press('ArrowLeft');
     assert.equal(await q('graphs-position').inputValue(),'15');
@@ -227,7 +236,8 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     assert.equal(await playhead(),pairedPlayhead);
     assert.deepEqual(await clocks(),selected);
     const pairScoreReading=await q('graphs-plots').locator('output').first().textContent();
-    assert(pairScoreReading.includes(' · '+Number(frames[row].metrics.neg.toFixed(3))+' points'));
+    assert.equal(pairScoreReading.trim().replace(/\s+/g,' '),
+        (aUs/1e6).toFixed(6)+' s · '+Number(frames[row].metrics.neg.toFixed(3))+' points');
 
     await page.keyboard.press('End');
     assert.equal(await text('graphs-picture'),'Full-file score');
@@ -352,8 +362,12 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     assert.notEqual(await graphCSV('A · VMAF NEG'),oldScoreCSV);
     const [firstA,firstB]=retry.alignment.pairs[0];
     await q('graphs-position').fill(String(firstA));
-    assert.match(await overlay(),new RegExp('Scored frames A '+(firstA+1)+' / B '+(firstB+1)));
-    assert((await overlay()).includes('NEG '+retry.frames[0].metrics.neg.toFixed(2)));
+    // Compact overlays show the chosen primary score. Extra lines are
+    // available in the panel label even when they do not fit on the monitor.
+    assert((await overlay()).includes('VMAF v1 '+retry.frames[0].metrics.v1.toFixed(2)),await overlay());
+    const allStats=await q('frame-stats').getAttribute('aria-label');
+    assert.match(allStats,new RegExp('Scored frames A '+(firstA+1)+' / B '+(firstB+1)));
+    assert(allStats.includes('NEG '+retry.frames[0].metrics.neg.toFixed(2)),allStats);
     await q('graphs-close').click();
     await rejectRetiredSeek();
 
@@ -367,10 +381,9 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     await q('graphs-position').fill('16');
     assert.deepEqual(await clocks(),selected);
     assert.equal(await q('graphs-plots').locator('output').first().textContent(),pairScoreReading);
-    assert.equal(await text('graphs-picture'),await text('position'));
+    assert.equal(await text('graphs-picture'),(await text('position'))+' · B2');
     await q('graphs-close').click();
 
-    if (await q('deck-setup').getAttribute('aria-expanded')==='false') await q('deck-setup').click();
     await q('start-a').fill('0.125');
     await q('start-b').fill('0.083');
     await q('span').fill('2');
@@ -383,7 +396,7 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     const trimmedPlayhead=await playhead();
     const trimmedPicture=await picture();
     await q('graphs-position').fill('16');
-    assert.equal(await text('graphs-picture'),await text('position'));
+    assert.equal(await text('graphs-picture'),(await text('position'))+' · B2');
     assert.notEqual(await playhead(),trimmedPlayhead);
     assert.notEqual(await picture(),trimmedPicture);
     // Each clock reports the preview's local sample number and its source time.
@@ -415,7 +428,7 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     await graphClocks(15,null);
     await plot.press('ArrowRight');
     await graphClocks(16,15);
-    assert.equal(await text('graphs-picture'),await text('position'));
+    assert.equal(await text('graphs-picture'),(await text('position'))+' · B2');
 
     assert(alignment.pairs.some(([a,b])=>a===17 && b===16));
     const pair16=Number(await playhead());
@@ -431,7 +444,7 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     await plot.press('End');
     assert.equal(await q('graphs-position').inputValue(),String(a));
     assert.equal(await playhead(),await q('timeline').getAttribute('max'));
-    assert.equal(await text('graphs-picture'),await text('position'));
+    assert.equal(await text('graphs-picture'),(await text('position'))+' · B2');
     assert.notEqual(await picture(),beforeEnd);
     for (const [side,clock] of (await clocks()).entries()) {
         const time=(alignment.times_us[side][side?b:a]/1e6).toFixed(3)+' s';
@@ -508,9 +521,15 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     await q('tab-vmaf').click();
     await q('vmaf-inspect').click();
     await q('vmaf-file').setInputFiles(report);
-    await page.locator('#vmaf-feedback[data-state=error]').waitFor();
-    assert.match(await text('vmaf-state'),/clear both decks to read a report separately/);
-    assert(await q('vmaf-readings').isHidden());
+    // An imported reading remains inspectable with a missing deck, without binding a picture.
+    await page.locator('#vmaf-feedback[data-state=success]').waitFor();
+    const unverified='Report only · Missing source B';
+    assert.equal(await text('vmaf-state'),unverified);
+    assert(await q('vmaf-readings').isVisible());
+    const singlePlayhead=await playhead();
+    await q('vmaf-readings').locator('.vm-trace').press('End');
+    assert.match(await q('vmaf-readings').locator('.vm-clock').textContent(),/Missing source B/);
+    assert.equal(await playhead(),singlePlayhead);
     await q('vmaf-close').click();
     await q('clear').click();
 
@@ -518,14 +537,14 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     await q('vmaf-inspect').press('Enter');
     await q('vmaf-file').setInputFiles(report);
     await page.locator('#vmaf-feedback[data-state=success]').waitFor();
-    assert.equal(await text('vmaf-state'),'Report only · No source files verified');
+    assert.equal(await text('vmaf-state'),'Report only · Missing source A and B');
     const detachedClocks=await clocks();
     const detachedPlayhead=await playhead();
     const detail=q('vmaf-readings');
     await detail.locator('.vm-trace').press('End');
     assert.deepEqual(await detail.locator('.vm-readout b').allTextContents(),
         [String(frames.length-1),String(a),String(b),frames.at(-1).metrics.neg.toFixed(2)]);
-    assert.match(await detail.locator('.vm-clock').textContent(),/No current verified preview pair/);
+    assert.match(await detail.locator('.vm-clock').textContent(),/Missing source A and B/);
     assert.deepEqual(await clocks(),detachedClocks);
     assert.equal(await playhead(),detachedPlayhead);
     await page.keyboard.press('Escape');
@@ -565,7 +584,7 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     assert.match(await detail.locator('.vm-clock').textContent(),/^Preview/);
     assert.notEqual(await playhead(),beforeSelection);
     const afterClocks=await clocks();
-    for (const [side,index] of alignment.pairs[row].entries()) {
+    for (const [side,index] of alignment.pairs[row].slice(0,2).entries()) {
         assert.notEqual(afterClocks[side],beforeClocks[side]);
         assert(afterClocks[side].endsWith((alignment.times_us[side][index]/1e6).toFixed(3)+' s'));
     }
@@ -591,7 +610,7 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
         totals.map((total,side)=>`${'AB'[side]} · ${last+1}/${total} scored · ${total-last-1} unscored`));
     const partialPlot=detail.locator('.vm-trace');
     await partialPlot.press('End');
-    const lastPair=partial.alignment.pairs[last];
+    const lastPair=partial.alignment.pairs[last].slice(0,2);
     assert.deepEqual(await detail.locator('.vm-readout b').allTextContents(),
         [String(last),...lastPair.map(String),partial.frames[last].metrics.neg.toFixed(2)]);
     assert.match(await detail.locator('.vm-clock').textContent(),/^Preview/);
@@ -608,9 +627,11 @@ const run=()=>require('./local-player.cjs')(async(page,file)=>{
     assert.deepEqual(await clocks(),verifiedClocks);
     await q('graphs-close').click();
     await q('tab-report').click();
-    await q('timeline').fill(await q('timeline').getAttribute('max'));
+    const endSlider=await q('review-timeline').isVisible()?q('review-timeline'):q('timeline');
+    await endSlider.fill(await endSlider.getAttribute('max'));
     await q('tab-vmaf').click();
-    assert.equal(await graphClock.textContent(),`Preview pair · No score mapped to A frame ${a} · Source time (µs) · A ${alignment.times_us[0][a]} / B ${alignment.times_us[1][b]}`);
+    assert.equal(await q('vmaf-overview').locator('.vm-clock').textContent(),
+        `Preview pair · No score mapped to A frame ${a} · Source time (µs) · A ${alignment.times_us[0][a]} / B ${alignment.times_us[1][b]} · ← Nearest scored A frame ${lastPair[0]}`);
     assert.equal(passes,3);
     assert.deepEqual(errors,[]);
     console.log('PASS saved quality graph opens in a fresh context, verifies originals and seeks both deck clocks');
