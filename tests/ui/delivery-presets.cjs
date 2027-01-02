@@ -22,8 +22,8 @@ const source=[
 ].join('\n');
 const samples=[
     {name:'Field HLS',preset:2,values:{size:'custom',width:'1152',height:'648',bitrate:'5310',segment:'3',
-        gop:'72',audioRate:'160',color:'bt709',trimStart:'1.125'}},
-    {name:'Studio TS',preset:15,values:{size:'1280x720',bitrate:'6340',gop:'48',audioRate:'224',
+        gop:'72',audioRate:'160',audioIndex:'1',color:'bt2020-pq',trimStart:'1.125'}},
+    {name:'Studio TS',preset:15,values:{size:'1280x720',bitrate:'6340',gop:'48',audioRate:'224',audioIndex:'2',color:'bt709',
         service:'17',videoPid:'741',audioPid:'742',pmtPid:'751'}}
 ];
 async function test() {
@@ -62,6 +62,7 @@ async function test() {
             await page.addStyleTag({content:read('console.css')});
             await page.evaluate(async()=>{ window.deliveryPresetStorage=(await import('./result-store.js')).deliveryPresetStorage; });
             await page.addScriptTag({content:source+`
+                const unloadingPlayer=false;
                 const files={},savedB=null,localFiles={},desktop=null,fromURL={},recordings={},deviceTakes=new WeakSet();
                 const isTransportPreview=()=>false,deckFormat={video:()=>null},q=id=>document.getElementById(id);
                 window.jobs=0;
@@ -81,6 +82,7 @@ async function test() {
                     fields:[...document.querySelectorAll('.delivery-fields input,.delivery-fields select')]
                         .filter(el=>!el.closest('details').hidden && !el.parentElement.hidden).map(el=>[el.id,el.value])});
             `});
+            assert.deepEqual(errors,[]);
             const panel=page.locator('#delivery-presets'), status=panel.getByRole('status');
             const button=name=>panel.getByRole('button',{name,exact:true});
             const label=panel.getByLabel('New preset name'), saved=panel.getByLabel('Saved presets');
@@ -179,6 +181,14 @@ async function test() {
             const plan=await page.evaluate(name=>deliveryPresetStorage('load',name),name);
             assert.deepEqual(Object.keys(plan).sort(),['preset','reviewTS','values','version']);
             assert.equal(plan.reviewTS,i===1);
+            // Presets store the track number. A language label belongs to a particular file.
+            const {audioIndex,color}=samples[i].values;
+            assert.equal(plan.values.audioIndex,audioIndex);
+            assert.equal(plan.values.color,color);
+            const command=await page.locator('#delivery-command').inputValue();
+            assert(command.includes('-map 0:a:'+audioIndex+' '),command);
+            const transfer=color==='bt2020-pq'?'smpte2084':'bt709';
+            assert(command.includes('color_trc='+transfer+':'),command);
             assert.equal(await page.locator('#delivery-remember').isChecked(),false);
             assert.doesNotMatch(JSON.stringify(plan),/ffmpeg|\.mov|https:|file:|blob:|path|filename/i);
             console.log('PASS',name,Object.keys(plan.values).length,'settings and command reopened exactly');
@@ -208,12 +218,14 @@ async function test() {
         assert.deepEqual(await page.evaluate(()=>state()),baseline);
         console.log('PASS closing Advanced cancels a pending preset load');
         const validTS=await page.evaluate(()=>deliveryPresetStorage('load','Studio TS'));
-        for (const corruption of ['wrongVersion','missingField','duplicatePid','extraField','missingRecord']) {
+        for (const corruption of ['wrongVersion','missingField','duplicatePid','invalidTrack','invalidColor','extraField','missingRecord']) {
             await page.evaluate(async corruption=>{
                 const key='Studio TS', data=await deliveryPresetStorage('load','Studio TS');
                 if (corruption==='wrongVersion') data.version=42;
                 if (corruption==='missingField') delete data.values.gop;
                 if (corruption==='duplicatePid') data.values.audioPid=data.values.videoPid;
+                if (corruption==='invalidTrack') data.values.audioIndex='256';
+                if (corruption==='invalidColor') data.values.color='unsupported';
                 if (corruption==='extraField') data.values.unknown='1';
                 const db=await new Promise((ok,fail)=>{
                     const req=indexedDB.open('ensomnia-delivery-presets');
