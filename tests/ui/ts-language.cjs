@@ -247,7 +247,68 @@ require('./local-player.cjs')(async(page,file)=>{
             await encode(input,index,true,format);
         }
     }
+    async function recipeRoundTrip() {
+        await quiet();
+        const input=cases[0];
+        await load(input);
+        await a.selectOption('258');
+        await q('encoder-close').click();
+        await q('ts-listen-a').selectOption('257');
+        await q('show-tapes').click();
+        await q('tape-title').fill('Generated TS audio choices');
+        await q('save-tape').click();
+        const saved=q('local-tapes').locator('article').filter({hasText:'Generated TS audio choices'});
+        const [download]=await Promise.all([page.waitForEvent('download'),
+            saved.getByRole('button',{name:'Save recipe',exact:true}).click()]);
+        const recipe={name:'recipe.json',mimeType:'application/json',buffer:fs.readFileSync(await download.path())};
+        const media={name:input.name,mimeType:'video/mp2t',buffer:fs.readFileSync(input.path)};
+        await page.reload();
+        await q('show-tapes').click();
+        await q('tape-relink').setInputFiles([media,recipe]);
+        await q('tape-window').waitFor({state:'hidden'});
+        await q('ts-listen-a').waitFor();
+        assert.equal(await q('ts-listen-a').inputValue(),'257');
+        await page.locator('#encoder-open:visible').first().click();
+        await quick(page);
+        await a.waitFor();
+        await notice.waitFor();
+        assert.equal(await a.inputValue(),'258');
+        assert.match(await notice.innerText(),/Keep spa · AAC · PID 258/);
+
+        // Keep an open pair and independent choices while rejected recipes are checked.
+        await q('encoder-close').click();
+        await q('b').setInputFiles(master);
+        await page.waitForFunction(()=>document.querySelector('#name-b').textContent.includes('two.mp4'));
+        const deckState=()=>page.evaluate(()=>['name-a','name-b'].map(id=>{
+            const el=document.getElementById(id);
+            return [el.textContent,el.title];
+        }));
+        const before=await deckState();
+        const manifest=JSON.parse(recipe.buffer.toString());
+        for (const key of ['listenPid','encoderAudioPid','file']) {
+            const bad=structuredClone(manifest);
+            if (key!=='file') bad.transport.a[key]=300;
+            const altered={...recipe,buffer:Buffer.from(JSON.stringify(bad))};
+            const wrong=Buffer.from(media.buffer);
+            wrong[Math.floor(wrong.length/2)]^=0xff;
+            await q('show-tapes').click();
+            await q('tape-relink').setInputFiles([key==='file'?{...media,buffer:wrong}:media,altered]);
+            await q('tape-relink-status').filter({hasText:key==='file'?'Missing or mismatched selected file':'audio PID'})
+                .waitFor({timeout:15000});
+            assert(await q('tape-window').isVisible());
+            assert.deepEqual(await deckState(),before);
+            await q('close-tapes').click();
+            assert.equal(await q('ts-listen-a').inputValue(),'257');
+            await page.locator('#encoder-open:visible').first().click();
+            await quick(page);
+            assert.equal(await a.inputValue(),'258');
+            assert.match(await notice.innerText(),/Keep spa · AAC · PID 258/);
+            await q('encoder-close').click();
+        }
+        console.log('PASS rejected missing listening or encoder PID and mismatched file preserve the open pair and audio choices');
+    }
     try {
+        if (process.argv.includes('--recipe')) return await recipeRoundTrip();
         if (process.argv.includes('--advanced')) return await advancedCases();
         await quiet();
         await unsupported();

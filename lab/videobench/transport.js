@@ -848,7 +848,7 @@ function mountSei(panel,data,jump) {
             next.hidden=list.length<2;
             next.onclick=()=>{cursor=(cursor+1)%list.length;describe();};
             seek.hidden=!ids.length || (ids.length===1 && ids[0]===id);
-            seek.onclick=()=>jump(...targets[ids.find(k=>id===null || k>id)??ids[0]]);
+            seek.onclick=seek.hidden?null:()=>jump(...targets[ids.find(k=>id===null || k>id)??ids[0]]);
             describe();
             return id===null?null:list;
         };
@@ -1318,7 +1318,16 @@ function mountCaptions(panel,data,jump,files,initialService) {
     return draw;
 }
 
-function mountCues(panel,data) {
+// A scheduled cue can identify a picture only through the recorded PES clock.
+// Packet proximity does not establish when an immediate or untimed cue occurs.
+export function cuePicture(deck, row) {
+    const time=row[7];
+    if (!raw(time)) return null;
+    const id=deck.frames.findIndex(frame=>frame[5]==='Packet' && frame[3]===time);
+    return id<0?null:id;
+}
+
+function mountCues(panel,data,jump) {
     panel.replaceChildren();
     const reports=data.decks.map(d=>d.transport);
     panel.hidden=!reports.some(t=>t?.cues || t?.cue_errors);
@@ -1395,12 +1404,20 @@ function mountCues(panel,data) {
             return;
         }
         const location=add(card,'p'), timing=add(card,'p');
+        const go=button(card,'',null);
+        const targets=pictureTargets(data,s);
         let index=0;
         function show() {
             const [first,last,pid,kind,,pts,adjust,time,duration,auto]=rows[index];
             heading.textContent=letter+' · PID '+pid+(g.cancels[s]?' · Cancelled':'');
             location.textContent=(first===last?'Packet '+first:'Packets '+first+'–'+last)+
                 (rows.length>1?' · Record '+(index+1)+'/'+rows.length:'');
+            const id=g.kind==='Error'?null:cuePicture(data.decks[s],rows[index]);
+            go.disabled=id===null;
+            go.textContent=id!==null?'Go to picture '+id+' · Program '+data.decks[s].program+' · Exact PTS '+time:
+                g.kind==='Error'?'Section error · no cue time':
+                    time===null?'No scheduled cue time':'No picture with exact cue PTS';
+            go.onclick=id===null?null:()=>jump(...targets[id]);
             if (g.kind==='Error') { timing.textContent=cueErrors.get(kind); return; }
             let text=cueKinds.get(kind);
             if (time!==null) text+=' · PTS '+time+' ('+(time/90000).toFixed(3)+' s)'+
@@ -1490,6 +1507,8 @@ function reportObservations(el,data,verified) {
 
 export function mountTransport(pause) {
     const el=id=>document.getElementById('ts-'+id);
+    const inputKeys=['a','b'];
+    const sameInputs=files=>inputKeys.every((key,i)=>el(key).files[0]===files[i]);
     const view=el('view'), file=el('file'), knobs=el('selector'), slider=el('position');
     const mode=el('mode'), state=el('status'), verify=el('verify');
     const sei=document.createElement('details');
@@ -1533,10 +1552,6 @@ export function mountTransport(pause) {
             values.forEach((v,j)=>v.textContent=String(info[j]??'—'));
         }
     }
-    function jump(choice,index) {
-        mode.value=choice;
-        select(index);
-    }
     function select(index=0) {
         const choice=mode.value;
         range=choice==='pairs'?null:choice.split('/').map(Number);
@@ -1547,6 +1562,13 @@ export function mountTransport(pause) {
         draw();
     }
     function show(files=null,service,index=0) {
+        const id=ticket;
+        // The target indices belong to this render and its verified originals.
+        function jump(choice,index) {
+            if (id!==ticket || knobs.hidden || (files && !sample && !sameInputs(files))) return;
+            mode.value=choice;
+            select(index);
+        }
         showCaptions?.dispose();
         mode.replaceChildren();
         if (data.pairs.length) mode.add(new Option('Matched pictures','pairs'));
@@ -1565,7 +1587,7 @@ export function mountTransport(pause) {
         const available=!!data.decks[0].transport;
         el('counters').hidden=!available;
         el('carriage-note').hidden=!data.decks.some(d=>d.transport?.carriage?.length);
-        mountCues(cues,data);
+        mountCues(cues,data,jump);
         showSei=mountSei(sei,data,jump);
         reportObservations(el,data,verified);
         showCaptions=mountCaptions(captions,data,jump,files,service);
@@ -1611,8 +1633,8 @@ export function mountTransport(pause) {
         knobs.hidden=true;
         note('Verifying both local recordings…');
         try {
-            const files=[el('a').files[0],el('b').files[0]];
-            if (!await verifyTransport(data,files,()=>id===ticket)) return;
+            const files=inputKeys.map(key=>el(key).files[0]);
+            if (!await verifyTransport(data,files,()=>id===ticket && sameInputs(files))) return;
             verified=true;
             note('Both recordings match the report digests.');
             show(files);
@@ -1661,7 +1683,7 @@ export function mountTransport(pause) {
     el('clear').onclick=clear;
     el('choose').onclick=()=>file.click();
     file.onchange=()=>{const input=file.files[0];if (input) read(input);};
-    for (const key of ['a','b']) el(key).onchange=()=>{
+    for (const key of inputKeys) el(key).onchange=()=>{
         if (!data) return;
         showCaptions?.dispose();
         showCaptions=null;

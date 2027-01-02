@@ -568,7 +568,7 @@ function avcMarkers(bytes,pid,rows) {
 }
 
 export const summaryMaxBytes=8192*mib;
-export function createPacketMeter(size,textMaps=null,summaryOnly=false) {
+export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioPrograms=[]) {
     // The file-only summary uses no picture decoder, byte-addressable graph,
     // language maps or per-packet order index.
     const summary=summaryOnly===true && textMaps===null;
@@ -586,6 +586,8 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false) {
     let currentPID;
     const order=summary?null:new Uint16Array(packets), windows=new Map(), versions=new WeakMap();
     const audioMaps=new WeakMap(), programsWithAudio=new Set();
+    // Portable audio choices need a stable map throughout the original file.
+    const verifiedMaps=audioPrograms.length ? new Map() : null;
     let barrier=0;
     let services=new Map(), tables=new Set(), transportId, pat;
     let received=0,index=0,bin=0,done=false,tracks=0,readable=false;
@@ -613,6 +615,13 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false) {
             const carriers=textMaps && {teletext:[],videos:[]};
             const audio=[], info=readPMT(a,end,carriers,audio);
             if (!info) return fault();
+            if (verifiedMaps && audioPrograms.includes(id)) {
+                const signature=JSON.stringify([info,audio]);
+                const previous=verifiedMaps.get(id);
+                if (!previous || previous.service!==service || previous.signature && previous.signature!==signature) {
+                    verifiedMaps.set(id,{changed:true});
+                } else previous.signature=signature;
+            }
             audioMaps.set(service,audio);
             if (audio.length) programsWithAudio.add(id);
             // The transient view of caption carriers never enters a saved
@@ -634,7 +643,8 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false) {
         // Promote a PAT version only once all its numbered sections arrived.
         if (!pat || pat.id!==id || pat.version!==a[5] || pat.last!==a[7])
             pat={id,version:a[5],last:a[7],parts:new Map()};
-        if (pat.parts.has(a[6])) return;
+        const previous=pat.parts.get(a[6]);
+        if (previous && !verifiedMaps) return;
         const rows=[];
         for (let i=8;i<end;i+=4) {
             const program=word(a,i), pmt=word(a,i+2)&8191;
@@ -642,9 +652,14 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false) {
             if (pmt<16 || pmt===8191) return fault();
             rows.push([program,pmt]);
         }
+        if (previous) {
+            if (previous.length!==rows.length ||
+                previous.some(([program,pmt],i)=>program!==rows[i][0] || pmt!==rows[i][1])) fault();
+            return;
+        }
         pat.parts.set(a[6],rows);
         if (pat.parts.size!==pat.last+1) return;
-        const next=new Map(), pids=new Set();
+        const next=new Map(), pids=new Set(), shared=verifiedMaps && new Set();
         let count=0;
         for (const part of pat.parts.values()) for (const [program,pmt] of part) {
             if (next.has(program)) return fault();
@@ -653,9 +668,16 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false) {
                 {program,pmt,pcr:null,streams:[]};
             next.set(program,service);
             count+=service.streams.length;
+            if (shared && pids.has(pmt)) shared.add(pmt);
             pids.add(pmt);
         }
         for (const pmt of tables) if (states.has(pmt)) states.get(pmt).n=0;
+        if (verifiedMaps) for (const program of audioPrograms) {
+            const service=next.get(program), map=verifiedMaps.get(program);
+            if (shared.has(service?.pmt)) verifiedMaps.set(program,{changed:true});
+            else if (map && service!==map.service) map.changed=true;
+            else if (service && !map) verifiedMaps.set(program,{service});
+        }
         barrier=index-1;
         services=next;
         tables=pids;
@@ -799,7 +821,11 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false) {
         },
         // The last valid PMT is a picker hint only. The copy reader below
         // rechecks the original file and requires stable tables throughout.
-        audioTracks(program) {
+        audioTracks(program,stable=false) {
+            if (stable) {
+                const map=verifiedMaps?.get(program);
+                if (!map?.signature || map.changed || result.crc || result.invalid) return undefined;
+            }
             const tracks=audioMaps.get(services.get(program))??[];
             // An empty picker bypasses AAC selection. Only treat the program
             // as video only if no earlier valid PMT advertised possible audio.

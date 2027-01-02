@@ -10,6 +10,7 @@ import errno
 import getpass
 import http.client
 import ipaddress
+import itertools
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ import re
 import select
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -83,7 +85,7 @@ def endpoint(kind, text):
     return u
 
 
-def hls(u, seconds, limit, *, monitor=False):
+def hls(u, seconds, limit, *, monitor=False, evidence=False):
     # Never give an untrusted manifest or its URLs to FFmpeg.
     def fetch(path, cap, *, rolling_segment=False):
         cls = http.client.HTTPSConnection if u.scheme == 'https' else http.client.HTTPConnection
@@ -118,7 +120,7 @@ def hls(u, seconds, limit, *, monitor=False):
         next_index = last_sequence = None
         while True:
             lines = fetch(u.path, 65536).decode('ascii').splitlines()
-            parts = playlist(lines)
+            parts = playlist(lines, evidence=evidence)
             sequences = [line.split(':')[1] for line in lines if line.startswith('#EXT-X-MEDIA-SEQUENCE:')]
             require(len(sequences) <= 1 and (not sequences or len(sequences[0]) <= 20), 4)
             sequence = int(sequences[0]) if sequences else 0
@@ -129,36 +131,57 @@ def hls(u, seconds, limit, *, monitor=False):
                     (last_sequence is None or sequence >= last_sequence), 4)
             last_sequence = sequence
             require(end - next_index <= 16, 4)
-            for _, name in parts[next_index - sequence:]:
-                data = fetch(u.path.rpartition('/')[0] + '/' + name, limit)
+            for part in parts[next_index - sequence:]:
+                duration, name = part[:2]
+                data = fetch(u.path.rpartition('/')[0] + '/' + name, limit, rolling_segment=evidence)
                 require(data and len(data) % 188 == 0, 6)
-                yield data
+                yield (data, duration, next_index, part[2], part[3]) if evidence else data
                 next_index += 1
             if '#EXT-X-ENDLIST' in lines:
                 return
             time.sleep(max(.5, min(3., float(parts[-1][0]) / 2)))
 
     lines = fetch(u.path, 65536).decode('ascii').splitlines()
-    parts = playlist(lines)
+    parts = playlist(lines, evidence=evidence)
+    sequence = 0
+    if evidence:
+        sequences = [line.split(':')[1] for line in lines if line.startswith('#EXT-X-MEDIA-SEQUENCE:')]
+        require(len(sequences) <= 1 and (not sequences or len(sequences[0]) <= 20), 4)
+        sequence = int(sequences[0]) if sequences else 0
     chosen = []
-    for duration, name in reversed(parts):
+    for index in range(len(parts) - 1, -1, -1):
+        duration, name = parts[index][:2]
         if duration > seconds or len(chosen) == 16:
             break
         seconds -= duration
-        chosen.append(name)
+        chosen.append(index)
     require(chosen, 4)
     rolling = not any(line == '#EXT-X-ENDLIST' or line.startswith('#EXT-X-PLAYLIST-TYPE:') for line in lines)
-    for name in reversed(chosen):
+    for index in reversed(chosen):
+        part = parts[index]
+        duration, name = part[:2]
         data = fetch(u.path.rpartition('/')[0] + '/' + name, limit, rolling_segment=rolling)
         require(data and len(data) % 188 == 0, 6)
         limit -= len(data)
-        yield data
+        yield (data, duration, sequence + index, part[2], part[3]) if evidence else data
 
 
-def playlist(lines):
+def playlist(lines, *, evidence=False):
     require(lines and lines[0] == '#EXTM3U', 4)
     parts, duration = [], None
+    discontinuity, discontinuity_sequence, saw_base = False, 0, False
     for line in lines[1:]:
+        if evidence and line.startswith('#EXT-X-DISCONTINUITY-SEQUENCE:'):
+            value = line.partition(':')[2]
+            require(not saw_base and not parts and duration is None and not discontinuity and
+                    re.fullmatch(r'\d{1,20}', value), 4)
+            discontinuity_sequence, saw_base = int(value), True
+            continue
+        if evidence and line == '#EXT-X-DISCONTINUITY':
+            require(not discontinuity and duration is None, 4)
+            discontinuity = True
+            discontinuity_sequence += 1
+            continue
         if not line or re.fullmatch(r'#EXT-X-(?:VERSION:\d+|TARGETDURATION:\d+|MEDIA-SEQUENCE:\d+|'
                                     r'PLAYLIST-TYPE:(?:VOD|EVENT)|INDEPENDENT-SEGMENTS|ENDLIST)', line):
             continue
@@ -169,9 +192,9 @@ def playlist(lines):
         else:
             # A flat basename rules out alternate hosts, absolute paths, escapes and nested manifests.
             require(duration and re.fullmatch(r'[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,191}\.ts', line), 4)
-            parts.append((duration, line))
-            duration = None
-    require(parts and duration is None, 4)
+            parts.append((duration, line, discontinuity, discontinuity_sequence) if evidence else (duration, line))
+            duration, discontinuity = None, False
+    require(parts and duration is None and not discontinuity, 4)
     return parts
 
 
@@ -372,22 +395,80 @@ def srt(u, seconds):
 def receive():
     try:
         _, _, kind, seconds, cap, *mode = sys.argv
-        monitor = mode == ['--monitor']
+        evidence_fd = None
+        if len(mode) >= 2 and mode[-2] == '--segment-fd':
+            evidence_fd = int(mode[-1])
+            mode = mode[:-2]
+            require(kind == 'hls' and evidence_fd >= 3, 2)
+            require(stat.S_ISFIFO(os.fstat(evidence_fd).st_mode), 2)
+            os.set_blocking(evidence_fd, False)
+            os.set_blocking(sys.stdout.fileno(), False)
+        retry = mode == ['--monitor', '--retry-once'] and evidence_fd is not None
+        require(retry or mode in ([], ['--monitor']), 2)
+        monitor = '--monitor' in mode
         if monitor:
             signal.signal(signal.SIGINT, signal.SIG_IGN)
         u = endpoint(kind, sys.stdin.buffer.readline(2049).decode('ascii'))
         seconds, cap = int(seconds), int(cap)
+        if evidence_fd is not None:
+            require(1 <= seconds <= 30 and 188 <= cap <= 32*MIB, 2)
         if kind == 'hls':
-            source = hls(u, seconds, cap, monitor=monitor)
+            source = hls(u, seconds, cap, monitor=monitor, evidence=evidence_fd is not None)
+            if retry:
+                # Reopen only before the first segment. Receipt offsets and
+                # sequence numbers always describe a single worker attempt.
+                try:
+                    first = next(source, None)
+                except (TimeoutError, ConnectionError, http.client.IncompleteRead, Stop) as error:
+                    if isinstance(error, Stop) and error.args[0] not in (DISCONNECT, TIMEOUT):
+                        raise
+                    time.sleep(RETRY_DELAY)
+                    source = hls(u, seconds, cap, monitor=True, evidence=True)
+                else:
+                    source = itertools.chain((first,), source) if first is not None else ()
         else:
             source = (rtsp if kind == 'rtsp' else srt)(u, float('inf') if monitor else seconds)
         count = 0
-        for chunk in source:
+        stats = Monitor(seconds, cap) if monitor and evidence_fd is not None else None
+        for item in source:
+            chunk = item[0] if evidence_fd is not None else item
+            require(monitor or count + len(chunk) <= cap, 7)
+            if evidence_fd is None:
+                sys.stdout.buffer.write(chunk)
+                if monitor:
+                    sys.stdout.buffer.flush()
+            else:
+                if stats is not None:
+                    now = time.monotonic()
+                    stats.add(chunk, now, retain=False)
+                    report = stats.report('hls', now)
+                # A segment is committed only after its entire payload is in
+                # the output pipe. Both pipes have bounded backpressure.
+                view = memoryview(chunk)
+                deadline = time.monotonic() + 3
+                while view:
+                    remaining = deadline - time.monotonic()
+                    require(remaining > 0 and select.select([], [sys.stdout.fileno()], [], remaining)[1], TIMEOUT)
+                    try:
+                        n = os.write(sys.stdout.fileno(), view)
+                    except BlockingIOError:
+                        continue
+                    require(n > 0, DISCONNECT)
+                    view = view[n:]
+                _, duration, sequence, discontinuity, discontinuity_sequence = item
+                record = dict(schema='hls-segment/1', offset=count, length=len(chunk),
+                              duration=str(duration), sequence=sequence,
+                              discontinuity=discontinuity, discontinuity_sequence=discontinuity_sequence)
+                if stats is not None:
+                    record['metrics'] = [report[key] for key in ('elapsed_ms', 'packets', 'pids',
+                                         'bitrate_bps', 'continuity_errors', 'transport_errors')]
+                raw = (json.dumps(record, separators=(',', ':')) + '\n').encode('ascii')
+                require(len(raw) <= 512, 8)
+                try:
+                    require(os.write(evidence_fd, raw) == len(raw), 8)
+                except BlockingIOError:
+                    raise Stop(8) from None
             count += len(chunk)
-            require(monitor or count <= cap, 7)
-            sys.stdout.buffer.write(chunk)
-            if monitor:
-                sys.stdout.buffer.flush()
         return 0
     except Stop as e:
         return e.args[0]
@@ -469,7 +550,7 @@ class Monitor:
         self.started = self.last = time.monotonic()
         self.last_packets = 0
 
-    def add(self, chunk, now):
+    def add(self, chunk, now, *, retain=True):
         data = self.partial + chunk
         end = len(data) // 188 * 188
         self.partial = data[end:]
@@ -503,6 +584,8 @@ class Monitor:
                     self.continuity_errors += 1
             self.previous[pid] = (p, False)
 
+        if not retain:
+            return
         slot = int(now * 4)
         if not self.buckets or self.buckets[-1][0] != slot:
             self.buckets.append((slot, bytearray()))
@@ -514,13 +597,17 @@ class Monitor:
             del self.buckets[0][1][:self.size - self.cap]
             self.size = self.cap
 
-    def progress(self, kind, now):
+    def report(self, kind, now):
         rate = round((self.packets - self.last_packets) * 188 * 8 / (now - self.last)) if now > self.last else 0
         report = dict(schema='live-monitor/1', protocol=kind, stop='progress', network_iat=None,
                       elapsed_ms=int((now - self.started) * 1000), packets=self.packets,
                       sample_bytes=self.size, pids=len(self.previous), bitrate_bps=rate,
                       transport_errors=self.transport_errors, continuity_errors=self.continuity_errors)
         self.last, self.last_packets = now, self.packets
+        return report
+
+    def progress(self, kind, now):
+        report = self.report(kind, now)
         # Do not accumulate a history or block the receiver behind a slow UI.
         if select.select([], [sys.stdout], [], 0)[1]:
             print(json.dumps(report), flush=True)

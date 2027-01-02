@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: LGPL-2.1-or-later
+import Foundation
+import Darwin
+
+func expectFailure(_ action: () throws -> Void) {
+    do { try action(); fatalError("expected rejection") } catch { }
+}
+func changed(_ line: Data, _ changes: [String: Any]) -> Data {
+    var object = try! JSONSerialization.jsonObject(with: line) as! [String: Any]
+    for (key, value) in changes { object[key] = value }
+    return try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+}
+let dir = URL(fileURLWithPath: CommandLine.arguments[1])
+let media = try Data(contentsOf: dir.appendingPathComponent("media"))
+let lines = try Data(contentsOf: dir.appendingPathComponent("receipts")).split(separator: UInt8(10)).map { Data($0) }
+let disjoint = try Data(contentsOf: dir.appendingPathComponent("discontinuous")).split(separator: UInt8(10)).map { Data($0) }
+precondition(lines.count == 2 && disjoint.count == 2)
+var receipts = try HLSSegmentReceipts(maxSegments: 8, maxBytes: 4096)
+try receipts.append(line: lines[0])
+try receipts.append(line: lines[1])
+let file = dir.appendingPathComponent("growing")
+precondition(FileManager.default.createFile(atPath: file.path, contents: media.prefix(564)))
+let fd = open(file.path, O_RDWR)
+precondition(fd >= 0)
+defer { close(fd) }
+let first = try receipts.read(first: 40, last: 40, from: fd)
+precondition(first.offset == 0 && first.data == media.prefix(564))
+expectFailure { _ = try receipts.read(first: 40, last: 41, from: fd) }
+precondition(lseek(fd, 0, SEEK_END) == 564)
+let rest = media.dropFirst(564) + Data(repeating: 9, count: 188)
+precondition(rest.withUnsafeBytes { write(fd, $0.baseAddress!, $0.count) } == rest.count)
+let both = try receipts.read(first: 40, last: 41, from: fd)
+precondition(both.length == media.count && both.data == media)
+let second = try receipts.read(first: 41, last: 41, from: fd)
+precondition(second.offset == 564 && second.data == media.dropFirst(564))
+expectFailure { _ = try receipts.read(first: 40, last: 42, from: fd) }
+for changes: [String: Any] in [["offset": 565], ["length": 189], ["sequence": 42],
+                                ["discontinuity_sequence": 1], ["discontinuity": true],
+                                ["duration": "0"], ["schema": "other"]] {
+    var check = try HLSSegmentReceipts(maxSegments: 8, maxBytes: 4096)
+    try check.append(line: lines[0])
+    expectFailure { try check.append(line: changed(lines[1], changes)) }
+}
+var check = try HLSSegmentReceipts(maxSegments: 8, maxBytes: 4096)
+try check.append(line: disjoint[0])
+expectFailure { try check.append(line: disjoint[1]) }
+expectFailure { try check.append(line: Data(repeating: 120, count: 512)) }
+var bounded = try HLSSegmentReceipts(maxSegments: 8, maxBytes: 752)
+try bounded.append(line: lines[0]); try bounded.append(line: lines[1])
+expectFailure { _ = try bounded.read(first: 40, last: 41, from: fd) }
+print("HLS receipts: passed")
+
+let python = URL(fileURLWithPath: CommandLine.arguments[2])
+for scenario in ["valid", "gap", "fmp4", "partial", "oversized", "tail", "bad-ts"] {
+    let capture = try HLSReceiptCapture(python: python, script: dir.appendingPathComponent(scenario + ".py"),
+                                        endpoint: "http://127.0.0.1/live.m3u8", seconds: 3, directory: dir)
+    let file = dir.appendingPathComponent(scenario + ".ts")
+    if scenario == "valid" {
+        let committed = try capture.receive(file: file, seconds: 3)
+        var expected = Data()
+        for segment in [media.prefix(564), media.dropFirst(564)] {
+            for _ in 0..<512 { expected.append(segment) }
+        }
+        precondition(committed.offset == 0 && committed.data == expected)
+    } else if scenario == "fmp4" {
+        do {
+            _ = try capture.receive(file: file, seconds: 3)
+            fatalError("expected fMP4 rejection")
+        } catch HLSReceiptCapture.Failure.worker(4) {
+            precondition(try! Data(contentsOf: file).isEmpty)
+        }
+    } else {
+        expectFailure { _ = try capture.receive(file: file, seconds: 3) }
+    }
+}
+print("HLS capture pipes: passed")
+
+let segmentBytes = 128 * 188
+func rollingCapture(_ name: String) throws -> HLSReceiptCapture {
+    try HLSReceiptCapture(python: python, script: dir.appendingPathComponent(name + ".py"),
+                          endpoint: "https://fixture.invalid/live.m3u8", seconds: 30,
+                          directory: dir, monitor: true)
+}
+func segmentNumbers(_ data: Data) -> [UInt8] {
+    stride(from: 4, to: data.count, by: segmentBytes).map { data[$0] }
+}
+let monitor = try rollingCapture("rolling")
+let window = monitor.rolling!
+var earlier: HLSRollingWindow.Selection?
+var review: HLSSegmentReceipts.Interval?
+let saved = try monitor.receiveRolling { metrics, retained in
+    let seq = UInt64(39 + metrics[1] / 128)
+    let choices = window.selections()
+    precondition(choices.last?.sequences == seq...seq)
+    precondition(retained == min(Int(seq - 39), 15) * segmentBytes)
+    switch seq {
+    case 41:
+        earlier = choices.first!
+        precondition(earlier!.sequences == 40...41)
+        review = try! window.read(earlier!)
+        precondition(segmentNumbers(review!.data) == [40, 41])
+    case 50:
+        // Leave an earlier review while the same worker advances.
+        precondition(segmentNumbers(review!.data) == [40, 41])
+        review = nil
+        precondition(segmentNumbers(try! window.read(choices.last!).data) == [50])
+    case 54:
+        precondition(window.contains(earlier!))
+    case 55:
+        precondition(!window.contains(earlier!))
+        expectFailure { _ = try window.read(earlier!) }
+    default:
+        break
+    }
+}
+precondition(saved.offset == UInt64(6 * segmentBytes))
+precondition(segmentNumbers(saved.data) == Array(46...60))
+precondition(window.selections().isEmpty)
+expectFailure { _ = try window.read(earlier!) }
+
+let small = HLSRollingWindow(seconds: 30, maxBytes: 1200)
+private let a = try HLSSegmentReceipts.Receipt.parse(lines[0], maxBytes: 1200)
+private let b = try HLSSegmentReceipts.Receipt.parse(lines[1], maxBytes: 1200)
+_ = try small.append(a, data: Data(media.prefix(564)))
+let oldSelection = small.selections()[0]
+_ = try small.append(b, data: Data(media.dropFirst(564)))
+expectFailure { _ = try small.read(oldSelection) }
+let onlyWhole = try small.committedTail()
+precondition(onlyWhole.offset == 564 && onlyWhole.data == media.dropFirst(564))
+
+let gap = try rollingCapture("rolling-gap")
+let gapWindow = gap.rolling!
+var beforeGap: HLSRollingWindow.Selection?
+expectFailure {
+    _ = try gap.receiveRolling { metrics, _ in
+        if metrics[1] == 256 {
+            beforeGap = gapWindow.selections().last!
+            precondition(segmentNumbers(try! gapWindow.read(beforeGap!).data) == [41])
+            try! Data().write(to: dir.appendingPathComponent("selected"))
+        }
+    }
+}
+expectFailure { _ = try gapWindow.read(beforeGap!) }
+precondition(gapWindow.selections().isEmpty)
+let stoppable = try rollingCapture("rolling-stop")
+let stopped = try stoppable.receiveRolling { metrics, _ in
+    if metrics[1] == 256 { stoppable.stop() }
+}
+precondition(segmentNumbers(stopped.data) == [40, 41])
+print("Rolling HLS review, expiry, discontinuity and stop: passed")
+
+// Keep a receipt-backed copy while the real worker advances beyond its window.
+let realMedia = try rollingCapture("rolling-media")
+let realWindow = realMedia.rolling!
+var selected: HLSRollingWindow.Selection?
+var retained: HLSSegmentReceipts.Interval?
+var count = 0
+_ = try realMedia.receiveRolling { _, _ in
+    count += 1
+    if count == 2 {
+        selected = realWindow.selections().first!
+        precondition(selected!.sequences == 40...41)
+        retained = try! realWindow.read(selected!)
+    }
+    if count == 17 {
+        precondition(!realWindow.contains(selected!))
+        expectFailure { _ = try realWindow.read(selected!) }
+        precondition(retained!.length == retained!.data.count && retained!.offset == 0)
+    }
+}
+precondition(count == 20 && realWindow.selections().isEmpty)
+expectFailure { _ = try realWindow.read(selected!) }
+try retained!.data.write(to: dir.appendingPathComponent("retained.ts"))
+print("Receipt retained across rolling eviction and ingest completion: passed")

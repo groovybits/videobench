@@ -244,6 +244,7 @@
   <noscript>Enable JavaScript and WebAssembly to compare samples in your browser.</noscript>
   <input id="live-pair" type="file" accept="video/mp4" multiple hidden>
   <input id="live-both" type="file" accept="video/mp4" hidden>
+  <input id="live-interval-b" type="file" accept="video/mp4" hidden>
   <div class="bench">
     <section class="inputs" aria-labelledby="select-title">
       <div class="rack">
@@ -1543,6 +1544,17 @@
     <button type="button" id="mac-save-tape">Save local tape…</button>
     <p>Find saved tapes in <b>File → Recent Local Tapes</b> on your Mac. Choose <b>Reopen</b> or <b>Show in Finder</b>. For older tapes, use <b>Open local tape…</b> and select the whole folder containing <b>Tape.json</b>. You can save your clips without a VMAF score. <b>Clear Recent List</b> forgets the locations and keeps your files.</p>
   </div>
+  <section aria-labelledby="tape-relink-heading">
+    <h3 id="tape-relink-heading">Open a recipe</h3>
+    <p id="tape-relink-help">In one file picker, select the recipe JSON and all its original recordings, including any earlier B take listed in the recipe. Select them in any order. On a phone, choose files from Files.</p>
+    <button type="button" id="tape-relink-pick" aria-describedby="tape-relink-help">Select recipe and recordings…</button>
+    <input type="file" id="tape-relink" multiple hidden>
+    <p id="tape-relink-status" role="status"></p>
+    <div id="tape-relink-group" hidden>
+      <label>Verified recipe takes <select id="tape-relink-take"></select></label>
+      <button type="button" id="tape-relink-reselect">Reselect original recordings…</button>
+    </div>
+  </section>
   <div id="browser-tapes">
   <div class="save-line">
     <input id="tape-title" placeholder="Name this tape" aria-label="Tape name" maxlength="80" autocomplete="off">

@@ -104,7 +104,10 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     private var quickBRecall: QuickEncodes.Recall?
     // The web picker can reject a list before it ever requests slot zero.
     // Keep the previously selected group available until the new one commits.
-    private var pendingVariants = [Pick?]()
+    private var pendingRecipe = false
+    private var pendingVariants = [Pick?]() {
+        didSet { pendingRecipe = false }
+    }
     private var pendingStopped: StoppedProgram?
     private var pendingSavedB: DeliveryEncode.SavedB? {
         didSet { pendingStopped = nil }
@@ -218,6 +221,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         didSet { progress = nil; stopAndSave = nil; notifyMedia() }
     }
     private var pendingEncode: (batch: QuickEncodes.Replacement, pair: Tape.PairGrant?)?
+    private var pendingLiveIntervalB: (file: Pick, generation: UUID)?
     private var pendingDelivery: (grant: DeliveryEncode.Replacement, generation: UUID, revisionsCurrent: () -> Bool)?
     #if VB_LIBAV_CHECK
     private var deliveryHandoff: (marker: String, url: () -> URL?)?
@@ -381,6 +385,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
     // Neither can clear a newer picker or consume a stale destination.
     private func clearPendingReplacements() {
         pendingEncode = nil
+        pendingLiveIntervalB = nil
         pendingDelivery = nil
         #if VB_LIBAV_CHECK
         deliveryHandoff = nil
@@ -1015,7 +1020,12 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             pending = Array(pending.suffix(1)) + [grant]
         }
     }
-    func authorizePanel(_ urls: [URL]) {
+    func authorizePanel(_ urls: [URL], recipe: Bool = false) {
+        if recipe {
+            pendingVariants = urls.filter { $0.pathExtension.lowercased() != "json" }.map { Pick($0) }
+            pendingRecipe = true
+            return
+        }
         pendingVariants.removeAll()
         take = nil
         // A report is read through the web file input only. It never becomes
@@ -1255,6 +1265,52 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
         tapePair = nil
         reviewGrant = nil
         decks[side] = pick
+    }
+
+    func stageLiveIntervalB(_ file: Pick) -> Bool {
+        guard canSwitchToLive, file.url.pathExtension == "mp4", file.current else { return false }
+        pendingLiveIntervalB = (file, deckGeneration)
+        return true
+    }
+
+    func selectLiveIntervalB(_ request: [String: Any]) -> Any {
+        guard let pending = pendingLiveIntervalB, pending.file.matches(request) else { return false }
+        pendingLiveIntervalB = nil
+        guard canSwitchToLive, pending.generation == deckGeneration, pending.file.current,
+              let prior = request["prior"] as? [[String: Any]], prior.count < 6,
+              selectedSavedB == nil else { return false }
+        guard let current = decks["b"] else {
+            guard prior.isEmpty, variants.isEmpty else { return false }
+            selectPrivate(pending.file, side: "b")
+            return true
+        }
+        let choices = variants.isEmpty ? [current] : variants.compactMap { $0 }
+        guard (variants.isEmpty || variants.count == choices.count), choices.count == prior.count,
+              let active = EncodeProgress.integer(request["active"], minimum: 0),
+              choices.indices.contains(active), choices[active].isCurrentTake(current),
+              !choices.contains(where: { $0.isCurrentTake(pending.file) }),
+              zip(choices, prior).allSatisfy({ pick, stamp in
+                  pick.matches(stamp) && pick.current && pick.original == nil &&
+                      (pick.recording == nil || Pick.Download(pick) != nil)
+              }) else { return false }
+        let recall = QuickEncodes.Recall(files: choices + [pending.file])
+        selectPrivate(pending.file, side: "b")
+        quickBRecall = recall
+        variants = recall.files.map(Optional.some)
+        return ["recall": recall.token]
+    }
+
+    func recallQuickB(_ request: [String: Any]) -> Any {
+        guard !isActive, let recall = quickBRecall, let current = decks["b"],
+              let restored = recall.restored(request, current: current) else { return false }
+        cancelVMAF()
+        cancelEncode()
+        transportReads["b"] = nil
+        decks["b"] = restored.pick
+        quickBRecall = recall
+        originalTickets["b"] = restored.ticket
+        if let ticket = restored.ticket { return ticket.reply }
+        return true
     }
 
     private func cameraMessage(_ data: [String: Any], op: String, owner: BenchWindow,
@@ -1782,8 +1838,43 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
             else if data.count == 1 { cancelVMAF(); reply(true, nil) }
             else { reply(nil, "Unavailable") }
             return
+        case "selectRecipe":
+            guard pendingRecipe else { reply(false,nil); return }
+            let picks = pendingVariants
+            pendingVariants.removeAll()
+            if data["discard"] as? Bool == true { reply(true,nil); return }
+            guard canSwitchToLive, let requested = data["b"] as? [[String: Any]], requested.count <= 6
+            else { reply(false,nil); return }
+            let reference = (data["a"] as? [String: Any]).flatMap { Pick.recipePick(picks, for: $0) }
+            let takes = requested.compactMap { Pick.recipePick(picks, for: $0) }
+            guard (data["a"] == nil || reference != nil), takes.count == requested.count,
+                  reference != nil || !takes.isEmpty,
+                  Set(takes.map(\.identity)).count == takes.count
+            else { reply(false,nil); return }
+            // Commit both decks before the page replaces its working tape.
+            clearPendingReplacements()
+            pending.removeAll()
+            pendingPrograms.removeAll()
+            tunerPair = nil
+            tapePair = nil
+            reviewGrant = nil
+            quickBRecall = nil
+            selectedSavedB = nil
+            stoppedB = nil
+            programs.removeAll()
+            originalTickets.removeAll()
+            transportReads.removeAll()
+            take = nil
+            variants = takes.count > 1 ? takes.map { Optional($0) } : []
+            decks = ["a": reference, "b": takes.first].compactMapValues { $0 }
+            reply(true,nil)
+            return
         case "select":
             guard !isActive, side == "a" || side == "b" else { reply(false,nil); return }
+            if data["source"] as? String == "liveInterval" {
+                reply(side == "b" ? selectLiveIntervalB(data) : false, nil)
+                return
+            }
             if data["source"] as? String == "encode" {
                 guard canSwitchToLive, let prepared = pendingEncode,
                       let first = prepared.batch.selected(data, decks: decks) else { reply(false,nil); return }
@@ -1807,16 +1898,7 @@ final class CaptureBridge: NSObject, WKScriptMessageHandlerWithReply {
                 return
             }
             if data["source"] as? String == "quickRecall" {
-                guard side == "b", let recall = quickBRecall, let current = decks[side],
-                      let restored = recall.restored(data, current: current) else { reply(false,nil); return }
-                cancelVMAF()
-                cancelEncode()
-                transportReads[side] = nil
-                decks[side] = restored.pick
-                quickBRecall = recall
-                originalTickets[side] = restored.ticket
-                if let ticket = restored.ticket { reply(ticket.reply,nil) }
-                else { reply(true,nil) }
+                reply(side == "b" ? recallQuickB(data) : false, nil)
                 return
             }
             // A delayed delivery reply cannot consume a picker grant or

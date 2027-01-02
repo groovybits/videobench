@@ -8,6 +8,14 @@ require('./browser.cjs')(async({p,click,text,requests})=>{
   const cursor=p.locator('.pv-scrub');
   assert.equal(await panel.locator('.pa-axis').count(),2);
   const metric=p.locator('.pv-chart').first();
+  async function unpaired() {
+    assert.equal(await text('position'),'Unpaired A');
+    assert.equal(await text('clock-a'),'A 10 · 1.125 s');
+    assert.equal(await text('clock-b'),'B —');
+    assert.match(await cursor.getAttribute('aria-valuetext'),/A 1\.125 s$/);
+    assert.match(await text('gap-badge'),/A only/);
+    assert.equal(await text('count'),'23');
+  }
   if (!await p.evaluate(()=>navigator.maxTouchPoints)) {
     const selected=await cursor.inputValue(), monitor=await text('position');
     const box=await metric.boundingBox();
@@ -21,7 +29,14 @@ require('./browser.cjs')(async({p,click,text,requests})=>{
     await p.mouse.move(1,1);
     assert.equal(await metric.locator('.pv-dot:visible').count(),1);
     assert.equal(await panel.locator('.pa-no-cursor').count(),0);
+    await metric.click({position:{x:box.width*9.5/24,y:12}});
+    await unpaired();
   }
+  await cursor.fill('9');
+  await cursor.press('ArrowRight');
+  await unpaired();
+  await cursor.press('ArrowRight');
+  assert.equal(await text('position'),'Pair 10 / 23');
   await cursor.press('Home');
   assert.match(await cursor.getAttribute('aria-valuetext'),/A 0\.000 s · B 0\.000 s/);
   assert.equal(await panel.getByText('First sample').count(),2);

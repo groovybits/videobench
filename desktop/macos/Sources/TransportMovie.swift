@@ -106,7 +106,8 @@ final class TransportMovie {
 
     typealias Choose = (_ fileNumber: Int, _ choices: [String]) -> Int?
     typealias AllowPreview = (_ fileNumber: Int, _ program: Int) -> Bool
-    static func prepare(_ urls: [URL], task: VMAFJob, demo: Pick? = nil, pair: [Pick]? = nil, recorded: Pick? = nil, allowPreview: AllowPreview? = nil,
+    static func prepare(_ urls: [URL], task: VMAFJob, demo: Pick? = nil, pair: [Pick]? = nil, recorded: Pick? = nil,
+                        verifiedCopy: ((Pick) -> Void)? = nil, allowPreview: AllowPreview? = nil,
                         choose: Choose = { _,_ in nil }) throws -> [Pick] {
         guard (1...6).contains(urls.count) else { throw Failure.input }
         // The built-in TS grant keeps its private source alive for later packet reads.
@@ -123,12 +124,13 @@ final class TransportMovie {
             guard url.pathExtension.lowercased() == "ts" else { return source }
             return try TransportMovie().copyTracks(source, number: index + 1, task: task,
                                                    fromPicker: fromPicker, stopped: recorded != nil, allowLarge: allowLarge,
-                                                   allowPreview: allowPreview, choose: choose)
+                                                   allowPreview: allowPreview, verifiedCopy: verifiedCopy, choose: choose)
         }
     }
 
     private func copyTracks(_ source: Pick, number: Int, task: VMAFJob, fromPicker: Bool, stopped: Bool,
-                            allowLarge: Bool, allowPreview: AllowPreview?, choose: Choose) throws -> Pick {
+                            allowLarge: Bool, allowPreview: AllowPreview?, verifiedCopy: ((Pick) -> Void)?,
+                            choose: Choose) throws -> Pick {
         if task.isCancelled { throw VMAFJob.Failure.cancelled }
         // Complete oversized imports stay on disk and use the full-take checks.
         let fullTake = source.size > Self.limit
@@ -201,7 +203,7 @@ final class TransportMovie {
             let audio = tracks.filter { $0.codec_type == "audio" }
             if tracks.filter({ $0.codec_type == "video" }).count > 1 { ask = true }
             for video in tracks where video.codec_type == "video" {
-                let codecs = video.codec_name == "mpeg2video" ? ["aac","ac3","eac3","mp2"] : ["aac","ac3","eac3"]
+                let codecs = ["mpeg2video", "h264"].contains(video.codec_name) ? ["aac","ac3","eac3","mp2"] : ["aac","ac3","eac3"]
                 func playable(_ track: Track) -> Bool {
                     track.pid != nil && track.count > 0 && track.start != nil && codecs.contains(track.codec_name ?? "")
                 }
@@ -312,6 +314,7 @@ final class TransportMovie {
             // An open GOP can deliver B pictures from the previous GOP after
             // the first keyframe. Apply just the drop predicate, with no noise.
             command += metadata + ["-c", "copy", "-bsf:v", "noise=drop=lt(pts\\,startpts)"]
+            if convertAudio { command += ["-c:a", "aac", "-b:a", "192k"] }
             if before.video.codec_name == "hevc" { command += ["-tag:v", "hvc1"] }
         }
         var room = Self.limit
@@ -398,7 +401,7 @@ final class TransportMovie {
                         }
                     }
                     guard try frames.row() == nil else { throw Failure.preview }
-                } else if convertAudio {
+                } else if convertAudio && !picture {
                     // Layer II carries 1152 samples per frame. AAC adds one priming
                     // packet, which MP4 can hide with an edit at the origin.
                     guard let rate = Double(track.sample_rate ?? ""), rate > 0,
@@ -498,6 +501,10 @@ final class TransportMovie {
             fromPicker: fromPicker, stoppedTake: stopped)
         guard let pick = Pick(output, retaining: self, recording: recording, original: review ? source : nil), pick.size == copied.size
         else { throw Failure.remux }
+        // Live review can use a playback proxy and still encode from this remux.
+        if let verifiedCopy, !review, !convertAudio, skipped == 0, pick.current, !task.isCancelled {
+            verifiedCopy(pick)
+        }
         // Leave every readable stream copy untouched. A proxy is playback-only.
         let readable = Self.readable(output)
         if task.isCancelled { throw VMAFJob.Failure.cancelled }

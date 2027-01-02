@@ -946,7 +946,7 @@ function filmstrip(panel, columns, result, seek, empty) {
     };
 }
 
-export function mountPreview(panel, save, saveRows) {
+export function mountPreview(panel, save, saveRows, seekTime) {
     const settings = {whole:true,peak:true,detail:false,picture:false};
     let render = null, current = [], measured;
     function empty(container) {
@@ -981,7 +981,7 @@ export function mountPreview(panel, save, saveRows) {
         measured = result;
         const markFilm = filmstrip(panel,columns,result,seek,empty);
         markerPanel(panel,columns,result,seek,saveRows);
-        const activity = activityPlots(panel, columns, seek, settings, single ? null : save, inspect);
+        const activity = activityPlots(panel, columns, seekGraph, settings, single ? null : save, inspect);
         const top = add(panel, 'div', 'pv-head');
         add(top, 'h2', '', single ? 'Deck '+name+' measurements' : 'Preview measurements');
         const modes = add(top, 'div', 'pa-controls pv-modes');
@@ -1003,7 +1003,15 @@ export function mountPreview(panel, save, saveRows) {
             else if (pair !== undefined) visit(pair);
             draw(i);
         }
-        scrubber.oninput = () => seek(Number(scrubber.value)-1);
+        function seekGraph(i) {
+            const {a,b,pair} = columns[i];
+            if (!single && pair === undefined) {
+                const sample = a ?? b;
+                seekTime?.(a ? 0 : 1, sample.timeUs, sample.number-1);
+            }
+            seek(i);
+        }
+        scrubber.oninput = () => seekGraph(Number(scrubber.value)-1);
         let traces;
         function choose(showPicture, index) {
             settings.picture = showPicture;
@@ -1011,7 +1019,7 @@ export function mountPreview(panel, save, saveRows) {
             picture.setAttribute('aria-pressed', String(showPicture));
             empty(grid);
             const channels = showPicture ? perDeck(pictureCards) : overview;
-            traces = channels.map(card => trace(grid, card, columns, seek, inspect));
+            traces = channels.map(card => trace(grid, card, columns, seekGraph, inspect));
             draw(index);
         }
         main.onclick = () => { if (settings.picture) choose(false, Number(scrubber.value)-1); };
@@ -1040,7 +1048,7 @@ export function mountPreview(panel, save, saveRows) {
             for (const write of traces) write(c);
         }
         const approximate = result.seek ? 'Approximate seek timing. ' : '';
-        add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag to seek · A solid / B dashed · Gold unpaired / red gaps.'));
+        add(panel, 'p', '', approximate + (single ? 'Drag a trace to move the monitor. These readings describe only deck '+name+'.' : 'Drag to seek · A solid / B dashed · Gold seeks one deck · Red marks gaps.'));
         const runs = previewIntervals(columns);
         const scenes = previewScenes(columns,result.sequences);
         // Keep the expanded plots on the same measured cut and flash cues.

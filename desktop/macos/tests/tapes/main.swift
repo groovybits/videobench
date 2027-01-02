@@ -1056,6 +1056,18 @@ func save() throws {
     try bytes.write(to:a, options: .withoutOverwriting)
     try other.write(to:b, options: .withoutOverwriting)
     let sources = ["a": Pick(a)!, "b": Pick(b)!]
+    let first = sources["a"]!, second = sources["b"]!
+    func descriptor(_ pick: Pick) -> [String: Any] {
+        ["name": pick.url.lastPathComponent, "size": pick.size,
+         "modified": floor(pick.modified.timeIntervalSince1970) * 1000]
+    }
+    let granted: [Pick?] = [second, first]
+    check(Pick.recipePick(granted, for: descriptor(first))?.identity == first.identity, "recipe picker order")
+    check(Pick.recipePick([first, second, first], for: descriptor(first)) == nil, "ambiguous recipe grant")
+    var path = descriptor(first)
+    path["path"] = first.url.path
+    check(Pick.recipePick(granted, for: path) == nil, "recipe grant rejects paths")
+    check(Pick.recipePick([second], for: descriptor(first)) == nil, "recipe recording must be picked")
     let p = progress()
     let tape = try Tape.save(settings, files: sources, inside: library, progress: p)
     var history = RecentTapes()

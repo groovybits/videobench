@@ -18,6 +18,7 @@ ASSETS = ['assets/mark.svg', 'workshop-small.webp', 'touch-icon.png', 'videobenc
 APP = [
     'studio-icon.png',
     'studio.webp',
+    'tape-recipe.js',
     'capture-parts.js', 'capture-store.js', 'capture-store-worker.js', 'first-clock.js', 'recover.js',
     'index.html', 'tools.html', 'tools.js', 'tools.css', 'bench.js', 'local-choice.js', 'experiment.js', 'report-model.js', 'transport.js', 'transport-ai.js', 'transport-picture.js', 'quick-encode.js', 'quick-score.js', 'tape-order.js', 'engine/vmaf-wasm.js', 'engine/quality-worker.js', 'engine/transport-pcm.js', 'engine/vmaf.wasm', 'queue.js', 'preview.js', 'audio-meter.js', 'cadence.js', 'console.js', 'ratings.js', 'result-store.js', 'filters.js', 'sync.js', 'example-reports.js', 'demo.js', 'lab-card.webp', 'scopes.js', 'feed.js', 'quality.js',
     'demo-hardcuts-master.js', 'demo-hardcuts.js', 'signal-hardcuts.webp',
