@@ -106,6 +106,7 @@ async function evidence({reference,damaged,unrelated,earlierB,earlierAt,at,other
 }
 
 async function browser(page,{reference,damaged,unrelated,earlierB,earlierAt,at,otherPID,sample,pts,time}) {
+    await page.setViewportSize({width:390,height:844});
     const q=id=>page.locator('#'+id);
     const load=(side,buffer)=>q(side).setInputFiles({name:side+'.ts',mimeType:'video/mp2t',buffer});
     const ready=(side,title)=>page.waitForFunction(({side,title})=>
@@ -124,11 +125,14 @@ async function browser(page,{reference,damaged,unrelated,earlierB,earlierAt,at,o
     const openDecks=async()=>{
         if (await q('deck-setup[aria-expanded=false]').isVisible()) await q('deck-setup').click();
     };
-    async function compareB(bytes) {
+    async function compareB(bytes,counter,whileLoading) {
         await openDecks();
         await load('b',bytes);
+        await whileLoading?.();
         await q('ts-video-b').selectOption(program+':'+pid);
         await ready('b','Program '+program+' · Video PID '+pid);
+        await page.waitForFunction(pattern=>new RegExp(pattern).test(
+            document.querySelector('#report-mux-b').textContent),counter.source);
         if (await q('compare').isVisible()) await q('compare').click();
         else {
             await report();
@@ -154,6 +158,13 @@ async function browser(page,{reference,damaged,unrelated,earlierB,earlierAt,at,o
         assert(await finding.evaluate(el=>el===document.activeElement));
         assert.match(await finding.innerText(),new RegExp('Deck B .*packet '+at/packet+' · byte '+at+' ·'));
     }
+    async function checkPhoneFinding() {
+        assert(await finding.evaluate(el=>{
+            const {left,right,top,bottom}=el.getBoundingClientRect();
+            return el===document.activeElement && left>=0 && right<=innerWidth &&
+                top>=0 && bottom<=innerHeight && el.scrollWidth<=el.clientWidth;
+        }), 'The focused event details should fit in the phone viewport');
+    }
 
     const mappedB=map.getByText(`B · Program ${program} · Video PID ${pid} · ${count}/${count} samples located`,{exact:true});
     const earlierCounter=/0 CC · 1 TEI · 0 CRC · 0 malformed/;
@@ -163,24 +174,36 @@ async function browser(page,{reference,damaged,unrelated,earlierB,earlierAt,at,o
     await load('b',earlierB);
     await ready('b',`Program ${earlierProgram} · Video PID ${pid}`);
     await report();
-    await muxB.getByRole('button',{name:earlierCounter}).click();
+    const earlierRow=muxB.getByRole('button',{name:earlierCounter});
+    await earlierRow.evaluate(button=>{ window.openEarlierRow=button.onclick; });
+    await earlierRow.click();
     await finding.waitFor();
     assert.match(await finding.innerText(),new RegExp(`packet ${earlierAt/packet} · byte ${earlierAt} · PID ${pid} · transport error flag set.*Program ${earlierProgram}`));
 
-    // Hold the earlier scan at its last async boundary before publishing.
-    await page.evaluate(size=>{
+    // Hold both scans before publication so the stale action can run during the replacement.
+    await page.evaluate(({earlierSize,replacementSize})=>{
         const digest=crypto.subtle.digest;
         crypto.subtle.digest=async function(algorithm,bytes) {
             const hash=await digest.call(this,algorithm,bytes);
-            if (bytes.byteLength!==size) return hash;
-            crypto.subtle.digest=digest;
-            await new Promise(resolve=>{window.releaseEarlierScan=resolve;});
+            if (bytes.byteLength===earlierSize)
+                await new Promise(resolve=>{window.releaseEarlierScan=resolve;});
+            if (bytes.byteLength===replacementSize) {
+                crypto.subtle.digest=digest;
+                await new Promise(resolve=>{window.releaseReplacementScan=resolve;});
+            }
             return hash;
         };
-    },earlierB.length);
+    },{earlierSize:earlierB.length,replacementSize:damaged.length});
     await q('auto-mux').dispatchEvent('change');
     await page.waitForFunction(()=>typeof window.releaseEarlierScan==='function');
-    await compareB(damaged);
+    await compareB(damaged,activeCounter,async()=>{
+        await page.waitForFunction(()=>typeof window.releaseReplacementScan==='function');
+        await page.evaluate(()=>window.openEarlierRow());
+        assert.match(await muxB.textContent(),/Reading packets/);
+        assert.equal(await finding.textContent(),'');
+        assert.equal(await q('play-b').getAttribute('aria-pressed'),'false');
+        await page.evaluate(()=>window.releaseReplacementScan());
+    });
     const openingClock=await q('clock-b').textContent();
     await page.evaluate(async()=>{
         window.releaseEarlierScan();
@@ -193,8 +216,15 @@ async function browser(page,{reference,damaged,unrelated,earlierB,earlierAt,at,o
     assert.equal(await q('clock-b').textContent(),openingClock);
     await mappedB.waitFor();
     await report();
+    await page.evaluate(()=>window.openEarlierRow());
+    assert.equal(await q('tab-report').getAttribute('aria-selected'),'true');
+    assert.equal(await finding.textContent(),'');
+    assert.equal(await q('timeline').inputValue(),'1');
+    assert.equal(await q('play-b').getAttribute('aria-pressed'),'false');
     assert.match(await muxB.innerText(),activeCounter);
+    assert.doesNotMatch(await muxB.innerText(),/Picture jump unavailable/);
     await openEvent(activeCounter,'Enter');
+    await checkPhoneFinding();
     assert.match(await finding.innerText(),new RegExp('PID '+pid+' .*malformed data.*Program '+program+
         ' .*sample '+(sample+1)+' .*packet '+(at/packet-1)+' · PTS '+pts+' .*Pair '+(sample+1)+' gives context'));
     assert.equal(await q('timeline').inputValue(),String(sample+1));
@@ -205,13 +235,37 @@ async function browser(page,{reference,damaged,unrelated,earlierB,earlierAt,at,o
     assert.equal((await picture.textContent()).trim(),
         `Sample ${sample+1} · PTS ${pts} · Packet ${at/packet-1} · Byte ${at-packet}`);
 
-    await compareB(unrelated);
+    await q('ts-tab-tr290').click();
+    const detection=q('ts-scan-tr290').getByRole('button',{
+        name:`Packet ${at/packet} · PID ${pid} · Malformed`,exact:true
+    });
+    const previousAction=await detection.elementHandle();
+    assert(previousAction);
+    await previousAction.evaluate(button=>{ window.openPreviousDetection=button.onclick; });
+    await detection.click();
+    await checkPhoneFinding();
+    assert.equal(await q('timeline').inputValue(),String(sample+1));
+
+    await compareB(unrelated,earlierCounter);
+    const replacementClock=await q('clock-b').textContent();
+    await page.evaluate(()=>{
+        window.openPreviousDetection();
+        delete window.openPreviousDetection;
+    });
+    assert.equal(await previousAction.evaluate(button=>button.isConnected),false);
+    assert.equal(await finding.textContent(),'');
+    assert.equal(await q('timeline').inputValue(),'1');
+    assert.equal(await q('clock-b').textContent(),replacementClock);
+    await mappedB.waitFor();
     const monitorScope=await Promise.all([q('ts-program').inputValue(),q('ts-stream').inputValue()]);
+    await report();
+    assert.match(await muxB.innerText(),new RegExp('Picture jump unavailable \\(PID '+otherPID+'\\) · Outside the selected video PID'));
     await openEvent(earlierCounter,'Space');
+    await checkPhoneFinding();
     assert.match(await finding.innerText(),new RegExp('PID '+otherPID+' .*transport error flag set.*Outside the selected video PID'));
     assert.equal(await q('timeline').inputValue(),'1');
     assert.deepEqual(await Promise.all([q('ts-program').inputValue(),q('ts-stream').inputValue()]),monitorScope);
-    console.log('PASS earlier B scan cannot replace the active finding; verified jump works and unrelated PID stays put');
+    console.log('PASS phone-width findings, verified picture jump and stale detection invalidation on replacement');
 }
 
 (async()=>{

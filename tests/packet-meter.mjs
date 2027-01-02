@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import {saveProgram,verifyPrograms,tapeProgram} from '../lab/videobench/result-store.js';
 import {createPacketMeter,scanMetadata} from '../lab/videobench/transport-picture.js';
+import {packetFinding} from '../lab/videobench/packet-finding.js';
 
 function section(table,program,body,version=0xc1,n=0,last=0) {
     const length=9+body.length;
@@ -164,7 +165,13 @@ for (const n of [1,2,3,36,187]) {
     const cut=meter([...mux,a.subarray(0,n)],2);
     assert.deepEqual(cut,{...result,tail_bytes:n,tailPID:n>=3?4096:null});
 }
-assert.throws(()=>meter([a,Buffer.from([0x01])]),/sync/);
+const malformedTail=Buffer.from([0x01,0x02,0x00,0x19,0xff]);
+const malformed=meter([...mux,malformedTail],2);
+assert.deepEqual(malformed,{...result,tail_bytes:malformedTail.length,tailPID:null});
+const tailFinding=packetFinding('a',{data:malformed,head:17},null,'tail');
+assert.deepEqual([tailFinding.packet,tailFinding.byte,tailFinding.pid,tailFinding.bin,tailFinding.pair],
+    [mux.length,17+mux.length*188,null,null,null]);
+assert.match(tailFinding.text,/5 bytes present/);
 assert.throws(()=>meter([a,Buffer.alloc(188)]),/aligned/);
 assert.throws(()=>meter([Buffer.from([0x47,...Buffer.alloc(187)])]),/readable/);
 for (const n of [0,187,256*1024*1024+1,999.5]) assert.throws(()=>createPacketMeter(n));

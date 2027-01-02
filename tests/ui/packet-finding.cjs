@@ -42,7 +42,7 @@ assert.equal(plain.kind,'cc');
 assert.deepEqual([plain.side,plain.packet,plain.byte,plain.pid,plain.bin,plain.pair],
     ['a',45,45*188,256,4,null]);
 assert.match(plain.text,/expected 13, saw 15/);
-assert.match(plain.text,/No verified picture map/);
+assert.match(plain.text,/Picture comparison unmeasured/);
 assert.deepEqual(packetFinding('a',{data:scan(rows,7)}),plain);
 const tei=packetFinding('b',{data:scan([packet(0,0,true),...clean])});
 assert.equal(tei.kind,'tei');
@@ -123,6 +123,10 @@ const other=packetFinding('b',{...job,data:scan(audio)},result);
 assert.equal(other.pid,257);
 assert.equal(other.pair,null);
 assert.match(other.text,/Outside the selected video PID/);
+const videoTEI=packetFinding('b',{...job,clock:map([8,5,9])},result,'mux',0);
+assert.deepEqual([videoTEI.kind,videoTEI.pid,videoTEI.packet,videoTEI.byte,videoTEI.pair,videoTEI.picture],
+    ['tei',256,7,head+7*188,null,undefined]);
+assert.match(videoTEI.text,/transport error flag set\. Reliable picture PTS unavailable/);
 console.log('PASS original packet offsets and PTS, both decks, B order, ties, unpaired samples and PID boundaries.');
 
 // Browser maps are tied to the scanned File and its verified program.

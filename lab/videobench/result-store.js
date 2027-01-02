@@ -871,13 +871,30 @@ function tapeSettings(s,review,hashes,hasPackets=false) {
 
 // Preview pairs and full-file scores are separate maps. Never map a saved
 // selection by ordinal between them, even when the row counts agree.
-function tapeSelection(s) {
+function tapeSelection(s,transport) {
     if (!('selection' in s)) return true;
     const view=s.selection;
-    if (!tapeKeys(view,['previewPair','quality','gapStep'])||!Object.keys(view).length) return false;
+    if (!tapeKeys(view,['previewPair','quality','gapStep','transport'])||!Object.keys(view).length) return false;
     if ('previewPair' in view && (!Array.isArray(s.preview?.pairs) ||
         !tapeInteger(view.previewPair,0,s.preview.pairs.length-1))) return false;
     if ('gapStep' in view && ('previewPair' in view || !tapeInteger(view.gapStep))) return false;
+    if ('transport' in view) {
+        const decks=view.transport;
+        if ((!('previewPair' in view) && !('gapStep' in view)) ||
+            !tapeKeys(decks,['a','b']) || !Object.keys(decks).length) return false;
+        for (const [side,row] of Object.entries(decks)) {
+            const receipt=transport?.[side];
+            if (!tapeProgram(receipt) || !tapeKeys(row,['program','pid','picture','finding']) ||
+                !tsSame(row,receipt)) return false;
+            const packet=n=>tapeInteger(n,0,Math.floor(receipt.sourceBytes/188)-1);
+            const {picture,finding}=row;
+            if (picture!==null && (!tapeKeys(picture,['packet','pts']) || !packet(picture.packet) ||
+                !tapeInteger(picture.pts,-1e12,1e12))) return false;
+            if ('finding' in row && (!tapeKeys(finding,['packet','pid','resolved']) || !packet(finding.packet) ||
+                !tapeInteger(finding.pid,0,8191) || typeof finding.resolved!=='boolean' ||
+                (finding.resolved && finding.pid!==row.pid))) return false;
+        }
+    }
     if (!('quality' in view)) return true;
     const q=view.quality,g=s.vmaf_graph;
     return !!g && tapeKeys(q,['row','metric']) && tapeInteger(q.row,0,g.rows.length-1) &&
@@ -994,9 +1011,9 @@ function tapeObservations(s) {
 
 // Local shelf exports have no receipt yet. Apply the same measurement
 // checks here and compare the saved pair count independently on import.
-export function measuredTapeSettings(s,hashes,hasPackets=false) {
+export function measuredTapeSettings(s,hashes,hasPackets=false,transport) {
     if (!tapeCues(s)||('vmaf' in s&&!tapeVmaf(s.vmaf,hashes))||
-        ('vmaf_graph' in s&&!tapeGraph(s.vmaf_graph,s.vmaf))||!tapeSelection(s)||!tapeObservations(s)) return false;
+        ('vmaf_graph' in s&&!tapeGraph(s.vmaf_graph,s.vmaf))||!tapeSelection(s,transport)||!tapeObservations(s)) return false;
     const p=s.preview, e=s.experiment;
     // No sampled timeline was captured. Keep this distinct from a preview
     // that was captured but had no paired frames.

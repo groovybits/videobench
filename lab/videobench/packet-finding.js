@@ -41,9 +41,11 @@ function audioContext(track,sample,pid) {
 export function packetPictureClock(side,job,result) {
     if(!job?.data || job.selectedCopy) return null;
     const context=pictureContexts.get(result)?.[side];
+    // The graph can inspect another program while playback retains its own selection.
+    const {program,pid}=job.playback ?? {program:job.program,pid:job.videoPID};
     const browser=context?.clock && job.file===context.file &&
-        (job.program==null || job.program===context.clock.program) &&
-        (job.videoPID==null || job.videoPID===context.clock.pid) &&
+        (program==null || program===context.clock.program) &&
+        (pid==null || pid===context.clock.pid) &&
         job.data.programs?.some(p=>p.program===context.clock.program &&
             p.streams.some(t=>t.kind==='video' && t.pid===context.clock.pid));
     const clock=browser?context.clock:job.clock;
@@ -91,58 +93,115 @@ export function nearestPacketPicture(points,packet,bin,count,bins) {
     return nearest;
 }
 
+export function withinPacketPictureRange(points,packet,count) {
+    return points.some(point=>point && point.packet<=packet) &&
+        points.some(point=>point && point.packet>=packet && point.packet<count);
+}
+
+export function cuePacketFinding(side,job,row,program,picture,picturePacket,pair) {
+    const {packets,bins}=job.data;
+    const {packet,id,pts}=row;
+    const bin=Math.floor(packet*bins.length/packets);
+    if (!bins[bin]) return null;
+    const byte=(job.head??0)+packet*188;
+    if (row.error==='CRC mismatch') return {side,kind:'cue',packet,bin,pair:null,text:
+        'Cue packet '+packet+' · byte '+byte+' · Program '+program+' · CRC mismatch. Cue picture link unavailable.'};
+    if (row.clockDiscontinuity) return {side,kind:'cue',packet,bin,pair:null,text:
+        'Event '+id+' · cue packet '+packet+' · byte '+byte+' · Program '+program+
+        ' · Adjusted PTS '+pts+' (90 kHz). Transport clock discontinuity. Cue picture link unavailable.'};
+    if (row.error) return null;
+    if (pair==null) return {side,kind:'cue',packet,bin,pair:null,text:
+        'Event '+id+' · cue packet '+packet+' · byte '+byte+' · Program '+program+
+        ' · Adjusted PTS '+pts+' (90 kHz). Exact cue picture unavailable.'};
+    if (!Number.isSafeInteger(picturePacket) || picturePacket<0 || picturePacket>=packets) return null;
+    return {side,kind:'cue',packet,bin,pair,text:
+        'Event '+id+' · cue packet '+packet+' · byte '+byte+' · Program '+program+
+        ' · picture '+picture+' at packet '+picturePacket+' · Exact PTS '+pts+' (90 kHz).'};
+}
+
+export function seiPacketFinding(side,job,{first,packet,pts},pid,pair) {
+    const {packets,bins}=job.data;
+    const bin=Math.floor(packet*bins.length/packets);
+    if (!bins[bin]) return null;
+    const byte=(job.head??0)+packet*188;
+    return {side,kind:'sei',pid,packet,byte,bin,pair,text:
+        'Caption SEI marker · Program '+job.program+' · PID '+pid+' · picture '+first+
+        ' · PES packet '+packet+' · byte '+byte+' · Exact PTS '+pts+' (90 kHz).'};
+}
+
 function nearby(event,job,result) {
     const clock=packetPictureClock(event.side,job,result);
     const side=event.side==='a'?0:1;
     const samples=result?.sequences?.[side];
     if(job.selectedCopy) return 'No verified picture map for the selected video copy.';
-    if(!samples?.length) return 'No verified picture map. Compare the selected video to locate pictures.';
-    if(!clock) return 'No verified picture map for the current selection.';
+    // The flag makes the event's payload untrustworthy. A nearby mapped
+    // picture cannot establish the flagged packet's presentation time.
+    if(event.kind==='tei' && (event.pid===job.videoPID || job.data.programs?.some(p=>
+        p.streams.some(t=>t.kind==='video' && t.pid===event.pid))))
+        return 'Reliable picture PTS unavailable at this TEI flag.';
+    if(job.data.programs?.length && job.data.programs.every(p=>!p.streams.some(t=>t.kind==='video')))
+        return 'No verified picture map. Inspect the packet in MPEG-TS because the scan found no supported video.';
+    if(!result) return 'Picture comparison unmeasured. Compare the selected video to locate pictures.';
+    if(!samples?.length) return 'No decoded picture evidence for this deck.';
+    if(!clock) {
+        const message='No verified picture map for the current selection.';
+        const previous=pictureContexts.get(result)?.[event.side];
+        const program=job.playback?.program;
+        if(program!=null && previous?.file===job.file && previous?.clock?.pid===event.pid &&
+            previous.clock.program!==program)
+            return message+' Playback is on program '+program+
+                '. The verified map is for program '+previous.clock.program+'.';
+        return message;
+    }
     if(event.pid!==clock.pid) return 'Outside the selected video PID.';
     const points=samples.map(sample=>clock.locate(sample,result.metadata?.[side]));
     const count=job.data.packets;
     const nearest=nearestPacketPicture(points,event.packet,event.bin,count,job.data.errors.length);
     if(!nearest) return 'No mapped picture in this interval.';
     // Graph bins can straddle the first or last verified PES start.
-    if(!points.some(point=>point && point.packet<=event.packet) ||
-       !points.some(point=>point && point.packet>=event.packet && point.packet<count))
+    if(!withinPacketPictureRange(points,event.packet,count))
         return 'Outside the verified picture range.';
     if(nearest.tied) return 'Several pictures are equally close.';
     const field=side?'candidate':'reference';
     const index=result.pairs.findIndex(pair=>pair[field]===nearest.i);
     const {packet,pts}=nearest.point;
-    const label='Program '+clock.program+' · nearest mapped sample '+(nearest.i+1)+
+    event.picture={program:clock.program,packet,pts};
+    event.pictureContext='Program '+clock.program+' · nearest mapped sample '+(nearest.i+1)+
         ' in this interval at packet '+packet+' · PTS '+pts+' (90 kHz).'+
         audioContext(result.audioTracks?.[side],samples[nearest.i],job.audioPID);
-    if(index<0) return label+' Unpaired.';
+    if(index<0) return 'Unpaired. No counterpart in the current comparison.';
     event.pair=index;
-    return label+' Pair '+(index+1)+' gives context only.';
+    event.pictureContext+=' Pair '+(index+1)+' gives context only.';
+    return null;
 }
 
 // Like the packet map, count packets from zero after any excluded leading
 // bytes. Offsets refer to the scanned file, which may be a selected copy.
-export function packetFinding(side,job,result,kind='mux') {
+export function packetFinding(side,job,result,kind='mux',section) {
     const data=job?.data;
     if(!data || (side!=='a' && side!=='b')) return null;
     const head=job.head??0;
     const copyNote=job.selectedCopy?' Byte offset is relative to the selected video copy.':'';
     if(kind==='tail') {
-        if(!data.tail_bytes) return null;
+        const present=data.tail_bytes;
+        if(!present) return null;
         const packet=data.packets, byte=head+packet*188, pid=data.tailPID;
         const label=pid==null?'PID unavailable':'PID '+pid;
         return {side,kind,packet,byte,pid,bin:null,pair:null,
-            text:'Partial packet '+packet+' · byte '+byte+' · '+label+'. Excluded from picture links.'+copyNote};
+            text:'Partial packet '+packet+' · byte '+byte+' · '+present+(present===1?' byte':' bytes')+
+                ' present · '+label+'. Excluded from picture links.'+copyNote};
     }
     if(kind!=='mux') return null;
-    const peak=Math.max(...data.errors);
-    if(!peak) return null;
-    const bin=data.errors.indexOf(peak), hit=data.firstFaults[bin];
+    const bin=section??data.errors.indexOf(Math.max(...data.errors));
+    const hit=data.firstFaults[bin];
     if(!hit) return null;
     const byte=head+hit.packet*188;
     const event={side,kind:hit.kind,pid:hit.pid,packet:hit.packet,byte,bin,pair:null};
     const fault=hit.kind==='cc'?'continuity counter expected '+hit.expected+', saw '+hit.observed:
         hit.kind==='tei'?'transport error flag set':hit.kind==='crc'?'table CRC failed':'malformed data';
+    const pictureReason=nearby(event,job,result);
+    if(pictureReason) event.pictureReason=pictureReason;
     event.text='First detection here at packet '+hit.packet+' · byte '+byte+' · PID '+hit.pid+
-        ' · '+fault+'. '+nearby(event,job,result)+copyNote;
+        ' · '+fault+'. '+[event.pictureContext,pictureReason].filter(Boolean).join(' ')+copyNote;
     return event;
 }

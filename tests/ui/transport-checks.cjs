@@ -58,14 +58,24 @@ async function check(page) {
     await q('ts-a').setInputFiles(inputs[0]);
     await q('ts-b').setInputFiles(inputs[1]);
     await q('ts-status').filter({hasText:'Both recordings match'}).waitFor();
+    await page.setViewportSize({width:320,height:820});
+    await q('ts-next').click();
+    assert.equal(await q('ts-position').inputValue(),'1');
     await q('ts-close').click();
     assert.match(await q('ts-report-sei').innerText(),/Files verified/);
-    await q('ts-open-sei').click();
+    await q('ts-report-sei').getByRole('button', {name: /^Go to B picture 0 · Packet 3 · Byte 646 · Exact PTS 132000$/}).click();
+    await page.locator('#ts-view[open]').waitFor();
+    assert.equal(await q('ts-position').inputValue(),'0');
+    const source=q('ts-deck-1');
+    assert.equal(await source.getByRole('heading').innerText(),'B · Picture 0');
+    assert.deepEqual((await source.locator('dd').allTextContents()).slice(0,5),
+        [doc.decks[1].program,doc.decks[1].pid,132000,3,564].map(String));
     inputs[1].buffer[188]^=1;
     await q('ts-b').setInputFiles(inputs[1]);
     await q('ts-status').filter({hasText:'Recording B does not match'}).waitFor();
-    assert(await q('ts-report-sei').isHidden());
-    assert(await q('ts-report-scte35').isHidden());
+    await q('ts-report-sei').getByRole('heading', {name: /Only recording A verified/}).waitFor();
+    assert.equal(await q('ts-report-sei').getByRole('button', {name: /^Go to A picture/}).count(),1);
+    assert.equal(await q('ts-report-sei').getByRole('button', {name: /^Go to B picture/}).count(),0);
     await q('ts-verify').locator('summary').click();
     await q('ts-unverify').click();
     assert.match(await q('ts-report-sei').innerText(),/Files unverified/);
@@ -94,7 +104,6 @@ async function check(page) {
     await tab('sei');
     assert.match(await q('ts-report-sei').innerText(),/SEI unreported/);
     assert.deepEqual(await state(),selected);
-    await page.setViewportSize({width:320,height:820});
     for(const key of ['tr290','scte35','sei']) {
         await tab(key);
         assert(await q('ts-panel-'+key).evaluate(n=>n.clientWidth>=n.scrollWidth-1 && document.documentElement.scrollWidth<=innerWidth+1));
