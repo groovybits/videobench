@@ -21,7 +21,7 @@ The pictures show the shared browser interface. Check [current builds](../../ROA
 
 ## Install the TestFlight build
 
-The 2.1.0 project targets build 74 for iPhone, iPad and Mac Catalyst. Check [Downloads](https://ensomnia.net/lab/downloads/#apple-store) for availability. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md).
+Invited internal testers can install 2.1.0 build 74 for iPhone, iPad and Mac Catalyst. Check [Downloads](https://ensomnia.net/lab/downloads/#apple-store) for availability. Invited testers can open **TestFlight → Perception Studio**, choose **Install** or **Update** and confirm the version and build number. Include both numbers and your device in [feedback](../../SUPPORT.md).
 
 The hosted player and TestFlight have separate versions. Choose an available output under **ENC** and check which source and destination appear before starting. To try the latest web changes, open [VideoBench](https://ensomnia.net/lab/videobench/).
 

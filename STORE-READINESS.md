@@ -14,7 +14,7 @@ See [Downloads](https://ensomnia.net/lab/downloads/) for the current web, standa
 | Mobile app on Mac | [App Store status](https://ensomnia.net/lab/downloads/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
 | Android and Windows | [Install the web app or add a shortcut](INSTALL.md#install-the-web-app) | Use Chrome on Android or Windows, or Edge on Windows. |
 
-On 1 January 2027, TestFlight showed **Testing** for **Perception Studio 2.0.0 (73)** on iPhone and iPad and separately on Mac Catalyst. Access requires an internal invitation.
+The TestFlight internal group shows **Testing** for **Perception Studio 2.1.0 (74)** on iPhone and iPad and separately on Mac Catalyst. Access requires an internal invitation.
 
 Invited testers can open **TestFlight → Perception Studio** and choose **Install** or **Update**. Check the build number before following the test notes. Track test access, submission, approval and public release separately. Before publishing a store link, open the public listing and confirm the product name, platform, version and availability in the intended territory. Keep the [download page](https://ensomnia.net/lab/downloads/) and [support guide](SUPPORT.md) in sync.
 
