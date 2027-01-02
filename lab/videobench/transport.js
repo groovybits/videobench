@@ -2456,6 +2456,8 @@ export function mountPacketMonitor(native, {getResult=()=>null, seek=()=>{}, onR
     }
     function chart(id,values,ceiling,description,unit) {
         const canvas=el(id), errors=jobs[active].data.errors;
+        // A hover belongs to the previously drawn PID and packet window.
+        canvas.removeAttribute('title');
         drawPacketChart(canvas,active,values,ceiling,errors,description,marked?.bin);
         const interactive=id==='traffic';
         if(interactive)canvas.onclick=event=>{
