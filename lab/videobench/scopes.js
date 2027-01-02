@@ -1,4 +1,5 @@
 import {readTransportPCM} from './engine/transport-pcm.js';
+import {fragmentPrefix} from './review-fragment-prefix.js';
 
 function icon(button,path){
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
@@ -1451,6 +1452,7 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
         const s=current;
         current=null;
         if (!s) return;
+        s.snapshotAbort?.abort();
         clear(s);
         const r=s.recorder;
         if (r) {
@@ -1536,6 +1538,7 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
             };
             r.onstop=()=>{
                 if (s!==current) return;
+                s.snapshotAbort?.abort();
                 if(s.store){
                     if(!s.note){
                         s.note='Input interrupted. Check the partial take.';
@@ -1593,6 +1596,7 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
         const s=current;
         if (!s?.recorder || s.note) return;
         if(s.store && s.recorder.state==='inactive')return fail(s,'Recording was interrupted before it started.');
+        s.snapshotAbort?.abort();
         s.note=note;s.stopReason=reason;
         clear(s);
         report({state:'stopping',note:s.store?'Waiting for storage to confirm the file…':'Finishing the file…'});
@@ -1601,7 +1605,26 @@ export function createCapture(report,{devices=navigator.mediaDevices,Recorder=Me
         try { if (s.recorder.state!=='inactive') s.recorder.stop(); }
         catch { fail(s,'Could not finish the recording. Try a shorter clip.'); }
     }
-    return {preview,record,stop,cancel,interrupt:()=>current?.ended?.(),get bytes(){return current?.store?.written??current?.bytes??0;},
+    async function snapshot({signal}={}) {
+        if(signal?.aborted)throw new DOMException('Preview cancelled.','AbortError');
+        const s=current;
+        if(storage?.reviewSnapshot!==true || !s?.store || s.note || s.recorder?.state!=='recording')
+            throw Error('Preview is unavailable.');
+        if(s.snapshotAbort)throw Error('A preview request is already pending.');
+        const controller=s.snapshotAbort=new AbortController();
+        const abort=()=>controller.abort();
+        signal?.addEventListener('abort',abort,{once:true});
+        try {
+            const blob=await s.store.snapshot({signal:controller.signal});
+            if(controller.signal.aborted || current!==s || s.note || s.recorder?.state!=='recording')
+                throw new DOMException('Preview no longer available.','AbortError');
+            return blob;
+        } finally {
+            signal?.removeEventListener('abort',abort);
+            if(s.snapshotAbort===controller)s.snapshotAbort=null;
+        }
+    }
+    return {preview,record,stop,cancel,snapshot,interrupt:()=>current?.ended?.(),get bytes(){return current?.store?.written??current?.bytes??0;},
         get pendingMs(){return current?.store?.pendingMs??null;}};
 }
 
@@ -1647,6 +1670,49 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
     const cancel=el('cancel'), retry=el('retry'), keep=el('keep');
     let file, url, timer, reviewTimer, transfer, committing=false;
     const storage=el('store'), storageLabel=el('store-label');
+    const reviewOpt=el('review-opt'), reviewOptLabel=el('review-opt-label');
+    const reviewButton=el('review'), returnButton=el('return'), reviewVideo=el('review-video'), reviewNote=el('review-note');
+    let snapshotRequest, snapshotURL, recordingReview=false;
+    reviewOpt.checked=false;reviewOptLabel.hidden=true;
+    function clearSnapshot() {
+        snapshotRequest?.abort();snapshotRequest=null;
+        reviewVideo.pause();reviewVideo.removeAttribute('src');reviewVideo.load();
+        if(snapshotURL) URL.revokeObjectURL(snapshotURL);
+        snapshotURL=null;reviewVideo.hidden=true;returnButton.hidden=true;
+        reviewNote.textContent='';
+        if(recordingReview) { video.hidden=false;reviewButton.hidden=false; }
+    }
+    reviewButton.onclick=async()=>{
+        if(!recordingReview || snapshotRequest) return;
+        const request=snapshotRequest=new AbortController();
+        reviewButton.hidden=true;returnButton.hidden=false;
+        reviewNote.textContent='Preparing recorded start…';
+        try {
+            const blob=await capture.snapshot({signal:request.signal});
+            if(snapshotRequest!==request || !recordingReview) return;
+            if(!blob) { reviewNote.textContent='No recorded start is available yet. Try again shortly.';returnButton.hidden=true;reviewButton.hidden=false;return; }
+            if(blob.type!=='video/mp4' || blob.size>8*1024*1024 ||
+                fragmentPrefix(new Uint8Array(await blob.arrayBuffer()))!==blob.size) throw Error('Incomplete review');
+            if(snapshotRequest!==request || !recordingReview) return;
+            snapshotURL=URL.createObjectURL(blob);
+            reviewVideo.src=snapshotURL;reviewVideo.load();
+        } catch(error) {
+            if(snapshotRequest!==request || !recordingReview) return;
+            reviewNote.textContent='Review unavailable. Recording continues.';
+            returnButton.hidden=true;reviewButton.hidden=false;
+        } finally { if(snapshotRequest===request) snapshotRequest=null; }
+    };
+    returnButton.onclick=clearSnapshot;
+    reviewVideo.oncanplay=()=>{
+        if(!recordingReview || !snapshotURL) return;
+        reviewVideo.hidden=false;video.hidden=true;
+        reviewNote.textContent='Recorded start · playback is muted. Recording continues.';
+    };
+    reviewVideo.onerror=()=>{
+        if(!recordingReview || !snapshotURL) return;
+        clearSnapshot();
+        reviewNote.textContent='Review playback unavailable. Recording continues.';
+    };
     const canStore=!desktop && !!navigator.storage?.getDirectory && !!navigator.storage?.estimate &&
         typeof Worker==='function';
     const bitrate=el('bitrate'),rateLabel=el('bitrate-label');
@@ -1670,6 +1736,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
         destination.textContent='Choose folder to record';
         place.hidden=true;
         rateLabel.hidden=bitrate.disabled=true;
+        reviewOptLabel.hidden=true;reviewOpt.checked=false;
         help.textContent=originalHelp;
         start.disabled=false;
     }
@@ -1688,6 +1755,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
         opening=true;needsDestination=true;settings.directory=null;
         destination.disabled=storage.disabled=start.disabled=true;
         rateLabel.hidden=bitrate.disabled=true;
+        reviewOptLabel.hidden=true;reviewOpt.checked=false;
         storage.checked=false;place.hidden=false;
         help.textContent=originalHelp;
         destination.textContent='Return to clip settings';
@@ -1708,6 +1776,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
             }
             settings.directory=dir;needsDestination=false;
             rateLabel.hidden=bitrate.disabled=false;
+            reviewOptLabel.hidden=false;
             place.textContent='Recording folder · '+dir.name+'. A new folder will hold this take. Disk space is unknown. Stop early to finish.';
             help.textContent='Files stay in the folder even when you close this panel. Reopen the individual recording folder to check a saved take.';
         }catch{
@@ -1724,6 +1793,7 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
     }
     let endRecovery;
     function detach() {
+        recordingReview=false;clearSnapshot();reviewButton.hidden=true;
         clearInterval(timer);
         clearTimeout(reviewTimer);
         retry.hidden=true;
@@ -1882,6 +1952,8 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
             video.onerror=()=>{if (video.srcObject===stream) capture.interrupt();};
             video.play().catch(()=>{if(video.srcObject===stream)video.onerror?.();});
         } else if (state==='recording') {
+            recordingReview=settings.reviewSnapshot===true && !!(storage.checked||settings.directory);
+            reviewButton.hidden=!recordingReview;
             const began=performance.now();
             const initialQuality=video.getVideoPlaybackQuality?.();
             const tick=()=>{
@@ -1939,12 +2011,14 @@ export function openCamera(side,validSize,load,desktop,available,onRecording=()=
     audio.onchange=reset;
     storage.onchange=()=>{
         rateLabel.hidden=bitrate.disabled=!storage.checked;
+        reviewOptLabel.hidden=!storage.checked;
+        if(!storage.checked)reviewOpt.checked=false;
         help.textContent=storage.checked?'Uses this site’s browser quota, not a chosen disk folder. Stops early if quota is low or unknown. Stop before closing. Interrupted recordings may be partial.':originalHelp;
     };
     el('title').textContent='Tuner · Deck '+deck;
     use.textContent='Use recording on '+deck;
     start.onclick=e=>{if (e.isTrusted&&!opening&&!needsDestination){endRecovery?.();void capture.preview(source.value,audio.checked)}};
-    record.onclick=e=>{if (e.isTrusted) capture.record(canStore && (storage.checked||!!settings.directory),Number(bitrate.value));};
+    record.onclick=e=>{if (e.isTrusted) { settings.reviewSnapshot=reviewOpt.checked && canStore && !!(storage.checked||settings.directory);capture.record(canStore && (storage.checked||!!settings.directory),Number(bitrate.value)); }};
     stop.onclick=()=>capture.stop();
     cancel.disabled=false;
     use.onclick=async event=>{

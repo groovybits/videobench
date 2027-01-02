@@ -1289,6 +1289,7 @@
       <button type="button" class="key" id="camera-destination" aria-describedby="camera-destination-note" hidden>Choose folder to record</button>
       <small role="status" id="camera-destination-note" hidden></small>
       <label id="camera-store-label" hidden><input type="checkbox" id="camera-store" aria-describedby="camera-help"> Record MP4 in browser storage</label>
+      <label id="camera-review-opt-label" hidden><input type="checkbox" id="camera-review-opt"> Review the first few seconds while recording</label>
       <label id="camera-bitrate-label" hidden>Video target
         <select id="camera-bitrate">
           <option value="0">Browser default</option>
@@ -1300,6 +1301,8 @@
       <label><input type="checkbox" id="camera-audio"> <span id="camera-sound">Include microphone</span></label>
     </div>
     <video id="camera-video" muted playsinline preload="auto" aria-label="Local preview" hidden></video>
+    <video id="camera-review-video" muted playsinline controls preload="auto" aria-label="Review the beginning of the recording" hidden></video>
+    <p id="camera-review-note" role="status"></p>
     <p id="camera-note" role="status"></p>
     <p id="camera-elapsed"></p>
     <small id="camera-help">Clips stay on this device. Recording stops near 256 MiB. Using a recording replaces the selected tape.</small>
@@ -1307,6 +1310,8 @@
   <div class="capture-actions">
     <button type="button" class="key primary" id="camera-preview">Start preview</button>
     <button type="button" class="key primary" id="camera-record" hidden>Record</button>
+    <button type="button" class="key" id="camera-review" hidden>Review recorded start</button>
+    <button type="button" class="key" id="camera-return" hidden>Return live</button>
     <button type="button" class="key" id="camera-stop" hidden>Stop</button>
     <button type="button" class="key primary" id="camera-load" aria-describedby="camera-note" hidden>Use recording</button>
     <button type="button" class="key" id="camera-retry" hidden>Retry preview</button>
