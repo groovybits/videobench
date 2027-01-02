@@ -91,10 +91,12 @@ export async function copiedVideoClock(file,movie,{config,rows},signal) {
     return map?.times ?? null;
 }
 
-// This proves the PES positions against every byte of the supplied movie;
-// it does not establish program identity or bind the movie to a deck.
-export async function verifiedCopiedVideoMap(file,movie,{config,rows},signal) {
+// This proves PES positions against the supplied movie's video samples.
+// The caller must verify program membership and bind the movie to the deck.
+export async function verifiedCopiedVideoMap(file,movie,{config,rows},signal,pid=256) {
     try {
+        signal.throwIfAborted();
+        check(Number.isInteger(pid) && pid>0 && pid<8191);
         const d=config.description, n=d[6]*256+d[7], p=9+n;
         check((d[4]&3)===3 && (d[5]&31)===1 && d[p-1]===1);
         const sps=d.subarray(8,p-1), pps=d.subarray(p+2,p+2+d[p]*256+d[p+1]);
@@ -104,7 +106,7 @@ export async function verifiedCopiedVideoMap(file,movie,{config,rows},signal) {
             signal.throwIfAborted();
             const b=new Uint8Array(await file.slice(base,base+packet*4096).arrayBuffer());
             for (let i=0;i<b.length;i+=packet) {
-                if (((b[i+1]&31)*256+b[i+2])!==256 || !(b[i+1]&64)) continue;
+                if (((b[i+1]&31)*256+b[i+2])!==pid || !(b[i+1]&64)) continue;
                 const j=i+(b[i+3]&32?b[i+4]+5:4);
                 check(j+14<=i+packet && starts.length<rows.length);
                 const raw=timestamp(b,j+9,2);
@@ -122,7 +124,7 @@ export async function verifiedCopiedVideoMap(file,movie,{config,rows},signal) {
             const {offset,size,key}=rows[i], start=starts[i], end=starts[i+1]?.offset??file.size;
             check(end-start.offset<=8*mib && size<=4*mib);
             const packets=new Uint8Array(await file.slice(start.offset,end).arrayBuffer());
-            const {data,firstCC}=unpack(packets,256,start,next);
+            const {data,firstCC}=unpack(packets,pid,start,next);
             next=firstCC;
             const bytes=new Uint8Array(await movie.slice(offset,offset+size).arrayBuffer());
             const view=new DataView(bytes.buffer);

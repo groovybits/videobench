@@ -62,6 +62,16 @@ const {bytes,file,deck}=fixture();
     assert.equal(await verifiedCopiedVideoMap(ts,new Blob([samples[1],samples[0]]),{config,rows},signal),null);
     const wrongPID=Buffer.from(packets[1]); wrongPID[2]=1;
     assert.equal(await verifiedCopiedVideoMap(new Blob([packets[0],wrongPID]),movie,{config,rows},signal),null);
+    const selected=packets.map(packet=>{
+        const other=Buffer.from(packet);
+        other[1]=0x42; // PID 512
+        return other;
+    });
+    const multiplex=new Blob([bad,selected[0],packets[1],selected[1]]);
+    const selectedMap=await verifiedCopiedVideoMap(multiplex,movie,{config,rows},signal,512);
+    assert.deepEqual(selectedMap.picturePackets,[[0,90000,188],[3000,93000,564]]);
+    for (const pid of [256,513,8191])
+        assert.equal(await verifiedCopiedVideoMap(multiplex,movie,{config,rows},signal,pid),null);
     await assert.rejects(verifiedCopiedVideoMap(ts,movie,{config,rows},AbortSignal.abort()),{name:'AbortError'});
 }
 const test=await readPictureWindow(file,deck,1);
