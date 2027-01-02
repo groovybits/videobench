@@ -107,7 +107,7 @@ require('./local-player.cjs')(async page=>{
     assert.equal(await q('model-result').getAttribute('aria-busy'),'false');
     await q('model-use').click();
     assert.equal(await q('gi-model').inputValue(),'standard');
-    assert.match(await q('model-action').innerText(),/Measured notes selected/);
+    assert.match(await q('model-action').innerText(),/Selected · Measurements/);
     assert(await install.isHidden());
     assert.match(await q('model-help').innerText(),/Measured notes/);
     await q('options-close').click();
@@ -126,6 +126,7 @@ require('./local-player.cjs')(async page=>{
             }
             if (!['modelAvailability','rankNotes'].includes(message.op)) return false;
             state.calls.push(message);
+            if (message.op==='modelAvailability' && state.status==='failed') throw Error('Check failed');
             if (message.op==='modelAvailability' && state.status==='pending')
                 return new Promise(resolve=>{state.finish=resolve;});
             return message.op==='modelAvailability'?state.status:state.choice;
@@ -243,6 +244,12 @@ require('./local-player.cjs')(async page=>{
     await page.evaluate(()=>window.finishRestore());
     await q('gsi-download').filter({hasText:/Saved in this browser/}).waitFor({state:'attached'});
     assert.equal(await q('gi-model').inputValue(),'standard');
+    await scan();
+    await q('tab-gsi').click();
+    await q('gi-read').click();
+    await q('gi-advice').waitFor();
+    const answer=await q('gi-advice').innerText();
+    const source=await q('gi-from').innerText();
     await q('options-open').click();
     await q('gsi-install').click();
     await page.evaluate(()=>nativeTest.finish('available'));
@@ -250,5 +257,18 @@ require('./local-player.cjs')(async page=>{
     assert.equal(await q('gi-model').inputValue(),'tinybert');
     assert(!await q('gi-auto-write').isChecked());
     assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability]);
+    assert.match(await q('model-action').textContent(),/Selected · Search notes · TinyBERT/);
+    await page.evaluate(()=>{nativeTest.status='failed';});
+    await q('gsi-writer').click();
+    await status(/Could not check Apple Intelligence/);
+    assert.match(await q('model-action').innerText(),/Selected · Search notes · TinyBERT/);
+    assert.deepEqual(await page.evaluate(()=>nativeTest.calls),[capability,capability]);
+    await q('options-close').click();
+    assert.equal(await q('gi-model').inputValue(),'tinybert');
+    assert(await q('apple-check').isHidden());
+    assert(await q('gi-advice').isVisible());
+    assert.equal(await q('gi-advice').innerText(),answer);
+    assert.equal(await q('gi-from').innerText(),source);
+    assert.equal(await page.evaluate(()=>nativeTest.input),undefined);
     console.log('PASS text-only startup, browser and Apple defaults, explicit setup, cached search, draft and reply races');
 },'empty');

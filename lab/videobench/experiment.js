@@ -570,6 +570,12 @@ export function mountModelSetup($,appleChanged) {
         'Measured notes work on this device. A supported built-in text model can answer questions about the report. Optional downloads may use several GB.';
     const result=$('model-result'), action=$('model-action'), use=$('model-use');
     let request=null, attempts=0, ready=false, availabilityCheck=null;
+    function showSelection() {
+        action.textContent='Selected · '+chooser.selectedOptions[0].label+' · Device check '+attempts;
+    }
+    chooser.addEventListener('change',()=>{
+        if (attempts && !check.disabled) showSelection();
+    });
     function showApple(label,message) {
         local.textContent='Apple Intelligence'+(label?' · '+label:'');
         $('apple-model-status').textContent=message;
@@ -653,7 +659,6 @@ export function mountModelSetup($,appleChanged) {
             status.textContent='Unable to check model support. Retry or use measured notes.';
         } finally {
             clearTimeout(timeout);
-            action.textContent='Device check '+number+' · '+(ready?(native?'Apple Intelligence ready':'Built-in text model ready'):request?'Download available':'Measured notes ready');
             result.setAttribute('aria-busy','false');
             updateSource(ready);
             use.hidden=false;
@@ -662,14 +667,14 @@ export function mountModelSetup($,appleChanged) {
             check.textContent='Check again';
             check.disabled=false;
             if (native) showApple(ready?'':'Check setup',status.textContent);
+            showSelection();
             if (manual && panel.open && dialog.open) result.scrollIntoView({block:'nearest'});
         }
     }
     use.onclick=()=>{
         keepChoice();
         selectSource(ready?'local':fallback);
-        action.textContent=ready?(native?'Apple Intelligence selected':'Built-in model selected'):
-            fallback==='writing-tools'?'Writing Tools selected':'Measured notes selected';
+        showSelection();
         status.textContent='Choose Done, then LLM AI 🧠.';
         result.scrollIntoView({block:'nearest'});
     };
