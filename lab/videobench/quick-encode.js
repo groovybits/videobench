@@ -643,21 +643,32 @@ function recordingPrefix(times,hz,duration) {
 }
 
 async function videoClock(file, rows, signal, rendered=false) {
-    const {mdhd,table,mp4,display,range709=null} = await videoInfo(file, signal, rendered,!rendered);
+    const {mdhd,table,track,moov,mp4,display,range709=null} = await videoInfo(file, signal, rendered,!rendered);
+    const {count:samples,hz,duration:span}=sampleClock(mdhd,table,65536);
     const wide = mdhd.getUint8(0) === 1;
-    const hz = mdhd.getUint32(wide ? 20 : 12);
     const duration = wide ? Number(mdhd.getBigUint64(24)) : mdhd.getUint32(16);
-    check(hz && duration > 0 && Number.isSafeInteger(duration), badSpan);
-    const stts = boxes(table, 'stts')[0];
-    let span = 0;
-    for (let i = 8; i < stts.byteLength; i += 8) span += stts.getUint32(i) * stts.getUint32(i + 4);
-    check(span === duration, badSpan);
 
     // B pictures can be presented out of decode order. Derive each output
     // interval from adjacent presentation times, including any actual gap.
     const order = [...rows].sort((a,b) => a.us - b.us);
     const base = order[0].pts;
-    const {ticks,count,trim}=recordingPrefix(order.map(row=>row.pts-base),hz,duration);
+    if (span!==duration) {
+        // FFmpeg can declare one extra frame in mdhd. Prove the whole
+        // presentation independently before using the sample span.
+        const frame=span/samples;
+        check(!rendered && mp4 && rows.length===samples && Number.isSafeInteger(frame) &&
+            Number.isSafeInteger(duration) && duration-span===frame &&
+            rows.some((row,i)=>i>0 && row.pts<rows[i-1].pts),badSpan);
+        const stts=single(table,'stts');
+        for(let i=12;i<stts.byteLength;i+=8) check(stts.getUint32(i)===frame,badSpan);
+        const edit=sourceEdit(track), movieHz=movieRate(moov), times=[];
+        // Allow either rounding direction by less than one movie tick.
+        check(edit && edit.start===base && BigInt(frame)*BigInt(movieHz)>BigInt(hz) && BigInt(edit.span)*BigInt(hz)>BigInt(span)*BigInt(movieHz)-BigInt(hz) &&
+            BigInt(edit.span)*BigInt(hz)<BigInt(span)*BigInt(movieHz)+BigInt(hz),badSpan);
+        checkVideoOrigin(track,table,movieHz,span,hz,65536,times,edit);
+        check(times.length===samples && times.every((pts,i)=>pts===i*frame && pts===order[i].pts-base),badSpan);
+    }
+    const {ticks,count,trim}=recordingPrefix(order.map(row=>row.pts-base),hz,span);
     check(ticks<0xffffffff,badClock);
     order.length=count;
     const deltas = order.map((row,i) => {

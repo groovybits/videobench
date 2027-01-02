@@ -23,8 +23,8 @@ FLAGS = """
 --disable-iconv --disable-zlib --disable-bzlib --disable-lzma --enable-small --disable-runtime-cpudetect
 --enable-static --disable-shared --enable-avformat --enable-avcodec --enable-avutil
 --enable-demuxer=mov,matroska,mpegts,mxf,avi
---enable-decoder=h264,hevc,prores,dnxhd,vp8,vp9,mpeg1video,mpeg2video,mpeg4,ffv1,v210,rawvideo
---enable-parser=h264,hevc,mpegvideo,mpeg4video,dnxhd,vp8,vp9
+--enable-decoder=h264,hevc,prores,dnxhd,vp8,vp9,mpeg1video,mpeg2video,mpeg4,ffv1,v210,rawvideo,mp2,ac3
+--enable-parser=h264,hevc,mpegvideo,mpeg4video,dnxhd,vp8,vp9,mpegaudio,ac3
 """.split() + [
     "--extra-cflags=-Wno-unused-command-line-argument -D_WASI_EMULATED_SIGNAL "
     "-D_WASI_EMULATED_PROCESS_CLOCKS -ffunction-sections -fdata-sections",
@@ -59,7 +59,8 @@ def distribute(destination, source, decoder, notice):
     (destination / "decoder.wasm").write_bytes(decoder)
     (destination / "DECODER-NOTICE.txt").write_bytes(notice)
     files = {name: (ROOT / name).read_bytes() for name in
-             ("adapter.c", "no-host.c", "build.py", "check.cjs", "README.md", "notice.txt")}
+             ("adapter.c", "monitor-audio.c", "no-host.c", "build.py", "check.cjs", "README.md",
+              "notice.txt")}
     files["DECODER-NOTICE.txt"] = notice
     files[ARCHIVE] = source.read_bytes()
     with zipfile.ZipFile(destination / "decoder-source.zip", "w") as bundle:

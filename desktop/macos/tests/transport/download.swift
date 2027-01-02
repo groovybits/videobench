@@ -43,9 +43,32 @@ import Foundation
         precondition(ticket.accepts(selection, token: ticket.token))
         precondition(!ticket.accepts(selection, token: Pick.Download(selection)!.token))
         precondition(!ticket.accepts(another, token: ticket.token))
+        let replacementMovie = dir.appendingPathComponent("replacement.mp4")
+        try files.copyItem(at: movie, to: replacementMovie)
+        let sameRecording = Pick(replacementMovie, recording: recording)!
+        precondition(!ticket.accepts(sameRecording, token: ticket.token))
         precondition(Pick.Download(Pick(movie)!) == nil)
         precondition(Pick.Download(Pick(movie, label: "Test (TS preview).mp4", recording: recording)!) == nil)
         precondition((try? recording.copyOriginal(into: dir)) == nil)
+
+        let review = Pick(movie, label: preview.label, recording: recording, original: Pick(original)!)!
+        let wrong = Pick(movie, label: preview.label, recording: recording, original: other)!
+        precondition(review.isPreviewProxy && Pick.Download(wrong) == nil)
+        let takes: [Pick?] = [other, review]
+        precondition(Pick.matchesGroup(takes, [otherSlot, slot]))
+        let grant = Pick.restored(takes, at: 1, for: slot)!.ticket!
+        let renewed = Pick.restored(takes, at: 1, for: slot)!.ticket!
+        precondition(renewed.accepts(review, token: renewed.token))
+        precondition(!renewed.accepts(review, token: grant.token))
+        let repicked = Pick(movie, label: preview.label, recording: recording, original: Pick(original)!)!
+        precondition(review.isCurrentTake(review) && !review.isCurrentTake(repicked))
+        precondition(!grant.accepts(repicked, token: grant.token))
+        let destination = dir.appendingPathComponent("review-download", isDirectory: true)
+        try files.createDirectory(at: destination, withIntermediateDirectories: false)
+        let staged = try grant.stage(into: destination, canceled: { false })
+        try grant.publish(staged, selected: review, canceled: false)
+        let downloaded = try Data(contentsOf: destination.appendingPathComponent(original.lastPathComponent))
+        precondition(downloaded == full)
 
         var checks = 0
         do {
@@ -95,6 +118,7 @@ import Foundation
         precondition(Pick.restored([selection], at: 0, for: slot) == nil)
         precondition(!Pick.matchesGroup(group, [otherSlot, slot]))
         precondition(!ticket.accepts(selection, token: ticket.token))
+        precondition(Pick.restored(takes, at: 1, for: slot) == nil)
         precondition((try? late.publish(for: recording)) == nil)
         late.discard()
         let result = try files.contentsOfDirectory(atPath: replacement.path)

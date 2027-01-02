@@ -10,9 +10,9 @@ Compare a video with an encode or another recording. Find the same scene after a
 
 ## Choose a way to run it
 
-**[Perception Studio 2.0.0](https://github.com/groovybits/videobench/releases/tag/suite-v2.0.0)** · Web 2.0.0+b1b9da70 · [Release notes](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Check the badge beside the player name for the version in your browser.
+**[Perception Studio 2.1.0](https://github.com/groovybits/videobench/releases/tag/suite-v2.1.0)** · [Release notes](RELEASE-NOTES.md) · [Open the web player](https://ensomnia.net/lab/videobench/). Review MPEG-2 transport streams, select a program and check field order, sound and picture timing.
 
-The [signed Mac download](https://ensomnia.net/lab/downloads/#mac-download) is **2.0.0 (40.0)**. [Install or upgrade](INSTALL.md#install-videobench-on-a-mac). Existing internal testers can install [Perception Studio 2.0.0 (73)](INSTALL.md#get-the-iphone-or-ipad-app) in TestFlight on iPhone, iPad and Mac Catalyst.
+See [Downloads](https://ensomnia.net/lab/downloads/) for the current signed Mac installer, checksums and Apple testing availability. Check the version beside the player name or in the app before following a release-specific guide.
 
 | Device | Start here |
 | --- | --- |
@@ -56,7 +56,7 @@ Local files are processed on your device. [External review and URL inputs are op
 
 **Working with a broadcast recording?** Choose a local MPEG-TS program. Use **Listen A** to hear a compatible AAC track, then **ENC → Audio to keep** to choose which track goes into the copy. Check the PID and the list of omissions before encoding. See the [audio and delivery guide](ENCODER-PLAN.md#delivery-editor) and [receiver timing guide](tools/transport-iat/README.md#follow-one-pid).
 
-**Standalone Mac 10-bit delivery.** In the 2.0.0 app, choose a local progressive source and open the delivery settings. Select MP4, 10-bit 4:2:2, H.264 High 4:2:2 or HEVC Main 4:2:2 10, and AAC or no audio. The file-backed path checks space for the original and playback copy. File-backed selection can handle originals above 256 MiB when storage and playback permit; the scoring limit remains 256 MiB per file. High-precision TS and HLS are folder outputs only. B plays a checked 8-bit H.264 review copy. Choose the B format card and **Download** to keep the original. Install Homebrew FFmpeg, FFprobe and Python 3. The FFmpeg build must support the chosen encoder. See the [Mac guide](desktop/macos/README.md) for requirements and limits.
+**Standalone Mac 10-bit delivery.** In the standalone app, choose a local progressive source and open the delivery settings. Select MP4, 10-bit 4:2:2, H.264 High 4:2:2 or HEVC Main 4:2:2 10, and AAC or no audio. The file-backed path checks space for the original and playback copy. File-backed selection can handle originals above 256 MiB when storage and playback permit; the scoring limit remains 256 MiB per file. High-precision TS and HLS are folder outputs only. B plays a checked 8-bit H.264 review copy. Choose the B format card and **Download** to keep the original. Install Homebrew FFmpeg, FFprobe and Python 3. The FFmpeg build must support the chosen encoder. See the [Mac guide](desktop/macos/README.md) for requirements and limits.
 
 **Make a broadcast file.** For a supported H.264 MP4 with AAC, choose **ENC** on either deck, then [Custom fps · 720p or 1080p](PLAYER.md#full-file) and **Full file** where available. Compare the requested bitrate, actual H.264 average and complete TS average. Keep a verified TS on B up to 256 MiB on the custom route or 96 MiB at **Original fps**. Save the TS or a local HLS ZIP before leaving a download-only job. For the Mac source build, see [partial recording](desktop/macos/README.md#keep-part-of-a-recording).
 

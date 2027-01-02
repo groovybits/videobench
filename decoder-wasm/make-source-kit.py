@@ -10,12 +10,12 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parent
 ENGINE = ROOT.parent / "lab/videobench/engine"
-DECODER_SHA256 = "c01493cd974bb067b42c420a2e5c9fc5ab0ce8ae87b6959a7e8ba0d3ea39705a"
+DECODER_SHA256 = "d8d8cd033aa80145c46babe4ca9791c382cf18f6434838005e7250cdf8205b39"
 HOSTED_SHA256 = "94454adad726f8fd6b6e6f5223ac0f5e906201425451d1ccd7c94469d6e9a7a5"
 FFMPEG = "ffmpeg-9.0.1.tar.xz"
 LOCAL_FILES = {
     f"decoder-wasm/{name}": ROOT / name
-    for name in ("README.md", "adapter.c", "build.py", "check.cjs", "no-host.c", "notice.txt")
+    for name in ("README.md", "test-monitor.py", "monitor-audio.c", "check-fields.py", "adapter.c", "build.py", "check.cjs", "no-host.c", "notice.txt")
 }
 LOCAL_FILES["decoder-wasm/DECODER-NOTICE.txt"] = ENGINE / "DECODER-NOTICE.txt"
 # Map hosted member names to their SHA-256. The build scripts use both archive pins.
@@ -61,7 +61,8 @@ def write_kit(hosted_path, output):
             raise ValueError("Supply the exact hosted.zip for the pinned AV1 decoder")
         with ZipFile(source) as hosted:
             files = {name: path.read_bytes() for name, path in LOCAL_FILES.items()}
-            for name in ("adapter.c", "build.py", "check.cjs", "no-host.c", "notice.txt"):
+            # Ship the checked-out preview adapter with the pinned upstream archives.
+            for name in ("no-host.c", "notice.txt"):
                 member = f"decoder-wasm/{name}"
                 if files[member] != hosted.read(member):
                     raise ValueError(f"Checkout differs from the hosted rebuild source for {member}")

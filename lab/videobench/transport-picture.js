@@ -938,6 +938,29 @@ export async function selectTransportVideo(file, program, pid, signal) {
             omittedSEI++;
         }
     }
+    const sequenceHeader=[0,0,1,0xb3];
+    async function splitSequenceHeader(matched,bytes,next,base,end) {
+        // A short first MPEG-2 PES payload can split the sequence start code.
+        // Look through interleaved packets without moving or rewriting them.
+        for (;;) {
+            for (; next<bytes.length; next+=packet) {
+                const a=bytes.subarray(next,next+packet);
+                if ((word(a,1)&8191)!==pid || !(a[3]&16)) continue;
+                const at=a[3]&32?5+a[4]:4;
+                if ((a[1]&64) || at>=packet) return false;
+                for (let i=at;i<packet;i++) {
+                    if (a[i]!==sequenceHeader[matched++]) return false;
+                    if (matched===sequenceHeader.length) return true;
+                }
+            }
+            base+=bytes.length;
+            if (base>=end) return false;
+            bytes=new Uint8Array(await file.slice(base,Math.min(end,base+chunkSize)).arrayBuffer());
+            signal?.throwIfAborted();
+            check(bytes.length===Math.min(end-base,chunkSize),'The recording changed. Choose it again.');
+            next=0;
+        }
+    }
     function inspect(a) {
         check(a[0]===0x47,'Expected aligned 188-byte MPEG-TS packets.');
         const id=word(a,1)&8191;
@@ -972,9 +995,14 @@ export async function selectTransportVideo(file, program, pid, signal) {
             check(payload && offset+9<=packet && !word(a,offset) && a[offset+2]===1 &&
                 (a[offset+3]&240)===224 && (a[offset+6]&240)===128,
                 'Expected a clear video PES header.');
-            if (pictures || (pmt?.bytes && ((flags&64) || accessPoint(a,offset+9+a[offset+8]))))
+            const es=offset+9+a[offset+8];
+            if (pictures || (pmt?.bytes && ((flags&64) || accessPoint(a,es))))
                 pictures++;
-            if (pictures && type===0x1b) decoderSEI(a,offset+9+a[offset+8]);
+            else if (type===2 && es<=packet && es>packet-sequenceHeader.length &&
+                a.subarray(es).every((v,i)=>v===sequenceHeader[i])) {
+                return es;
+            }
+            if (pictures && type===0x1b) decoderSEI(a,es);
         }
         if (!pictures) { skippedPackets++; return; }
         emit(a);
@@ -996,7 +1024,14 @@ export async function selectTransportVideo(file, program, pid, signal) {
         const bytes=new Uint8Array(await file.slice(offset,Math.min(end,offset+chunkSize)).arrayBuffer());
         signal?.throwIfAborted();
         check(bytes.length===Math.min(chunkSize,end-offset),'The recording changed. Choose it again.');
-        for (let i=0;i<bytes.length;i+=packet) inspect(bytes.subarray(i,i+packet));
+        for (let i=0;i<bytes.length;i+=packet) {
+            const a=bytes.subarray(i,i+packet), es=inspect(a);
+            if (!es) continue;
+            if (await splitSequenceHeader(packet-es,bytes,i+packet,offset,end)) {
+                pictures++;
+                emit(a);
+            } else skippedPackets++;
+        }
     }
     check(!pat.n && pmt?.bytes && !pmt.n && pictures && clocks,
         'Incomplete program tables, video or program clock.');

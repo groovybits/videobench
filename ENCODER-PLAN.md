@@ -17,7 +17,7 @@ In the [standalone Mac app](RELEASE-NOTES.md), use **Encode B to folder** with a
 
 ### Which files can I make?
 
-[Perception Studio 2.0.0](RELEASE-NOTES.md) offered each of these eight outputs to B in software checks with short, eligible sources. Choose a file and check the enabled presets on the actual device. The shared player on TestFlight offers options beyond the separate **On device** H.264 and HEVC encoder. Standalone Mac needs suitable FFmpeg encoders. Check [installed versions](ROADMAP.md#available-now) and [platform conditions](https://ensomnia.net/lab/formats/).
+[Perception Studio 2.1.0](RELEASE-NOTES.md) offered each of these eight outputs to B in software checks with short, eligible sources. Choose a file and check the enabled presets on the actual device. The shared player on TestFlight offers options beyond the separate **On device** H.264 and HEVC encoder. Standalone Mac needs suitable FFmpeg encoders. Check [installed versions](ROADMAP.md#available-now) and [platform conditions](https://ensomnia.net/lab/formats/).
 
 | Output | [Web 2.0.0](https://ensomnia.net/lab/videobench/) | Internal TestFlight 73 | Standalone Mac 40.0 | Keep for delivery |
 | --- | --- | --- | --- | --- |
@@ -33,7 +33,7 @@ In the [standalone Mac app](RELEASE-NOTES.md), use **Encode B to folder** with a
 **B** means the test produced a take on B. The take may play a labeled review copy. Keep the original from the stream information panel, or keep the full folder or ZIP for HLS. Check the codec, picture size, tracks and duration of the saved result. Opening an imported file later and scoring it are separate operations.
 
 - **Web** · Check the effective size. Some software AV1 and HEVC encodes fit the result inside 1280 × 720. Eligible 720p and 1080p [full-file H.264 jobs](PLAYER.md#full-file) accept a numeric bitrate. The video target applies to the TS inside an HLS ZIP.
-- **Apple beta** · Use the [build 73 instructions](desktop/ios/README.md#install-testflight-200-73). When offered, use the browser encoder to change rate. The separate on-device encoder keeps source timing.
+- **Apple beta** · Use the [TestFlight instructions](desktop/ios/README.md#install-the-testflight-build). When offered, use the browser encoder to change rate. The separate on-device encoder keeps source timing.
 - **Standalone Mac** · For a supported 10-bit 4:2:2 H.264 or HEVC MP4, B plays an 8-bit review copy. Keep the original for delivery. High-precision TS and HLS are folder exports. The Mac can review a generated MPEG-2 TS via H.264 while direct transport import for preview accepts H.264 and HEVC.
 - **External FFmpeg** · An available recipe needs an installed encoder and a separate run. It does not indicate that ENC can perform that job here.
 

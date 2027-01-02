@@ -27,6 +27,7 @@ require('./local-player.cjs')(async(page,file)=>{
         await q(id).dispatchEvent('change');
     }
     await q('options-close').click();
+    await q('speaker-level').evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input'))});
     await page.evaluate(()=>{
         const create=URL.createObjectURL, revoke=URL.revokeObjectURL;
         window.monitor={tracks:new Map(),played:[],revoked:[]};
@@ -48,10 +49,11 @@ require('./local-player.cjs')(async(page,file)=>{
         await page.waitForFunction(({program,pid})=>document.querySelector('#name-a').title===
             'Program '+program+' · Video PID '+pid && !document.querySelector('#play-a').disabled,{program,pid});
         await q('play-a').click();
+        // The speed control becomes available when solo playback opens.
+        await q('speed').selectOption('0.25');
         await page.waitForFunction(()=>document.querySelector('#play-a').getAttribute('aria-pressed')==='true');
         assert.match(await q('sampling-note').textContent(),/No pairing attempted/);
         assert.equal(await count(),before,'Muted playback must not start audio');
-        await q('speaker-level').evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input'))});
     }
     async function hear(expected,name) {
         const before=await count();
@@ -76,27 +78,52 @@ require('./local-player.cjs')(async(page,file)=>{
         const path=file(name+'.m4a');
         writeFileSync(path,Buffer.from(b64,'base64'));
         const pcm=ff('-i',path,'-ac','1','-ar','48000','-f','s16le','pipe:1');
-        assert.equal(pcm.length,48000*2*2);
+        // Some decoders emit the padded tail of the final 1024-sample AAC
+        // packet. Check the exact presentation and prove any extra samples
+        // are from that packet. Never tolerate lost or shifted samples.
+        const expectedSamples=48000*2;
+        const {streams:[stream],packets}=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','a:0',
+            '-show_entries','stream=codec_name,time_base,start_pts,duration_ts:packet=pts',
+            '-of','json',path],{timeout:20000}));
+        assert.deepEqual([stream.codec_name,stream.time_base,stream.start_pts,stream.duration_ts],
+            ['aac','1/48000',0,expectedSamples]);
+        const padded=Math.ceil(expectedSamples/1024)*1024;
+        if (pcm.length!==2*expectedSamples) {
+            assert.equal(pcm.length,2*padded);
+            assert.equal(packets.at(-1).pts+1024,padded);
+            assert(packets.every((pkt,i)=>pkt.pts===packets[0].pts+i*1024));
+            assert(packets[0].pts<=0 && packets[0].pts>=-1024);
+            console.log(name,'final AAC packet padding',padded-expectedSamples,'samples');
+        }
         let hz=0;
         for(let i=12000;i<60000;i++)if(pcm.readInt16LE(i*2)<0 && pcm.readInt16LE(i*2+2)>=0)hz++;
         assert(Math.abs(hz-expected)<=1,name+' measured '+hz);
         console.log(name,hz,'Hz, audio',reading.time,'picture',reading.clock);
         return reading.url;
     }
-    await open('single.ts');
     // Stall the actual AAC packet read. Mute before the first chunk resolves,
     // then release it. A late completion must not create a URL or play.
     await page.evaluate(()=>{
         const read=Blob.prototype.arrayBuffer;
         Blob.prototype.arrayBuffer=async function(){
+            const note=document.getElementById('speaker-note').textContent;
+            if (!note.includes('Opening AAC · Program 101 · PID 257')) { monitor.ignored=[note,this.size];return read.call(this); }
             Blob.prototype.arrayBuffer=read;
             const bytes=await read.call(this);
             await new Promise(done=>{monitor.release=done});
             return bytes;
         };
     });
+    await open('single.ts');
     await q('sound-a').click();
-    await page.waitForFunction(()=>!!monitor.release);
+    await page.waitForFunction(()=>!!monitor.release).catch(async error=>{
+        const state=await page.evaluate(()=>({
+            ignored: monitor.ignored, playing:document.getElementById('play-a').getAttribute('aria-pressed'),
+            cue:document.getElementById('counter-a').textContent,
+            speaker:document.getElementById('speaker-note').textContent
+        }));
+        throw Error('Single AAC did not reach the stalled read: '+JSON.stringify(state),{cause:error});
+    });
     await q('sound-a').click();
     await page.evaluate(()=>{monitor.release();return new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))});
     assert.equal(await count(),0);

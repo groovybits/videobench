@@ -60,6 +60,27 @@ do {
     _ = try TransportMovie.prepare([source], task: cancelled)
     fatalError("Cancelled import accepted")
 } catch VMAFJob.Failure.cancelled {}
+let mpeg = dir.appendingPathComponent("mpeg2.ts")
+for pid in [258, 259] {
+    let review = try TransportMovie.prepare([regular, mpeg], task: VMAFJob(), allowPreview: { number, service in
+        number == 2 && service == 92
+    }, choose: { _, options in
+        options.firstIndex { $0.contains("MPEG-2") && $0.contains("PID 257") && $0.contains("PID \(pid)") }
+    })[1]
+    let recording = review.recording!
+    precondition(review.isPreviewProxy && review.source.identity == Pick(mpeg)!.identity)
+    precondition(recording.program == 92 && recording.pid == 257 && recording.audioPID == pid)
+    precondition(Pick.Download(review) != nil && Pick.Download(Pick(review.url)!) == nil)
+    let bytes = try Data(contentsOf: mpeg)
+    let read = try recording.read(at: 0)
+    precondition(bytes == read)
+    let reader = try MovieReader(url: review.url, startUs: 0, endUs: 2_000_000, width: 64, height: 36)
+    var times = [Int]()
+    while let frame = try reader.next() { times.append(frame.timeUs) }
+    precondition(times.count == 50)
+    verifyMap(recording, stride(from: 0, to: times.count, by: 2).map { times[$0] }, bytes)
+    if pid == 259 { try FileManager.default.copyItem(at: review.url, to: dir.appendingPathComponent("review.mp4")) }
+}
 for url in [bad, dir.appendingPathComponent("unsupported.ts"), URL(string:"https://example.invalid/movie.ts")!] {
     precondition((try? TransportMovie.prepare([url], task: VMAFJob())) == nil)
 }

@@ -2,14 +2,14 @@
 
 [Release checklist](RELEASE-CHECKLIST.md#check-each-app) · [Official download routes](https://ensomnia.net/lab/downloads/)
 
-Check the [web player](https://ensomnia.net/lab/videobench/) for 2.0.0+b1b9da70. The [standalone Mac app](https://ensomnia.net/lab/downloads/#mac-download) is 2.0.0 (40.0). See [Apple availability](https://ensomnia.net/lab/downloads/#apple-store) for public store links.
+See [Downloads](https://ensomnia.net/lab/downloads/) for the current web, standalone Mac, TestFlight and store versions. The 2.1.0 source tree targets the standalone Mac build 41.0 and internal Apple build 74.
 
 ## How to tell when a version is available
 
 | Platform | Public access | Version and release status |
 | --- | --- | --- |
-| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [TestFlight](INSTALL.md#get-the-iphone-or-ipad-app) requires an invitation and iOS or iPadOS 18 or later. See the [2.0.0 beta instructions](desktop/ios/README.md#install-testflight-200-73). |
-| Mac desktop | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Signed and notarized VideoBench 2.0.0, build 40.0, revision `555c1532`. Supports Intel and Apple silicon on macOS 14 or later. |
+| iPhone and iPad | [Web player](https://ensomnia.net/lab/videobench/) | [Internal TestFlight](desktop/ios/README.md#install-the-testflight-build) requires an invitation and iOS or iPadOS 18 or later. |
+| Mac desktop | [Direct download](INSTALL.md#install-videobench-on-a-mac) | Check the published version and checksum for Intel and Apple silicon on macOS 14 or later. |
 | Mac App Store | No public download yet | [Mac TestFlight](INSTALL.md#test-the-mac-app-with-testflight) requires an internal invitation and macOS 15 or later. The public listing is a draft. [Mac release checks](desktop/ios/STORE-MAC.md) |
 | Mobile app on Mac | [App Store status](https://ensomnia.net/lab/downloads/#apple-store) | Planned with the mobile release for Apple silicon and macOS 15 or later. The desktop DMG has its own release schedule and extra tools. |
 | Android and Windows | [Install the web app or add a shortcut](INSTALL.md#install-the-web-app) | Use Chrome on Android or Windows, or Edge on Windows. |

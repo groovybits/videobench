@@ -2,7 +2,7 @@
 
 This LGPL-2.1-or-later WebAssembly reactor reads a local video and returns
 presentation timestamps and planar 8-bit I420. It has no network, filesystem,
-audio decoder, playback or scoring service. The player pairs and scores
+playback or scoring service. The separate audio entry reads the selected MPEG-2 program for local MP2 and AC-3 monitoring. The player pairs and scores
 pictures separately. Use one decoder instance per file in a worker
 that the caller can terminate for cancellation or time limits.
 
@@ -12,7 +12,7 @@ Unzip `decoder-source.zip` into a fresh, empty directory and run the commands
 from the extraction root. The kit contains the adapter, complete upstream
 FFmpeg and libaom source archives, the AV1 build scripts and license notices.
 The player module this kit corresponds to has SHA-256
-`c01493cd974bb067b42c420a2e5c9fc5ab0ce8ae87b6959a7e8ba0d3ea39705a`.
+`d8d8cd033aa80145c46babe4ca9791c382cf18f6434838005e7250cdf8205b39`.
 
 * FFmpeg 9.0.1, SHA-256
   `cf38e0e28c7e5605942c4a77755349b0145804a397af37eb1fb4c77cb237f635`.
@@ -73,11 +73,34 @@ archives alone total 17,533,787 bytes.
   For example, a 3840×2160 movie rotated 90° returns 2160×3840 and
   divisor 6 gives upright 360×640 output.
 * video_open_ts_preview(fileSize) is for the local TS monitor only.
-  It keeps the monitor's BT.709 fallback for ordinary square pixels.
-  When video_sd43() returns 1, the decoder requires upright 720×480
-  MPEG-2 in TS, explicit 8:9 sample aspect ratio and limited SMPTE 170M.
-  It checks every decoded picture. Use the 170M matrix and display the
-  full sample grid at 4:3. Keep encoding and scoring on video_open().
+  Keep scoring, clock verification and encoding on video_open().
+  Only upright MPEG-2 in MPEG-TS gets the field and aspect handling below.
+  This path accepts 8-bit planar 4:2:0 SDR up to 1920×1080 visible
+  (1920×1088 coded). Read the following integer exports after the first
+  successful video_next() and before video_close().
+  * video_dar_num() and video_dar_den() return 0 and 0 for square pixels
+    or no aspect override. Otherwise display the whole grid at the returned
+    width:height ratio. Never resize the I420 buffers using DAR. Exact
+    signalled 4:3 and 16:9 are supported at 704/720×480 and 704/720×576,
+    plus 16:9 at 1280/1440×1080. video_sd43() retains the original
+    720×480 8:9 SAR flag. Use video_sd_matrix() independently for color.
+  * video_field_order() returns 0 for progressive, 1 for top first or
+    2 for bottom first. Each interlaced frame yields two video_next()
+    results in display order. Copy each before advancing. Width and height
+    remain the source frame dimensions. Each plane interpolates missing
+    lines from the same field, repeating edges, before box reduction.
+    video_count_hint() counts source frames if available.
+  * For 480i use 30000/1001 frames/s, for 576i use 25, and for 1080i
+    (1280, 1440 or 1920 wide) either. Unknown and changing rates fail.
+    For PTS P in 90 kHz ticks and frame duration D of 3003 or 3600 ticks,
+    video_time_us() rounds (2P + kD) × 50/9 to nearest microsecond for
+    k = 0 then 1. Every pair starts at its own PTS. Gaps survive and
+    overlapping frames fail. Keep reading through the final second field.
+  * video_sd_matrix() returns 1 for BT.601 coefficients (SMPTE 170M or
+    BT.470BG) and 0 otherwise. Missing SD matrix defaults to limited
+    BT.601. Explicit BT.709 uses 0. Other ordinary SDR defaults to limited
+    BT.709. When video_assumed() is 1, clearly label the preview with
+    the selected matrix and the fact that color metadata was assumed.
 * video_next() returns a byte offset valid until the next call, zero at
   end, or a negative error. At output width W and height H, read W×H luma
   bytes and W×H/4 bytes each of Cb and Cr. Copy any data needed later.
@@ -97,15 +120,15 @@ MOV/MP4, Matroska/WebM, MPEG-TS, MXF and AVI demuxers are built in.
 The kit enables 8-bit AV1 via libaom in addition to the decoders in build.py.
 Container, codec, timestamps, geometry
 and color must all qualify. Only one non-cover video track is allowed.
-Frames must be progressive and even in both dimensions. Only the TS
-monitor supports the specific non-square signal described above.
+Frames must be even in both dimensions. Only the MPEG-2 TS preview
+described above allows interlacing or non-square pixels.
 The short side must be 180–2160 pixels and the long side 320–3840, at
 most 4:1 in either direction. Native portrait and landscape work. A fixed
 display matrix may specify 0°, 90°, 180° or 270° with no translation or
 the exact offset that moves the rotated picture into its visible bounds.
 Mirrors, scaling, shear, arbitrary translations and conflicting packet or
 frame matrices are rejected. The decoder limits each source
-to 256 MiB, 4,096 pictures and approximately 120 fps with strictly increasing
+to 256 MiB, 4,096 outputs (each field counts) and approximately 120 fps with strictly increasing
 timestamps. Memory grows on demand up to 384 MiB per instance. Large
 reference buffers can still exceed this cap. The player may apply additional
 limits.
@@ -119,3 +142,27 @@ with BT.2020 primaries and ARIB STD-B67 transfer is identified separately.
 HLG code values are preserved through scaling and depth reduction. Compare
 only like transfers and label such results as code-domain comparisons.
 There is no tone mapping or HDR-specific calibration.
+
+
+## Offline field regression
+
+From the checkout root run `python3 decoder-wasm/check-fields.py` with
+Clang, pkg-config and native FFmpeg 9 with development headers. The harness
+generates synthetic MPEG-2 TS in memory and substitutes a positive success
+value for the WASM pointer cast on native hosts. It checks the actual I420
+buffer, times, metadata, strict route and refusal cases. The lead still
+needs to verify compiled WASM offsets, exports and JS playback.
+
+
+### Local MPEG-2 program sound
+
+The separate monitor reads only the selected program and audio PID from
+the original TS. MP2 and AC-3 mono or stereo use their own channels. AC-3
+with a known 5.1 side or back layout gets a labeled stereo listening copy.
+Each side combines its front with the center and corresponding surround at
+0.707 each, normalized for full scale. LFE is omitted. No encoded audio or
+score is changed. Other channel layouts are refused. Audio timestamps are
+relative to the picture origin. A monitor run is limited to 300 seconds and
+the player limits its WAV allocation to 64 MiB. Use test-monitor.py for the
+native fixture checks and tests/ui/mpeg2-listening.mjs for comparison with
+the independently decoded signal.

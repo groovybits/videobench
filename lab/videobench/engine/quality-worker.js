@@ -4,6 +4,7 @@ import {tapePlan,validTapePlan} from '../tape-order.js';
 import {readTrack} from './avc-clock.js?v=studio1815';
 import {checkScoringFile,av1InputValidator,activePicture} from '../quick-encode.js?v=studio1815';
 import {createScorer} from './vmaf-wasm.js?v=phone132';
+import {transportMonitorPCM} from './transport-pcm.js';
 
 const budget=134217728;
 const limit=(width,height)=>Math.min(2048,Math.floor(budget/(width*height)));
@@ -15,7 +16,7 @@ const moduleHash='81af0770a0f9e526354249b21a239f6566cef29e141dd153996f19ce026040
 
 // Decode only a user-selected File, in the disposable scoring worker. The
 // module can request byte ranges of this file and has no host filesystem.
-const decoderHash='c01493cd974bb067b42c420a2e5c9fc5ab0ce8ae87b6959a7e8ba0d3ea39705a';
+const decoderHash='d8d8cd033aa80145c46babe4ca9791c382cf18f6434838005e7250cdf8205b39';
 const reasons=[
     '', 'Choose a nonempty recording up to 256 MiB.',
     'Unrecognized container. Choose a self-contained movie or recording.',
@@ -37,7 +38,7 @@ function checked(code) {
     if(code<0) throw Error(reasons[-code]||'The local video decoder stopped.');
     return code;
 }
-async function openLocal(file,assume709,tsMonitor=false) {
+async function localDecoder(file) {
     if(!decoderModule) {
         const response=await fetch(new URL('./decoder.wasm?v=phone132',import.meta.url),{
             mode:'same-origin',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'
@@ -62,6 +63,10 @@ async function openLocal(file,assume709,tsMonitor=false) {
     }});
     e=instance.exports;
     e._initialize();
+    return e;
+}
+async function openLocal(file,assume709,tsMonitor=false) {
+    const e=await localDecoder(file);
     const rc=tsMonitor ? e.video_open_ts_preview(file.size) : e.video_open(file.size,assume709?1:0);
     if(rc<0) { e.video_close(); checked(rc); }
     return e;
@@ -542,7 +547,9 @@ async function pictureSource(file,preview=false,movie=false,tsMonitor=false,cloc
         const bytes=new Uint8Array(e.memory.buffer,pos,width*height*3/2).slice();
         const thumbnail=sample?.(bytes);
         self.postMessage({width,height,us:time-origin,hlg:!!e.video_hlg(),assumed:!!e.video_assumed(),
-            sourceWidth:w,sourceHeight:h,originUs:origin,bytes,thumbnail,hint,sd43:!!e.video_sd43()},[bytes.buffer]);
+            sourceWidth:w,sourceHeight:h,originUs:origin,bytes,thumbnail,hint,
+            ...(tsMonitor ? {darNum:e.video_dar_num(),darDen:e.video_dar_den(),
+                fieldOrder:e.video_field_order(),sdMatrix:!!e.video_sd_matrix()} : {})},[bytes.buffer]);
     }
     self.onmessage=()=>{
         try { send(); }
@@ -554,7 +561,11 @@ async function pictureSource(file,preview=false,movie=false,tsMonitor=false,cloc
 let inputs;
 self.onmessage=async ({data})=>{
     try {
-        if (data.transportClock instanceof File && !inputs) {
+        if (data.monitorFile instanceof File && !inputs) {
+            self.onmessage=null;
+            const e=await localDecoder(data.monitorFile);
+            self.postMessage(transportMonitorPCM(e,{...data.monitor,size:data.monitorFile.size}));
+        } else if (data.transportClock instanceof File && !inputs) {
             self.onmessage=null;
             await transportClock(data.transportClock);
         } else if (data.tsPreview instanceof File && data.movie===true && data.av1Times && !inputs) {

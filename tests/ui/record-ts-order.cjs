@@ -123,7 +123,13 @@ require('./local-player.cjs')(async(p,file)=>{
     await q('vmaf-inspect').click();
     await q('vmaf-file').setInputFiles(json);
     await q('vmaf-feedback[data-state=error]').waitFor();
-    assert.match(await q('vmaf-state').textContent(),path===output?/original active encode/:/does not match/);
+    // The active encode receipt is checked before content hashes. A new
+    // File has no such receipt even if the TS bytes happen to be identical.
+    assert.match(await q('vmaf-state').textContent(),/original active encode/);
+    assert.equal(await q('report-quality').textContent(),'');
+    // A stopped/retry notice is allowed. No measurements or export should survive.
+    assert.equal(await q('vmaf-readings').textContent(),'');
+    assert(await q('vmaf-json').evaluate(button=>button.hidden));
     await q('vmaf-close').click();
   }
   console.log('PASS TS',from,'to',sourceRate?'Source':to,'fps, verified saved clocks, paired review, automatic score and stale refusals');

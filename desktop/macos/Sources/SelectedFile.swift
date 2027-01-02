@@ -4,7 +4,7 @@ import Darwin
 // The playable deck can be a remux or a preview. Packet evidence must come
 // from the exact recording granted by the user, even when the programs differ.
 final class TransportRecording {
-    private let source: Pick
+    fileprivate let source: Pick
     private let fromPicker: Bool
     var currentPickerProgram: Bool { fromPicker && source.current }
     var grantsOriginal: Bool { fromPicker }
@@ -212,8 +212,15 @@ struct Pick {
     var isPreviewProxy: Bool {
         label.hasSuffix(" (TS preview).mp4") || url.lastPathComponent.hasSuffix(" (TS preview).mp4")
     }
-    // Keep ordinary grants Boolean. Reopening a copy by name cannot recreate
-    // the original picker grant, and a converted preview is playback-only.
+    // A picker MPEG-2 review retains the exact TS as both its original and
+    // its packet source. Never issue a download for an unbound preview.
+    var offersOriginalTS: Bool {
+        guard let recording, recording.grantsOriginal else { return false }
+        return !isPreviewProxy || (original?.identity == recording.source.identity &&
+            original?.url == recording.source.url && original?.url.pathExtension.lowercased() == "ts")
+    }
+
+    // Reopening a copy by name cannot recreate the original picker grant.
 
     // A fresh ticket for each actual picker selection, including a later
     // selection of the same variant. Its lifetime is the current deck grant.
@@ -221,15 +228,24 @@ struct Pick {
         let token = UUID().uuidString
         let recording: TransportRecording
         private let generated: Bool
+        private let playbackGrant: UUID?
+        private let playbackURL: URL
+        private let playbackIdentity: AnyHashable
         init?(reviewB pick: Pick) {
             guard let ts = pick.generatedTS, pick.current else { return nil }
             recording = ts
             generated = true
+            playbackGrant = pick.playbackGrant
+            playbackURL = pick.url
+            playbackIdentity = pick.identity
         }
         init?(_ pick: Pick) {
             generated = false
+            playbackGrant = pick.playbackGrant
+            playbackURL = pick.url
+            playbackIdentity = pick.identity
             guard let original = pick.recording, original.currentPickerProgram,
-                  pick.current, !pick.isPreviewProxy else { return nil }
+                  pick.current, pick.offersOriginalTS else { return nil }
             recording = original
         }
         var reply: [String: Any] {
@@ -248,9 +264,10 @@ struct Pick {
             try copy.publish(for: recording)
         }
         func accepts(_ pick: Pick?, token requested: String) -> Bool {
-            if generated { return requested == token && pick?.generatedTS === recording && pick?.current == true }
-            return requested == token && pick?.recording === recording && pick?.current == true &&
-            pick?.isPreviewProxy == false && recording.currentPickerProgram
+            guard requested == token, let pick, pick.current, pick.url == playbackURL,
+                  pick.identity == playbackIdentity, pick.playbackGrant == playbackGrant else { return false }
+            if generated { return pick.generatedTS === recording }
+            return pick.recording === recording && pick.offersOriginalTS && recording.currentPickerProgram
         }
     }
 
@@ -266,11 +283,18 @@ struct Pick {
             guard let ticket = Download(reviewB: pick) else { return nil }
             return (pick, ticket)
         }
-        if pick.recording?.grantsOriginal == true && !pick.isPreviewProxy {
+        if pick.isPreviewProxy, pick.original != nil, pick.recording?.grantsOriginal == true,
+           !pick.offersOriginalTS { return nil }
+        if pick.offersOriginalTS {
             guard let ticket = Download(pick) else { return nil }
             return (pick, ticket)
         }
         return (pick, nil)
+    }
+
+    func isCurrentTake(_ current: Pick) -> Bool {
+        identity == current.identity && recording === current.recording &&
+            url == current.url && playbackGrant == current.playbackGrant && self.current && current.current
     }
 
     static func matchesGroup(_ picks: [Pick?], _ slots: [[String: Any]]) -> Bool {

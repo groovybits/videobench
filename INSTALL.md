@@ -4,7 +4,7 @@
 
 [Official downloads](https://ensomnia.net/lab/downloads/) · [Compare features by device](PLAYER.md#what-can-i-do-on-this-device) · [Check a camera and microphone](PLAYER.md#compare-a-camera-recording) · [Troubleshooting](SUPPORT.md)
 
-**Which version will I get?** Perception Studio 2.0.0 is available. The [hosted player](https://ensomnia.net/lab/videobench/) is 2.0.0+b1b9da70. The [direct Mac download](#install-videobench-on-a-mac) is 2.0.0 (40.0). Internal TestFlight is 2.0.0 (73). See [Downloads](https://ensomnia.net/lab/downloads/) for each distribution channel.
+**Which version will I get?** This source release is Perception Studio 2.1.0. Compare the badge on the [hosted player](https://ensomnia.net/lab/videobench/) and the [downloads by platform](https://ensomnia.net/lab/downloads/). Web, signed Mac and internal TestFlight builds can arrive separately.
 
 Apple Intelligence [summarizes eligible file reports](PLAYER.md#read-the-report-and-ask-a-question) automatically when ready and selected. Turn off **Auto-summary** in **Report** for the session. Request live summaries manually. In the browser, summaries start off. To enable them, select a local writer in **LLM AI 🧠** and turn on **Auto-summary**. In your iPhone browser, you can also use **Writing Tools** manually on selected report text.
 
@@ -25,21 +25,21 @@ These shortcuts open the web player. Keep your original files and use the same b
 
 You can [open the web player](https://ensomnia.net/lab/videobench/) without an invitation.
 
-Invited internal testers on iOS or iPadOS 18 or later can open their invitation in TestFlight, accept it and choose **Install** or **Update**. Confirm **Perception Studio 2.0.0 (73)** in TestFlight. [Try a phone recording](desktop/ios/README.md#compare-a-recording).
+Invited internal testers on iOS or iPadOS 18 or later can open their invitation in TestFlight, accept it and choose **Install** or **Update**. Confirm the version and build of **Perception Studio** in TestFlight. [Try a phone recording](desktop/ios/README.md#compare-a-recording).
 
 ## Test the Mac app with TestFlight
 
-On macOS 15 or later, invited internal testers can open **TestFlight → Perception Studio → Install** or **Update**. Confirm **2.0.0 (73)**. The Mac Catalyst beta has its own tape library. Keep your originals and the [full desktop app](#install-videobench-on-a-mac) for live tuners and native FFmpeg jobs.
+On macOS 15 or later, invited internal testers can open **TestFlight → Perception Studio → Install** or **Update**. Check the version and build shown there. The Mac Catalyst beta has its own tape library. Keep your originals and the [full desktop app](#install-videobench-on-a-mac) for live tuners and native FFmpeg jobs.
 
 Try a short MOV or MP4 with mono or stereo AAC-LC audio. Open **ENC**, encode A to B, save both decks in **TapeDeck** and quit. Reopen the tape and check **Audio** for readings from both decks before pressing Play. In **Report**, try **Save CSV** and check the saved file. [Troubleshoot audio](SUPPORT.md#mac-beta-audio).
 
 ## Install VideoBench on a Mac
 
-1. Download the [VideoBench 2.0.0 disk image](https://ensomnia.net/lab/downloads/VideoBench-macOS-2.0.0-555c1532.dmg) and its [SHA-256 checksum](https://ensomnia.net/lab/downloads/VideoBench-macOS-2.0.0-555c1532.dmg.sha256). Build **40.0** comes from revision **555c1532** for Intel and Apple silicon Macs running macOS 14 or later.
-2. To verify the download, keep both files together with their original names. In Terminal, run the following command from that folder. Look for `OK`. If verification fails, download both files again before installing.
+1. Get the [signed Mac disk image and its SHA-256 checksum](https://ensomnia.net/lab/downloads/#mac-download) for Intel or Apple silicon on macOS 14 or later. Use the filenames for the same build.
+2. To verify the download, keep both files together with their original names. In Terminal, run the following command in a folder with one matching download from that folder. Look for `OK`. If verification fails, download both files again before installing.
 
    ```sh
-   shasum -a 256 -c VideoBench-macOS-2.0.0-555c1532.dmg.sha256
+   shasum -a 256 -c VideoBench-macOS-*.dmg.sha256
    ```
 
 3. Quit any earlier version. Keep a backup of the old app and [your tape folders](#upgrade-the-player-and-reopen-an-experiment). Open the DMG and drag **VideoBench** to the **Applications** folder in the window. When copying finishes, eject the disk and open **VideoBench** from Applications. The menu bar says **Perception Studio**.
@@ -53,7 +53,7 @@ If Chrome says **Blocked by your organization**, ask your administrator to revie
 
 ## Run from source
 
-Download the VideoBench source ZIP from the [2.0.0 release](https://github.com/groovybits/videobench/releases/tag/suite-v2.0.0), verify its SHA-256 and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
+Download the VideoBench source ZIP from the [2.1.0 release](https://github.com/groovybits/videobench/releases/tag/suite-v2.1.0), verify its SHA-256 and unpack it. With Python 3.11 or newer, open a terminal in the extracted `videobench` folder. On macOS or Linux, run `./start`. On Windows, run `py -3 tools/serve.py --open`. Keep the terminal open while using the player and press Ctrl+C to stop.
 
 Keep the files from one [numbered suite release](https://github.com/groovybits/videobench/releases) together. Run the commands below from the extracted folder. Each tool keeps its own version. This command lists the versions and revisions selected by [suite.json](suite.json) for that release.
 
@@ -69,7 +69,7 @@ The player and the Mac app use the same interface. TapeDeck keeps recordings and
 
 ## Run the player in a container
 
-The Linux container for AMD64 and ARM64 is `ghcr.io/groovybits/videobench:2.0.0`. Confirm the [release Compose file](compose.registry.yaml) uses it before starting the player. Start Docker with Compose or use Podman with a Compose provider. For Podman, substitute `podman compose` and see the [rootless volume options](HOME.md).
+The Linux container for AMD64 and ARM64 is `ghcr.io/groovybits/videobench:2.1.0`. Confirm the [release Compose file](compose.registry.yaml) uses it before starting the player. Start Docker with Compose or use Podman with a Compose provider. For Podman, substitute `podman compose` and see the [rootless volume options](HOME.md).
 
 ```sh
 docker compose -f compose.registry.yaml up -d

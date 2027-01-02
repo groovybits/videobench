@@ -1,3 +1,5 @@
+import {readTransportPCM} from './engine/transport-pcm.js';
+
 function icon(button,path){
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
     svg.setAttribute('viewBox','0 0 24 24');
@@ -682,12 +684,13 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         if(!channel)return;
         channel.silence();
         const old=audioURLs.get(side);
-        if (old) URL.revokeObjectURL(old);
+        if (old) URL.revokeObjectURL(old.url);
         audioURLs.delete(side);
+        announce();
         if (enabled(side) && !source) channel.startAudio();
     }
     function releaseAudioURLs() {
-        for (const url of audioURLs.values()) URL.revokeObjectURL(url);
+        for (const {url} of audioURLs.values()) URL.revokeObjectURL(url);
         audioURLs.clear();
     }
     // Each deck owns its decoder, pending track request, cue and meter. Sharing
@@ -708,7 +711,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         };
         const clip=()=>getResult()?.sequences[sound==='a'?0:1];
         let correctedAt=-Infinity, audioStamp=null, cueOffset=0, previousPosition=0;
-        let reviewOffset=null, audioEnd=Infinity, openingUntil=0;
+        let reviewOffset=null, audioEnd=Infinity, openingUntil=0, transportProgressAt=null;
         const mapOffset=(position=current)=>idx(position)==null?null:clip()[idx(position)].timeUs-clock(position);
         // Show gaps is a continuous listen. Anchor only on Play, speaker change
         // or loop. A manual cue inside a one-sided gap advances from this deck's
@@ -745,6 +748,8 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         function silence() {
             notice='';
             changes=0;
+            openingUntil=0;
+            transportProgressAt=null;
             pendingAudio?.abort();
             pendingAudio=null;
             speakerTap?.controller.abort();
@@ -800,7 +805,20 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             anchorAudio();
             if(sourceTime()>=audioEnd)return;
             const stamp=token;
-            function failed() {if(stamp===token){silence();notify('Sound unavailable · try another source or codec')}}
+            const program=transportProgram?.(sound);
+            const choice=monitorTrack?.(sound);
+            const info=getResult().metadata?.[sound==='a'?0:1];
+            const selected=files[sound];
+            const ts=!!(info?.ts || program);
+            const pcm=ts && choice && choice.codec!=='AAC';
+            const currentTrack=()=>stamp===token && playing && enabled(sound) && files[sound]===selected &&
+                (!ts || (transportProgram?.(sound)===program && monitorTrack?.(sound)===choice));
+            function failed(error) {
+                if(!currentTrack())return;
+                silence();
+                notify(ts ? 'Picture only. '+(error?.message || 'The selected audio track could not play.') :
+                    'Sound unavailable · try another source or codec');
+            }
             try {
                 if(getResult().tones){
                     const {samples,sampleRate}=getResult().tones[sound==='a'?0:1];
@@ -811,10 +829,13 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                     ctx.resume().catch(failed);
                     return;
                 }
-                const info=getResult().metadata?.[sound==='a'?0:1];
                 const preview=previewAudio?.(sound,info);
+                if (ts) {
+                    const reason=monitorHelp?.(sound);
+                    if (reason) return notify(reason);
+                    if (!program || !info || !choice) return failed(Error('Could not verify the selected program and audio PID.'));
+                }
                 if (preview===null) return notify('This source has no audio track.');
-                const choice=monitorTrack?.(sound);
                 const a=audio=new Audio();
                 // Hold the cue while this decoder opens. A stalled speaker must
                 // not prevent picture playback indefinitely.
@@ -822,52 +843,66 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                 a.disableRemotePlayback=true;
                 setMediaLevel(a);a.preload='auto';a.playbackRate=rate;
                 if (!audioURLs.has(sound)) {
-                    let input=preview??files[sound];
-                    const program=transportProgram?.(sound);
-                    if (info?.ts || program) {
-                        // A multiplex may have a video-only decoder input. Read AAC
-                        // from the original service on the selected picture clock.
-                        // Never let the media element pick a different track.
-                        if (!program || !info) return failed();
-                        notify('Opening audio · Program '+program.program);
+                    let input=preview??files[sound],sourceChannels;
+                    if (ts) {
+                        // Use the selected PID from the original service, even
+                        // when the picture decoder uses an isolated video copy.
+                        notify('Opening '+choice.codec+' · Program '+program.program+' · PID '+choice.pid);
                         const controller=pendingAudio=new AbortController();
-                        const {transportAudioPreview}=await import('./quick-encode.js?v=studio1815');
-                        controller.signal.throwIfAborted();
-                        input=await transportAudioPreview(program,info,controller.signal,choice);
-                        if (stamp!==token) return;
-                        pendingAudio=null;
-                        if (input===program.file || transportProgram(sound)!==program || choice!==monitorTrack?.(sound)) {
-                            silence();
-                            notify(monitorHelp?.(sound) || 'Sound unavailable · check the AAC track and timing.');
-                            return;
+                        if (pcm) {
+                            if (!info.ts) return failed(Error('The MPEG-2 picture clock is unavailable.'));
+                            const decoded=await readTransportPCM(program,choice,info,clip()[0].timeUs,controller.signal);
+                            input=decoded.wave;
+                            sourceChannels=decoded.sourceChannels;
+                        } else {
+                            const {transportAudioPreview}=await import('./quick-encode.js?v=studio1815');
+                            controller.signal.throwIfAborted();
+                            input=await transportAudioPreview(program,info,controller.signal,choice);
                         }
+                        if (!currentTrack()) return;
+                        pendingAudio=null;
+                        if (input===program.file) return failed(Error('Could not verify the selected AAC track and timing.'));
                     }
-                    audioURLs.set(sound,URL.createObjectURL(input));
+                    audioURLs.set(sound,{url:URL.createObjectURL(input),sourceChannels});
                 }
-                a.src=audioURLs.get(sound);
+                const {url,sourceChannels}=audioURLs.get(sound);
                 a.onerror=failed;
                 a.onloadedmetadata=()=>{
-                    if (stamp!==token) return;
-                    const program=transportProgram?.(sound);
-                    if (program) notify('Source '+sound.toUpperCase()+' · Program '+program.program+' · AAC'+
-                        (choice?' · '+(choice.language?choice.language+' · ':'')+'PID '+choice.pid:''));
+                    if (!currentTrack()) return;
+                    const target=sourceTime();
+                    if (ts && target>=a.duration) return failed(Error('The selected audio PID has ended at this picture cue.'));
+                    if (program) {
+                        const format=sourceChannels===6 ? 'AC-3 5.1 → stereo (LFE omitted)' : choice.codec;
+                        notify('Source '+sound.toUpperCase()+' · Program '+program.program+' · '+format+
+                            ' · '+(choice.language?choice.language+' · ':'')+'PID '+choice.pid);
+                    }
                     if (!getResult()?.audioTracks?.[sound==='a'?0:1] && (a.captureStream || a.mozCaptureStream)) {
                         const controller=new AbortController();
                         speakerTap={controller,meter:levels.source([{video:a}],controller.signal)};
                         speakerTap.meter.listen();
                     }
-                    const target=sourceTime();
                     if (target>=audioEnd) {a.pause();return}
-                    if (Math.abs(a.currentTime-target)>.015) cueAudio(target);
+                    if (ts || Math.abs(a.currentTime-target)>.015) cueAudio(target);
                     else {
                         cueOffset=mapOffset();
                         audioStamp=Math.round(a.currentTime*1e6);
                         correctedAt=performance.now();
                     }
                     if(a.playbackRate!==rate)a.playbackRate=rate;
+                    // Start transport sound only after applying the current
+                    // picture cue, including when the operator switches AAC PIDs.
+                    if(ts)a.play().catch(failed);
                 };
-                a.play().catch(failed);
-            } catch { failed() }
+                if(ts){
+                    openingUntil=0;
+                    transportProgressAt=performance.now();
+                }
+                a.src=url;
+                // WebKit can defer blob metadata until explicitly asked to load.
+                // Keep playback gated on the seek in the metadata handler.
+                if(ts)a.load();
+                else a.play().catch(failed);
+            } catch(error) { failed(error) }
         }
         function followAudio() {
             if(!playing||!enabled(sound))return;
@@ -886,7 +921,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             if(toneSource && shift>15000)cueTone(toneSource.buffer);
             // Keep reporting every map jump, but don't flush the audio decoder
             // for cadence jitter or while a previous correction is still settling.
-            if(!audio || audio.readyState<1 || audio.seeking)return;
+            if(!audio || audio.readyState<1 || audio.seeking || (transportProgressAt!==null && audio.ended))return;
             const offset=mapOffset();
             if(Math.abs(offset-cueOffset)<=105000 || briefLag(offset))return;
             const target=sourceTime(), now=performance.now();
@@ -908,6 +943,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                 }
                 openingUntil=0;
             }
+            const transportAudio=transportProgressAt!==null;
             if(audio && !audio.paused && !audio.ended && !audio.seeking && audio.readyState>=1) {
                 const stamp=Math.round(audio.currentTime*1e6);
                 if(audioStamp!==null && stamp>=audioStamp)advance=stamp-audioStamp;
@@ -916,7 +952,20 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
                 else if(solo!==null && audioStamp!==null)advance=0;
                 audioStamp=stamp;
                 if(audio.currentTime>=audioEnd)audio.pause();
-            } else audioStamp=null;
+            } else if(!transportAudio)audioStamp=null;
+            if(transportAudio){
+                if(audio.ended || (audio.paused && audio.currentTime>=audioEnd))return advance||null;
+                const now=performance.now();
+                // A resolved play() can still leave the media clock stationary.
+                // Allow buffering, then release the speaker before using wall time.
+                if(advance>0)transportProgressAt=now;
+                else if(now-transportProgressAt<2000)return advance??'opening';
+                else {
+                    silence();
+                    notify('Picture only. The selected audio clock stopped advancing.');
+                    return null;
+                }
+            }
             return advance;
         }
         function replay(){
@@ -925,6 +974,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
             if (toneSource) cueTone(toneSource.buffer);
             else if (audio && audio.readyState>=1) {
                 cueAudio(sourceTime());
+                if(transportProgressAt!==null)transportProgressAt=performance.now();
                 if(audio.paused)resumeAudio();
             } else startAudio();
         }
@@ -992,7 +1042,7 @@ export function transport({getResult,files,seek,wipe,selectDeck,transportProgram
         let mediaTime=null;
         for(const channel of channels)if(enabled(channel.side)){
             const delta=channel.advanceUs();
-            if(mediaTime===null)mediaTime=delta;
+            if (delta!==null && (mediaTime===null || mediaTime==='opening')) mediaTime=delta;
         }
         if(mediaTime==='opening'){timer=playbackFrame(step);return}
         elapsed+=mediaTime??advance;
