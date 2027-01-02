@@ -426,10 +426,118 @@ fn uncertainty(line: &str) -> bool {
     })
 }
 
+// Both counters are observations on one selected transport scan. The
+// same packet may contribute to both. Do not infer a loss or a total.
+struct CounterPair {
+    tape: char,
+    cc: u64,
+    tei: u64,
+    cc_first: bool,
+}
+
+impl CounterPair {
+    fn selected(report: &Report, target: &str, side: Option<char>) -> Result<Option<Self>> {
+        let tape = match report.scope.as_str() {
+            "Selected transport reading on tape A" => 'A',
+            "Selected transport reading on tape B" => 'B',
+            _ => return Ok(None),
+        };
+        let Some((a, b)) = target.split_once(" and ") else {
+            return Ok(None);
+        };
+        let cc_first = match (metric(a), metric(b)) {
+            ("continuity errors", "transport errors") => true,
+            ("transport errors", "continuity errors") => false,
+            _ => return Ok(None),
+        };
+        ensure!(
+            side.is_none_or(|s| s.to_ascii_uppercase() == tape),
+            "Wrong tape"
+        );
+        let mut packets = None;
+        let mut cc = None;
+        let mut tei = None;
+        let prefix = format!("Tape {tape} ");
+        for row in report.facts.lines() {
+            let (key, value) = row
+                .strip_prefix(&prefix)
+                .and_then(|s| s.split_once(": "))
+                .context("Wrong scan")?;
+            let field = match key {
+                "packets scanned" => &mut packets,
+                "continuity errors" => &mut cc,
+                "TEI flags" => &mut tei,
+                _ => anyhow::bail!("Unexpected scan field"),
+            };
+            let n: u64 = value.parse().context("Missing scan count")?;
+            ensure!(
+                n.to_string() == value && field.replace(n).is_none(),
+                "Invalid scan count"
+            );
+        }
+        let packets = packets.context("No packet total")?;
+        let cc = cc.context("No continuity count")?;
+        let tei = tei.context("No TEI count")?;
+        ensure!(
+            (1..=9_007_199_254_740_991).contains(&packets) && cc <= packets && tei <= packets,
+            "Invalid scan counts"
+        );
+        Ok(Some(Self {
+            tape,
+            cc,
+            tei,
+            cc_first,
+        }))
+    }
+
+    fn confirm(&self, answer: &str) -> Result<String> {
+        let plural = |n| if n == 1 { "" } else { "s" };
+        let cc = format!("{} continuity error{}", self.cc, plural(self.cc));
+        let tei = format!("{} TEI flag{}", self.tei, plural(self.tei));
+        let (first, second) = if self.cc_first {
+            (self.cc, self.tei)
+        } else {
+            (self.tei, self.cc)
+        };
+        let prefix = format!("Tape {} has ", self.tape);
+        let reply = answer
+            .strip_suffix('.')
+            .unwrap_or(answer)
+            .to_ascii_lowercase();
+        // Bare pairs are meaningful only in question order. Explicit
+        // labels can appear in either order but must each occur once.
+        if reply != format!("{first} and {second}") {
+            let body = reply
+                .strip_prefix(&prefix.to_ascii_lowercase())
+                .or_else(|| {
+                    reply.strip_suffix(&format!(" are in tape {}", self.tape.to_ascii_lowercase()))
+                })
+                .unwrap_or(&reply);
+            let (a, b) = body
+                .split_once(" and ")
+                .or_else(|| body.split_once(", "))
+                .context("Missing scan label")?;
+            let valid = |c: &str, t: &str| {
+                (c.eq_ignore_ascii_case(&cc)
+                    || c == format!("{} cc error{}", self.cc, plural(self.cc)))
+                    && (t.eq_ignore_ascii_case(&tei)
+                        || t == format!(
+                            "{} transport error indicator{}",
+                            self.tei,
+                            plural(self.tei)
+                        ))
+            };
+            ensure!(valid(a, b) || valid(b, a), "Unconfirmed scan counts");
+        }
+        Ok(format!("{prefix}{cc} and {tei}."))
+    }
+}
+
 // Zero error counts describe this scan only. Treat a missing counter or
 // multiple conflicting observations as insufficient for an unqualified zero.
 #[derive(Default)]
 pub(super) struct PacketScan {
+    pair: Option<CounterPair>,
     cc_clear: Option<bool>,
     tei_clear: Option<bool>,
 }
@@ -442,6 +550,14 @@ impl PacketScan {
             _ => return,
         };
         *counter = Some(counter.unwrap_or(true) && value == "0");
+    }
+
+    pub(super) fn confirm_summary(&self, answer: String) -> Result<String> {
+        self.check_summary(&answer)?;
+        match &self.pair {
+            Some(pair) => pair.confirm(&answer),
+            None => Ok(answer),
+        }
     }
 
     pub(super) fn check_summary(&self, answer: &str) -> Result<()> {
@@ -598,7 +714,12 @@ impl Report {
         if !direct && lookup.is_none() {
             lookup = scope_playback_question(&question, tape, &mut rows)?;
         }
-        let check_packets = scan.filter(|_| lookup.is_none());
+        let mut check_packets = scan.filter(|_| lookup.is_none());
+        if question.starts_with("how many ") && requested_unit.is_none() {
+            if let Some(pair) = CounterPair::selected(self, target, tape)? {
+                check_packets.as_mut().context("No packet scan")?.pair = Some(pair);
+            }
+        }
         ensure!(
             check_packets.is_none() || !mentions_delivery(&question),
             "Packet delivery is not measured"
@@ -1177,6 +1298,75 @@ mod tests {
             "The peak is missing.",
         ] {
             assert!(scan.check_summary(answer).is_ok(), "{answer}");
+        }
+    }
+
+    #[test]
+    fn selected_scan_needs_both_counts_in_the_named_order() {
+        let ask = |fields: &str, answer: &str| -> Result<String> {
+            let q = format!("How many {fields} are in Tape A?");
+            let job = prepare(
+                &json!({
+                    "scope": "Selected transport reading on tape A",
+                    "question": q,
+                    "facts": "Tape A packets scanned: 297\nTape A continuity errors: 2\nTape A TEI flags: 3"
+                })
+                .to_string(),
+            )?;
+            job.check_packets
+                .context("Expected scan")?
+                .confirm_summary(answer.to_string())
+        };
+        let expected = "Tape A has 2 continuity errors and 3 TEI flags.";
+        for (fields, correct, swapped) in [
+            ("continuity errors and TEI flags", "2 and 3", "3 and 2"),
+            ("TEI flags and continuity errors", "3 and 2", "2 and 3"),
+        ] {
+            for reply in [
+                correct,
+                "3 TEI flags, 2 continuity errors",
+                "2 continuity errors and 3 TEI flags",
+            ] {
+                assert_eq!(ask(fields, reply).unwrap(), expected);
+            }
+            for reply in [
+                swapped,
+                "Tape A has 3 TEI flags and 3 TEI flags.",
+                "2 TEI flags, 3 continuity errors",
+                "Tape B has 2 continuity errors and 3 TEI flags.",
+                "Tape A continuity errors and TEI flags are 3 and 2, respectively.",
+                "Tape A has 2 continuity errors and 3 TEI flags due to congestion.",
+                "Maybe 2 and 3",
+            ] {
+                assert!(ask(fields, reply).is_err(), "{reply}");
+            }
+        }
+    }
+
+    #[test]
+    fn labeled_scan_sentence_must_end_on_the_selected_tape() {
+        let scan = CounterPair {
+            tape: 'B',
+            cc: 3,
+            tei: 2,
+            cc_first: true,
+        };
+        let expected = "Tape B has 3 continuity errors and 2 TEI flags.";
+        for reply in [
+            "3 continuity errors and 2 TEI flags are in Tape B.",
+            "2 TEI flags and 3 continuity errors are in Tape B.",
+        ] {
+            assert_eq!(scan.confirm(reply).unwrap(), expected);
+        }
+        for reply in [
+            "3 continuity errors and 2 TEI flags are in Tape A.",
+            "2 continuity errors and 3 TEI flags are in Tape B.",
+            "3 and 2 are in Tape B.",
+            "Tape A has 3 continuity errors and 2 TEI flags are in Tape B.",
+            "Tape B has 3 continuity errors and 2 TEI flags are in Tape B.",
+            "3 continuity errors and 2 TEI flags are in Tape B. No loss.",
+        ] {
+            assert!(scan.confirm(reply).is_err(), "{reply}");
         }
     }
 
