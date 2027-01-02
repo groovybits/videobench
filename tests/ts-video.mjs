@@ -122,5 +122,39 @@ for (const payload of [[...bars,3,1,255,128],[...bars.slice(0,-1),31,128],[...ba
     assert.equal(kept.transportTrim.omittedSEI,0);
     assert.deepEqual(packets(Buffer.from(await kept.arrayBuffer()),256),packets(original,256));
 }
+// Ask only for selected-stream PES starts, then compare against the original
+// interleaved mux. No claim is made about decoded frame numbers or timing.
+function starts(bytes,pid,head=0) {
+    const result=[];
+    for (let i=head;i+188<=bytes.length;i+=188)
+        if ((bytes.readUInt16BE(i+1)&8191)===pid && (bytes[i+1]&64)) result.push(i);
+    return result;
+}
+for (const [program,pid] of [[101,256],[101,257],[202,258]]) {
+    const selected=await selectTransportVideo(input,program,pid);
+    const offsets=starts(Buffer.from(await selected.arrayBuffer()),pid);
+    const originals=starts(source,pid);
+    assert(offsets.length>2);
+    const requested=[offsets[2],offsets[0]];
+    const pending=selectTransportVideo(input,program,pid,undefined,requested);
+    requested.splice(0,2,0); // Mutating the request during the read cannot replace verified offsets.
+    const mapped=await pending;
+    assert(Object.isFrozen(mapped.transportPESOffsets));
+    assert.deepEqual(mapped.transportPESOffsets,[
+        {selected:offsets[2],original:originals[2]},
+        {selected:offsets[0],original:originals[0]}]);
+    await assert.rejects(selectTransportVideo(input,program,pid,undefined,[0]),/not a retained video PES/);
+}
+const recoveredOffsets=starts(Buffer.from(await recovered.arrayBuffer()),256);
+const mappedPartial=await selectTransportVideo(file(partial),101,256,undefined,[recoveredOffsets[0]]);
+assert.equal(mappedPartial.transportPESOffsets[0].original,187+188+starts(source,256)[0]);
+for (const offsets of [[-188],[1],[NaN],[188,188],Array(4097).fill(0),[Number.MAX_SAFE_INTEGER]])
+    await assert.rejects(selectTransportVideo(input,101,256,undefined,offsets),/Invalid selected PES offsets/);
+await assert.rejects(selectTransportVideo(input,202,256,undefined,[0]));
+const discontinuous=Buffer.from(source);
+const firstVideo=packets(discontinuous,256)[0];
+assert(firstVideo[3]&32 && firstVideo[4]);
+firstVideo[5]|=128;
+await assert.rejects(selectTransportVideo(file(discontinuous),101,256,undefined,[0]),/discontinuous/);
 await assert.rejects(selectTransportVideo(input,101,256,AbortSignal.abort()),{name:'AbortError'});
 console.log('PASS two programs, three video PIDs, separate PCR, 45 FFprobe and WASM clocks, partial capture, isolated empty bar data, mixed SEI preservation, faults and cancellation');

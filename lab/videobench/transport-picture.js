@@ -861,13 +861,19 @@ export function createPacketMeter(size,textMaps=null,summaryOnly=false,audioProg
 // Reuse the scanner's PSI assembler and MPEG-2 CRC. Re-read this File rather
 // than trusting the last program map seen by the meter. This is a video-only
 // decoder input. Packet positions in the meter refer to the untouched source.
-export async function selectTransportVideo(file, program, pid, signal) {
+// Optional selected-stream byte offsets must be verified video PES starts. The
+// bounded result only translates packet locations; it does not identify frames.
+export async function selectTransportVideo(file, program, pid, signal, pesOffsets) {
     signal?.throwIfAborted();
     const validPID=n=>Number.isInteger(n) && n>=16 && n<=8190;
     check(file instanceof File && file.size>=3*packet && file.size<=256*mib,
         'Choose a 188-byte MPEG-TS recording up to 256 MiB.');
     check(Number.isInteger(program) && program>=1 && program<=65535 && validPID(pid),
         'Choose a program and a video PID.');
+    check(pesOffsets===undefined || Array.isArray(pesOffsets) && pesOffsets.length<=4096 &&
+        pesOffsets.every(n=>Number.isSafeInteger(n) && n>=0 && n%packet===0) &&
+        new Set(pesOffsets).size===pesOffsets.length,'Invalid selected PES offsets.');
+    const requested=new Set(pesOffsets || []), positions=new Map();
     const invalid=()=>{throw Error('Incomplete, damaged or unsupported program tables.');};
     const pat={pid:0,n:0,out:0}, video={pid};
     let pmt, pcr, type, pictures=0, clocks=0, skippedPackets=0, omittedSEI=0;
@@ -998,7 +1004,7 @@ export async function selectTransportVideo(file, program, pid, signal) {
             next=0;
         }
     }
-    function inspect(a) {
+    function inspect(a,originalOffset) {
         check(a[0]===0x47,'Expected aligned 188-byte MPEG-TS packets.');
         const id=word(a,1)&8191;
         const state=id===pid ? video : id===0 ? pat : id===pmt?.pid ? pmt : null;
@@ -1042,6 +1048,7 @@ export async function selectTransportVideo(file, program, pid, signal) {
             if (pictures && type===0x1b) decoderSEI(a,es);
         }
         if (!pictures) { skippedPackets++; return; }
+        if (start && requested.has(size)) positions.set(size,originalOffset);
         emit(a);
     }
     // Establish alignment once. Never search for a new sync inside the file.
@@ -1062,19 +1069,23 @@ export async function selectTransportVideo(file, program, pid, signal) {
         signal?.throwIfAborted();
         check(bytes.length===Math.min(chunkSize,end-offset),'The recording changed. Choose it again.');
         for (let i=0;i<bytes.length;i+=packet) {
-            const a=bytes.subarray(i,i+packet), es=inspect(a);
+            const a=bytes.subarray(i,i+packet), es=inspect(a,offset+i);
             if (!es) continue;
             if (await splitSequenceHeader(packet-es,bytes,i+packet,offset,end)) {
                 pictures++;
+                if (requested.has(size)) positions.set(size,offset+i);
                 emit(a);
             } else skippedPackets++;
         }
     }
     check(!pat.n && pmt?.bytes && !pmt.n && pictures && clocks,
         'Incomplete program tables, video or program clock.');
+    check(positions.size===requested.size,'Selected offset is not a retained video PES start.');
     parts.push(buffer.subarray(0,used));
     const selected=new File(parts,'Program-'+program+'-PID-'+pid+'.ts',{type:'video/mp2t',lastModified:0});
     selected.transportTrim={head,tail,skippedPackets,omittedSEI};
+    if (pesOffsets!==undefined) selected.transportPESOffsets=Object.freeze(Array.from(requested,offset=>
+        Object.freeze({selected:offset,original:positions.get(offset)})));
     return selected;
 }
 
