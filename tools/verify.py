@@ -60,7 +60,7 @@ APP = [
 CANDLE_FILES = {
     'CANDLE-NOTICE.txt': '9364f33a02b23cbc7c2d919420f60b8526cacf933200507772fa82869a9b27b7',
     'candle-check.js': 'b1dea462046427bcf8246f7043667b0365eb51e503456169cb3d01255194cd84',
-    'candle-answers.js': 'e49dd8bc9e813cd1d32513f1c43537ae6d2dfc9d896613cd882857625267c9b7',
+    'candle-answers.js': '6c5bed96f7a92d8eb49f1b85b44e02158cc927b8fd4595becb9aee08f9f71222',
     'candle-example-297.ts': '147bcfad86ee12d610a2ec13972616c90f1f419e5987251865cbb71a8342e791',
     'candle-mac.js': '2ebecebfd605b279c7c198ea19ba6161fa26244f6a4e9c6f438c44b9310a6207',
     'candle-source.zip': '7f70a8867cd719addf6e20d70260cca297a708bc1955a421fba04b8054175f33',
