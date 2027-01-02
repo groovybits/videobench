@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {createHlsWindow} from '../lab/videobench/hls-window.js';
+import {createHlsWindow} from '../tools/live-sample/hls-window.mjs';
 
 const make=(n, extra={})=>({sequence:n,discontinuity:0,duration:2,format:'ts',bytes:Uint8Array.of(n),...extra});
 const c=createHlsWindow({validate:s=>s.valid!==false,maxSegments:3,maxBytes:10});
