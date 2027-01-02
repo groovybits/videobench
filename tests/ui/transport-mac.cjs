@@ -85,7 +85,11 @@ require('./browser.cjs')(async ({p,fixture,click,done,requests})=>{
             mimeType:'video/mp4',buffer:readFileSync(fixture('sound-'+id+'.mp4'))});
         await el('ts-meter-note').filter({hasText:/Original TS/}).waitFor();
     }
-    await click('compare');await done();await click('tab-ts');
+    // Wait for analysis of both files, including the asynchronous transport scan.
+    await p.waitForFunction(() => document.querySelector('#count').textContent === '8',
+        null, {timeout: 15000});
+    await done();
+    await click('tab-ts');
     const result=await panel.innerText();
     assert.match(result,/7\/8 pairs located/);
     assert.match(result,/A · Program 101 · Video PID 256 · Audio PID 257/);
@@ -97,12 +101,21 @@ require('./browser.cjs')(async ({p,fixture,click,done,requests})=>{
         const [,pts,byte]=d.picturePackets[1];
         assert((await panel.innerText()).includes('PTS '+pts+' · Packet '+(byte-d.leadingBytes)/188+' · Byte '+byte));
     }
+    // Capture the actual matched picture before navigating away from it.
+    await slider.press('ArrowRight');
+    const picture=await el('image').evaluate(canvas=>canvas.toDataURL());
+    await p.evaluate(()=>{window.testDeckFiles=['a','b'].map(id=>document.getElementById(id).files[0]);});
+    const settings=()=>p.evaluate(()=>Object.fromEntries(
+        ['ts-video-a','ts-video-b','ts-listen-a','ts-listen-b','scan-a','scan-b','auto-mux']
+            .map(id=>{const e=document.getElementById(id);return [id,e.type==='checkbox'?e.checked:e.value];})));
+    const before=await settings();
     await el('ts-program').selectOption('101');
     assert.match(await panel.innerText(),/B · Program 202 · Video PID 258/);
     await slider.evaluate(e=>{e.value='5';e.dispatchEvent(new Event('input'));});
     assert.match(await panel.innerText(),/Sample 5 · Packet unavailable/);
     await click('next');
     assert.equal(await slider.inputValue(),'6');
+    assert.notEqual(await el('image').evaluate(canvas=>canvas.toDataURL()),picture);
     await click('ts-side-a');
     await click('tab-gsi');
     await p.locator('#gi-review[open] #gi-model').waitFor();
@@ -116,6 +129,9 @@ require('./browser.cjs')(async ({p,fixture,click,done,requests})=>{
     assert.equal(await el('ts-stream').inputValue(),'258');
     assert.equal(await slider.inputValue(),'3');
     assert.equal(await el('timeline').inputValue(),'3');
+    assert.equal(await el('image').evaluate(canvas=>canvas.toDataURL()),picture);
+    assert.deepEqual(await settings(),before);
+    assert(await p.evaluate(()=>['a','b'].every((id,i)=>document.getElementById(id).files[0]===window.testDeckFiles[i])));
     assert((await el('ts-finding').innerText()).includes('byte '+b.picturePackets[2][2]));
     for(const width of [1280,390,320]) {
         await p.setViewportSize({width,height:820});
