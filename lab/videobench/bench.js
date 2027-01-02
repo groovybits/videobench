@@ -16179,7 +16179,10 @@ function mountTapes() {
                 let linked;
                 try { linked=await module.resolveRecipe(recipe,chosen.filter(recording=>!recipes.includes(recording))); }
                 catch (error) {
-                    return note('Could not open the recipe. '+(error?.message || 'Check that all original recordings were selected.'));
+                    const detail=error?.message || 'Check that all original recordings were selected.';
+                    const retry=reopened ? 'Select all original recordings again, including earlier takes.' :
+                        'Select the recipe and all original recordings again, including earlier takes.';
+                    return note('Could not open the recipe. '+detail+' '+retry+' The current decks are unchanged.');
                 }
                 if (!dialog.open || task) return;
                 const decksChanged=()=>deckState().some((value,i)=>value!==before[i]);
@@ -16429,7 +16432,7 @@ function mountTapes() {
                 !confirm('Replace the working decks with this recipe?'+
                     (currentB ? ' This replaces the current B take (“'+currentB+'”).' : '')+
                     (tapeSet.items().length ? ' Unsaved takes will be removed from the working tape.' : '')))
-                return message('Recipe cancelled. The current decks are unchanged.');
+                return message('Recipe cancelled. The current decks are unchanged. Select the recipe and recordings again when ready.');
         } else if (tapeSet.items().length ?
             !confirm('Replace the working tape and both decks? Unsaved copies will be lost. Saved tapes stay in your archive.') :
             (files.a || files.b || result) && !confirm('Replace the current decks and report? Saved tapes will stay in your archive.')) return;

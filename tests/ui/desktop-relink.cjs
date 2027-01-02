@@ -48,6 +48,29 @@ require('./local-player.cjs')(async(page,fixture)=>{
     assert.deepEqual(request.b.map(file=>file.name),[b,...extras.slice(0,5)].map(file=>file.name));
     assert.deepEqual(Object.keys(request.a).sort(),['modified','name','size']);
 
+    // A missing intermediate take must not disturb the playing comparison.
+    const videos=q('originals').locator('video');
+    await videos.evaluateAll(async elements=>{
+        await Promise.all(elements.map((video,i)=>new Promise(resolve=>{
+            video.pause();
+            video.addEventListener('seeked',resolve,{once:true});
+            video.currentTime=i ? 0.4 : 0.3;
+        })));
+    });
+    const positions=await videos.evaluateAll(elements=>elements.map(video=>video.currentTime));
+    await q('show-tapes').click();
+    await q('tape-relink').setInputFiles([recipe,...originals.filter(file=>file.name!==extras[2].name)]);
+    await q('tape-relink-status').filter({hasText:'Missing or mismatched selected file for tape slot'}).waitFor();
+    assert.equal(await q('name-a').textContent(),a.name);
+    assert.equal(await q('name-b').textContent(),b.name);
+    assert.deepEqual(await videos.evaluateAll(elements=>elements.map(video=>video.currentTime)),positions);
+    assert.equal(await page.evaluate(()=>grants.filter(g=>g.op==='selectRecipe' && !g.discard).length),1);
+    page.once('dialog',dialog=>dialog.accept());
+    await q('tape-relink').setInputFiles([recipe,...originals]);
+    await q('tape-window').waitFor({state:'hidden'});
+    assert.equal(await q('name-a').textContent(),a.name);
+    assert.equal(await q('name-b').textContent(),b.name);
+
     await q('variant').selectOption('1');
     await q('name-b').filter({hasText:extras[0].name}).waitFor();
     await q('variant').selectOption('0');
@@ -62,14 +85,14 @@ require('./local-player.cjs')(async(page,fixture)=>{
     await q('tape-relink-status').filter({hasText:'Recipe cancelled'}).waitFor();
     assert.equal(await q('name-b').textContent(),b.name);
     assert.equal(await q('variant').inputValue(),'0');
-    assert.equal(await page.evaluate(()=>grants.filter(g=>g.op==='selectRecipe' && !g.discard).length),1);
+    assert.equal(await page.evaluate(()=>grants.filter(g=>g.op==='selectRecipe' && !g.discard).length),2);
 
     const wrong=Buffer.from(originals[1].buffer);
     wrong[wrong.length-1]^=1;
     await q('tape-relink').setInputFiles([recipe,...originals.map((file,i)=>i===1?{...file,buffer:wrong}:file)]);
     await q('tape-relink-status').filter({hasText:'Missing or mismatched selected file for tape slot b.'}).waitFor();
     assert.equal(await q('name-b').textContent(),b.name);
-    assert.equal(await page.evaluate(()=>grants.filter(g=>g.op==='selectRecipe' && !g.discard).length),1);
+    assert.equal(await page.evaluate(()=>grants.filter(g=>g.op==='selectRecipe' && !g.discard).length),2);
 
     await group.selectOption({label:extras[5].name});
     const [picker]=await Promise.all([page.waitForEvent('filechooser'),q('tape-relink-reselect').click()]);

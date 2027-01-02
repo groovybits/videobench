@@ -59,6 +59,40 @@ test('shared File slots preserve aliases, distinct equal-byte takes stay distinc
     assert.deepEqual(unpackTapeSet(resolved.card, resolved.media).map(t => t.parent), [null, 1]);
 });
 
+test('saved recipe relinks one shared deck file and multiple derived versions', async () => {
+    const original = movie('generated original');
+    const first = movie('generated original version one');
+    const second = movie('generated original version two');
+    const card = cardFor(), media = {a: original, b: original};
+    packTapeSet(card, media, [item(original, 1), item(first, 2, 1), item(second, 3, 1)]);
+    const saved = ssl(await exportRecipe(card, media));
+    assert.equal(saved.slots.a, saved.slots.b);
+    assert.equal(saved.files.length, 3);
+    const pickedOriginal = rename(original, 'original.mp4');
+    const pickedFirst = rename(first, 'first.mp4');
+    const pickedSecond = rename(second, 'second.mp4');
+    const restored = await resolveRecipe(saved, [pickedSecond, pickedOriginal, pickedFirst]);
+    assert.equal(restored.media.a, pickedOriginal);
+    assert.equal(restored.media.b, pickedOriginal);
+    assert.deepEqual(unpackTapeSet(restored.card, restored.media),
+        [item(pickedOriginal, 1), item(pickedFirst, 2, 1), item(pickedSecond, 3, 1)]);
+});
+
+test('same-name different-content files relink in reverse order and recall B', async () => {
+    const a = movie('AAAA', 'take.mp4'), b = movie('BBBB', 'take.mp4');
+    const media = {a, b}, card = cardFor();
+    packTapeSet(card, media, [item(a, 1), item(b, 2, 1)]);
+    const recipe = await exportRecipe(card, media);
+    const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+    assert.equal(recipe.files[recipe.slots.a].sha256, hash('AAAA'));
+    assert.equal(recipe.files[recipe.slots.b].sha256, hash('BBBB'));
+    const pickedA = rename(a, 'take.mp4'), pickedB = rename(b, 'take.mp4');
+    const restored = await resolveRecipe(ssl(recipe), [pickedB, pickedA]);
+    assert.equal(restored.media.a, pickedA);
+    assert.equal(restored.media.b, pickedB);
+    assert.deepEqual(unpackTapeSet(restored.card, restored.media), [item(pickedA, 1), item(pickedB, 2, 1)]);
+});
+
 test('earlier B stays selected with its parent, cue and delivery fit and tracks', async () => {
     const a = movie('master'), earlier = movie('earlier'), later = movie('later');
     const media = {a, b: earlier};

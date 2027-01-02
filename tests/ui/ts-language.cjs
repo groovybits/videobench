@@ -21,7 +21,8 @@ function hz(path,index) {
 require('./local-player.cjs')(async(page,file)=>{
     console.log('Browser',page.context().browser().version());
     const q=id=>page.locator('#'+id);
-    const a=q('encoder-ts-audio'), run=q('encoder-run'), notice=q('encoder-ts-notice');
+    let a=q('encoder-ts-audio'), notice=q('encoder-ts-notice');
+    const run=q('encoder-run');
     const master=file('two.mp4');
     ff('-f','lavfi','-i','testsrc2=s=320x180:r=30:d=2','-f','lavfi','-i','sine=f=440:r=48000:d=2',
         '-f','lavfi','-i','sine=f=880:r=48000:d=2','-map','0:v','-map','1:a','-map','2:a',
@@ -254,6 +255,8 @@ require('./local-player.cjs')(async(page,file)=>{
         await a.selectOption('258');
         await q('encoder-close').click();
         await q('ts-listen-a').selectOption('257');
+        await q('start-a').fill('0.25');
+        await q('start-a').blur();
         await q('show-tapes').click();
         await q('tape-title').fill('Generated TS audio choices');
         await q('save-tape').click();
@@ -262,50 +265,71 @@ require('./local-player.cjs')(async(page,file)=>{
             saved.getByRole('button',{name:'Save recipe',exact:true}).click()]);
         const recipe={name:'recipe.json',mimeType:'application/json',buffer:fs.readFileSync(await download.path())};
         const media={name:input.name,mimeType:'video/mp2t',buffer:fs.readFileSync(input.path)};
-        await page.reload();
-        await q('show-tapes').click();
-        await q('tape-relink').setInputFiles([media,recipe]);
-        await q('tape-window').waitFor({state:'hidden'});
-        await q('ts-listen-a').waitFor();
-        assert.equal(await q('ts-listen-a').inputValue(),'257');
-        await page.locator('#encoder-open:visible').first().click();
-        await quick(page);
-        await a.waitFor();
-        await notice.waitFor();
-        assert.equal(await a.inputValue(),'258');
-        assert.match(await notice.innerText(),/Keep spa · AAC · PID 258/);
-
-        // Keep an open pair and independent choices while rejected recipes are checked.
-        await q('encoder-close').click();
-        await q('b').setInputFiles(master);
-        await page.waitForFunction(()=>document.querySelector('#name-b').textContent.includes('two.mp4'));
-        const deckState=()=>page.evaluate(()=>['name-a','name-b'].map(id=>{
-            const el=document.getElementById(id);
-            return [el.textContent,el.title];
-        }));
-        const before=await deckState();
-        const manifest=JSON.parse(recipe.buffer.toString());
-        for (const key of ['listenPid','encoderAudioPid','file']) {
-            const bad=structuredClone(manifest);
-            if (key!=='file') bad.transport.a[key]=300;
-            const altered={...recipe,buffer:Buffer.from(JSON.stringify(bad))};
-            const wrong=Buffer.from(media.buffer);
-            wrong[Math.floor(wrong.length/2)]^=0xff;
+        // A separate browser profile has no saved tapes or storage from the first.
+        const origin=page.url();
+        const context=await page.context().browser().newContext({viewport:{width:1400,height:980},serviceWorkers:'block'});
+        try {
+            page=await context.newPage();
+            page.setDefaultTimeout(6500);
+            a=q('encoder-ts-audio');
+            notice=q('encoder-ts-notice');
+            await page.route('**/*',route=>{
+                const url=new URL(route.request().url());
+                return url.origin===new URL(origin).origin ? route.continue() : route.abort();
+            });
+            await page.goto(origin);
+            await quiet();
             await q('show-tapes').click();
-            await q('tape-relink').setInputFiles([key==='file'?{...media,buffer:wrong}:media,altered]);
-            await q('tape-relink-status').filter({hasText:key==='file'?'Missing or mismatched selected file':'audio PID'})
-                .waitFor({timeout:15000});
-            assert(await q('tape-window').isVisible());
-            assert.deepEqual(await deckState(),before);
-            await q('close-tapes').click();
+            await q('local-tapes').getByText('No tapes saved yet.').waitFor();
+            await q('tape-relink').setInputFiles([media,recipe]);
+            await q('tape-window').waitFor({state:'hidden'});
+            assert.equal(await q('start-a').inputValue(),'0.25');
+            assert.equal(await q('ts-video-a').inputValue(),'101:256');
+            await q('ts-listen-a').waitFor();
             assert.equal(await q('ts-listen-a').inputValue(),'257');
             await page.locator('#encoder-open:visible').first().click();
             await quick(page);
+            await a.waitFor();
+            await notice.waitFor();
             assert.equal(await a.inputValue(),'258');
             assert.match(await notice.innerText(),/Keep spa · AAC · PID 258/);
+
+            // Keep an open pair and independent choices while rejected recipes are checked.
             await q('encoder-close').click();
+            await q('b').setInputFiles(master);
+            await page.waitForFunction(()=>document.querySelector('#name-b').textContent.includes('two.mp4'));
+            const deckState=()=>page.evaluate(()=>['name-a','name-b'].map(id=>{
+                const el=document.getElementById(id);
+                return [el.textContent,el.title];
+            }));
+            const before=await deckState();
+            const manifest=JSON.parse(recipe.buffer.toString());
+            for (const key of ['listenPid','encoderAudioPid','file']) {
+                const bad=structuredClone(manifest);
+                if (key!=='file') bad.transport.a[key]=300;
+                const altered={...recipe,buffer:Buffer.from(JSON.stringify(bad))};
+                const wrong=Buffer.from(media.buffer);
+                wrong[Math.floor(wrong.length/2)]^=0xff;
+                await q('show-tapes').click();
+                await q('tape-relink').setInputFiles([key==='file'?{...media,buffer:wrong}:media,altered]);
+                await q('tape-relink-status').filter({hasText:key==='file'?'Missing or mismatched selected file':'audio PID'})
+                    .waitFor({timeout:15000});
+                assert(await q('tape-window').isVisible());
+                assert.deepEqual(await deckState(),before);
+                assert.equal(await q('start-a').inputValue(),'0.25');
+                assert.equal(await q('ts-video-a').inputValue(),'101:256');
+                await q('close-tapes').click();
+                assert.equal(await q('ts-listen-a').inputValue(),'257');
+                await page.locator('#encoder-open:visible').first().click();
+                await quick(page);
+                assert.equal(await a.inputValue(),'258');
+                assert.match(await notice.innerText(),/Keep spa · AAC · PID 258/);
+                await q('encoder-close').click();
+            }
+            console.log('PASS rejected missing listening or encoder PID and mismatched file preserve the open pair and audio choices');
+        } finally {
+            await context.close();
         }
-        console.log('PASS rejected missing listening or encoder PID and mismatched file preserve the open pair and audio choices');
     }
     try {
         if (process.argv.includes('--recipe')) return await recipeRoundTrip();

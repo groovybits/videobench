@@ -200,18 +200,6 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await q(other,'variant').selectOption('1');
         await checkDecks(1);
 
-        // Keep B2's filename, MIME type and size while changing its bytes.
-        const wrong=Buffer.from(outputs[1].buffer);
-        wrong[Math.floor(wrong.length/2)]^=0xff;
-        await q(other,'show-tapes').click();
-        await relink(other,[outputs[0],master,recipe,{...outputs[1],buffer:wrong},originalB]);
-        await q(other,'tape-relink-status').filter({hasText:'Missing or mismatched selected file for tape slot b.'})
-            .waitFor({timeout:15000});
-        assert(await q(other,'tape-window').isVisible());
-        await checkDecks(1);
-
-        // The refused relink leaves the verified B2 loaded at its stored cue.
-        await q(other,'close-tapes').click();
         const measure=async i=>{
             const label=`B${i+1}`;
             // The relink maps the active B and the other slot by digest, not by picker order.
@@ -251,10 +239,44 @@ require('./local-player.cjs')(async(page,fixture)=>{
         await q(other,'variant').selectOption('0');
         await checkDecks(0);
         assert.notDeepEqual(await measure(0),b2,'B1 reused the B2 pair clocks');
+
+        const comparison=async()=>({
+            visible:await q(other,'results').isVisible(),
+            report:await q(other,'report-run').textContent(),
+            pairs:await q(other,'count').textContent(),
+            decks:await other.locator('#name-a, #name-b').allTextContents(),
+            starts:await other.locator('#start-a, #start-b, #span').evaluateAll(inputs=>inputs.map(input=>input.value)),
+            takes:await other.locator('#variant, #tape-take-a, #tape-take-b').evaluateAll(menus=>menus.map(menu=>[
+                menu.value,Array.from(menu.options,option=>[option.value,option.text,option.disabled])
+            ]))
+        });
+        const before=await comparison();
+        // Reject incorrect B2 bytes, then cancel the verified retry while B1 is measured.
+        const wrong=Buffer.from(outputs[1].buffer);
+        wrong[Math.floor(wrong.length/2)]^=0xff;
+        await q(other,'show-tapes').click();
+        const relinkStatus=q(other,'tape-relink-status');
+        await relink(other,[outputs[0],master,recipe,{...outputs[1],buffer:wrong},originalB]);
+        await relinkStatus.filter({hasText:'Missing or mismatched selected file for tape slot b.'})
+            .waitFor({timeout:15000});
+        assert(await q(other,'tape-window').isVisible());
+        assert.deepEqual(await comparison(),before,'incorrect relink changed the measured B1 comparison');
+
+        const [prompt]=await Promise.all([
+            other.waitForEvent('dialog').then(async dialog=>{
+                await dialog.dismiss();
+                return dialog.message();
+            }),
+            relink(other,[outputs[0],master,recipe,outputs[1],originalB])
+        ]);
+        assert.match(prompt,/^Replace the working decks with this recipe\?/);
+        await relinkStatus.filter({hasText:'Recipe cancelled. The current decks are unchanged.'}).waitFor();
+        await q(other,'close-tapes').click();
+        assert.deepEqual(await comparison(),before,'cancelled relink changed the measured B1 comparison');
         assert.deepEqual(errors,[]);
     } finally {
         if(cross) await target.close();
         else await context?.close();
     }
-    console.log('PASS portable two-rate relink restores B2 and both cues without scores, rejects changed B2 bytes, and measures B2 then B1 independently');
+    console.log('PASS portable two-rate relink measures B2 then B1 independently and preserves B1 after a mismatch and cancelled retry');
 },'video');
